@@ -1726,6 +1726,8 @@ def main():
                     help='folder to mount as the SD card (/mnt/mmc)')
     ap.add_argument('--strace', action='store_true',
                     help='log system calls to demo.log')
+    ap.add_argument('--agent', action='store_true',
+                    help='start with AI agent control on, so an agent drives this window')
     a = ap.parse_args()
     if os.geteuid():
         sys.exit('q2emu needs root: chroot, mounts and binfmt_misc.\n'
@@ -1736,6 +1738,9 @@ def main():
         strace=a.strace,
         work=a.work,
     )
+    if a.agent:
+        gui._agent_var.set(True)
+        gui._toggle_agent()
     gui.run()
 
 
