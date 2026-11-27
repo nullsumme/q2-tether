@@ -17,7 +17,10 @@ XRES, YRES, PAGES = 320, 375, 2
 # as the PC's kernel numbers them: QEMU has turned the firmware's requests into these before it asks
 GET_VAR, PUT_VAR, GET_FIX, PAN, BLANK, VSYNC = 0x4600, 0x4601, 0x4602, 0x4606, 0x4611, 0x40044620
 CAUGHT = (GET_VAR, PUT_VAR, GET_FIX, PAN, BLANK, VSYNC)
-SYS_SECCOMP, SYS_IOCTL, ARCH_X86_64 = 317, 16, 0xc000003e
+# (seccomp's and ioctl's numbers, and the audit arch, per host: a Windows PC, or a Linux VM on an Apple Silicon Mac)
+ARCHES = {'x86_64': (317, 16, 0xc000003e), 'AMD64': (317, 16, 0xc000003e), 'aarch64': (277, 29, 0xc00000b7),
+          'arm64': (277, 29, 0xc00000b7)}
+SYS_SECCOMP, SYS_IOCTL, ARCH_HOST = ARCHES.get(platform.machine(), (None, None, None))
 SET_MODE_FILTER, NEW_LISTENER = 1, 8
 ALLOW, NOTIFY = 0x7fff0000, 0x7fc00000
 NOTIF_RECV, NOTIF_SEND = 0xc0502100, 0xc0182101
@@ -27,7 +30,7 @@ CONTINUE = 1  # the answer "not ours: let the kernel have it"
 def _filter():
     """The BPF program: on this PC's architecture, an ioctl whose request is one of CAUGHT is handed
     over; everything else goes on as ever."""
-    ins = [(0x20, 0, 0, 4), (0x15, 0, 0, ARCH_X86_64),      # load arch; not ours -> allow
+    ins = [(0x20, 0, 0, 4), (0x15, 0, 0, ARCH_HOST),        # load arch; not ours -> allow
            (0x20, 0, 0, 0), (0x15, 0, 0, SYS_IOCTL),        # load the call's number; not ioctl -> allow
            (0x20, 0, 0, 24)]                                # load the request (the second argument's low half)
     ins += [(0x15, 0, 0, c) for c in CAUGHT]
@@ -49,7 +52,7 @@ class _Prog(ctypes.Structure):
 def install():
     """Put the filter on this process and all it starts. Returns the listening file descriptor, or None
     where it cannot be done (another kind of processor, an old kernel): the box then runs as before."""
-    if platform.machine() not in ('x86_64', 'AMD64'): return None
+    if SYS_SECCOMP is None: return None
     libc = ctypes.CDLL(None, use_errno=True)
     code = _filter()
     prog = _Prog(len(code) // 8, code)

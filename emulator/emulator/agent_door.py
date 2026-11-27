@@ -258,10 +258,14 @@ def main():
     ap.add_argument('--work', type=pathlib.Path, default=pathlib.Path.home() / '.cache/q2emu')
     ap.add_argument('--port', type=int, default=0, help='0 (default) picks a free one')
     ap.add_argument('--firmware', type=pathlib.Path, help='load this firmware straight away')
+    ap.add_argument('--sd-card', type=pathlib.Path, default=os.environ.get('Q2EMU_SD_CARD') or None,
+                    help='a folder to mount as the card (default: $Q2EMU_SD_CARD, else none)')
     a = ap.parse_args()
     if os.geteuid():
         sys.exit('q2emu needs root: chroot, mounts and binfmt_misc')
     runner = FirmwareRunner(a.work)
+    if a.sd_card and a.sd_card.is_dir():
+        runner.sd_card = a.sd_card
     door = Door(runner, port=a.port, player=lambda screen: player(screen, 'Orange', backdrop=None))
     print(f'agent door open: http://127.0.0.1:{door.port}  (token in {door.file})', flush=True)
     if a.firmware:
