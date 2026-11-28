@@ -9,7 +9,8 @@
  * as Smart Wi-Fi's automatic uploads wake it; the tile says Auto sync. Not with the user's Wi-Fi
  * switch off, and not again on this charge once the user stopped an auto run with the tile. A
  * commit's playlists (in _explaylist_data) are imported, or their playlists deleted, after its
- * songs' scan. */
+ * songs' scan. A desktop's firmware install (link_install) opens System Update and starts stock's
+ * TF card update there; its Cancel, or its own checks' refusal, is told back in LINK_UI. */
 #include "ui/core/navigation.h"
 
 #define Q2LINK "/usr/bin/q2link"
@@ -27,6 +28,8 @@
 #define LINK_AUTO_SOON_MS 60000 /* a try on no network yet (q2link's 4): again this soon */
 #define LINK_LISTS "/mnt/mmc/_explaylist_data/" /* addon_library.c LIB_DIR */
 #define LINK_LIST_NAME 64                       /* addon_library.c LIB_NAME */
+#define LINK_FW_PAGE "fwupdate_page"            /* System Update's window */
+#define LINK_FW_WAIT_MS 2000 /* stock's update back: its checkfw_dialog looked for this long */
 
 /* pid: q2link's, 0 when it isn't running; usb: q2link --card's; asking: the pairing's confirm is
  * up, for code; shown: the code the confirm was opened for (a hidden one isn't asked again);
@@ -34,14 +37,17 @@
  * polls here again); taken: the last commit's seq applied; lists: its playlists' lines, applied
  * after its scan, then done, its seq; autorun: the link running is an auto sync's; auto_at: the
  * last auto sync's try; auto_wait: its wait for the Wi-Fi link began; auto_off: the user stopped
- * one on this charge */
+ * one on this charge; install: the firmware install q2link asks for (its seq), fw_taken: the last
+ * one begun, fw_stage: 1 System Update opened for it, 2 stock's update returned (at fw_at), 3
+ * its checkfw_dialog up, installing: inside it, declined: the seq of one that didn't flash */
 static struct {
-    int pid, usb, asking, committing, autorun, auto_off;
-    unsigned auto_at, auto_wait;
+    int pid, usb, asking, committing, autorun, auto_off, fw_stage, installing;
+    unsigned auto_at, auto_wait, fw_at;
     char *lists;
     char taken[24], done[24];
     unsigned polled, serial, paired, item, of;
-    char state[12], code[8], shown[8], client[72], ui[80];
+    char state[12], code[8], shown[8], client[72], ui[112];
+    char install[24], fw_taken[24], declined[24];
 } lk __attribute__((section(".scratch")));
 
 int link_running(void) { return lk.pid > 0; }
@@ -77,6 +83,7 @@ static void link_read(void) {
     link_value(text, "state", lk.state, sizeof lk.state);
     link_value(text, "code", lk.code, sizeof lk.code);
     link_value(text, "client", lk.client, sizeof lk.client);
+    link_value(text, "install", lk.install, sizeof lk.install);
     lk.paired = link_value(text, "paired", v, sizeof v) ? (unsigned)atoi(v) : 0;
     lk.item = link_value(text, "item", v, sizeof v) ? (unsigned)atoi(v) : 0;
     lk.of = link_value(text, "of", v, sizeof v) ? (unsigned)atoi(v) : 0;
@@ -108,14 +115,15 @@ static void link_start(int autorun) {
     unlink(LINK_STATE);
     lk.state[0] = lk.code[0] = lk.shown[0] = 0;
     lk.paired = lk.item = lk.of = 0;
-    lk.ui[0] = 0;
+    lk.ui[0] = lk.install[0] = lk.fw_taken[0] = lk.declined[0] = 0;
+    lk.fw_stage = 0;
     char firmware[48];
     tk_snprintf(firmware, sizeof firmware, "Tether %s", Q2POD_VERSION);
     int pid = fork();
     if (!pid) {
         child_oom_first();
-        execl(Q2LINK, Q2LINK, "--name", "Shanling Q2", "--firmware", firmware,
-              autorun ? "--auto" : (char *)0, (char *)0);
+        execl(Q2LINK, Q2LINK, "--name", "Shanling Q2", "--firmware", firmware, "--version",
+              Q2POD_ID, autorun ? "--auto" : (char *)0, (char *)0);
         child_exit(127);
     }
     lk.pid = pid > 0 ? pid : 0;
@@ -186,13 +194,13 @@ static void link_auto(void) {
     link_start(1);
 }
 
-/* LINK_UI: the battery, charging and the player, written when they change */
+/* LINK_UI: the battery, charging, the player and an install's refusal, written when they change */
 static void link_ui_write(void) {
     char ui[sizeof lk.ui];
     int charging = (unsigned)I(g_power_chargestate, 0) - 1 < 2;
     int busy = library_scanning() || navigator_window_is_exist("updatemusic_dialog");
-    tk_snprintf(ui, sizeof ui, "battery=%d\ncharging=%d\nplaying=%d\nbusy=%d\n",
-                I(g_power_capacity, 0), charging, mclGetPlayStatus() == 2, busy);
+    tk_snprintf(ui, sizeof ui, "battery=%d\ncharging=%d\nplaying=%d\nbusy=%d\ndeclined=%s\n",
+                I(g_power_capacity, 0), charging, mclGetPlayStatus() == 2, busy, lk.declined);
     if (!tk_strcmp(ui, lk.ui)) return;
     if (blob_io(LINK_UI, LINK_UI ".tmp", ui, strlen(ui), 1))
         tk_snprintf(lk.ui, sizeof lk.ui, "%s", ui);
@@ -226,6 +234,55 @@ static void link_ask(void) {
     lk.asking = 0;
     if (answer != 10 && answer != 0 && link_running() && !tk_strcmp(lk.code, lk.shown))
         chapter_kill(lk.pid, LINK_SIGUSR1);
+}
+
+/* A desktop's firmware install (q2link's install=, POST /v1/firmware/install, the tar on the card
+ * already), once the Q2 is usable and no dialog is up or animating: Quick Settings closed first, as
+ * for a pairing, then System Update's page opened, and on it stock's TF card update (fwupdate_tf,
+ * what its first row's press runs): its confirm is modal, so it returns at Cancel, or at OK after
+ * its own checks (the battery, the card's update.tar, the version) refused with a message, or once
+ * they passed and it opened checkfw_dialog, which flashes. Without that dialog up within
+ * LINK_FW_WAIT_MS (or once it closed without the restart), or with the page gone before its
+ * confirm, the install was declined: its seq into LINK_UI for q2link. Its modal loops poll here
+ * again (installing). */
+static void link_install(void) {
+    widget_t *top = window_manager_get_top_window(window_manager());
+    const char *name = top ? widget_get_prop_str(top, "name", "") : "";
+    if (lk.installing) return;
+    if (lk.fw_stage >= 2) { /* checkfw_dialog up soon after (3 while it stays), else declined */
+        int flashing = navigator_window_is_exist("checkfw_dialog");
+        if (flashing)
+            lk.fw_stage = 3;
+        else if (lk.fw_stage == 3 || time_now_ms() - lk.fw_at >= LINK_FW_WAIT_MS) {
+            lk.fw_stage = 0;
+            tk_snprintf(lk.declined, sizeof lk.declined, "%s", lk.fw_taken);
+        }
+        return;
+    }
+    if (!lk.install[0] || !tk_strcmp(lk.install, lk.fw_taken)) return;
+    if (!tk_strcmp(name, "statusbar_dialog")) {
+        dialog_quit(top, 0);
+        return;
+    }
+    if (!usable() || window_manager_is_animating(window_manager()) || strstr(name, "_dialog"))
+        return;
+    if (tk_strcmp(name, LINK_FW_PAGE)) {
+        if (lk.fw_stage) { /* left before its confirm came */
+            lk.fw_stage = 0;
+            tk_snprintf(lk.fw_taken, sizeof lk.fw_taken, "%s", lk.install);
+            tk_snprintf(lk.declined, sizeof lk.declined, "%s", lk.install);
+            return;
+        }
+        lk.fw_stage = 1;
+        navigator_to("systemset/" LINK_FW_PAGE);
+        return;
+    }
+    tk_snprintf(lk.fw_taken, sizeof lk.fw_taken, "%s", lk.install);
+    lk.installing = 1;
+    fwupdate_tf();
+    lk.installing = 0;
+    lk.fw_stage = 2;
+    lk.fw_at = time_now_ms();
 }
 
 /* The removed files' songs out of songtable, as many to a statement as fit: lines is the commit's,
@@ -405,8 +462,8 @@ void link_card_mounted(void) {
     lk.usb = pid > 0 ? pid : 0;
 }
 
-/* power_poll's: q2link's end noticed, its state read, LINK_UI written, a pairing asked (and its
- * confirm closed once the pairing or the link is over) */
+/* power_poll's: q2link's end noticed, its state read, a firmware install begun, LINK_UI written, a
+ * pairing asked (and its confirm closed once the pairing or the link is over) */
 void link_poll(void) {
     unsigned ms = time_now_ms();
     if (lk.polled && ms - lk.polled < LINK_POLL_MS) return;
@@ -426,6 +483,7 @@ void link_poll(void) {
     }
     if (link_running()) {
         link_read();
+        link_install();
         link_ui_write();
     }
     link_ask();

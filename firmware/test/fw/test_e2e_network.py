@@ -967,6 +967,124 @@ def test_a_worker_done_before_pthread_create_returns_is_still_reported(w):
     assert w.card.files[TAR] == UPDATE_TAR and ('fwupdate_tf',) in w.log
 
 
+# A desktop's firmware install over the Tether link (link_ui.c link_install)
+
+LINK_STATE, LINK_UI = '/tmp/q2link.state', '/tmp/q2link.ui'
+
+
+class Link:
+    """q2link as demo runs it: forked by the Sync tile and running, its state file what it says (open and read, as
+    link_read reads it), demo's LINK_UI what demo answers; System Update's page opened by navigator_to, stock's TF
+    card update a mock (ok: past its confirm and checks, it opens checkfw_dialog, which flashes)."""
+    def __init__(self, w, top=None):
+        self.w, self.fds, self.ok = w, {}, False
+        w.byte('g_backlight_status', 1)
+        w.mock('fw_fork', lambda *_: 4242)
+        w.mock('fw_waitpid', lambda *_: 0)  # running
+        w.mock('fw_open', self.open)
+        w.mock('fw_read', self.read)
+        w.mock('fw_close', lambda fd, *_: self.fds.pop(fd, None) and 0)
+        w.mock('window_manager_is_animating', lambda *_: 0)
+        w.mock('navigator_to', lambda name, *_: w.ui.new(0, 'window', s(name).rsplit('/', 1)[-1]) and 0)
+        w.mock('dialog_quit', lambda win, *_: w.ui.destroy(win) or 0)
+        w.mock('fwupdate_tf', self.tf)
+        w.mock('navigator_window_is_exist', lambda name, *_: any(w.ui.get(p).name == s(name) for p in w.ui.windows()))
+        self.home = w.ui.new(0, 'window', 'home_page')
+        if top:
+            w.ui.new(0, 'window', top)
+        w.fn('link_toggle', None)()
+        assert w.fn('link_running', C.c_int)() == 1
+
+    def open(self, path, flags, *_):
+        if s(path) not in self.w.card.files:
+            return -1
+        fd = 40 + len(self.fds)
+        self.fds[fd] = [self.w.card.files[s(path)], 0]
+        return fd
+
+    def read(self, fd, out, n, *_):
+        data, at = self.fds[fd]
+        piece = data[at:at + n]
+        C.memmove(out, piece, len(piece))
+        self.fds[fd][1] += len(piece)
+        return len(piece)
+
+    def tf(self, *_):
+        self.w.log.append(('fwupdate_tf', self.w.ui.get(self.w.ui.top()).name))
+        if self.ok:
+            self.w.ui.new(0, 'window', 'checkfw_dialog')
+        return 0
+
+    def says(self, state):
+        self.w.card.put(LINK_STATE, state.encode())
+
+    def poll(self):
+        self.w.clock.sleep(600)  # link_poll's LINK_POLL_MS apart
+        self.w.fn('link_poll', None)()
+
+    def declined(self):
+        return dict(line.split('=', 1) for line in self.w.card.files[LINK_UI].decode().splitlines())['declined']
+
+    def tfs(self):
+        return [e for e in self.w.log if e[0] == 'fwupdate_tf']
+
+
+def test_a_desktop_s_install_opens_system_update_and_its_cancel_is_told_to_q2link(w):
+    link = Link(w)
+    link.says('state=paired\npaired=1\n')
+    link.poll()
+    assert link.declined() == '' and not link.tfs()
+    link.says('state=paired\npaired=1\ninstall=1\n')
+    link.poll()
+    assert w.ui.get(w.ui.top()).name == 'fwupdate_page' and not link.tfs()
+    link.poll()  # on System Update's page: stock's TF card update, its confirm modal; Cancel
+    assert link.tfs() == [('fwupdate_tf', 'fwupdate_page')] and link.declined() == ''
+    for _ in range(3): link.poll()
+    assert link.declined() == ''  # its checkfw_dialog may come yet
+    link.poll()  # none 2 s on: declined
+    assert link.declined() == '1'
+    link.poll()
+    assert len(link.tfs()) == 1  # asked once
+    link.says('state=paired\npaired=1\ninstall=2\n')  # asked again: the page is open already
+    link.poll()
+    assert len(link.tfs()) == 2 and len(w.ui.windows()) == 2  # Home and System Update
+    for _ in range(4): link.poll()
+    assert link.declined() == '2'
+
+
+def test_a_desktop_s_install_ok_d_flashes_and_a_flash_that_gives_up_is_declined(w):
+    link = Link(w)
+    link.ok = True
+    link.says('state=paired\npaired=1\ninstall=1\n')
+    for _ in range(8): link.poll()
+    assert len(link.tfs()) == 1 and link.declined() == ''  # checkfw_dialog up: flashing
+    w.ui.destroy(w.ui.top())  # closed without the restart
+    link.poll()
+    assert link.declined() == '1'
+
+
+def test_a_desktop_s_install_closes_quick_settings_first_and_waits_for_a_dialog(w):
+    link = Link(w, top='statusbar_dialog')
+    link.says('state=paired\npaired=1\ninstall=1\n')
+    link.poll()
+    assert w.calls('dialog_quit') and not w.calls('navigator_to')
+    confirm = w.ui.new(0, 'window', 'confirminfo_dialog')  # a pairing's, say
+    link.poll()
+    assert not w.calls('navigator_to')
+    w.ui.destroy(confirm)
+    w.byte('g_backlight_status', 0)  # the screen off: not usable
+    link.poll()
+    assert not w.calls('navigator_to')
+    w.byte('g_backlight_status', 1)
+    link.poll()
+    assert len(w.calls('navigator_to')) == 1
+    w.ui.back()  # Return before stock's confirm came: declined, not opened again
+    link.poll()
+    assert link.declined() == '1' and not link.tfs()
+    link.poll()
+    assert len(w.calls('navigator_to')) == 1
+
+
 # Q2 Shelf: Library's App Store
 
 LIST_URL = 'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list'
