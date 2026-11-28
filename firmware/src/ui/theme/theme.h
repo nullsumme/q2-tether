@@ -247,6 +247,7 @@ typedef struct {
     unsigned char art_every; /* list.art's columns on a row of the pitch too (compact_row_layout) */
     unsigned char album_head; /* an album's songs under a card, rows numbered (album_page.c) */
     unsigned char np_column;  /* Now Playing's details painted beside the cover (np_column.c) */
+    unsigned char pod_pages;  /* Podcasts' own shows and episodes pages (podcasts.c) */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

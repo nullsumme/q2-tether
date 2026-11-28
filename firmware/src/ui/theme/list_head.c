@@ -55,7 +55,7 @@ void list_head(widget_t *w, canvas_t *canvas) {
     if (parent == wm) { /* a window, its toolbar hidden */
         win = w;
         nav = widget_lookup(w, "view_navbar", 0);
-        if (!nav || widget_get_visible(nav)) return;
+        if (nav ? widget_get_visible(nav) : !widget_get_prop_int(w, LIST_HEAD_PAGE, 0)) return;
     } else if (parent && P(parent, W_PARENT) == wm &&
                !tk_strcmp(widget_get_prop_str(w, "name", ""), "view_navbar")) {
         win = parent; /* the toolbar it keeps, the header's height */

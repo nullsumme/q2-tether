@@ -7,19 +7,19 @@
  * and binds every row. */
 #include "ui/core/navigation.h"
 
-#define CARD_H 96  /* the head card's row */
-#define TRACK_H 46 /* a song's row */
-#define ROW_IN 6   /* a row's box, px in from the screen's sides (list.selection) */
-#define NUM_X 16   /* the number's column: the box's 10 px padding in, NUM_W wide */
+#define CARD_H HEAD_CARD_H /* the head card's row */
+#define TRACK_H 46         /* a song's row */
+#define ROW_IN 6           /* a row's box, px in from the screen's sides (list.selection) */
+#define NUM_X 16           /* the number's column: the box's 10 px padding in, NUM_W wide */
 #define NUM_W 22
 #define NUM_PX 13
 #define GAP 12                        /* between a row's number, title and length */
 #define TITLE_X (NUM_X + NUM_W + GAP) /* 50 */
 #define TAIL_END (375 - ROW_IN - 14)  /* the length's right edge, the box's 14 px padding in */
 #define LEN_ROOM 36                   /* what the title leaves the length: "59:59" at 13 px */
-#define COVER 72                      /* the card's cover, COVER_X in, rounded COVER_R */
-#define COVER_X (ROW_IN + 8)
-#define COVER_R 7
+#define COVER HEAD_COVER              /* the card's cover, COVER_X in, rounded COVER_R */
+#define COVER_X HEAD_COVER_X
+#define COVER_R HEAD_COVER_R
 #define TEXT_X (COVER_X + COVER + 14) /* the card's lines, to TAIL_END */
 #define NAME_PX 17                    /* the name, 600, a line of NAME_LH, two at most */
 #define NAME_LH 20
@@ -257,23 +257,11 @@ static void card_meta(char *to, unsigned size, void *songs) {
                     rate);
 }
 
-/* The card, from the list's ground, scrolled with the rows */
-static void card_paint(canvas_t *canvas) {
-    void *songs = album_songs();
-    int top = -I(al.view, SCROLL_Y), light = ipod_light();
-    if (!songs || !deque_size(songs) || top + CARD_H <= 0) return;
-    void *first = deque_at(songs, 0), *a = st.album ? deque_at(st.album, 0) : 0;
-    /* the Albums row it was opened from, Cover Flow's key, when it is this album's */
-    void *keyed = a && tag(a, REC_ALBUM) && tag(first, REC_ALBUM) &&
-                          !strcasecmp(P(a, REC_ALBUM), P(first, REC_ALBUM))
-                      ? a
-                      : first;
-    coverflow_cover_paint(canvas, album_key(keyed), COVER_X, top + (CARD_H - COVER) / 2, COVER,
-                          COVER_R, flat_page());
-    const char *name = tag(first, REC_ALBUM) ?: tr("Unknown Album"),
-               *by = tag(first, REC_ALBUM_ARTIST) ?: tag(first, REC_ARTIST);
-    char meta[96];
-    card_meta(meta, sizeof meta, songs);
+/* A head card's lines (shared with podcasts.c's show): name, 17 px 600, on up to two lines, by in
+ * 14 px t2 and meta in 12 px t3, each left out when empty, centred in the card at top, from
+ * TEXT_X to TAIL_END */
+void head_card_text(canvas_t *canvas, int top, const char *name, const char *by, const char *meta) {
+    int light = ipod_light();
     unsigned s[160], n = wide_text(s, 160, name), w = TAIL_END - TEXT_X, cut = n;
     /* the name's first line: as much as fits, broken after a space when one is there */
     canvas_set_font(canvas, "bold", NAME_PX);
@@ -305,6 +293,25 @@ static void card_paint(canvas_t *canvas) {
     if (*meta)
         al_text(canvas, (const char *)0, s, wide_text(s, 160, meta), TEXT_X, y + LINE_GAP, (int)w,
                 META_LH, META_PX, al_t3[light], 0);
+}
+
+/* The card, from the list's ground, scrolled with the rows */
+static void card_paint(canvas_t *canvas) {
+    void *songs = album_songs();
+    int top = -I(al.view, SCROLL_Y);
+    if (!songs || !deque_size(songs) || top + CARD_H <= 0) return;
+    void *first = deque_at(songs, 0), *a = st.album ? deque_at(st.album, 0) : 0;
+    /* the Albums row it was opened from, Cover Flow's key, when it is this album's */
+    void *keyed = a && tag(a, REC_ALBUM) && tag(first, REC_ALBUM) &&
+                          !strcasecmp(P(a, REC_ALBUM), P(first, REC_ALBUM))
+                      ? a
+                      : first;
+    coverflow_cover_paint(canvas, album_key(keyed), COVER_X, top + (CARD_H - COVER) / 2, COVER,
+                          COVER_R, flat_page());
+    char meta[96];
+    card_meta(meta, sizeof meta, songs);
+    head_card_text(canvas, top, tag(first, REC_ALBUM) ?: tr("Unknown Album"),
+                   tag(first, REC_ALBUM_ARTIST) ?: tag(first, REC_ARTIST), meta);
 }
 
 /* From ringnav_paint_bg: the card from the album list's ground, a row's number and length from

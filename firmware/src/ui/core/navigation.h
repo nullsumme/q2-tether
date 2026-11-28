@@ -728,6 +728,25 @@ unsigned album_key(void *r);
 int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t *list, int over);
 void hold_sheet_row(widget_t *w, canvas_t *canvas);
 unsigned hold_sheet_sel(widget_t *w, rect_t *r, int *radius);
+/* album_page.c's head card, shared with podcasts.c: HEAD_CARD_H high, its cover HEAD_COVER square
+ * HEAD_COVER_X in, rounded HEAD_COVER_R, then its lines (head_card_text) */
+#define HEAD_CARD_H 96
+#define HEAD_COVER 72
+#define HEAD_COVER_X 14
+#define HEAD_COVER_R 7
+void head_card_text(canvas_t *canvas, int top, const char *name, const char *by, const char *meta);
+
+/* podcasts.c: list.podcasts.pages' shows (media_click), its rows' and card's marks
+ * (ringnav_paint_bg) and a show's episodes for the hold menu (queue_menu.c page_tracks) */
+void podcasts_open(const char *root);
+void podcasts_paint(widget_t *w, canvas_t *canvas);
+void *podcasts_tracks(widget_t *page);
+int resume_place(const char *path); /* navigation.c: a file's saved place, 0 none */
+/* coverflow.c: a picture rounded into transparency (bitmap_destroy), 0 none; a card icon at px */
+void *cover_tile(const char *url, int side, int R);
+void cover_icon(canvas_t *canvas, const char *icon, int cx, int cy, int px);
+/* A payload window list_head heads as a stock list page whose toolbar hides (podcasts.c) */
+#define LIST_HEAD_PAGE "_list_head"
 
 /* window_split.c: a theme's anim="split", given to stock's window animator factory (motion_hint) */
 void window_split_register(void);

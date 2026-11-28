@@ -37,6 +37,8 @@
 { "apps_page", CTX_DYNAMIC, 0 },       /* runtime window (src/ui/system/netupdate.c) */
 { "tidal_downloads", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/library/library_lists.c) */
 { "app_songs", CTX_DYNAMIC, 0 },       /* runtime window (src/ui/library/library_lists.c) */
+{ "podcasts_page", CTX_DYNAMIC, 0 },   /* runtime window (src/ui/library/podcasts.c) */
+{ "podshow_page", CTX_DYNAMIC, 0 },    /* runtime window (src/ui/library/podcasts.c) */
 { "addon_page", CTX_DYNAMIC, 0 },      /* runtime window (src/ui/apps/addon.c) */
 { "battery_page", CTX_DYNAMIC, 0 },    /* runtime window (src/ui/system/battery.c) */
 { "album_page", CTX_LOCAL, 0 },

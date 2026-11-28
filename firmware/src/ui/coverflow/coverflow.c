@@ -5037,6 +5037,23 @@ static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int li
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
+/* A corner texel i, j in from a square's corner rounded R: its share inside the arc, of 16 (sampled
+ * 4 x 4) */
+static unsigned corner_in(int R, int i, int j) {
+    unsigned in = 0;
+    for (int b = 0; b < 4; ++b)
+        for (int a = 0; a < 4; ++a) {
+            float dx = R - i - (a + .5f) / 4, dy = R - j - (b + .5f) / 4;
+            in += dx * dx + dy * dy <= R * R;
+        }
+    return in;
+}
+/* That texel in each corner of d, side texels square, pitch a row */
+static void corner_texels(unsigned *c[4], unsigned *d, int pitch, int side, int i, int j) {
+    c[0] = d + j * pitch + i, c[1] = d + j * pitch + side - 1 - i;
+    c[2] = d + (side - 1 - j) * pitch + i, c[3] = d + (side - 1 - j) * pitch + side - 1 - i;
+}
+
 /* album_page.c's head card and the hold sheet's head (queue_menu.c): the album of key's Cover Flow
  * cover, side px square at x, y, its corners rounded R onto ground; a missing cover's tile with the
  * note. The picture is made once a key and kept, one for each of two sizes. */
@@ -5062,15 +5079,8 @@ void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int sid
         if (!q->have) card_fill(d, pitch, side, side, card_none[light]);
         for (int j = 0; j < R; ++j) /* each corner texel toward the ground by its share outside */
             for (int i = 0; i < R; ++i) {
-                unsigned in = 0;
-                for (int b = 0; b < 4; ++b)
-                    for (int a = 0; a < 4; ++a) {
-                        float dx = R - i - (a + .5f) / 4, dy = R - j - (b + .5f) / 4;
-                        in += dx * dx + dy * dy <= R * R;
-                    }
-                unsigned *c[4] = { d + j * pitch + i, d + j * pitch + side - 1 - i,
-                                   d + (side - 1 - j) * pitch + i,
-                                   d + (side - 1 - j) * pitch + side - 1 - i };
+                unsigned in = corner_in(R, i, j), *c[4];
+                corner_texels(c, d, pitch, side, i, j);
                 for (int k = 0; k < 4; ++k) *c[k] = lerp(RGBA(ground), *c[k], in * 16);
             }
         bitmap_unlock_buffer(q->frame);
@@ -5079,6 +5089,36 @@ void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int sid
     int src[4] = { 0, 0, side, side }, dst[4] = { x, y, side, side };
     if (q->frame && q->at == at) canvas_draw_image(canvas, q->frame, src, dst);
     if (!q->have) card_icon(canvas, "songs", x + side / 2, y + side / 2, light);
+}
+
+/* podcasts.c's covers: the picture at url (file://), side px square, its corners rounded R into
+ * transparency, so it lies on any ground: a bitmap of its own (bitmap_destroy), 0 when it doesn't
+ * load. */
+void *cover_tile(const char *url, int side, int R) {
+    void *b = bitmap_create_ex((unsigned)side, (unsigned)side, (unsigned)side * 4, 1);
+    unsigned *d = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : 0;
+    int pitch = d ? (int)(bitmap_get_line_length(b) / 4) : 0,
+        ok = d && card_cover(d, pitch, url, side, 0);
+    for (int j = 0; ok && j < R; ++j)
+        for (int i = 0; i < R; ++i) {
+            unsigned in = corner_in(R, i, j), *c[4];
+            corner_texels(c, d, pitch, side, i, j);
+            for (int k = 0; k < 4; ++k)
+                *c[k] = (*c[k] & 0xffffffu) | (in < 16 ? in * 16 : 255u) << 24;
+        }
+    if (d) bitmap_unlock_buffer(b);
+    if (b && !ok) bitmap_destroy(b), b = 0;
+    return b;
+}
+/* A card icon (tools/art.py CARD_ICONS) px square, its middle at cx, cy, in the half's ink */
+void cover_icon(canvas_t *canvas, const char *icon, int cx, int cy, int px) {
+    unsigned bitmap[64]; /* bitmap_t */
+    char art[40];
+    tk_snprintf(art, sizeof art, FLAT_ART "card_%s%s", icon, ipod_light() ? "_l" : "");
+    if (widget_load_image(home.art, art, bitmap)) return;
+    int src[4] = { 0, 0, (int)bitmap[0], (int)bitmap[1] },
+        dst[4] = { cx - px / 2, cy - px / 2, px, px };
+    canvas_draw_image(canvas, bitmap, src, dst);
 }
 
 /* Now Playing's progress, px of CARD_W - 2 x CARD_PAD */

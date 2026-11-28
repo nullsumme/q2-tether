@@ -178,6 +178,7 @@ SCHEMA = {k.path: k for k in (
     key('list.art.every', 'art_every', 'bool'),  # list.art's columns on a row of the set's pitch too, not only a taller one  # the Library's icons small tiles, its counts after the names (home.c library_look)
     key('list.album.head', 'album_head', 'bool'),  # an album's songs: a cover card heading them, numbered rows with lengths (album_page.c)
     key('playing.column.flat', 'np_column', 'bool'),  # Now Playing's details a painted column beside the cover, Up next a card (np_column.c)
+    key('list.podcasts.pages', 'pod_pages', 'bool'),  # Podcasts as its own shows and episodes pages, not Folder's browser (podcasts.c)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),

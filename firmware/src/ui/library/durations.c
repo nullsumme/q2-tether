@@ -270,12 +270,16 @@ void durations_scanned(void) {
 static int duration_row(void *ctx, int n, char **v, char **c) {
     return !duration_job(v[0]); /* nonzero: sqlite3_exec stops */
 }
-/* The library's paths, in one read inside the closing update dialog, so its new songs are known
- * as it goes; any failure drops them all. */
+/* The library's paths, and the Podcasts folder's episodes (podcasts.c shows their lengths), in one
+ * read inside the closing update dialog, so its new songs are known as it goes; any failure drops
+ * them all. ponytail: Long Songs' pass is music alone, so it drops the episodes' lengths until the
+ * next update's pass. */
 static void duration_library(void) {
     ds.pass = library_gen + 1; /* a later scan meanwhile is due again */
     duration_read();
-    if (!era_sql("select fileurl from songtable where " MUSIC_WHERE, duration_row, 0))
+    if (!era_sql("select fileurl from songtable where (" MUSIC_WHERE
+                 ") or fileurl like '/mnt/mmc/podcasts/%'",
+                 duration_row, 0))
         duration_jobs_free();
 }
 

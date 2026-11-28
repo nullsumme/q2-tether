@@ -63,12 +63,12 @@ enum {
 /* Everything a row's tracks are resolved from; a change while the menu is open cancels it. */
 static unsigned browse_hash(void) { return local_hash(hash_bytes(FNV_SEED, g_folder_path, 1024)); }
 
-/* Coverflow's or Most Played's tracks, when page is theirs. */
+/* Coverflow's, Most Played's or a podcast show's tracks, when page is theirs. */
 static void *page_tracks(widget_t *page) {
     return !page                ? (void *)0
            : page == st.mp_page ? st.mp_list
            : page == st.rt_page ? st.rt_list
-                                : coverflow_tracks(page);
+           : podcasts_tracks(page) ?: coverflow_tracks(page);
 }
 
 /* The page whose row the menu is for: the one it opened over while it or its Add to Playlist

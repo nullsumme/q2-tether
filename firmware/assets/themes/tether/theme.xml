@@ -53,6 +53,9 @@
     <!-- an album's songs: its cover, name, artist and a line of counts in a 96 px card heading them, each song a 46 px
          row of its number, title and length; the playing one's number an accent EQ mark and its title in the accent -->
     <element name="album" head="1"/>
+    <!-- Podcasts: a page of the card's shows, each a 56 px row of its cover, name and episodes, and a show's page under
+         the album's card, its episodes newest first, a started one ringed with its time left and a progress line -->
+    <element name="podcasts" pages="1"/>
   </view>
   <view name="settings"><element name="rows" top="36"/></view>
   <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper) inset from the panel's edges, the

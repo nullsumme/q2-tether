@@ -5518,6 +5518,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     album_paint(w, canvas);
     np_column_paint(w, canvas);
     hold_sheet_row(w, canvas);
+    podcasts_paint(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {
@@ -7898,6 +7899,10 @@ static int spot_at(unsigned key) {
         if (st.spots[i].key == key) return st.spots[i].sec;
     return 0;
 }
+/* A whole file's saved place, as its next start resumes it (podcasts.c's episodes): 0 for none */
+int resume_place(const char *path) {
+    return path ? spot_at(fnv(FNV_SEED, (const unsigned char *)path)) : 0;
+}
 
 /* The play counts read in (blob_load), 0 while unread; fails counts a save's failed reads. */
 int plays_load(unsigned *fails) {
@@ -8231,6 +8236,8 @@ int media_click(void *ctx, event_t *event) {
         toast(t);
     } else if (kind == PHOTOS)
         photos_open(root);
+    else if (kind == PODCASTS && theme()->pod_pages)
+        podcasts_open(root); /* the theme's own pages (podcasts.c) */
     else {
         memcpy(st.media_root, root, sizeof root);
         st.media_open = 1;
