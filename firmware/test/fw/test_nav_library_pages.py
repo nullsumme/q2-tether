@@ -3144,6 +3144,7 @@ def test_library_count_is_the_query_s_number(fw):
 # Podcasts and Audiobooks: Folder view at the card's folder.
 def test_a_media_row_opens_folder_view_at_its_folder(fw, ui, st):
     Disk(fw, folders=['/mnt/mmc/PODCASTS', '/mnt/mmc/Music'])
+    Config(fw, THEME=b'0')  # Tether opens its own Podcasts pages
     call(fw, 'media_click', 1)
     assert ui.went == ['folder_page'] and st('media_root', C.c_char * 32).value == b'/mnt/mmc/PODCASTS'
 
@@ -3160,6 +3161,62 @@ def test_photos_opens_its_own_page(fw, ui):
     fw.mock('fw_pthread_create', lambda *_: 0)
     call(fw, 'media_click', 3)
     assert ui.name[ui.top()] == 'photos_page' and not ui.went
+
+
+# Tether's Podcasts (podcasts.c, list.podcasts.pages): a page of the card's shows, then a show's episodes.
+PODS = b'/mnt/mmc/Podcasts'
+POD_SONGS = {PODS + b'/Show B/001 First.m4a': 100, PODS + b'/Show B/010 Tenth.m4a': 150,
+             PODS + b'/Show B/002 Second.m4a': 200, PODS + b'/Show A/Intro.m4a': 300, PODS + b'/Empty/notes.txt': 1}
+
+
+class PodCard(Card):
+    """Card whose folders list each name below them once, as opendir does, the library holding none of it."""
+    def __init__(self, fw, ui, song, songs):
+        super().__init__(fw, ui, song, songs)
+        fw.mock('stock_dbquery_trampoline', lambda *_: 0)
+
+    def opendir(self, path, *_):
+        path = C.string_at(path).decode()
+        names = sorted({p[len(path) + 1:].split('/')[0] for p in self.files if p.startswith(path + '/')})
+        handle = 0x3100 + len(self.ents) + 16 * len(self.dirs)
+        self.dirs[handle] = names
+        return handle if names else 0
+
+
+def podcasts(fw, ui, song):
+    card = PodCard(fw, ui, song, POD_SONGS)
+    Config(fw, THEME=b'4')
+    call(fw, 'media_click', 1)
+    return card, ui.top()
+
+
+def test_tether_s_podcasts_list_the_shows_with_their_episodes(fw, ui, song):
+    card, page = podcasts(fw, ui, song)
+    assert ui.name[page] == 'podcasts_page' and not ui.went and 'Podcasts' in ui.text.values()
+    assert ui.rows(page) == [('Show A', '1 episode'), ('Show B', '3 episodes')]  # by name; Empty holds no songs
+    assert [ui.image[k] for k in ui.kids[ui.kids[ui.view(page)][0]] if k in ui.image] == ['list_into']
+
+
+def test_a_show_lists_its_episodes_newest_first_under_its_card(fw, ui, song):
+    card, shows = podcasts(fw, ui, song)
+    ui.click(shows, 1)
+    page = ui.top()
+    assert ui.name[page] == 'podshow_page' and 'Show B' in ui.text.values()
+    assert ui.rows(page) == [(None, None), ('Tenth', '#10'), ('Second', '#2'), ('First', '#1')]
+    paths = [p for p in POD_SONGS if b'/Show B/' in p]
+    tracks = fw.fn('podcasts_tracks', C.c_void_p, C.c_void_p)(page)  # the hold menu's, as the rows list them
+    assert card.paths(ui.deques[tracks]) == sorted(paths, reverse=True)
+    ui.click(page, 2)  # Second: the show plays oldest first, from it
+    (queue, at, cls), = ui.played
+    assert card.paths(queue) == sorted(paths) and at == 1 and cls == LIBRARY
+
+
+def test_an_episode_gone_from_the_card_does_not_play(fw, ui, song):
+    card, shows = podcasts(fw, ui, song)
+    ui.click(shows, 1)
+    del card.files['/mnt/mmc/Podcasts/Show B/002 Second.m4a']
+    ui.click(ui.top(), 2)
+    assert ui.toasts == ["It isn't on the card any more"] and not ui.played
 
 
 class Folder:
@@ -3228,6 +3285,7 @@ def test_go_to_folder_opens_folder_view_there_once(fw, ui, st):
 
 def test_back_below_the_root_is_stock_s(fw, ui, st):
     Disk(fw, {'/tmp/mmc_add': b''}, folders=['/mnt/mmc/Podcasts'])
+    Config(fw, THEME=b'0')
     folder = Folder(fw, ui)
     call(fw, 'media_click', 1)
     folder.open()

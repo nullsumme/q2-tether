@@ -370,6 +370,14 @@ def test_an_update_reads_paths_in_one_go_then_measures_once_its_dialog_is_gone(f
     assert len(up.probe.threads) == 1 and len(up.toasts) == 1  # one pass, one message an update
 
 
+def test_an_update_measures_the_podcasts_folder_s_episodes_too(fw, tmp_path, song):
+    """Tether's Podcasts pages show their lengths; audiobooks stay out, as the Library's music leaves them."""
+    paths = [b'/m/a.flac', b'/mnt/mmc/Podcasts/Show/001 First.m4a', b'/mnt/mmc/Audiobooks/Book/1.mp3']
+    up = Update(fw, tmp_path, paths)
+    up.measure()
+    assert [seconds(fw, song(p)) for p in paths] == [225, 225, -1]
+
+
 def test_the_toast_s_own_poll_finds_the_pass_running(fw, tmp_path):
     up = Update(fw, tmp_path, [b'/m/a'])
     def toast(name, ctx, *_):
