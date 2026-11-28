@@ -1,43 +1,135 @@
 <script lang="ts">
-  // Placeholder screen: proves the Tauri bridge works. The real UI is built on docs/app-api.md.
-  import { invoke } from "@tauri-apps/api/core";
+  // The window: the current page over the player bar, the pairing sheet, dialogs and toasts.
+  import "./app.css";
+  import { onMount } from "svelte";
+  import { app } from "./lib/app.svelte";
+  import { typing } from "./lib/keys";
+  import { nav } from "./lib/nav.svelte";
+  import { now } from "./lib/nowplaying.svelte";
+  import ConfirmDialog from "./components/ConfirmDialog.svelte";
+  import PairSheet from "./components/PairSheet.svelte";
+  import PlayerBar from "./components/PlayerBar.svelte";
+  import Spinner from "./components/Spinner.svelte";
+  import TitleBar from "./components/TitleBar.svelte";
+  import Toast from "./components/Toast.svelte";
+  import Album from "./views/Album.svelte";
+  import Albums from "./views/Albums.svelte";
+  import Artists from "./views/Artists.svelte";
+  import Device from "./views/Device.svelte";
+  import Folders from "./views/Folders.svelte";
+  import NowPlaying from "./views/NowPlaying.svelte";
+  import Playlists from "./views/Playlists.svelte";
+  import Podcasts from "./views/Podcasts.svelte";
+  import Songs from "./views/Songs.svelte";
+  import Welcome from "./views/Welcome.svelte";
 
-  let info = $state<{ version: string; data_dir: string } | null>(null);
-  let error = $state("");
+  onMount(() => {
+    void app.init();
+    void now.init();
+  });
 
-  invoke<{ version: string; data_dir: string }>("app_info")
-    .then((i) => (info = i))
-    .catch((e) => (error = String(e)));
-</script>
-
-<main>
-  <h1>Tether Companion</h1>
-  {#if info}
-    <p>Core {info.version} · data in <code>{info.data_dir}</code></p>
-  {:else if error}
-    <p class="error">{error}</p>
-  {:else}
-    <p>Starting…</p>
-  {/if}
-</main>
-
-<style>
-  :global(body) {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: #f6f6f4;
-    color: #1d1d1f;
+  let lastFocus = 0;
+  function focused() {
+    // Coming back to the window: look at the Q2s again (at most every 20 s).
+    if (!app.ready || Date.now() - lastFocus < 20_000) return;
+    lastFocus = Date.now();
+    void app.lookForDevices();
   }
-  @media (prefers-color-scheme: dark) {
-    :global(body) {
-      background: #1c1c1e;
-      color: #f2f2f7;
+
+  function keys(e: KeyboardEvent) {
+    if (app.asking) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key === "[") {
+      e.preventDefault();
+      nav.goBack();
+    } else if (mod && e.key === "]") {
+      e.preventDefault();
+      nav.goForward();
+    } else if (mod && e.key === "f") {
+      const field = document.querySelector<HTMLInputElement>('header input[type="search"], header input[type="url"]');
+      if (field) {
+        e.preventDefault();
+        field.focus();
+      }
+    } else if (e.key === " " && !mod && !typing(e)) {
+      // Space plays and pauses, except on a control that Space itself presses.
+      const t = e.target as HTMLElement;
+      if (t.closest("button, a, [role=switch], [role=radio], label") && !t.closest("[data-space-plays], [data-cell]")) return;
+      if (!now.available) return;
+      e.preventDefault();
+      void now.toggle();
+    } else if (e.key === "Escape" && nav.pairing) {
+      nav.pairing = false;
     }
   }
-  main {
-    padding: 48px;
+</script>
+
+<svelte:window onkeydown={keys} onfocus={focused} />
+
+<div class="window">
+  {#if app.fatal}
+    <TitleBar title="Tether" history={false} />
+    <div class="center" role="alert">
+      <h1>Tether couldn't start</h1>
+      <p class="muted">{app.fatal}</p>
+      <button class="btn btn-outline" onclick={() => location.reload()}>Try again</button>
+    </div>
+  {:else if !app.ready}
+    <TitleBar title="Tether" history={false} />
+    <div class="center"><Spinner label="Opening your library" size={22} /></div>
+  {:else if nav.route.name === "welcome"}
+    <Welcome />
+  {:else}
+    {@const r = nav.route}
+    {#if r.name === "albums"}
+      <Albums />
+    {:else if r.name === "album"}
+      <Album id={r.id} />
+    {:else if r.name === "artists"}
+      <Artists id={r.id} />
+    {:else if r.name === "songs"}
+      <Songs />
+    {:else if r.name === "playlists"}
+      <Playlists id={r.id} />
+    {:else if r.name === "folders"}
+      <Folders />
+    {:else if r.name === "podcasts"}
+      <Podcasts id={r.id} />
+    {:else if r.name === "device"}
+      <Device id={r.id} />
+    {:else if r.name === "now"}
+      <NowPlaying />
+    {/if}
+    <PlayerBar />
+  {/if}
+</div>
+
+{#if nav.pairing && app.ready}<PairSheet />{/if}
+<ConfirmDialog />
+<Toast />
+
+<style>
+  .window {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
-  .error {
-    color: #d33;
+  .center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+  }
+  p {
+    margin: 0;
+    max-width: 520px;
   }
 </style>
