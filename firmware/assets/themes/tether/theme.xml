@@ -43,8 +43,9 @@
     <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
              icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"/>
   </view>
-  <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k" -->
-  <view name="playing"><element name="count" format="1"/></view>
+  <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k"; under the album,
+       what plays next -->
+  <view name="playing"><element name="count" format="1"/><element name="next" visible="1"/></view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
   <!-- ... and Quick Settings with Wi-Fi and Bluetooth as wide tiles that say whether they are on, the rest a row of discs -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/><element name="quick" tiles="1"/></view>

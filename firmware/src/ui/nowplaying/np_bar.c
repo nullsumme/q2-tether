@@ -78,6 +78,30 @@ static void np_format(void *r, char *to, int size) {
         tk_snprintf(to, size, "  \xc2\xb7  %s%s%s", ext, *ext && *rate ? " " : "", rate);
 }
 
+/* An Up next theme's line under the album (playing.next.visible): what plays after this track, in
+ * the play order (an advanced shuffle's, else the queue's), quiet, left; empty at the queue's end.
+ * Made at each Now Playing's open, under the album, as wide. */
+#define NP_NEXT_GAP 6
+#define NP_NEXT_H 20
+#define NP_NEXT_PX 14
+static widget_t *np_next __attribute__((section(".scratch")));
+void np_next_attach(void) {
+    np_next = (void *)0;
+    widget_t *album = st.np_album;
+    if (!theme()->np_upnext || !album) return;
+    int x = I(album, W_X), y = I(album, W_Y) + I(album, W_H) + NP_NEXT_GAP, w = I(album, W_W);
+    np_next = label_create(P(album, W_PARENT), x, y, w, NP_NEXT_H);
+    slider_label(np_next, x, y, w, NP_NEXT_H, NP_NEXT_PX, "default");
+    widget_set_prop_str(np_next, "style:normal:text_align_h", "left");
+    text_ink(np_next, 0xff000000u | flat_quiet[ipod_light()], INK_LABEL);
+}
+/* The queue index that plays after at of n, -1 for none. */
+static int np_next_index(unsigned at, unsigned n) {
+    unsigned x;
+    if (playback_listable()) return playback_upcoming(&x, 1) ? (int)x : -1;
+    return at + 1 < n ? (int)at + 1 : -1;
+}
+
 /* Now Playing's "3 of 12", album and remaining time (slider max less value, stock's seconds, so a
  * drag or scrub previews it). Labels are written only when their source changes; 1 when the
  * remaining time was. Classic's times beside the bar refit when the length's class changes: a
@@ -90,7 +114,8 @@ int np_sync(widget_t *top) {
     const char *album = now_tag(r, REC_ALBUM);
     char s[64] = "", tag[32] = "";
     if (r && theme()->np_format) np_format(r, tag, sizeof tag);
-    unsigned pos[2] = { at, n };
+    int next = r && np_next ? np_next_index(at, n) : -1;
+    unsigned pos[3] = { at, n, (unsigned)next };
     unsigned h =
         hash_bytes(fnv(fnv(FNV_SEED, (const unsigned char *)album), (const unsigned char *)tag),
                    (const unsigned char *)pos, sizeof pos);
@@ -102,6 +127,14 @@ int np_sync(widget_t *top) {
         }
         widget_set_text_utf8(st.np_pos, s);
         widget_set_text_utf8(st.np_album, album ? album : "");
+        if (np_next) {
+            void *q = P(mcl_pdeqplaylist, 0);
+            char name[256], line[300] = "";
+            if (next >= 0 && q && (unsigned)next < deque_size(q))
+                tk_snprintf(line, sizeof line, "%s  %s", tr("Up next"),
+                            track_name(name, sizeof name, deque_at(q, (unsigned)next)));
+            widget_set_text_utf8(np_next, line);
+        }
         st.np_off = 0;
         stop_timer(&st.np_marquee); /* the next paint restarts it if the album overflows */
     }

@@ -234,6 +234,7 @@ typedef struct {
     short toast_y, toast_px;  /* the toast's box top and text px; 0: centred (138) and 22 */
     unsigned char hold_sheet; /* the flat hold menu a sheet from the bottom over a dimmed page */
     unsigned char qs_tiles; /* the flat Quick Settings: Wi-Fi and Bluetooth wide tiles, six discs */
+    unsigned char np_upnext; /* Now Playing: "Up next" and the next track's title under the album */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

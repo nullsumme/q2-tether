@@ -4606,6 +4606,7 @@ int ringnav_playing(widget_t *win, void *ctx) {
      * ponytail: inferred, not traced on the device; a 10:00+ track picked from a list still narrows
      * once after the open. Fit from the file's own length at open if that shows. */
     np_fit_due((void *)0);
+    np_next_attach(); /* before np_sync, which writes it */
     np_sync(win);
     visualizer_attach(win);
     return result;

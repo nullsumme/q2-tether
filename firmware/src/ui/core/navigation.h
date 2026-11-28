@@ -528,6 +528,7 @@ int np_beside(void);
 int remain_due(const void *info);
 int np_fit_due(const void *info);
 int np_sync(widget_t *top);
+void np_next_attach(void); /* np_bar.c: an Up next theme's line, made at the page's open */
 void bar_title(widget_t *bar, widget_t *top);
 int home_menu(widget_t *top);           /* Home's page in front (navigation.c) */
 const char *coverflow_home_title(void); /* Home's title (coverflow.c) */
