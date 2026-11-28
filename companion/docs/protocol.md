@@ -246,10 +246,11 @@ this (the members, the model, both MD5s, the version) before it uploads.
    manifest doesn't change, and the answer is `201 {"path": "update.tar", "generation": <unchanged>}`.
 2. `POST /v1/firmware/install` `{"sha256": "<the tar's>"}`. The Q2 reads the card's `update.tar` back and checks its
    hash, its first member (`firmware_v20.info`, model `Shanling Q2`) and its version, then answers
-   `202 {"install": "asked"}` and shows its System Update page with stock's confirmation. Refused: `404 not_found`
+   `202 {"install": "asked"}` and shows its System Update page with stock's confirmation (once its screen is on:
+   a Q2 whose screen is off shows it when the user wakes it; the link stays up meanwhile). Refused: `404 not_found`
    (no `update.tar`, or another hash: upload it again), `422 bad_firmware` (not a Q2 update), `409 same_version`,
-   `409 battery_low` (under 16 % and not charging), `409 busy` (a commit is being applied; `Retry-After`),
-   `503 card_missing`.
+   `409 battery_low` (under 16 % and not charging), `409 busy` (a library scan runs or a commit is being applied;
+   `Retry-After`), `503 card_missing`.
 3. On the Q2's OK the Q2 restarts into its recovery system, flashes (a few minutes) and starts the new firmware: the
    link is gone meanwhile. The desktop tells the user to leave the Q2 alone until it restarts, then waits for it to
    answer `hello` again (the user turns Sync on) and compares `version`. A firmware without the link (Shanling's)
@@ -257,7 +258,8 @@ this (the members, the model, both MD5s, the version) before it uploads.
 
 `GET /v1/firmware` → `{"version": "V044i", "card": {"size": 53346816, "sha256": "…", "version": "V045i"},
 "install": "asked"}`: `card` is the card's `update.tar` as the last upload or install call found it (`null` when
-there is none); `install` is `none`, `asked` (the confirmation is up) or `declined` (the user said Cancel, or the
+there is none, or it changed since); `install` is `none`, `asked` (the confirmation is up or about to be, or
+the Q2 flashes) or `declined` (the user said Cancel, or the
 Q2's own checks refused, e.g. its battery). Desktops poll it every 2 s while they wait for the OK.
 
 ### `DELETE /v1/pair` (signed)
