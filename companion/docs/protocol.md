@@ -35,7 +35,7 @@ file; a change to it changes both. The Q2 side is the `tether-link` helper in th
             "sha256": "9f86d0…", "kind": "music", "added": 1764335400}]}
 ```
 
-`kind` is `music`, `podcast` or `playlist`. `generation` goes up by one with every change; the desktop keeps the last
+`kind` is `music`, `podcast` or `playlist` (an upload's `firmware` is never in the manifest, see Firmware). `generation` goes up by one with every change; the desktop keeps the last
 generation it saw and re-reads the manifest when it differs. The Q2 writes the manifest atomically (temp file, fsync,
 rename).
 
@@ -130,9 +130,11 @@ All paths are under `/v1`. "Signed" calls need the headers above.
 
 ```json
 {"tether": 1, "device_id": "q2-6f1c…", "name": "Pocket", "model": "Shanling Q2",
- "firmware": "Tether 0.4 (V043i)", "paired": false}
+ "firmware": "Tether 1.9.5 dev 44", "version": "V044i", "features": ["firmware"], "paired": false}
 ```
-`paired` is true when the request carries a valid signature.
+`paired` is true when the request carries a valid signature. `version` is the installed firmware's updater identity
+(the second line of its `firmware_v20.info`, see Firmware). `features` lists optional calls this Q2 has; `firmware` is
+the only one so far. Either may be missing on an older Q2 (no Firmware section then).
 
 ### `GET /v1/status` (signed)
 
@@ -225,6 +227,39 @@ and the card's return from USB storage).
 given before changes nothing). The Q2 also mirrors unacknowledged events into `.tether/journal.jsonl` on the card,
 so a USB sync can read them.
 
+### Firmware (signed; `features` has `firmware`)
+
+The desktop installs a firmware on the Q2 the way the Q2 installs one from its card: it puts the firmware's
+`update.tar` at the card's root and starts stock's TF card update, which checks the battery, asks on the Q2's screen
+and flashes. The Q2's own recovery system (separate from the firmware being replaced) does the flashing, as for any
+card update.
+
+An `update.tar` is a tar of exactly `firmware_v20.info`, `recovery-update/`, `recovery-update/xImage` and
+`recovery-update/rootfs.squashfs`. `firmware_v20.info` is `Shanling Q2`, the version (5 characters, e.g. `V044i`,
+or Shanling's `V1.36`), then `<md5>  recovery-update/xImage` and `<md5>  recovery-update/rootfs.squashfs`, a line
+each. Stock's updater refuses a version equal to the installed one (`hello`'s `version`). The desktop checks all of
+this (the members, the model, both MD5s, the version) before it uploads.
+
+1. Upload it as any file (Uploading a file) with `"path": "update.tar", "kind": "firmware"`: that path takes only that
+   kind and that kind only that path. Room is the size twice (stock unpacks it beside itself) and 64 MB more, else
+   `507 no_space`. When the hash matches, the part replaces the card's `update.tar` (whatever was there); the
+   manifest doesn't change, and the answer is `201 {"path": "update.tar", "generation": <unchanged>}`.
+2. `POST /v1/firmware/install` `{"sha256": "<the tar's>"}`. The Q2 reads the card's `update.tar` back and checks its
+   hash, its first member (`firmware_v20.info`, model `Shanling Q2`) and its version, then answers
+   `202 {"install": "asked"}` and shows its System Update page with stock's confirmation. Refused: `404 not_found`
+   (no `update.tar`, or another hash: upload it again), `422 bad_firmware` (not a Q2 update), `409 same_version`,
+   `409 battery_low` (under 16 % and not charging), `409 busy` (a commit is being applied; `Retry-After`),
+   `503 card_missing`.
+3. On the Q2's OK the Q2 restarts into its recovery system, flashes (a few minutes) and starts the new firmware: the
+   link is gone meanwhile. The desktop tells the user to leave the Q2 alone until it restarts, then waits for it to
+   answer `hello` again (the user turns Sync on) and compares `version`. A firmware without the link (Shanling's)
+   never answers again; the desktop says so before it installs one.
+
+`GET /v1/firmware` → `{"version": "V044i", "card": {"size": 53346816, "sha256": "…", "version": "V045i"},
+"install": "asked"}`: `card` is the card's `update.tar` as the last upload or install call found it (`null` when
+there is none); `install` is `none`, `asked` (the confirmation is up) or `declined` (the user said Cancel, or the
+Q2's own checks refused, e.g. its battery). Desktops poll it every 2 s while they wait for the OK.
+
 ### `DELETE /v1/pair` (signed)
 
 Forgets the calling client.
@@ -250,7 +285,8 @@ same rules. A card is a Q2's when it holds `.tether/manifest.json`: the Q2 write
 start-up and whenever the card is mounted again (after USB storage) on a card that has none, and rewrites its
 `device_id` when it no longer matches, keeping its files and raising `generation`. A Q2 whose data was wiped (a reset)
 has a new `device_id` and no paired desktops: it is paired again, and its card's managed files stay in the manifest.
-A mounted card without one is refused ("Connect Pocket over Wi-Fi once, or update its firmware").
+A firmware goes on a mounted card as `update.tar` at its root (checked as in Firmware); the user then ejects the drive
+and picks System Update → TF card update on the Q2. A mounted card without a manifest is refused ("Connect Pocket over Wi-Fi once, or update its firmware").
 
 - it reads and writes `.tether/manifest.json` (raising `generation`), writes files under their paths (to a temp name
   then renamed), and deletes only managed files;
