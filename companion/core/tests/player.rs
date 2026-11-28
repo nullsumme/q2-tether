@@ -103,6 +103,11 @@ struct Rig {
 /// An album of `n` tracks (`frames` long at `rate`, track `i` a constant `levels[i]`), scanned, and a player
 /// on a null output at 48 kHz stereo running `speed` times real time.
 fn rig(rate: u32, channels: u16, frames: u32, levels: &[f32], speed: f64) -> Rig {
+    rig_with(rate, channels, frames, levels, speed, None)
+}
+
+/// [`rig`] with an output that pulls in bursts of up to `bursts`.
+fn rig_with(rate: u32, channels: u16, frames: u32, levels: &[f32], speed: f64, bursts: Option<Duration>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     for (i, level) in levels.iter().enumerate() {
@@ -117,7 +122,7 @@ fn rig(rate: u32, channels: u16, frames: u32, levels: &[f32], speed: f64) -> Rig
     lib.scan(&mut |_| {}).unwrap();
     let tracks = lib.tracks(&TrackFilter::default()).unwrap().into_iter().map(|t| t.id).collect();
     let capture = Arc::new(Mutex::new(vec![]));
-    let backend = NullBackend { rate: 48_000, channels: 2, speed, capture: Some(capture.clone()) };
+    let backend = NullBackend { rate: 48_000, channels: 2, speed, capture: Some(capture.clone()), bursts };
     let states = Arc::new(Mutex::new(vec![]));
     let s = states.clone();
     let player = Player::with_backend(lib.clone(), pods, Arc::new(backend), move |st| {
@@ -139,6 +144,34 @@ fn wait(p: &Player, what: &str, ok: impl Fn(&PlayerState) -> bool) -> PlayerStat
     }
 }
 
+/// Waits until a state the player sent (not only the latest) matches: short entries can start and end between
+/// two looks at the latest state.
+fn wait_sent(r: &Rig, what: &str, ok: impl Fn(&PlayerState) -> bool) -> PlayerState {
+    let start = Instant::now();
+    loop {
+        if let Some((_, st)) = r.states.lock().unwrap().iter().find(|(_, s)| ok(s)) {
+            return st.clone();
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "timed out waiting for {what}; state {:?}",
+            r.player.state()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The queue positions the player reported, in order, without repeats.
+fn positions_sent(r: &Rig) -> Vec<Option<usize>> {
+    let mut out: Vec<Option<usize>> = vec![];
+    for (_, s) in r.states.lock().unwrap().iter() {
+        if out.last() != Some(&s.index) {
+            out.push(s.index);
+        }
+    }
+    out
+}
+
 /// The captured samples without the silence before and after.
 fn trimmed(c: &Mutex<Vec<f32>>, threshold: f32) -> Vec<f32> {
     let c = c.lock().unwrap();
@@ -152,7 +185,7 @@ fn an_album_plays_through_without_a_gap() {
     let r = rig(48_000, 2, 14_400, &[0.25, -0.25], 4.0);
     let album = r.lib.albums().unwrap()[0].id;
     r.player.play_album(album, None).unwrap();
-    wait(&r.player, "the second track", |s| s.index == Some(1));
+    wait_sent(&r, "the second track", |s| s.index == Some(1) && s.status == Status::Playing);
     let end = wait(&r.player, "the end of the album", |s| s.status == Status::Stopped);
     assert_eq!(end.index, Some(0), "back at the start of the queue");
     assert_eq!(end.error, None);
@@ -180,7 +213,7 @@ fn other_rates_are_resampled_without_a_gap() {
     let r = rig(44_100, 1, 13_230, &[0.25, 0.3], 4.0);
     let album = r.lib.albums().unwrap()[0].id;
     r.player.play_album(album, Some(0)).unwrap();
-    let st = wait(&r.player, "playing", |s| s.status == Status::Playing && s.now.is_some());
+    let st = wait_sent(&r, "playing", |s| s.status == Status::Playing && s.now.is_some());
     assert_eq!(st.now.as_ref().unwrap().sample_rate, Some(44_100));
     assert_eq!(st.output.as_ref().unwrap().rate, 48_000);
     wait(&r.player, "the end of the album", |s| s.status == Status::Stopped);
@@ -267,7 +300,7 @@ fn a_missing_file_is_skipped_with_an_error() {
     let first = r.lib.track(r.tracks[0]).unwrap();
     std::fs::remove_file(&first.path).unwrap();
     r.player.play(vec![Playable::Track(r.tracks[0]), Playable::Track(r.tracks[1])], None).unwrap();
-    let st = wait(&r.player, "the second track", |s| s.index == Some(1) && s.status == Status::Playing);
+    let st = wait_sent(&r, "the second track", |s| s.index == Some(1) && s.status == Status::Playing);
     assert!(st.error.as_deref().is_some_and(|e| e.contains("01.wav")), "{:?}", st.error);
     wait(&r.player, "the end", |s| s.status == Status::Stopped);
 }
@@ -278,7 +311,7 @@ fn volume_and_settings_are_remembered() {
     r.player.set_volume(0.5).unwrap();
     r.player.set_repeat(Repeat::All).unwrap();
     r.player.play_tracks(&r.tracks, None).unwrap();
-    wait(&r.player, "playing", |s| s.status == Status::Playing);
+    wait_sent(&r, "playing", |s| s.status == Status::Playing);
     std::thread::sleep(Duration::from_millis(150));
     r.player.stop().unwrap();
     // Gain is the level squared.
@@ -290,4 +323,53 @@ fn volume_and_settings_are_remembered() {
     drop(player); // saves the settings
     let saved: tether_core::player::PlayerSettings = lib.db().setting("player").unwrap().unwrap();
     assert_eq!((saved.volume, saved.repeat), (0.5, Repeat::All));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stress: an output that pulls in big irregular bursts (a device with large buffers, or a machine too busy to run
+// the engine for a while: to the buffer both look the same).
+
+#[test]
+fn short_tracks_pulled_in_bursts_are_each_reported_and_counted() {
+    // Eight 50 ms tracks; one pull can take several of them, ends included.
+    let levels: Vec<f32> = (1..=8).map(|i| i as f32 / 10.0).collect();
+    let r = rig_with(48_000, 2, 2_400, &levels, 2.0, Some(Duration::from_millis(120)));
+    let album = r.lib.albums().unwrap()[0].id;
+    r.player.play_album(album, None).unwrap();
+    wait_sent(&r, "the end of the album", |s| s.status == Status::Stopped && s.queue_len == 8);
+
+    let s = trimmed(&r.capture, 0.01);
+    assert_eq!(s.len(), 2 * 8 * 2_400, "frames played");
+    for (i, level) in levels.iter().enumerate() {
+        let track = &s[i * 2 * 2_400..(i + 1) * 2 * 2_400];
+        assert!(track.iter().all(|v| (v - level).abs() < 1e-3), "track {} intact and in its place", i + 1);
+    }
+    let mut want: Vec<Option<usize>> = (0..8).map(Some).collect();
+    want.insert(0, None);
+    want.push(Some(0));
+    assert_eq!(positions_sent(&r), want, "every track reported as it started");
+    for id in &r.tracks {
+        assert_eq!(r.lib.track(*id).unwrap().play_count, 1);
+    }
+    assert_eq!(r.player.stats().underruns, 0);
+}
+
+#[test]
+fn long_bursts_dont_run_the_buffer_dry() {
+    // Pulls of up to 0.8 s of audio at once (200 ms at four times real time), resampling 44.1 kHz on the way.
+    let r = rig_with(44_100, 1, 3 * 44_100, &[0.25, 0.3], 4.0, Some(Duration::from_millis(200)));
+    let album = r.lib.albums().unwrap()[0].id;
+    r.player.play_album(album, None).unwrap();
+    wait_sent(&r, "the second track", |s| s.index == Some(1) && s.status == Status::Playing);
+    wait_sent(&r, "the end of the album", |s| s.status == Status::Stopped && s.index == Some(0) && s.position == 0.0);
+    wait(&r.player, "stopped", |s| s.status == Status::Stopped);
+
+    assert_eq!(r.player.stats().underruns, 0);
+    let s = trimmed(&r.capture, 0.1);
+    assert!(s.iter().all(|v| *v > 0.1), "no gap or dropout");
+    let frames = s.len() as i64 / 2;
+    assert!((frames - 2 * 3 * 48_000).abs() <= 8, "{frames} frames");
+    for id in &r.tracks {
+        assert_eq!(r.lib.track(*id).unwrap().play_count, 1);
+    }
 }

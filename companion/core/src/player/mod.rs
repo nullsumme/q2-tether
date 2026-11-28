@@ -2,7 +2,7 @@
 //!
 //! Files are decoded with symphonia ([`decode`]) and played as they are, never converted on disk. One output
 //! stream (cpal, on its own thread: [`output`]) stays open while tracks change and is fed from a buffer the engine
-//! keeps half a second ahead, decoding the next track before the current one ends: tracks of an album follow each
+//! keeps two seconds ahead, decoding the next track before the current one ends: tracks of an album follow each
 //! other without a gap. The stream runs at the device's own rate; files at other rates are resampled
 //! ([`resample`]), so a queue mixing 44.1, 48 and 96 kHz files plays through one stream.
 //!

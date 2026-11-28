@@ -21,8 +21,15 @@ use crate::error::{Error, Result};
 use crate::library::Library;
 use crate::podcasts::Podcasts;
 
-/// How far ahead the buffer is kept.
-const BUFFER_SECS: f64 = 0.5;
+/// How far ahead the buffer is kept: what the output can play while the engine doesn't get to run (a busy
+/// machine) or pulls at once (a device with big buffers). Seeks, skips and pauses don't wait for it (the buffer is
+/// cleared, or paused where the output reads it), so it costs only memory.
+const BUFFER_SECS: f64 = 2.0;
+/// Starting: decode at least this much, and more while within [`START_BUDGET`], before sound starts.
+const PREFILL_SECS: f64 = 0.25;
+const START_BUDGET: Duration = Duration::from_millis(30);
+/// Topping up: decode for at most this long before looking at commands and the output again.
+const FILL_BUDGET: Duration = Duration::from_millis(10);
 const TICK: Duration = Duration::from_millis(20);
 const STATE_EVERY: Duration = Duration::from_millis(250);
 const SAVE_POSITION_EVERY: Duration = Duration::from_secs(15);
@@ -193,8 +200,10 @@ impl Engine {
 
     pub(crate) fn run(mut self) {
         self.publish();
+        let mut more = false;
         'run: loop {
-            match self.rx.recv_timeout(TICK) {
+            // Behind: top up again at once; else wait for a command or the next tick.
+            match self.rx.recv_timeout(if more { Duration::ZERO } else { TICK }) {
                 Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(cmd) => {
                     self.handle(cmd);
@@ -210,7 +219,7 @@ impl Engine {
             if let Some(e) = self.shared.take_error() {
                 self.output_failed(e);
             }
-            self.fill();
+            more = self.fill(0.0, FILL_BUDGET);
             self.tick();
             self.publish();
         }
@@ -418,7 +427,7 @@ impl Engine {
         self.feeder = Some(feeder);
         self.shared.set_expect(true);
         self.position_saved = Instant::now();
-        self.fill();
+        self.fill(PREFILL_SECS, START_BUDGET);
         self.status = if play { Status::Playing } else { Status::Paused };
         self.set_running(play);
     }
@@ -513,17 +522,22 @@ impl Engine {
         }
     }
 
-    /// Decodes until the buffer is [`BUFFER_SECS`] ahead.
-    fn fill(&mut self) {
-        let Some(info) = self.info.clone() else { return };
+    /// Decodes towards [`BUFFER_SECS`] ahead: at least `min_secs`, then for as long as `budget` allows. True when
+    /// it stopped short of the target.
+    fn fill(&mut self, min_secs: f64, budget: Duration) -> bool {
+        let Some(info) = self.info.clone() else { return false };
         let target = (f64::from(info.rate) * BUFFER_SECS) as u64;
-        let mut steps = 0;
+        let min = (f64::from(info.rate) * min_secs) as u64;
+        let began = Instant::now();
         while let Some(f) = &mut self.feeder {
             let (played, written) = self.shared.frames();
-            if written.saturating_sub(played) >= target || steps > 4000 {
-                break;
+            let ahead = written.saturating_sub(played);
+            if ahead >= target {
+                return false;
             }
-            steps += 1;
+            if ahead >= min && began.elapsed() >= budget {
+                return true;
+            }
             match f.step(&self.shared, &info) {
                 Ok(true) => {}
                 Ok(false) => self.advance(false),
@@ -533,6 +547,7 @@ impl Engine {
                 }
             }
         }
+        false
     }
 
     /// The feeder's entry is decoded (or failed): open what comes after it, keeping its resampler when the next
@@ -615,6 +630,8 @@ impl Engine {
             self.listen = Listen { item: Some(new.item), ..Listen::default() };
             self.queue.set_pos(Some(new.pos));
             self.position_saved = Instant::now();
+            // Reported even if it also ends before the next tick (several short tracks in one pull).
+            self.publish();
         }
         if self.status == Status::Playing && self.feeder.is_none() && played >= written && !self.segments.is_empty() {
             self.count_play(played);

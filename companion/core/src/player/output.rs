@@ -310,11 +310,14 @@ pub struct NullBackend {
     pub speed: f64,
     /// Every sample played, when set.
     pub capture: Option<Arc<Mutex<Vec<f32>>>>,
+    /// Pull in irregular bursts, waking after a pseudo-random 1 ms to this long each time (a device with big
+    /// buffers, or a machine too busy to run the player often) instead of every 5 ms.
+    pub bursts: Option<Duration>,
 }
 
 impl NullBackend {
     pub fn new(rate: u32, channels: u16) -> NullBackend {
-        NullBackend { rate, channels, speed: 1.0, capture: None }
+        NullBackend { rate, channels, speed: 1.0, capture: None, bursts: None }
     }
 }
 
@@ -334,17 +337,32 @@ impl AudioBackend for NullBackend {
         std::thread::Builder::new()
             .name("tether-null-out".into())
             .spawn(move || {
-                // 5 ms periods, like a small device buffer; samples are owed by elapsed time.
-                let period = Duration::from_millis(5);
+                // 5 ms periods, like a small device buffer; samples are owed by elapsed time while running.
                 let mut buf = vec![0f32; 0];
                 let mut last = Instant::now();
                 let mut owed = 0f64;
+                let mut was_running = false;
+                let mut seed = 0x2545_f491_4f6c_dd1du64;
                 while a.load(Ordering::Relaxed) {
+                    let period = match me.bursts {
+                        Some(max) => {
+                            seed ^= seed << 13;
+                            seed ^= seed >> 7;
+                            seed ^= seed << 17;
+                            let ms = max.as_millis().max(1) as u64;
+                            Duration::from_millis(1 + seed % ms)
+                        }
+                        None => Duration::from_millis(5),
+                    };
                     std::thread::sleep(period);
                     let now = Instant::now();
                     let dt = now - last;
                     last = now;
-                    if !r.load(Ordering::Relaxed) {
+                    let running = r.load(Ordering::Relaxed);
+                    let counted = was_running;
+                    was_running = running;
+                    if !running || !counted {
+                        // Time from before it started doesn't count.
                         continue;
                     }
                     owed += dt.as_secs_f64() * f64::from(me.rate) * me.speed;
