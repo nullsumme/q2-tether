@@ -47,6 +47,7 @@
   <view name="playing"><element name="count" format="1"/></view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/></view>
-  <view name="dialog"><element name="confirm" painter="flat"/></view>
+  <!-- the toast a pill at the top, over the bar, in 17 px: the page under it stays readable -->
+  <view name="dialog"><element name="confirm" painter="flat"/><element name="toast" y="2" px="17"/></view>
   <view name="volume"><element name="panel" painter="flat"/></view>
 </theme>

@@ -2444,20 +2444,23 @@ static void toast_paint(widget_t *w, canvas_t *canvas) {
         if (qr) widget_set_prop_int(w, "style:normal:round_radius", 12);
     }
     if (qr || !P(canvas, CANVAS_LCD)) return;
+    const theme_t *T = theme();
+    int top = T->toast_y ? T->toast_y : 138, size = T->toast_px ? T->toast_px : TOAST_PX,
+        line = size + TOAST_LINE - TOAST_PX;
     int high = 0, widest = 0;
     for (unsigned i = 0, n = widget_count_children(w); i < n; ++i) {
         widget_t *c = widget_get_child(w, i);
         int wrap = !tk_strcmp(widget_get_type(c), "label");
         if (!wrap && tk_strcmp(widget_get_type(c), "hscroll_label")) continue;
         if (I(c, W_W) != TOAST_LABEL_W) {
-            widget_move_resize(c, 22, 145 + high, TOAST_LABEL_W, TOAST_LINE);
-            face_label(c, TOAST_PX);
+            widget_move_resize(c, 22, top + 7 + high, TOAST_LABEL_W, line);
+            face_label(c, size);
             text_ink(c, 0xffffffffu, INK_LABEL);
             if (wrap) /* stock's 120 px: five lines */
-                label_resize_to_content(c, TOAST_LABEL_W, TOAST_LABEL_W, TOAST_LINE, 120);
+                label_resize_to_content(c, TOAST_LABEL_W, TOAST_LABEL_W, line, 120);
         }
         const unsigned *s = widget_get_text(c);
-        int px = TOAST_PX, chars = (int)wide_len(s);
+        int px = size, chars = (int)wide_len(s);
         canvas_set_font(canvas, theme_face(s, chars, &px), px);
         int text = (int)(canvas_measure_text(canvas, s, chars) + 0.5f);
         if (text > widest) widest = text;
@@ -2467,7 +2470,7 @@ static void toast_paint(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     /* a line too long scrolls or wraps inside its label: never a box wider than that */
     int bw = widest + 44 < TOAST_LABEL_W ? widest + 44 : TOAST_LABEL_W;
-    rect_t box = { (375 - bw) / 2, 138, bw, high + 15 };
+    rect_t box = { (375 - bw) / 2, top, bw, high + 15 };
     fill_box(canvas, &box, flip_if(light, TOAST_RGBA), 12);
     stock_canvas_set_fill_color(canvas, fill);
 }
