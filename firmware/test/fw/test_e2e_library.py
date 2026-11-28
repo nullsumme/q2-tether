@@ -1184,17 +1184,13 @@ def test_a_long_episode_paused_and_powered_off_comes_back_at_its_place(q2, resta
     q.play_for(3)
     # Location starts at the second the snapshot kept; Track at 0, and the episode's own place takes it there
     assert q.seeks == ([at] if memory_play == TRACK else []) and at < q.elapsed() <= at + 3
-    # Previous past 10 s: stock starts a track over, but on a place it only asks, and plays on
+    # Previous on a podcast: 15 s back within it each press (playback.c podcast_skip), never asking or starting over
     seeks, opened, toasts, sec = list(q.seeks), len(q.opened), len(q.toasts), q.elapsed()
     q.previous_key()
-    q.play_for(4)
-    assert q.seeks == seeks and len(q.opened) == opened and len(q.toasts) == toasts + 1 and q.elapsed() == sec + 4
-    q.previous_key()  # more than 3 s after it asked: it asks again
     q.play_for(1)
-    assert q.seeks == seeks and len(q.toasts) == toasts + 2 and place(q, EPISODE) == at
-    q.previous_key()  # pressed again within the 3 s: from its start, and the place goes with it
-    q.play_for(1)
-    assert q.seeks == seeks + [0] and len(q.opened) == opened and q.elapsed() == 1 and place(q, EPISODE) is None
+    assert q.seeks == seeks + [sec - 15] and len(q.opened) == opened and len(q.toasts) == toasts
+    q.previous_key()
+    assert q.seeks[-1] < sec - 15 and len(q.opened) == opened and len(q.toasts) == toasts
 
 
 def test_a_shuffle_restarted_with_memory_playback_plays_on_in_the_order_it_had(q2, restart):

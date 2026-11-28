@@ -3417,16 +3417,23 @@ def test_previous_that_holds_nothing_goes_to_stock_at_once(fw, held, press, sec,
 
 
 # A podcast (the card's Podcasts folder): Previous and Next skip 15 s back and 30 s on within it (playback.c podcast_skip).
+class Podcast(Held):
+    """Held, with the track's length reported and the seeks it asks for."""
+    def __init__(self, fw, mcl, scratch):
+        super().__init__(fw, mcl, scratch, sec=600, total=3600)
+        self.seeks: list[int] = []
+        self.total = 3600
+        fw.mock('player_playtime_and_length', self.times)
+        fw.mock('player_seek_time', lambda sec, *_: self.seeks.append(sec) or 0)
+
+    def times(self, sec, total, *_):
+        C.c_int.from_address(sec).value, C.c_int.from_address(total).value = self.sec, self.total
+
+
 @pytest.fixture
 def podcast(fw, mcl, scratch, player):
     player.load([player.song(b'/mnt/mmc/Podcasts/Show/1.mp3'), player.song(b'/mnt/mmc/Podcasts/Show/2.mp3')], 0)
-    h = Held(fw, mcl, scratch, sec=600, total=3600)
-    h.seeks, h.total = [], 3600
-    def times(sec, total, *_):
-        C.c_int.from_address(sec).value, C.c_int.from_address(total).value = h.sec, h.total
-    fw.mock('player_playtime_and_length', times)
-    fw.mock('player_seek_time', lambda sec, *_: h.seeks.append(sec) or 0)
-    return h
+    return Podcast(fw, mcl, scratch)
 
 
 @pytest.mark.parametrize('key, sec, to', [(1, 600, 630), (1, 3590, 3599), (0, 600, 585), (0, 5, 0)])
