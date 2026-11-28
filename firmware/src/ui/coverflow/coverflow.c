@@ -4311,7 +4311,7 @@ static struct {
     int got_new, shows, bar;
     void *card_now, *card_lib;
     unsigned now_key, lib_key, now_ground;
-    char card_url[520];
+    char card_url[600]; /* the url it is copied from, file:// and a path */
     /* the Library's count of artists (list.library.tiles: library_total), as songs and albums */
     int artists, got_artists, want_artists;
 } home __attribute__((section(".scratch")));
