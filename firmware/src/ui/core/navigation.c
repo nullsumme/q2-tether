@@ -3769,9 +3769,11 @@ static int bar_state_sync(widget_t *bar) {
             }
         }
     }
+    /* the idle mark is the wordmark too: Show Wordmark off leaves the bar's left empty */
     if (st.bar_idle && st.bar_state && st.bar_eq)
-        widget_set_visible(st.bar_idle,
-                           !widget_get_visible(st.bar_state) && !widget_get_visible(st.bar_eq), 0);
+        widget_set_visible(
+            st.bar_idle,
+            show_q2pod() && !widget_get_visible(st.bar_state) && !widget_get_visible(st.bar_eq), 0);
     return changed;
 }
 
@@ -4096,15 +4098,17 @@ static void paint_battery(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
         return;
     }
-    canvas_fill_rect(canvas, 1, y, bw - 2, 1);
-    canvas_fill_rect(canvas, 1, y + bh - 1, bw - 2, 1);
-    canvas_fill_rect(canvas, 0, y + 1, 1, bh - 2);
-    canvas_fill_rect(canvas, bw - 1, y + 1, 1, bh - 2);
-    canvas_fill_rect(canvas, bw, y + (bh - nh) / 2, BATT_NUB_W, nh);
-    canvas_fill_rect(canvas, 2, y + 2, (bw - 4) * (key & 2 ? 100 : level) / 100, bh - 4);
+    /* bar.battery.lead: Icon + Percent's number first, the icon at the slot's right */
+    int lead = st.batt_mode == 2 && T->batt_lead, x0 = lead ? I(w, W_W) - bw - BATT_NUB_W : 0;
+    canvas_fill_rect(canvas, x0 + 1, y, bw - 2, 1);
+    canvas_fill_rect(canvas, x0 + 1, y + bh - 1, bw - 2, 1);
+    canvas_fill_rect(canvas, x0, y + 1, 1, bh - 2);
+    canvas_fill_rect(canvas, x0 + bw - 1, y + 1, 1, bh - 2);
+    canvas_fill_rect(canvas, x0 + bw, y + (bh - nh) / 2, BATT_NUB_W, nh);
+    canvas_fill_rect(canvas, x0 + 2, y + 2, (bw - 4) * (key & 2 ? 100 : level) / 100, bh - 4);
     if (st.batt_mode == 2) {
-        int x = bw + BATT_NUB_W + BATT_GAP;
-        rect_t r = { x, 0, I(w, W_W) - x, I(w, W_H) };
+        int x = lead ? 0 : bw + BATT_NUB_W + BATT_GAP;
+        rect_t r = { x, 0, lead ? x0 - BATT_GAP : I(w, W_W) - x, I(w, W_H) };
         draw_centred(canvas, s, n, &r, BATT_PX, color);
     }
     stock_canvas_set_fill_color(canvas, fill);

@@ -292,6 +292,7 @@ typedef struct {
 
 extern scratch_t st;
 extern int theme_fresh; /* theme_engine.c: a fresh Q2's first boot owes its theme's presets */
+int show_q2pod(void);   /* theme_engine.c: Show Wordmark, Home's title and the bar's idle mark */
 extern menu_t g_menu;   /* the one row list load() fills */
 
 /* Outside NAVIGATION: stock's trampolines (tools/build.py) and the other payload files'. */

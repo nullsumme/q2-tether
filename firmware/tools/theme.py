@@ -167,6 +167,7 @@ SCHEMA = {k.path: k for k in (
     key('playing.next.visible', 'np_upnext', 'bool'),  # Up next under the album (np_bar.c np_next_attach)
     key('playing.art.ground', 'np_ground', 'bool'),  # Now Playing's ground the cover's colour (np_bar.c np_ground)
     key('pages.quick.tiles', 'qs_tiles', 'bool'),  # the flat Quick Settings' Wi-Fi and Bluetooth as tiles (quick_settings.c qs_spot)
+    key('bar.battery.lead', 'batt_lead', 'bool'),  # Icon + Percent's number before the icon (navigation.c paint_battery)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -319,7 +320,7 @@ GEOMETRIES = {SET0.name: SET0}  # the built-in set; a theme declares its others 
 GEOM_NAME = re.compile('(?!n$)[a-z][a-z0-9-]{0,23}')  # GEOM_<NAME> stays one C name per set, never GEOM_N
 # Geometry field -> its inclusive (lo, hi), each an int or a function of the finished set.
 GEOM_RANGES = {
-    'bar': (26, 40),  # 26: Home's scratch frame (DRIFT_TEXELS, 4 x 188 x 294) holds a client of 294 at most; 40: an eighth of the screen
+    'bar': (24, 40),  # 24: Home's scratch frame (DRIFT_TEXELS, 4 x 188 x 296) holds a client of 296 at most; 40: an eighth of the screen
     'pitch': (28, 78),  # 28: the smallest row proved to fill the stock row pool at h 294; 78: stock's own row
     'body': (24, lambda g: g.pitch),  # inside its row, and tall enough for stock's 24 px title box
     'art': (0, lambda g: min(52, g.art_body)),  # stock covers are 52 px, drawn 1:1 or smaller; 0 hides them

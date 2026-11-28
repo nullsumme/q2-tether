@@ -234,6 +234,7 @@ typedef struct {
     short toast_y, toast_px;  /* the toast's box top and text px; 0: centred (138) and 22 */
     unsigned char hold_sheet; /* the flat hold menu a sheet from the bottom over a dimmed page */
     unsigned char qs_tiles; /* the flat Quick Settings: Wi-Fi and Bluetooth wide tiles, six discs */
+    unsigned char batt_lead; /* Icon + Percent: the number before the icon */
     unsigned char np_upnext; /* Now Playing: "Up next" and the next track's title under the album */
     unsigned char np_ground; /* Now Playing's ground in the cover's colour, toned behind its text */
 } theme_t;
