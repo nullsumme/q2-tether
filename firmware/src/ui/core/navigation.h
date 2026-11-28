@@ -688,6 +688,13 @@ void list_head_moved(widget_t *w);
 void flat_chevron(void *bitmap, const unsigned char *at);
 #define FLAT_CHEVRON_END 23 /* the flat `>`'s middle, px in from a list row's right end */
 
+/* album_page.c: an album's songs under list.album.head: its list laid out (before and after
+ * stock's layout, ipod_list_layout), a row's (compact_row_layout) and the card and a row's number
+ * and length from their ground (ringnav_paint_bg) */
+void album_layout(widget_t *list, widget_t *view, int after);
+void album_row_layout(widget_t *row);
+void album_paint(widget_t *w, canvas_t *canvas);
+
 /* window_split.c: a theme's anim="split", given to stock's window animator factory (motion_hint) */
 void window_split_register(void);
 

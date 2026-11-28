@@ -176,6 +176,7 @@ SCHEMA = {k.path: k for k in (
     key('list.chevron.flat', 'chevron_flat', 'bool'),  # stock's `>` a 7 x 12 line in t3 (list_head.c flat_chevron)
     key('list.library.tiles', 'lib_tiles', 'bool'),
     key('list.art.every', 'art_every', 'bool'),  # list.art's columns on a row of the set's pitch too, not only a taller one  # the Library's icons small tiles, its counts after the names (home.c library_look)
+    key('list.album.head', 'album_head', 'bool'),  # an album's songs: a cover card heading them, numbered rows with lengths (album_page.c)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),

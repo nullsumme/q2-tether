@@ -5037,6 +5037,48 @@ static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int li
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
+/* album_page.c's head card: the album of key's Cover Flow cover, side px square at x, y, its
+ * corners rounded R onto the page's ground; a missing cover's tile with the note. The picture is
+ * made once a key and kept. */
+static struct {
+    void *frame;
+    unsigned at;
+    int side, have;
+} sq __attribute__((section(".scratch")));
+void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R) {
+    int light = ipod_light();
+    unsigned ground = flat_page(), *d = 0;
+    if (sq.frame && sq.side != side) bitmap_destroy(sq.frame), sq.frame = 0;
+    if (!sq.frame) sq.frame = opaque_frame(side, side, 1), sq.side = side, sq.at = 0;
+    unsigned at = key ^ ground ^ (unsigned)light << 31 ^ (unsigned)R << 24;
+    if (sq.frame && (at != sq.at || !at) &&
+        (d = (unsigned *)bitmap_lock_buffer_for_write(sq.frame))) {
+        int pitch = (int)(bitmap_get_line_length(sq.frame) / 4);
+        char url[600] = "file://";
+        art_path(url + 7, key, "");
+        sq.have = key && !access(url + 7, 0) && card_cover(d, pitch, url, side, 0);
+        if (!sq.have) card_fill(d, pitch, side, side, card_none[light]);
+        for (int j = 0; j < R; ++j) /* each corner texel toward the ground by its share outside */
+            for (int i = 0; i < R; ++i) {
+                unsigned in = 0;
+                for (int b = 0; b < 4; ++b)
+                    for (int a = 0; a < 4; ++a) {
+                        float dx = R - i - (a + .5f) / 4, dy = R - j - (b + .5f) / 4;
+                        in += dx * dx + dy * dy <= R * R;
+                    }
+                unsigned *c[4] = { d + j * pitch + i, d + j * pitch + side - 1 - i,
+                                   d + (side - 1 - j) * pitch + i,
+                                   d + (side - 1 - j) * pitch + side - 1 - i };
+                for (int k = 0; k < 4; ++k) *c[k] = lerp(RGBA(ground), *c[k], in * 16);
+            }
+        bitmap_unlock_buffer(sq.frame);
+        sq.at = at;
+    }
+    int src[4] = { 0, 0, side, side }, dst[4] = { x, y, side, side };
+    if (sq.frame && sq.at == at) canvas_draw_image(canvas, sq.frame, src, dst);
+    if (!sq.have) card_icon(canvas, "songs", x + side / 2, y + side / 2, light);
+}
+
 /* Now Playing's progress, px of CARD_W - 2 x CARD_PAD */
 static int card_bar(void) {
     int sec = 0, total = 0;

@@ -50,6 +50,9 @@
     <element name="scrollbar" w="3" right="2" top="60" bottom="260" min="18" light.thumb="#6e6e73" dark.thumb="#6e6e73"/>
     <!-- the Library's icons 32 px tiles in a colour per row, a white line drawing on each, its counts after the names -->
     <element name="library" tiles="1"/>
+    <!-- an album's songs: its cover, name, artist and a line of counts in a 96 px card heading them, each song a 46 px
+         row of its number, title and length; the playing one's number an accent EQ mark and its title in the accent -->
+    <element name="album" head="1"/>
   </view>
   <view name="settings"><element name="rows" top="36"/></view>
   <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper) inset from the panel's edges, the

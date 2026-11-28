@@ -5511,6 +5511,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         result = stock_paint_bg_trampoline(w, canvas);
     list_head(w, canvas);
     library_count_paint(w, canvas);
+    album_paint(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {
@@ -6919,6 +6920,7 @@ static int compact_row_layout(void *layout, widget_t *row) {
         !tk_strcmp(widget_get_prop_str(into, "image", ""), "list_into"))
         widget_move_resize(into, 375 - FLAT_CHEVRON_END - I(into, W_W) / 2 - I(row, W_X),
                            I(into, W_Y), I(into, W_W), I(into, W_H));
+    album_row_layout(row); /* a song's row on an album's page (album_page.c) */
     return ret;
 }
 
@@ -7148,6 +7150,7 @@ int ipod_list_layout(void *layout, widget_t *view) {
               : settings ? geom_val(V_SET_ROW)
                          : 0;
     if (settings) settings_layout(list);
+    album_layout(list, view, 0); /* an album's songs under its card (album_page.c) */
     unsigned n = row ? widget_count_children(view) : 0;
     for (unsigned i = 0; i < n; ++i) {
         widget_t *item = widget_get_child(view, i);
@@ -7163,6 +7166,7 @@ int ipod_list_layout(void *layout, widget_t *view) {
     if (grid) I(list, ROW_HEIGHT) = 0; /* this layout only: settings_list reads it */
     int ret = ((int (*)(void *, widget_t *))LIST_VIEW_LAYOUT)(layout, view);
     if (grid) I(list, ROW_HEIGHT) = forced;
+    album_layout(list, view, 1);
     /* Stock neither places nor sizes a hidden row (no keep_invisible): mapped at 0x0 its button
      * would stay empty once shown (Display's Accent), so it is mapped after its first layout. */
     for (unsigned i = 0; i < n; ++i) {
