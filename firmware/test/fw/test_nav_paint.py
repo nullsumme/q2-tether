@@ -10,7 +10,7 @@ import struct
 import pytest
 
 import host
-from conftest import O, Files, block, in_fork, Config, rgba, st
+from conftest import O, Files, block, in_fork, Config, Deques, rgba, st
 from test_nav_loop import LIBC, Clock, Flip, Land  # coverflow.c's cf_flip_t, fl; coverflow_land.c's land
 
 W_X, W_Y, W_W, W_H, W_PARENT = O['W_X'], O['W_Y'], O['W_W'], O['W_H'], O['W_PARENT']
@@ -3332,3 +3332,106 @@ def test_tether_s_list_into_is_a_small_quiet_line(fw, bitmaps, number, flat):
     assert (min(xs), max(xs), min(ys), max(ys)) == (21, 28, 19, 30)  # 7 x 12 in the middle, the stroke's edges soft
     assert inked[(21, 19)][3] > 0 and (28, 19) not in inked and inked.get((27, 25), (0,) * 4)[3] > 0  # its point at the right
     assert not bm.flags & OPAQUE and bm.padding() == {b'\x5a' * 8}
+
+
+# Tether's album page (album_page.c, list.album.head): an album's songs under a 96 px card that scrolls with them, no
+# Play All row, each song a 46 px row of its number, title and length.
+CARD, TRACK = 96, 46
+
+
+def album_page(fw, st, world, t=TETHER, albums=(b'Blue Train', b'Blue Train'), mcl=None, playing=-1):
+    """Stock's album page as stock leaves it: Play All's row under the header, the list under it, a row a song (its
+    button, the title and artist labels), and the show list its songs; the queue them too, playing one."""
+    from test_nav_library_pages import Songs
+    theme(fw, t)
+    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    win = world.window('albuminfo_page')
+    bar = world.add(win, 'view_navbar_allplay', box=(0, HEAD, 375, 50))
+    lst = world.add(win, 'list_view', 'list_view', box=(0, HEAD + 50, 375, 296 - HEAD - 50))
+    view = world.add(lst, 'scroll_view', 'scroll_view', box=(0, 0, 375, 210))
+    songs, rows = Songs(), []
+    for i, album in enumerate(albums):
+        item = world.add(view, f'row{i}', 'list_item', box=(0, 52 * i, 375, 52))
+        button = world.add(item, 'button', 'button', box=(0, 0, 375, 52))
+        info = world.add(button, 'view_info', box=(0, 0, 200, 52))
+        world.add(info, 'labeltrack', 'hscroll_label', box=(0, 4, 197, 24), text=f'Song {i + 1}')
+        world.add(info, 'labelartist', 'hscroll_label', box=(0, 28, 197, 16), text='Coltrane')
+        rows.append(item)
+    deques = Deques(fw)
+    records = [songs(b'/m/A/%02d.flac' % i, b'Song', b'John Coltrane', album) for i, album in enumerate(albums)]
+    fw.var('fw_ctx_p_deque_showlist', C.c_ulong).value = deques.new(records)
+    if mcl is not None and playing >= 0:
+        fw.var('fw_ctx_mcl_pdeqplaylist', C.c_ulong).value = deques.new(records)
+        mcl.pos = playing
+    fw._songs = songs  # held while the test runs
+    return win, bar, lst, view, rows
+
+
+def album_layout(fw, lst, view, after):
+    fw.fn('album_layout', None, C.c_void_p, C.c_void_p, C.c_int)(lst, view, after)
+
+
+def test_an_album_s_songs_lose_play_all_and_sit_under_the_card(fw, st, world):
+    win, bar, lst, view, rows = album_page(fw, st, world)
+    album_layout(fw, lst, view, 0)
+    assert not world[bar].visible and world.at(lst)[1:4:2] == (HEAD, 296 - HEAD)
+    assert struct.unpack_from('<i', world[lst].block, O['ROW_HEIGHT'])[0] == TRACK
+    for i, row in enumerate(rows):  # stock's layout stacks them at its item height
+        world.box(row, 0, TRACK * i, 375, TRACK)
+    struct.pack_into('<i', world[view].block, O['VIEW_CONTENT_H'], 2 * TRACK)
+    album_layout(fw, lst, view, 1)
+    assert [world.at(r)[1] for r in rows] == [CARD, CARD + TRACK]
+    assert struct.unpack_from('<i', world[view].block, O['VIEW_CONTENT_H'])[0] == CARD + 2 * TRACK
+
+
+@pytest.mark.parametrize('t, albums', [(MINIMAL, (b'A', b'A')), (TETHER, (b'A', b'B'))])
+def test_other_themes_and_a_list_of_more_albums_keep_stock_s_page(fw, st, world, t, albums):
+    win, bar, lst, view, rows = album_page(fw, st, world, t=t, albums=albums)
+    album_layout(fw, lst, view, 0)
+    album_layout(fw, lst, view, 1)
+    assert world[bar].visible and world.at(lst)[1] == HEAD + 50 and [world.at(r)[1] for r in rows] == [0, 52]
+    assert struct.unpack_from('<i', world[lst].block, O['ROW_HEIGHT'])[0] == 0
+    fw.fn('album_row_layout', None, C.c_void_p)(world.find(rows[0], 'button'))
+    assert world[world.find(rows[0], 'labelartist')].visible
+
+
+def test_an_album_s_row_is_its_number_title_and_no_artist(fw, st, world, mcl):
+    win, bar, lst, view, rows = album_page(fw, st, world, mcl=mcl, playing=1)
+    album_layout(fw, lst, view, 0)
+    for i, row in enumerate(rows):
+        world.box(row, 0, CARD + TRACK * i, 375, TRACK)
+        world.box(world.find(row, 'button'), 0, 0, 375, TRACK)
+        fw.fn('album_row_layout', None, C.c_void_p)(world.find(row, 'button'))
+    title = world.find(rows[0], 'labeltrack')
+    assert not world[world.find(rows[0], 'labelartist')].visible
+    assert world.at(world.find(rows[0], 'view_info')) == (50, 0, 375 - 20 - 36 - 12 - 50, TRACK)
+    assert world.at(title) == (0, (TRACK - 24) // 2, 375 - 20 - 36 - 12 - 50, 24)
+    canvas = Canvas(fw)
+    fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[0], canvas.p)
+    assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('1', (16, 0, 22, TRACK), rgba(0x6e6e73))]
+    canvas = Canvas(fw)
+    fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[1], canvas.p)  # the playing one: the EQ mark
+    assert canvas.texts == [] and [(r, radius) for r, _, radius in canvas.rounded] == [
+        ((20, 21, 3, 8), 1), ((25, 17, 3, 12), 1), ((31, 23, 3, 6), 1)]
+    assert [world[world.find(r, 'labeltrack')].props['_q2_now'] for r in rows] == [0, 1]  # its title in the accent
+    mcl.pos = 0  # the next song: the list is drawn again whole, from a timer, as stock restyles only the titles
+    fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[0], Canvas(fw).p)
+    (fn, _, ms), = world.timers
+    assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(view, None)]
+
+
+def test_an_album_s_card_names_it_and_counts_its_songs(fw, st, world):
+    win, bar, lst, view, rows = album_page(fw, st, world)
+    album_layout(fw, lst, view, 0)
+    canvas = Canvas(fw)
+    fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(view, canvas.p)
+    texts = [(t, r, c, f) for t, r, c, f in canvas.texts]
+    h = 20 + 3 + 17 + 3 + 14
+    top = (CARD - h) // 2
+    assert texts == [('Blue Train', (100, top, 101, 20), rgba(0xf5f5f7), ('bold', 17)),
+                     ('John Coltrane', (100, top + 23, 131, 17), rgba(0xa1a1a6), (None, 14)),
+                     ('2 songs · FLAC', (100, top + 43, 141, 14), rgba(0x6e6e73), (None, 12))]
+    struct.pack_into('<i', world[view].block, O['SCROLL_Y'], CARD)  # scrolled off
+    canvas = Canvas(fw)
+    fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(view, canvas.p)
+    assert canvas.texts == []
