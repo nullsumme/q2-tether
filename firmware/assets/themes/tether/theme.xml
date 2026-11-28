@@ -29,12 +29,20 @@
   <option setting="corners" preset="round"/>
   <option setting="home" preset="split"/>
   <option setting="shortcut"/>
-  <option setting="battery"/>
+  <option setting="battery" preset="both"/>  <!-- the level as a number beside the icon -->
   <option setting="np_layout"/>
+  <!-- Classic's own option, the same key: Split's pane shows what the selected row holds -->
+  <option key="ROWPREVIEW" label="Row Preview" default="On" preset="On"><value label="Off"/><value label="On"/></option>
   <!-- A card theme (Q2 Theme Studio) restyles the ipod set alone, so it leaves this one's colours be -->
   <view name="card"><element name="theme" colors="0"/></view>
   <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
   <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/></view>
+  <!-- Split's pane follows the selected row, as Classic Modern's: its flat icon and caption on #161618 (or the
+       pale grey on paper), Now Playing and the Library keep the cover -->
+  <view name="home">
+    <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
+             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"/>
+  </view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/></view>
   <view name="dialog"><element name="confirm" painter="flat"/></view>

@@ -179,7 +179,13 @@ void light_apply(const int *tm) {
 }
 /* accent()'s first call: the [IPOD] keys. Its own function, so accent()'s every later call (each
  * colour Light Mode flips asks twice: ipod_light(), scheme()) skips this frame. */
+/* 1 while a fresh Q2's first boot owes its default theme's presets: no THEME in config.ini yet
+ * (theme_boot writes them, and THEME, as if the theme had been picked). */
+int theme_fresh __attribute__((section(".scratch")));
 __attribute__((noinline)) static void settings_read(void) {
+    char stored[8] = "";
+    toolsReadConfig("/mnt/data/config.ini", "IPOD", "THEME", stored, "");
+    theme_fresh = !stored[0];
     /* Theme's default is Tether; Shortcut has no key, its default is none (see shortcut());
      * Rounded's is Round under Minimal and Tether; Light's is dark, 2 Auto; Time in Title's is the
      * clock; the rest are off unless chosen. */

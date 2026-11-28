@@ -2607,7 +2607,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         }
     } else if (home) {
         rect_t dot = { HOME_DOT_X, r.y + (r.h - HOME_DOT) / 2, HOME_DOT, HOME_DOT };
-        fill_box(canvas, &dot, 0xffffffff, HOME_DOT / 2);
+        /* white, or the accent where the selection is a grey card (Tether): the one lit mark */
+        fill_box(canvas, &dot, S->flags & SCHEME_GREY ? RGBA(S->tones[0]) : 0xffffffffu, HOME_DOT / 2);
     } else { /* Sudo's card: inset from the glass's edges, its corners rounded */
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
         int square = !tile && !corners;      /* Corners: Square, full width */
@@ -4732,7 +4733,13 @@ static int geom_with(const theme_t *T, int setting, int v, int chosen) {
     return T->geom;
 }
 int theme_geom(const theme_t *T) { return geom_with(T, -1, 0, 0); }
+static void theme_preset(const theme_t *T, int live);
 static void theme_boot(void) {
+    if (theme_fresh) { /* a fresh Q2 takes its default theme as if picked: THEME and presets */
+        theme_fresh = 0;
+        write_int_config(st.theme, "IPOD", "THEME");
+        theme_preset(theme(), 1);
+    }
     unsigned g = theme_geom(theme()), p, q;
     const volatile unsigned short *v = boot_values[g];
     for (p = boot_page(v, 0); p != ~0u; p = boot_page(v, p + THEME_PAGE))
