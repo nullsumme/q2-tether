@@ -165,6 +165,21 @@ def test_modern_s_page_lays_its_buttons_on_the_flat_grid(fw, st):
     assert quick.ui.handled(quick.slider, quick.fn('quick_moved')) == [view.addr] * 2
 
 
+def test_tether_s_quick_settings_lays_out_tiles_round_buttons_and_sliders(fw, st):
+    """pages.quick.tiles (quick_tiles.c), under the bar: Wi-Fi a 171 x 64 tile 8 px down; Bluetooth, High Gain and
+    Touch Lock 84 px columns centred 88 apart from 56, 84 px down (Stay Online the third); stock's other four buttons
+    out of sight; the brightness slider 351 x 40 at 12, 172 px down."""
+    quick = QuickInit(fw, st, 4)
+    wifi = quick.icons['img_wifiswitch'].box
+    top = wifi[1] - 8
+    assert wifi == (12, top + 8, 171, 64)
+    cols = [quick.icons[n].box for n in ('img_btswitch', 'img_gain', 'img_lock')]
+    assert [b[0] + b[2] // 2 for b in cols] == [56, 144, 320] and {b[1:] for b in cols} == {(top + 84, 84, 74)}
+    assert all(quick.icons[n].box[1] >= 320 for n in ('img_usbmode', 'img_po', 'img_playset', 'img_sysset'))
+    view = quick.slider.parent
+    assert view.box[1] == top + 172 and quick.slider.box == (12, 0, 351, 40)
+
+
 def test_modern_s_brightness_clears_stock_s_bar_for_its_own(fw, world):
     theme(fw, MODERN)
     _, _, slider = quick_window(world)

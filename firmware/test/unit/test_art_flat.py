@@ -132,7 +132,9 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     tiles = {f'flat_tile_{n}' for n in art.TILES}
     pane = {f'flat_pane_icon_{n}{k}' for n in art.PANE_ICONS for k in ('', '_l')}
     marks = {f'flat_np_line_{n}{k}' for n in art.NP_LINES for k in art.FLAT_INK}
-    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | {'flat_head_back'}
+    qs = {f'flat_qs_{n}{k}' for n in art.QS_ICONS for k in art.QS_INK_LINE}
+    sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS}
+    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | {'flat_head_back'}
     for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
         for k, rgb in art.CARD_INK.items():
             w, h, at = pixels(got[f'flat_card_{n}{k}'])
@@ -159,6 +161,18 @@ def test_tethers_now_playing_marks_are_quiet_lines_or_stock_red(name):
     assert {c[:3] for c in seen} == {tuple(ipod.inc('STOCK_RED').to_bytes(3, 'big'))} and max(c[3] for c in seen) == 255
     if name == 'heart':  # its middle: filled when on, open off
         assert at(11, 12)[3] == 255 and pixels(got['flat_np_line_heart'])[2](11, 12)[3] == 0
+
+
+@pytest.mark.parametrize('name, size, inks', [*((n, art.QS_ICON, art.QS_INK_LINE) for n in art.QS_ICONS),
+                                               *((n, art.SHEET_ICON, {'': art.SHEET_INK}) for n in art.SHEET_ICONS)])
+def test_quick_settings_and_sheet_icons_are_line_drawings_in_each_ink(name, size, inks):
+    """Quick Settings' tiles page draws each control's icon QS_ICON px in four inks; the hold sheet each option's
+    SHEET_ICON px in t2: one ink on clear, solid somewhere, clear at the corner."""
+    for k, rgb in inks.items():
+        w, h, at = pixels(tether()[f'flat_{"qs" if size == art.QS_ICON else "sheet"}_{name}{k}'])
+        seen = {at(x, y) for x in range(w) for y in range(h)}
+        assert (w, h) == (size, size) and {c[:3] for c in seen if c[3]} == {tuple(rgb.to_bytes(3, 'big'))}
+        assert any(c[3] == 255 for c in seen) and at(0, 0)[3] == 0
 
 
 @pytest.mark.parametrize('name', sorted(art.TILES))
