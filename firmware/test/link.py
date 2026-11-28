@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+"""The Tether link (src/helpers/link.c, companion/docs/protocol.md) on the host: its pure parts through ctypes
+(SHA-256 and HMAC against their published vectors, paths, JSON, ranges, the manifest and the clients), then the
+helper itself on 127.0.0.1 over a card and data folder of its own, driven by test/link_client.py."""
+import ctypes
+import hashlib
+import hmac
+import json
+import os
+import pathlib
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'test'))
+import link_client  # noqa: E402
+
+CORE = [ROOT/'src/helpers/link_core.c', ROOT/'src/common/sha256.c']
+FLAGS = ['-DLINK_HOST', '-O1', '-Wall', '-Wextra', '-Werror', '-Wshadow', '-Wno-unused-parameter', '-I', str(ROOT/'src'), '-I', str(ROOT)]
+IDLE_S, PAIR_S = 6, 2
+
+
+def core_checks(tmp):
+    so = tmp/'core.so'
+    subprocess.run(['cc', '-shared', '-fPIC', *FLAGS, *map(str, CORE), '-o', str(so)], check=True)
+    lib = ctypes.CDLL(str(so))
+    out = ctypes.create_string_buffer(32)
+
+    def sha(data):
+        lib.sha256(data, len(data), out)
+        return out.raw.hex()
+    for data in [b'', b'abc', b'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq', b'a' * 1000000,
+                 bytes(range(256)) * 9, b'x' * 55, b'x' * 56, b'x' * 63, b'x' * 64]:
+        assert sha(data) == hashlib.sha256(data).hexdigest(), len(data)
+    assert sha(b'abc') == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'  # FIPS 180-2
+    # incremental: odd pieces across block edges
+    ctx = ctypes.create_string_buffer(256)
+    data = bytes(range(256)) * 5
+    lib.sha256_init(ctx)
+    for i in range(0, len(data), 37): lib.sha256_update(ctx, data[i:i + 37], len(data[i:i + 37]))
+    lib.sha256_final(ctx, out)
+    assert out.raw.hex() == hashlib.sha256(data).hexdigest()
+    # RFC 4231 cases 1, 2 and 6 (a key longer than a block)
+    for key, msg, mac in [(b'\x0b' * 20, b'Hi There', 'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7'),
+                          (b'Jefe', b'what do ya want for nothing?', '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843'),
+                          (b'\xaa' * 131, b'Test Using Larger Than Block-Size Key - Hash Key First',
+                           '60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54')]:
+        lib.hmac_sha256(key, len(key), msg, len(msg), out)
+        assert out.raw.hex() == mac
+    sig = ctypes.create_string_buffer(65)
+    token = 'ab' * 32
+    lib.link_sign(token.encode(), b'PUT', b'/v1/uploads/x?y=1', b'7', hashlib.sha256(b'body').hexdigest().encode(), sig)
+    want = link_client.sign(token, 'PUT', '/v1/uploads/x?y=1', 7, b'body')
+    assert sig.value.decode() == want
+    assert lib.link_sig_eq(sig, want.upper().encode()) and not lib.link_sig_eq(sig, want[:-1].encode() + b'0')
+    assert not lib.link_sig_eq(sig, want[:-1].encode())
+    long_key = 'k' * 100  # a token past a block is hashed first, as HMAC says
+    lib.link_sign(long_key.encode(), b'GET', b'/', b'1', b'', sig)
+    assert sig.value.decode() == hmac.new(long_key.encode(), b'GET\n/\n1\n', hashlib.sha256).hexdigest()
+
+    def path_ok(p, folder=0):
+        b = p.encode() if isinstance(p, str) else p
+        return lib.link_path_ok(b, len(b), folder) == 1
+    good = ['Music/Kaito Sora/Bright Lanterns/01 Lantern.m4a', 'Podcasts/Show/001 Ep.mp3', '_explaylist_data/Mix.m3u',
+            'Music/Sigur Rós/Ágætis byrjun/01 Intro.flac', 'Music/日本語/曲.flac', 'Music/a', 'Music/' + 'x' * 255,
+            'Music/a b/c', 'Music/' + 'a/' * 300 + 'b']
+    bad = ['', 'music/a', 'Other/a', 'Music/', 'Music//a', 'Music/./a', 'Music/../a', 'Music/.hidden', 'Music/a\\b',
+           'Music/a:b', 'Music/a*b', 'Music/a?b', 'Music/a<b', 'Music/a>b', 'Music/a|b', 'Music/a"b', 'Music/a.',
+           'Music/a /b', 'Music/a/', 'Music/a\x01', 'Music/a\x7f', 'Music/' + 'x' * 256, 'Music/' + 'a/' * 600 + 'b',
+           b'Music/\xff', b'Music/\xc0\xaf', b'Music/\xed\xa0\x80', b'Music/\xe2\x82', b'Music/\xc2\x85', b'Music/\xf4\x90\x80\x80',
+           b'Music/a\0b', '/Music/a', 'Podcasts', 'Music/a/..']
+    for p in good: assert path_ok(p), p
+    for p in bad: assert not path_ok(p), p
+    assert path_ok('Music/Artist/Album/', 1) and path_ok('Music/Artist', 1) and not path_ok('Music/', 1)
+    assert not path_ok('Music//', 1) and not path_ok('Music/a//', 1)
+    assert lib.link_hex_ok(b'09afAF', 6) and not lib.link_hex_ok(b'0g', 2)
+
+    buf = ctypes.create_string_buffer(64)
+
+    def span(s):  # a text's bounds, as the parser takes them
+        b = ctypes.create_string_buffer(s.encode())
+        return b, ctypes.addressof(b), ctypes.addressof(b) + len(s.encode())
+
+    def jstr(s, cap=64):
+        keep, start, end = span(s)
+        n = lib.json_string(start, end, buf, cap)
+        return buf.raw[:n].decode() if n >= 0 else None
+    lib.json_string.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint]
+    assert jstr('"a\\"b\\\\c\\/d\\b\\f\\n\\r\\t"') == 'a"b\\c/d\b\f\n\r\t'
+    assert jstr('"\\u00e9\\u20ac\\ud83d\\ude00"') == 'é€😀' and jstr('"Sönke"') == 'Sönke'
+    for s in ['"\\u0000"', '"\\ud83d"', '"\\ude00"', '"\\ud83dx"', '"\\x"', '"abc', 'abc"', '"\\u12"', '"\\', '"']:
+        assert jstr(s) is None, s
+    assert jstr('"' + 'x' * 70 + '"') is None and jstr('"abc"', 3) is None and jstr('"abc"', 4) == 'abc'
+    assert jstr('"\\u20ac"', 3) is None and jstr('"\\u20ac"', 4) == '€'
+
+    lib.json_skip.restype = ctypes.c_void_p
+    lib.json_skip.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+
+    def skips(s):
+        keep, start, end = span(s)
+        at = lib.json_skip(start, end, 0)
+        return None if at is None else at - start
+    for s in ['{}', '[]', '{"a": [1, 2.5e3, -3, true, false, null, "x"], "b": {"c": {}}}', '"x"', '12', ' [ 1 , 2 ] ']:
+        assert skips(s) == len(s.rstrip()), s
+    for s in ['{', '[1,', '{"a"}', '{"a":}', '{a:1}', '[1 2]', 'nul', '-', '"\x01"', '[' * 20 + ']' * 20, '{"a":1,}', '']:
+        assert skips(s) is None, s
+
+    lib.link_range.argtypes = [ctypes.c_char_p] + [ctypes.POINTER(ctypes.c_ulonglong)] * 3
+    a, b_, size = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
+    assert lib.link_range(b'bytes 0-9/10', a, b_, size) and (a.value, b_.value, size.value) == (0, 9, 10)
+    for s in [b'bytes 5-4/10', b'bytes 0-10/10', b'bytes 0-9', b'bytes -9/10', b'bits 0-9/10', b'bytes 0-9/10x',
+              b'bytes 99999999999999999999-1/2', b'bytes a-9/10', b'bytes 0-/10', b'bytes 0-9/']:
+        assert not lib.link_range(s, a, b_, size), s
+    v = ctypes.c_ulonglong()
+    lib.link_u64.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_ulonglong)]
+    assert lib.link_u64(b'18446744073709551615', v) and v.value == 2**64 - 1
+    assert not lib.link_u64(b'18446744073709551616', v) and not lib.link_u64(b'', v) and not lib.link_u64(b'1 ', v)
+
+    q = ctypes.create_string_buffer(32)
+    def query(s, key, cap=32):
+        n = lib.link_query(s.encode(), key.encode(), q, cap)
+        return q.raw[:n].decode() if n >= 0 else None
+    assert query('path=Music%2Fa+b%20c%2B', 'path') == 'Music/a b c+'
+    assert query('x=1&path=%C3%A9&y', 'path') == 'é' and query('pathx=1&path=2', 'path') == '2'
+    assert query('path=%', 'path') is None and query('path=%4', 'path') is None and query('path=%zz', 'path') is None
+    assert query('path=%00', 'path') is None and query('y=1', 'path') is None and query('', 'path') is None
+    assert query('path=' + 'x' * 40, 'path') is None and query('path=', 'path') == ''
+
+    # the manifest: parse, find (FAT's case folding), set, drop, write and parse again
+    class Manifest(ctypes.Structure):
+        _fields_ = [('f', ctypes.c_void_p), ('n', ctypes.c_uint), ('cap', ctypes.c_uint), ('generation', ctypes.c_ulonglong)]
+    m = Manifest()
+    files = [{'path': f'Music/A/B/{i:02} T.m4a', 'size': 1000 + i, 'sha256': f'{i:064x}', 'kind': 'music', 'added': 1764335400 + i}
+             for i in range(100)]
+    files += [{'path': 'Podcasts/S/001 E.mp3', 'size': 5, 'sha256': 'A' * 64, 'kind': 'podcast'},
+              {'path': 'Music/../x', 'size': 1, 'sha256': '0' * 64, 'kind': 'music'},  # left out: bad path,
+              {'path': 'Music/x', 'size': 1, 'sha256': '0' * 63, 'kind': 'music'},  # hash,
+              {'path': 'Music/y', 'size': 1, 'sha256': '0' * 64, 'kind': 'song'},  # kind,
+              {'path': 'Music/z', 'size': -1, 'sha256': '0' * 64, 'kind': 'music'}, 7]  # size, and not an object
+    text = json.dumps({'v': 1, 'device_id': 'q2-x', 'generation': 42, 'files': files}).encode()
+    assert lib.mf_parse(ctypes.byref(m), text, len(text)) == 0 and m.n == 101 and m.generation == 42
+    assert lib.mf_find(ctypes.byref(m), b'music/a/b/07 t.M4A') == 7 and lib.mf_find(ctypes.byref(m), b'Music/x') == -1
+    lib.mf_bytes.restype = ctypes.c_ulonglong
+    assert lib.mf_bytes(ctypes.byref(m)) == sum(1000 + i for i in range(100)) + 5
+    assert lib.mf_set(ctypes.byref(m), b'Music/A/B/07 T.m4a', ctypes.c_ulonglong(9), b'f' * 64, ord('m'), ctypes.c_longlong(3)) == 0 and m.n == 101
+    lib.mf_drop(ctypes.byref(m), 0)
+    lib.mf_drop(ctypes.byref(m), 500)
+    wbuf = ctypes.create_string_buffer(1 << 16)
+
+    class Writer(ctypes.Structure):
+        _fields_ = [('buf', ctypes.c_char_p), ('cap', ctypes.c_uint), ('n', ctypes.c_uint), ('over', ctypes.c_int),
+                    ('flush', ctypes.c_void_p), ('ctx', ctypes.c_void_p)]
+    w = Writer()
+    lib.jw_init(ctypes.byref(w), wbuf, len(wbuf))
+    lib.mf_write(ctypes.byref(m), b'q2-x"\\\n', ctypes.byref(w))
+    assert lib.jw_end(ctypes.byref(w)) == 0
+    back = json.loads(wbuf.value)
+    assert back['device_id'] == 'q2-x"\\\n' and back['generation'] == 42 and len(back['files']) == 100
+    assert back['files'][6] == {'path': 'Music/A/B/07 T.m4a', 'size': 9, 'sha256': 'f' * 64, 'kind': 'music', 'added': 3}
+    assert back['files'][-1] == {'path': 'Podcasts/S/001 E.mp3', 'size': 5, 'sha256': 'a' * 64, 'kind': 'podcast', 'added': 0}
+    small = ctypes.create_string_buffer(64)  # too small, and no flush: over
+    lib.jw_init(ctypes.byref(w), small, len(small))
+    lib.mf_write(ctypes.byref(m), b'q2-x', ctypes.byref(w))
+    assert lib.jw_end(ctypes.byref(w)) == -1
+    pieces = []
+    FLUSH = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint)
+    flush = FLUSH(lambda ctx, data, n: pieces.append(ctypes.string_at(data, n)) or 0)
+    lib.jw_init(ctypes.byref(w), small, len(small))
+    w.flush = ctypes.cast(flush, ctypes.c_void_p)
+    lib.mf_write(ctypes.byref(m), b'q2-x', ctypes.byref(w))
+    lib.jw_i64(ctypes.byref(w), ctypes.c_longlong(-12))
+    assert lib.jw_end(ctypes.byref(w)) == 0 and b''.join(pieces).endswith(b']}\n-12')
+    refuse = FLUSH(lambda ctx, data, n: 1)
+    lib.jw_init(ctypes.byref(w), small, len(small))
+    w.flush = ctypes.cast(refuse, ctypes.c_void_p)
+    lib.mf_write(ctypes.byref(m), b'q2-x', ctypes.byref(w))
+    assert lib.jw_end(ctypes.byref(w)) == -1
+    for t in [b'[]', b'{"files": 3}', b'{"files": [1, }', b'{']:
+        assert lib.mf_parse(ctypes.byref(m), t, len(t)) == -1, t
+    assert lib.mf_kind(b'playlist') == ord('l') and lib.mf_kind(b'x') == 0
+    lib.mf_kind_name.restype = ctypes.c_char_p
+    assert lib.mf_kind_name(ord('l')) == b'playlist' and lib.mf_kind_name(ord('p')) == b'podcast'
+    lib.mf_free(ctypes.byref(m))
+
+    # clients: at most 8, the oldest goes; names cut on a character
+    cs = ctypes.create_string_buffer(8192)
+    entries = [{'client_id': f'c{i}', 'name': f'Mac {i}', 'token': f'{i:064x}', 'seq': i * 10, 'paired_at': 100 + i} for i in range(9)]
+    entries += [{'client_id': 'bad id', 'token': '0' * 64}, {'client_id': 'x', 'token': 'z' * 64}, {'token': '1' * 64}]
+    text = json.dumps(entries).encode()
+    assert lib.clients_parse(cs, text, len(text)) == 0
+    lib.jw_init(ctypes.byref(w), wbuf, len(wbuf))
+    lib.clients_write(cs, ctypes.byref(w))
+    back = json.loads(wbuf.value)
+    assert [c['client_id'] for c in back] == [f'c{i}' for i in range(1, 9)] and back[0]['seq'] == 10 and back[0]['name'] == 'Mac 1'
+    assert lib.clients_find(cs, b'c3') == 2 and lib.clients_find(cs, b'c0') == -1
+    assert lib.clients_add(cs, b'c3', ('Ü' * 40).encode(), b'e' * 64, ctypes.c_longlong(5)) == 7
+    lib.clients_drop(cs, 99)
+    lib.jw_init(ctypes.byref(w), wbuf, len(wbuf))
+    lib.clients_write(cs, ctypes.byref(w))
+    back = json.loads(wbuf.value)
+    assert back[-1]['name'] == 'Ü' * 32 and back[-1]['seq'] == 0 and back[-1]['paired_at'] == 5
+    for t in [b'{}', b'[1,', b'x']: assert lib.clients_parse(cs, t, len(t)) == -1, t
+    for i in ['a' * 64, 'A-z_0.9']: assert lib.link_client_id_ok(i.encode()), i
+    for i in ['', 'a' * 65, 'a b', 'é']: assert not lib.link_client_id_ok(i.encode()), i
+    name = ctypes.create_string_buffer(65)
+    lib.link_name('a\x01b\nc\xc3'.encode('latin-1') + b'd', name)
+    assert name.value == b'abcd'
+
+
+def free_port(kind=socket.SOCK_STREAM):
+    s = socket.socket(socket.AF_INET, kind)
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+class Server:
+    """The host build of q2link over tmp's card and data folders"""
+
+    def __init__(self, tmp):
+        self.tmp, self.card, self.data = tmp, tmp/'card', tmp/'data'
+        self.card.mkdir()
+        self.mounts, self.state, self.ui = tmp/'mounts', tmp/'q2link.state', tmp/'q2link.ui'
+        self.mount(True)
+        self.exe = tmp/'q2link'
+        subprocess.run(['cc', *FLAGS, f'-DCARD="{self.card}"', f'-DDATA="{self.data}"', f'-DMOUNTS="{self.mounts}"',
+                        f'-DSTATE_FILE="{self.state}"', f'-DUI_FILE="{self.ui}"', f'-DIDLE_S={IDLE_S}', f'-DPAIR_S={PAIR_S}',
+                        str(ROOT/'src/helpers/link.c'), *map(str, CORE), '-o', str(self.exe)], check=True)
+        self.port, self.disc = free_port(), free_port(socket.SOCK_DGRAM)
+        self.proc = None
+
+    def mount(self, present):
+        self.mounts.write_text(f'/dev/mmcblk0p1 {self.card if present else "/elsewhere"} vfat rw 0 0\n')
+
+    def start(self):
+        self.proc = subprocess.Popen([str(self.exe), '--name', 'Pocket', '--firmware', 'Tether test', '--port', str(self.port),
+                                      '--discovery', str(self.disc)])
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', self.port), timeout=1).close()
+                return
+            except OSError: time.sleep(0.05)
+        raise AssertionError('q2link did not start')
+
+    def stop(self):
+        self.proc.send_signal(signal.SIGTERM)
+        assert self.proc.wait(timeout=5) == 0
+
+    def state_of(self):
+        for _ in range(30):  # written on the loop's next turn
+            try: return dict(line.split('=', 1) for line in self.state.read_text().splitlines())
+            except FileNotFoundError: time.sleep(0.1)
+        return None
+
+
+def raw(port, data, read_all=True):
+    """A request's bytes as given, and what came back before the Q2 closed or went quiet"""
+    s = socket.create_connection(('127.0.0.1', port), timeout=2)
+    s.sendall(data)
+    got = b''
+    try:
+        while True:
+            chunk = s.recv(65536)
+            if not chunk: break
+            got += chunk
+            if not read_all: break
+    except (socket.timeout, ConnectionResetError): pass
+    s.close()
+    return got
+
+
+def wait_state(server, test):
+    for _ in range(40):
+        st = server.state_of()
+        if st is not None and test(st): return st
+        time.sleep(0.1)
+    raise AssertionError(server.state_of())
+
+
+def link_checks(tmp):
+    srv = Server(tmp)
+    old = srv.card/'.tether/incoming'
+    old.mkdir(parents=True)
+    (old/'stale.part').write_bytes(b'x')
+    os.utime(old/'stale.part', (time.time() - 8 * 86400,) * 2)
+    (old/'fresh.part').write_bytes(b'x')
+    srv.start()
+    assert not (old/'stale.part').exists() and (old/'fresh.part').exists()
+    port = srv.port
+    link = link_client.Link('127.0.0.1', port)
+    status, hello = link.call('GET', '/v1/hello', signed=False)
+    assert status == 200 and hello['tether'] == 1 and hello['name'] == 'Pocket' and hello['firmware'] == 'Tether test'
+    assert hello['paired'] is False and hello['model'] == 'Shanling Q2' and hello['device_id'].startswith('q2-')
+    device = hello['device_id']
+    assert (srv.data/'device_id').read_text() == device
+    assert wait_state(srv, lambda s: s['state'] == 'waiting')['paired'] == '0'
+    manifest = json.loads((srv.card/'.tether/manifest.json').read_text())
+    assert manifest == {'v': 1, 'device_id': device, 'generation': 0, 'files': []}
+
+    # discovery
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.settimeout(2)
+    u.sendto(b'nope', ('127.0.0.1', srv.disc))
+    u.sendto(b'TETHER?1\n', ('127.0.0.1', srv.disc))
+    answer = json.loads(u.recvfrom(512)[0])
+    assert answer == {'tether': 1, 'device_id': device, 'name': 'Pocket', 'port': port}
+
+    # pairing: bad requests, wrong codes, the lock, a cancel, an expiry, then the right code
+    assert link.call('POST', '/v1/pair/start', {'client_name': 'x'}, signed=False)[0] == 400
+    assert link.call('POST', '/v1/pair/start', {'client_id': 'a b'}, signed=False)[0] == 400
+    assert link.call('POST', '/v1/pair/finish', {'pairing': 'x'}, signed=False)[0] == 400
+    status, start = link.pair_start("Sönke's MacBook\x07")
+    assert status == 200 and start['expires_in'] == PAIR_S and len(start['pairing']) == 32
+    st = wait_state(srv, lambda s: 'code' in s)
+    assert st['client'] == "Sönke's MacBook" and len(st['code']) == 6 and st['code'].isdigit()
+    code = st['code']
+    wrong = f'{(int(code) + 1) % 1000000:06}'
+    assert link.call('POST', '/v1/pair/finish', {'pairing': start['pairing'], 'client_id': 'other', 'code': code}, signed=False)[0] == 404
+    for _ in range(4): assert link.pair_finish(start['pairing'], wrong) == (401, {'error': 'bad_code', 'message': 'The code is wrong.'})
+    assert link.pair_finish(start['pairing'], wrong)[1]['error'] == 'pairing_locked'
+    assert link.pair_finish(start['pairing'], code)[0] == 423
+    assert 'code' not in wait_state(srv, lambda s: 'code' not in s)
+    status, start = link.pair_start('')
+    assert wait_state(srv, lambda s: 'code' in s)['client'] == 'A desktop'
+    srv.proc.send_signal(signal.SIGUSR1)  # Return on the Q2
+    code = wait_state(srv, lambda s: 'code' not in s) and None
+    assert link.pair_finish(start['pairing'], '000000')[0] == 404
+    status, start = link.pair_start('Mac')
+    time.sleep(PAIR_S + 1.2)
+    assert 'code' not in srv.state_of() and link.pair_finish(start['pairing'], '000000')[0] == 404
+    status, start = link.pair_start('Studio Mac')
+    code = wait_state(srv, lambda s: 'code' in s)['code']
+    status, done = link.pair_finish(start['pairing'], code)
+    assert status == 200 and done['device_id'] == device and len(done['token']) == 64
+    clients = json.loads((srv.data/'clients.json').read_text())
+    assert [(c['client_id'], c['name'], c['token']) for c in clients] == [(link.client_id, 'Studio Mac', done['token'])]
+    assert (srv.data/'clients.json').stat().st_mode & 0o777 == 0o600
+    assert wait_state(srv, lambda s: s['state'] == 'paired')['paired'] == '1'
+
+    # signatures
+    assert link.call('GET', '/v1/hello')[1]['paired'] is True
+    stranger = link_client.Link('127.0.0.1', port)
+    assert stranger.call('GET', '/v1/status', signed=False)[1]['error'] == 'unpaired'
+    stranger.token = 'f' * 64
+    assert stranger.call('GET', '/v1/hello')[1]['paired'] is False
+    assert stranger.call('GET', '/v1/status')[1]['error'] == 'unpaired'
+    forged = link_client.Link('127.0.0.1', port, link.client_id, 'f' * 64, seq=1000)
+    assert forged.call('GET', '/v1/status') == (401, {'error': 'bad_signature', 'message': 'The request signature is wrong.'})
+    status, answer = link_client.Link('127.0.0.1', port, link.client_id, link.token, seq=0).call('GET', '/v1/status')
+    assert (status, answer['error'], answer['seq']) == (401, 'stale', link.seq)
+    h = {'X-Tether-Client': link.client_id, 'X-Tether-Seq': 'x', 'X-Tether-Sig': '0' * 64}
+    assert link.call('GET', '/v1/status', signed=False, headers=h)[0] == 400
+
+    # status, from what demo writes
+    srv.ui.write_text('battery=58\ncharging=1\nplaying=0\n')
+    status, st = link.call('GET', '/v1/status')
+    assert status == 200 and st['battery'] == 58 and st['charging'] is True and st['playing'] is False
+    assert st['card']['present'] and st['card']['total'] > 0 and st['card']['managed'] == 0 and st['manifest_generation'] == 0
+    assert 0 < st['link']['idle_off_in'] <= IDLE_S and st['link']['via'] == 'wifi' and st['journal_last'] == 0
+    srv.ui.write_text('battery=x\nplaying=1\n')
+    st = link.call('GET', '/v1/status')[1]
+    assert st['battery'] is None and st['charging'] is False and st['playing'] is True
+
+    # the manifest
+    status, headers, data = link.request('GET', '/v1/manifest')
+    assert status == 200 and json.loads(data)['files'] == [] and headers['Content-Type'] == 'application/json'
+    status, _, data = link.request('GET', '/v1/manifest?if_generation=0')
+    assert status == 304 and data == b''
+    assert link.request('GET', '/v1/manifest?if_generation=7')[0] == 200
+
+    # uploads
+    song = os.urandom(300000)
+    sha = hashlib.sha256(song).hexdigest()
+    path = 'Music/Kaito Sora/Bright Lanterns/01 Lantern.m4a'
+    start = {'path': path, 'size': len(song), 'sha256': sha, 'kind': 'music', 'progress': {'item': 3, 'of': 12}}
+    for bad, error in [({**start, 'path': 'Music/../x'}, 'bad_path'), ({**start, 'path': 'Music/a:b'}, 'bad_path'),
+                       ({**start, 'kind': 'song'}, 'bad_request'), ({**start, 'sha256': 'x'}, 'bad_request'),
+                       ({k: v for k, v in start.items() if k != 'size'}, 'bad_request'),
+                       ({**start, 'size': 1 << 52}, 'no_space')]:
+        status, answer = link.call('POST', '/v1/uploads', bad)
+        assert answer['error'] == error, (bad, answer)
+    (srv.card/'Music/Hand').mkdir(parents=True)
+    (srv.card/'Music/Hand/copied.mp3').write_bytes(b'mine')
+    assert link.call('POST', '/v1/uploads', {**start, 'path': 'Music/Hand/copied.mp3'})[1]['error'] == 'conflict'
+    assert link.call('POST', '/v1/uploads', {**start, 'path': 'Music/Hand'})[1]['error'] == 'conflict'
+    assert link.call('POST', '/v1/uploads', start) == (200, {'upload': sha, 'offset': 0})
+    st = wait_state(srv, lambda s: s['state'] == 'syncing')
+    assert (st['item'], st['of']) == ('3', '12')
+    put = lambda data, rng, **kw: link.call('PUT', f'/v1/uploads/{sha}', data, headers={'Content-Range': rng}, **kw)
+    assert put(song[5:10], f'bytes 5-9/{len(song)}') == (400, {'error': 'bad_range', 'message': "The range doesn't start at the part's end.", 'offset': 0})
+    assert put(song[:10], f'bytes 0-9/{len(song) + 1}')[1]['error'] == 'bad_range'
+    assert put(song[:10], f'bytes 0-10/{len(song)}')[1]['error'] == 'bad_request'
+    assert put(song[:10], 'bytes 0-9')[1]['error'] == 'bad_request'
+    assert link.call('PUT', '/v1/uploads/' + 'a' * 64, b'x', headers={'Content-Range': 'bytes 0-0/1'})[1]['error'] == 'not_found'
+    assert link.call('PUT', '/v1/uploads/nothex', b'x', headers={'Content-Range': 'bytes 0-0/1'})[1]['error'] == 'not_found'
+    assert put(song[:100000], f'bytes 0-99999/{len(song)}') == (200, {'offset': 100000})
+    part = srv.card/f'.tether/incoming/{sha}.part'
+    assert part.read_bytes() == song[:100000]
+    # a body signed with the wrong token: its bytes go again
+    evil = link_client.Link('127.0.0.1', port, link.client_id, 'e' * 64, seq=link.seq + 100)
+    assert evil.call('PUT', f'/v1/uploads/{sha}', song[100000:200000],
+                     headers={'Content-Range': f'bytes 100000-199999/{len(song)}'})[1]['error'] == 'bad_signature'
+    assert part.stat().st_size == 100000
+    # a connection that breaks mid-body keeps what came
+    body = song[100000:150000]
+    seq = link.seq = link.seq + 1
+    target = f'/v1/uploads/{sha}'
+    head = (f'PUT {target} HTTP/1.1\r\nHost: x\r\nContent-Length: {len(body) + 50000}\r\n'
+            f'Content-Range: bytes 100000-199999/{len(song)}\r\nX-Tether-Client: {link.client_id}\r\n'
+            f'X-Tether-Seq: {seq}\r\nX-Tether-Sig: {"0" * 64}\r\n\r\n').encode()
+    s = socket.create_connection(('127.0.0.1', port))
+    s.sendall(head + body)
+    time.sleep(0.3)
+    s.close()
+    for _ in range(30):
+        if part.stat().st_size == 150000: break
+        time.sleep(0.1)
+    assert part.stat().st_size == 150000
+    # resumed after the helper's restart: the part's hash is read back
+    srv.stop()
+    assert not srv.state.exists()
+    srv.start()
+    link.close()
+    assert link.call('POST', '/v1/uploads', start) == (200, {'upload': sha, 'offset': 150000})
+    status, answer = link.upload(song, path, chunk=64 << 10)
+    assert status == 201 and answer == {'path': path, 'generation': 1}, answer
+    target = srv.card/path
+    assert target.read_bytes() == song and not part.exists()
+    manifest = json.loads((srv.card/'.tether/manifest.json').read_text())
+    assert manifest['generation'] == 1 and manifest['device_id'] == device
+    assert [(f['path'], f['size'], f['sha256'], f['kind']) for f in manifest['files']] == [(path, len(song), sha, 'music')]
+    assert abs(manifest['files'][0]['added'] - time.time()) < 60
+    assert link.call('GET', '/v1/status')[1]['card']['managed'] == len(song)
+    # a managed file replaced
+    song2 = song[::-1]
+    assert link.upload(song2, path)[1] == {'path': path, 'generation': 2} and target.read_bytes() == song2
+    # a mismatch: the part goes
+    liar = {'path': 'Music/X/a.mp3', 'size': 4, 'sha256': '0' * 64, 'kind': 'music'}
+    assert link.call('POST', '/v1/uploads', liar)[0] == 200
+    assert link.call('PUT', '/v1/uploads/' + '0' * 64, b'abcd', headers={'Content-Range': 'bytes 0-3/4'})[1]['error'] == 'hash_mismatch'
+    assert not (srv.card/'.tether/incoming'/('0' * 64 + '.part')).exists()
+    # a part that is complete already finishes with an empty PUT; and an empty file
+    ep = os.urandom(1000)
+    esha = hashlib.sha256(ep).hexdigest()
+    (srv.card/f'.tether/incoming/{esha}.part').write_bytes(ep)
+    assert link.call('POST', '/v1/uploads', {'path': 'Podcasts/Show/001 Ep.mp3', 'size': 1000, 'sha256': esha.upper(), 'kind': 'podcast'})[1]['offset'] == 1000
+    assert link.call('PUT', f'/v1/uploads/{esha}', b'', headers={'Content-Range': 'bytes */999'})[1]['error'] == 'bad_range'
+    assert link.upload(ep, 'Podcasts/Show/001 Ep.mp3', 'podcast')[0] == 201
+    assert link.upload(b'', '_explaylist_data/Empty.m3u', 'playlist') == (201, {'path': '_explaylist_data/Empty.m3u', 'generation': 4})
+    # a part bigger than its file goes; a dropped one
+    big = srv.card/f'.tether/incoming/{"1" * 64}.part'
+    big.write_bytes(b'x' * 10)
+    assert link.call('POST', '/v1/uploads', {'path': 'Music/X/b.mp3', 'size': 5, 'sha256': '1' * 64, 'kind': 'music'})[1]['offset'] == 0
+    big.write_bytes(b'x' * 3)
+    assert link.call('DELETE', '/v1/uploads/' + '1' * 64) == (200, {})
+    assert not big.exists() and link.call('DELETE', '/v1/uploads/zz')[0] == 404
+    # an upload answer's path whose place was taken by a hand-copied file since
+    late = os.urandom(10)
+    lsha = hashlib.sha256(late).hexdigest()
+    assert link.call('POST', '/v1/uploads', {'path': 'Music/L/l.mp3', 'size': 10, 'sha256': lsha, 'kind': 'music'})[0] == 200
+    (srv.card/'Music/L').mkdir()
+    (srv.card/'Music/L/l.mp3').write_bytes(b'hand')
+    assert link.call('PUT', f'/v1/uploads/{lsha}', late, headers={'Content-Range': 'bytes 0-9/10'})[1]['error'] == 'conflict'
+    # 100-continue, pipelined requests on one connection
+    seq = link.seq = link.seq + 1
+    target = '/v1/hello'
+    one = (f'GET {target} HTTP/1.1\r\nHost: x\r\nX-Tether-Client: {link.client_id}\r\nX-Tether-Seq: {seq}\r\n'
+           f'X-Tether-Sig: {link_client.sign(link.token, "GET", target, seq)}\r\n\r\n').encode()
+    got = raw(port, one + b'GET /v1/hello HTTP/1.1\r\nConnection: close\r\n\r\n')
+    assert got.count(b'HTTP/1.1 200 OK') == 2 and b'"paired": true' in got and b'"paired": false' in got
+    seq = link.seq = link.seq + 1
+    body = json.dumps({'path': 'Music/Y/y.mp3', 'size': 3, 'sha256': 'a' * 64, 'kind': 'music'}).encode()
+    s = socket.create_connection(('127.0.0.1', port), timeout=3)
+    s.sendall((f'POST /v1/uploads HTTP/1.1\r\nContent-Length: {len(body)}\r\nExpect: 100-continue\r\nX-Tether-Client: {link.client_id}\r\n'
+               f'X-Tether-Seq: {seq}\r\nX-Tether-Sig: {link_client.sign(link.token, "POST", "/v1/uploads", seq, body)}\r\n\r\n').encode())
+    assert s.recv(100) == b'HTTP/1.1 100 Continue\r\n\r\n'
+    s.sendall(body)
+    assert b'"offset": 0' in s.recv(1000)
+    s.close()
+
+    # deletes
+    assert link.delete('Music/Hand/copied.mp3')[1]['error'] == 'not_managed'
+    assert link.delete('Music/a:b')[1]['error'] == 'bad_path'
+    assert link.call('DELETE', '/v1/files')[1]['error'] == 'bad_path'
+    (srv.card/'Music/Kaito Sora/Paper').mkdir()
+    assert link.delete('Music/kaito sora/bright lanterns/01 lantern.M4A') == (200, {'generation': 5})
+    assert not (srv.card/'Music/Kaito Sora/Bright Lanterns').exists() and (srv.card/'Music/Kaito Sora/Paper').exists()
+    assert link.upload(song, 'Music/Solo.m4a')[0] == 201
+    assert link.delete('Music/Solo.m4a')[0] == 200 and (srv.card/'Music').exists()
+    assert link.delete('Podcasts/Show/001 Ep.mp3')[0] == 200 and (srv.card/'Podcasts').exists() and not (srv.card/'Podcasts/Show').exists()
+    assert link.delete('_explaylist_data/Empty.m3u')[0] == 200 and (srv.card/'_explaylist_data').exists()
+
+    # the card in USB mode, then back with a manifest a USB sync wrote
+    srv.mount(False)
+    assert link.call('GET', '/v1/manifest')[1]['error'] == 'card_missing'
+    assert link.call('POST', '/v1/uploads', start)[1]['error'] == 'card_missing'
+    assert link.call('GET', '/v1/status')[1]['card'] == {'present': False, 'total': 0, 'free': 0, 'managed': 0}
+    usb = {'v': 1, 'device_id': device, 'generation': 50, 'files': [
+        {'path': 'Music/U/u.flac', 'size': 7, 'sha256': 'b' * 64, 'kind': 'music', 'added': 1}]}
+    (srv.card/'.tether/manifest.json').write_text(json.dumps(usb))
+    os.utime(srv.card/'.tether/manifest.json', (time.time() + 5,) * 2)
+    srv.mount(True)
+    st = link.call('GET', '/v1/status')[1]
+    assert st['manifest_generation'] == 50 and st['card']['managed'] == 7
+    assert json.loads(link.request('GET', '/v1/manifest')[2]) == usb
+
+    # malformed requests, sizes, unknown calls, too many connections
+    assert raw(port, b'nonsense\r\n\r\n').startswith(b'HTTP/1.1 400')
+    assert raw(port, b'GET /v1/hello FTP/1\r\n\r\n').startswith(b'HTTP/1.1 400')
+    assert raw(port, b'GET /v1/hello HTTP/1.1\r\nContent-Length: x\r\n\r\n').startswith(b'HTTP/1.1 400')
+    assert raw(port, b'GET /v1/hello HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n').startswith(b'HTTP/1.1 400')
+    assert raw(port, b'GET /' + b'x' * (8192 - 5)).startswith(b'HTTP/1.1 400')
+    assert raw(port, b'GET /v1/hello HTTP/1.0\r\n\r\n').startswith(b'HTTP/1.1 200')
+    got = raw(port, b'POST /v1/pair/start HTTP/1.1\r\nContent-Length: 5000000\r\n\r\n')
+    assert got.startswith(b'HTTP/1.1 413') and b'Connection: close' in got
+    assert link.call('GET', '/v1/nothing', signed=False)[1]['error'] == 'not_found'
+    assert link.call('POST', '/v1/uploads', start)[0] == 200
+    seq = link.seq = link.seq + 1
+    got = raw(port, (f'PUT /v1/uploads/{sha} HTTP/1.1\r\nContent-Length: {65 << 20}\r\nContent-Range: bytes 0-{(65 << 20) - 1}/{len(song)}\r\n'
+                     f'X-Tether-Client: {link.client_id}\r\nX-Tether-Seq: {seq}\r\nX-Tether-Sig: {"0" * 64}\r\n\r\n').encode())
+    assert got.startswith(b'HTTP/1.1 413')
+    many = [socket.create_connection(('127.0.0.1', port), timeout=2) for _ in range(5)]
+    time.sleep(0.5)  # a fifth takes the place of the one used longest ago: the first
+    for s in many: s.sendall(b'GET /v1/hello HTTP/1.1\r\nConnection: close\r\n\r\n')
+    answered = []
+    for s in many:
+        try: answered.append(s.recv(20).startswith(b'HTTP/1.1 200'))
+        except ConnectionResetError: answered.append(False)
+        s.close()
+    assert answered == [False, True, True, True, True], answered
+
+    # forget, then the idle-off
+    assert link.call('DELETE', '/v1/pair') == (200, {})
+    assert link.call('GET', '/v1/status')[1]['error'] == 'unpaired'
+    assert json.loads((srv.data/'clients.json').read_text()) == []
+    assert srv.proc.wait(timeout=IDLE_S + 3) == 0
+    assert not srv.state.exists()
+    srv.start()
+    assert link_client.Link('127.0.0.1', port).call('GET', '/v1/hello', signed=False)[1]['device_id'] == device
+    srv.stop()
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='q2-link-') as d:
+        tmp = pathlib.Path(d)
+        core_checks(tmp)
+        link_checks(tmp)
+    print('link: ok')
+
+
+if __name__ == '__main__':
+    main()
