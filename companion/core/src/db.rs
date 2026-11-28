@@ -131,9 +131,12 @@ CREATE TABLE device_files (
     added INTEGER NOT NULL,
     PRIMARY KEY (device_id, path)
 );
+-- Per Q2 (paired or met over USB): the manifest generation and journal seq last taken, its last status.
 CREATE TABLE device_state (
     device_id TEXT PRIMARY KEY,
-    generation INTEGER NOT NULL,
+    name TEXT,
+    generation INTEGER NOT NULL DEFAULT -1,
+    journal_seen INTEGER NOT NULL DEFAULT 0,
     status TEXT,
     seen_at INTEGER,
     synced_at INTEGER
@@ -147,11 +150,13 @@ CREATE TABLE device_items (
     PRIMARY KEY (device_id, path)
 );
 -- The Q2's remove/keep requests not yet carried out by a sync.
+-- detail: the selections a remove request switched off (JSON), so a keep request can switch them on again.
 CREATE TABLE device_requests (
     device_id TEXT NOT NULL,
     path TEXT NOT NULL,
     action TEXT NOT NULL,
     at INTEGER NOT NULL,
+    detail TEXT,
     PRIMARY KEY (device_id, path)
 );
 -- "From Pocket": the journal events imported, for the device page.

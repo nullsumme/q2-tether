@@ -22,9 +22,6 @@ pub struct PairedDevice {
     pub host: String,
     /// Unix seconds.
     pub paired_at: i64,
-    /// The last journal seq imported.
-    #[serde(default)]
-    pub journal_seen: u64,
 }
 
 #[derive(Default, Serialize, Deserialize)]

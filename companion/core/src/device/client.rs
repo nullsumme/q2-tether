@@ -146,7 +146,6 @@ pub async fn pair_finish(store: &DeviceStore, pending: &PendingPairing, code: &s
         seq: 0,
         host: pending.host.clone(),
         paired_at: chrono::Utc::now().timestamp(),
-        journal_seen: 0,
     };
     store.put(device.clone())?;
     Ok(device)
