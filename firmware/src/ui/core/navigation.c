@@ -6146,11 +6146,20 @@ static int settings_list(widget_t *w) {
     return w && !tk_strcmp(widget_get_type(w), "list_view") && !I(w, ROW_HEIGHT) &&
            I(w, LIST_DEFAULT_ITEM_HEIGHT) == geom_val(V_SET_ROW);
 }
+/* Whether w's window shows stock's toolbar. A set whose stock_row is its set_row (Tether's) gives
+ * stock's own list pages (Update Library, More) settings rows under it, which keeps their title. */
+static int under_toolbar(widget_t *w) {
+    while (w && tk_strcmp(widget_get_type(w), "window")) w = P(w, W_PARENT);
+    widget_t *nav = w ? widget_lookup(w, "view_navbar", 0) : (void *)0;
+    return nav && widget_get_visible(nav);
+}
 
-/* Cached pages behind Display must take the new inset before their return transition. */
+/* Cached pages behind Display must take the new inset before their return transition; a list
+ * under a toolbar stays where its page put it. */
 static void settings_layout(widget_t *w) {
     if (!w) return;
     if (settings_list(w)) {
+        if (under_toolbar(w)) return;
         int y = theme()->set_top;
         if (I(w, W_Y) != y) widget_move_resize(w, I(w, W_X), y, I(w, W_W), I(w, W_H));
         return;

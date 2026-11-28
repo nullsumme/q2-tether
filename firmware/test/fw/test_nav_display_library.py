@@ -2135,6 +2135,20 @@ def test_a_settings_list_takes_the_themes_top(fw, st, geometry, stand_in):
     assert lst.list.box[1] == next(t for t in THEMES if t['index'] == MINIMAL)['set_top']
 
 
+@pytest.mark.parametrize('shown', [1, 0])
+def test_a_settings_list_under_stocks_toolbar_keeps_its_place(fw, st, geometry, stand_in, shown):
+    # Tether's stock_row is its set_row: Update Library's rows are settings-high, under a toolbar that holds its title
+    ui = Ui(fw)
+    lst = SettingsList(fw, ui, st, geometry, stand_in, window='musicupdate_page')
+    ui.add('view', lst.win, (0, 0, 375, 50), 'view_navbar').visible = shown
+    lst.list.box = (0, 50, 375, 270)
+    item = lst.row(STOCK_ICON, STOCK_LABEL)
+    lst()
+    top = next(t for t in THEMES if t['index'] == MINIMAL)['set_top']
+    assert lst.list.box[1] == (50 if shown else top)
+    assert item.box[3] == lst.g['V_SET_ROW'] and item.children[0].box == (0, 0, 375, lst.g['V_SET_ROW'])  # settings rows
+
+
 # Hold Return's Now Playing, and the boot resume.
 LATCH = O['RETURN_RELEASE_LATCH']
 
