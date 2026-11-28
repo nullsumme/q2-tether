@@ -85,3 +85,37 @@ async fn against_a_real_link() {
     }
     client.forget().await.unwrap();
 }
+
+/// A firmware install against a real link: `TETHER_FW_TAR` is an `update.tar` of another version than the Q2's.
+/// Answer the confirmation on the Q2 (Cancel on the emulator, which can't flash); prints how it ended.
+#[tokio::test]
+#[ignore]
+async fn firmware_against_a_real_link() {
+    let (Ok(host), Ok(code_cmd), Ok(tar)) =
+        (std::env::var("TETHER_LINK_HOST"), std::env::var("TETHER_LINK_CODE_CMD"), std::env::var("TETHER_FW_TAR"))
+    else {
+        panic!("set TETHER_LINK_HOST, TETHER_LINK_CODE_CMD and TETHER_FW_TAR");
+    };
+    use tether_core::firmware::{Discovery, InstallOptions, install};
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(dir.path().join("devices.json")).unwrap());
+    let pending = pair_start(&store, &host, "Interop test").await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let dev = pair_finish(&store, &pending, &code(&code_cmd)).await.unwrap();
+    let client = Arc::new(DeviceClient::new(store.clone(), &dev.device_id).unwrap());
+    let hello = client.hello().await.unwrap();
+    println!("hello: {hello:?}");
+    assert!(hello.has("firmware"));
+    let opts = InstallOptions {
+        confirm_timeout: std::time::Duration::from_secs(300),
+        back_timeout: std::time::Duration::from_secs(120),
+        discovery: Discovery::Off,
+        ..Default::default()
+    };
+    let events = |e| println!("{e:?}");
+    let report = install(client.clone(), std::path::Path::new(&tar), &opts, &events, &AtomicBool::new(false)).await;
+    println!("report: {report:?}");
+    println!("firmware: {:?}", client.firmware().await);
+    client.forget().await.unwrap();
+    report.unwrap();
+}
