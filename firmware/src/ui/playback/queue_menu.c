@@ -481,38 +481,47 @@ static int qm_pick(void *action, event_t *event) {
 #define QM_HEAD 44
 #define QM_ROWS 6
 static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
+/* A sheet theme's (Tether) flat card: from the bottom, SHEET_INSET from the glass's sides and foot,
+ * its title SHEET_TITLE_PX; else the flip panel's width, centred under the bar. */
+#define SHEET_INSET 8
+#define SHEET_TITLE_PX 17
+static int hold_sheet(void) { return flat_dialogs() && theme()->hold_sheet; }
+static int hold_w(void) { return hold_sheet() ? 375 - 2 * SHEET_INSET : BACK_W; }
 static void hold_open(widget_t *dialog, int n) {
     widget_t *nav = widget_lookup(dialog, "view_navbar", 1),
              *list = widget_lookup(dialog, "list_view", 1);
     if (!nav || !list) return;
-    int flat = flat_dialogs(), row = theme()->page_row, foot = flat ? HOLD_FOOT : 0,
-        fit = (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
+    int flat = flat_dialogs(), sheet = hold_sheet(), row = theme()->page_row,
+        foot = flat ? HOLD_FOOT : 0, w = hold_w(), x = sheet ? SHEET_INSET : PANEL_X,
+        fit = sheet ? (320 - BAR_ROWS - 2 * SHEET_INSET - QM_HEAD - foot) / row
+                    : (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
         rows = n < QM_ROWS ? n : QM_ROWS;
     if (rows > fit) rows = fit;
-    int h = QM_HEAD + rows * row + foot, y = BAR_ROWS + (320 - BAR_ROWS - h) / 2;
+    int h = QM_HEAD + rows * row + foot,
+        y = sheet ? 320 - SHEET_INSET - h : BAR_ROWS + (320 - BAR_ROWS - h) / 2;
     widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
     widget_set_prop_str(dialog, "highlight", "");
     widget_set_prop_int(dialog, "style:normal:bg_color", 0);
     widget_set_prop_int(nav, "style:normal:bg_color", 0);
-    widget_move_resize(nav, PANEL_X, y, BACK_W, QM_HEAD);
+    widget_move_resize(nav, x, y, w, QM_HEAD);
     widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
-    widget_move_resize(title, 12, (QM_HEAD - 33) / 2, BACK_W - 24, 33);
+    widget_move_resize(title, 12, (QM_HEAD - 33) / 2, w - 24, 33);
     if (flat) { /* the rows' size and ink: white, which Light Mode turns on the paper */
-        panel_font(title, 25, 1);
+        panel_font(title, sheet ? SHEET_TITLE_PX : 25, 1);
         widget_set_prop_int(title, "style:normal:text_color", (int)0xffffffffu);
     } else {
         panel_font(title, 31, 1);
         text_ink(title, 0xffffffffu, INK_LABEL); /* white on the header in either half */
     }
     widget_set_prop_int(list, "style:normal:bg_color", 0);
-    widget_move_resize(list, PANEL_X, y + QM_HEAD, BACK_W, rows * row);
+    widget_move_resize(list, x, y + QM_HEAD, w, rows * row);
     widget_set_prop_str(widget_lookup(list, "scroll_view", 1), "self_layout",
                         "default(x=0,y=0,w=100%,h=100%)");
 }
 /* A row's label as the flip panel's track: the theme's face, left; Light Mode flips its white. */
 static void hold_label(widget_t *item, widget_t *label) {
     widget_set_prop_int(item, "style:normal:bg_color", 0);
-    widget_move_resize(label, 12, 0, BACK_W - 24, theme()->page_row);
+    widget_move_resize(label, 12, 0, hold_w() - 24, theme()->page_row);
     panel_font(label, 25, 1);
 }
 /* The title loops, as Now Playing's; stock's sortselect title doesn't. Its holds at its start and
@@ -571,7 +580,7 @@ static int qm_open(const void *unused) {
         qm_title(dialog, kind == 0 ? tr("Shuffle") : kind == 1 ? tr("Repeat") : tr("Group by"));
         widget_destroy_children(view);
         int painted = own_hold(), row = painted ? theme()->page_row : QM_ROW,
-            w = painted ? BACK_W : 375;
+            w = painted ? hold_w() : 375;
         for (int i = 0; i < count; ++i) {
             widget_t *item = list_item_create(view, 0, i * row, w, row);
             widget_use_style(item, "s_listitem_black");
@@ -680,7 +689,7 @@ static int qm_open(const void *unused) {
     /* stock sortselect row styles */
     int painted = own_hold(), pitch = painted ? theme()->page_row : QM_ROW;
     for (int i = 0; i < n; ++i) {
-        widget_t *item = list_item_create(view, 0, i * pitch, painted ? BACK_W : 375, pitch);
+        widget_t *item = list_item_create(view, 0, i * pitch, painted ? hold_w() : 375, pitch);
         widget_use_style(item, "s_listitem_black");
         widget_t *label = hscroll_label_create(item, 30, 0, 266, pitch);
         widget_use_style(label, "s_scrlabel_white24l");

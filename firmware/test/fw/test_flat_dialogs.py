@@ -130,6 +130,26 @@ def test_modern_s_hold_menu_is_a_round_card_its_rows_capped_by_the_glass(fw, ui,
     assert not canvas.boxes and canvas.restored()
 
 
+def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui, st, recs, mcl):
+    """Tether's dialog.hold.sheet: the card 8 px in from the glass's sides and foot, as wide as the screen less those,
+    on Minimal's set here (a 30 px bar): four 48 px rows under the 44 px header and HOLD_FOOT, the page dimmed first."""
+    theme(fw, 4)
+    hold_.use_set(st, hold_.MINIMAL)
+    st('theme').value = 4
+    hold = hold_.Hold(fw, ui, st, recs, mcl).now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    hold.menu()
+    canvas = Canvas(fw)
+    for paint in ('ringnav_paint_bg', 'ringnav_paint'):
+        fw.fn(paint, C.c_int, C.c_void_p, C.c_void_p)(hold.dialog, canvas.addr)
+    nav, lst = (ui.nodes[ui.lookup(hold.dialog, name, 1)].rect() for name in ('view_navbar', 'list_view'))
+    rows = [ui.nodes[item].rect() for item in ui.kids(hold.view())]
+    assert all((x, w, h) == (0, 359, 48) for x, _, w, h in rows)
+    assert nav[0::2] == (8, 359) and nav[3] == 44 and lst == (8, nav[1] + 44, 359, 4 * 48)
+    assert lst[1] + lst[3] + 10 == 320 - 8  # HOLD_FOOT under the rows, the card's foot 8 px above the glass's
+    assert ((0, 0, 375, 320), 0x99000000, 0) in canvas.boxes  # the scrim over the page
+
+
 def test_modern_s_hold_card_in_the_light_half_is_its_paper(fw, ui, st, recs, mcl):
     hold, nav, lst, canvas = modern_hold(fw, ui, st, recs, mcl, light=1)
     paper = fw.fn('flat_page', C.c_uint)() | 0xff000000

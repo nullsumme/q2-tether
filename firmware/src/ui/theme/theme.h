@@ -230,8 +230,9 @@ typedef struct {
      * detail row's caption and detail boxes */
     short page_row, page_detail, page_title_h, page_x, page_cap_y, page_cap_h, page_det_y,
         page_det_h;
-    unsigned char np_format; /* Now Playing's count carries the format: "3 of 12 · FLAC 96k" */
-    short toast_y, toast_px; /* the toast's box top and text px; 0: centred (138) and 22 */
+    unsigned char np_format;  /* Now Playing's count carries the format: "3 of 12 · FLAC 96k" */
+    short toast_y, toast_px;  /* the toast's box top and text px; 0: centred (138) and 22 */
+    unsigned char hold_sheet; /* the flat hold menu a sheet from the bottom over a dimmed page */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

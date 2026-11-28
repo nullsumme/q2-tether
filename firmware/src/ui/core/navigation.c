@@ -2407,6 +2407,7 @@ static void confirm_labels(widget_t *w, canvas_t *canvas) {
 /* The hold menu's panel, Cover Flow's flip panel (coverflow_panel_paint), or the flat look's card
  * (hold_card_flat): the navbar its header, the list its rows. over: 0 before the dialog's
  * children, 1 after them. */
+#define HOLD_SCRIM 0x99000000u /* a sheet's dim over the page: black at 60% */
 static void hold_paint(widget_t *w, canvas_t *canvas, int over) {
     int flat = flat_dialogs();
     widget_t *nav = w && w == st.qm_dialog && (flat || classic_dialogs())
@@ -2415,7 +2416,11 @@ static void hold_paint(widget_t *w, canvas_t *canvas, int over) {
              *list = nav ? widget_lookup(w, "list_view", 1) : (void *)0;
     if (!list || !P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    rect_t card = { I(nav, W_X), I(nav, W_Y), BACK_W, I(nav, W_H) + I(list, W_H) + HOLD_FOOT };
+    rect_t card = { I(nav, W_X), I(nav, W_Y), I(nav, W_W), I(nav, W_H) + I(list, W_H) + HOLD_FOOT };
+    if (flat && theme()->hold_sheet && !over) { /* a sheet dims the page under it */
+        rect_t page = { 0, 0, 375, 320 };
+        fill_box(canvas, &page, HOLD_SCRIM, 0);
+    }
     if (flat)
         hold_card_flat(canvas, &card, I(nav, W_H), over);
     else
