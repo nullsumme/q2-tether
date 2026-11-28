@@ -8673,6 +8673,7 @@ static void resume_poll(void) {
         if (st.rs_long && mclGetPlayStatus() == 1 && !st.rs_stopped) {
             st.rs_stopped = 1;
             if (!st.rs_pending) spot_save(st.rs_sec);
+            journal_stopped();
         }
         return;
     }
@@ -8732,6 +8733,7 @@ static void resume_poll(void) {
         if (!st.ls_done && total > LISTEN_MIN_S && st.ls_heard >= listen) {
             st.ls_done = 1;
             play_count(r, lk);
+            journal_add("plays", P(r, REC_PATH), ", \"count\": 1"); /* link_journal.c */
         }
         if (!st.ls_sent && total > LISTEN_MIN_S &&
             st.ls_heard >= (st.ls_pct ? (total - 2) * st.ls_pct / 100 : listen)) {
@@ -8739,6 +8741,7 @@ static void resume_poll(void) {
             scrobble(r, total, st.ls_heard);
         }
     }
+    journal_track(P(r, REC_PATH), sec, total, st.rs_long); /* link_journal.c: played, a place */
     if (!st.rs_long) return;
     st.rs_total = total;
     if (key == st.rs_go_key) { /* a Resume row's chapter, the playing one too, once it starts */

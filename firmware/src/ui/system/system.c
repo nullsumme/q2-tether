@@ -600,6 +600,7 @@ static void logo_poll(void) {
     unsigned long tid;
     if (mounted && !pw.logo_mounted) {
         ratings_copy_due(); /* another card, or the copy gone over USB storage */
+        link_card_mounted();
         pw.logo_busy = 1;
         if (pthread_create(&tid, 0, logo_sync, 0)) {
             pw.logo_busy = 0; /* the edge is tried again next poll */
@@ -624,4 +625,5 @@ void power_poll(void) {
     state_poll();
     smart_poll();
     netupdate_poll();
+    link_poll();
 }

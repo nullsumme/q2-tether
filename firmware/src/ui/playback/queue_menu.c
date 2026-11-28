@@ -57,7 +57,9 @@ enum {
     QA_CHAPTERS,
     QA_MORE,
     QA_NEW_PLAYLIST,
-    QA_EDIT_PLAYLISTS
+    QA_EDIT_PLAYLISTS,
+    QA_TETHER_REMOVE, /* a managed song's (link_journal.c), under a sheet theme */
+    QA_TETHER_KEEP
 };
 
 /* Everything a row's tracks are resolved from; a change while the menu is open cancels it. */
@@ -433,6 +435,9 @@ static int qm_run(const void *unused) {
             deque_destroy(songs);
         } else
             toast(tr("Queue unchanged"));
+    } else if (r && (a == QA_TETHER_REMOVE || a == QA_TETHER_KEEP)) {
+        journal_request(P(r, REC_PATH), a == QA_TETHER_REMOVE);
+        toast(a == QA_TETHER_REMOVE ? tr("Leaves at the next sync") : tr("Stays after all"));
     } else if (r && a == QA_FOLDER) {
         st.go_layer = song_folder(r, st.go_folder);
         if (st.go_layer)
@@ -795,6 +800,9 @@ static int qm_open(const void *unused) {
         acts[n++] = QA_NEW_PLAYLIST;
         if (!geom_val(V_TOOLBAR)) acts[n++] = QA_EDIT_PLAYLISTS;
     }
+    /* a song the Tether desktop placed: asked to leave at the next sync, or to stay after all */
+    int tether = song && hold_sheet() ? journal_managed(P(r, REC_PATH)) : 0;
+    if (tether) acts[n++] = tether == 2 ? QA_TETHER_KEEP : QA_TETHER_REMOVE;
     static const char *const rows[] = { N_("Play Next"),
                                         N_("Add to Queue"),
                                         N_("Shuffle"),
@@ -815,7 +823,9 @@ static int qm_open(const void *unused) {
                                         N_("Chapters"),
                                         N_("More…"),
                                         N_("New Playlist"),
-                                        N_("Select Playlists…") };
+                                        N_("Select Playlists…"),
+                                        N_("Remove at Next Sync"),
+                                        N_("Keep After All") };
     char rated[128];
     /* stock sortselect row styles */
     int painted = own_hold(), pitch = painted ? hold_row() : QM_ROW;

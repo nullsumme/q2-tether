@@ -712,8 +712,8 @@ OFF_IMAGES = {'img_wifiswitch': 'drop_wifi', 'img_btswitch': 'drop_bt', 'img_gai
 
 class Tiles(C.Structure):
     """quick_tiles.c's qt: the control the wheel is on, its slider taken, the volume slider's touch (it, its start, its
-    slide), the volume last drawn."""
-    _fields_ = [(n, C.c_int) for n in ('focus', 'grab', 'vol', 'vx', 'vy', 'vslide', 'drawn')]
+    slide), the volume last drawn, the link's state last drawn."""
+    _fields_ = [*((n, C.c_int) for n in ('focus', 'grab', 'vol', 'vx', 'vy', 'vslide', 'drawn')), ('link', C.c_uint)]
 
 
 def qt(fw):
@@ -743,7 +743,7 @@ def extent(fills):
 
 
 def test_tether_s_quick_settings_paints_each_control_by_what_stock_shows(fw, world, stock_h):
-    """Wi-Fi on: its circle the accent, its icon the accent's ink, "On"; Sync "Not set up"; Bluetooth off, High Gain
+    """Wi-Fi on: its circle the accent, its icon the accent's ink, "On"; Sync "Off" (no link running); Bluetooth off, High Gain
     disabled (its icon and label quiet), Stay Online on (Smart Wi-Fi off), Touch Lock off; the volume's icon dark on its
     fill; the ground black under it all and the grab handle last."""
     on = stock_h['QS_LIT'][0]
@@ -758,7 +758,7 @@ def test_tether_s_quick_settings_paints_each_control_by_what_stock_shows(fw, wor
     texts = {t: (r, c, f) for t, r, c, f in canvas.texts}
     assert texts['Wi-Fi'] == ((72, top + 22, 51, 19), rgba(QS_T1), ('bold', 15))
     assert texts['On'] == ((72, top + 43, 21, 15), rgba(QS_T2), (None, 12))
-    assert texts['Sync'][0][:2] == (252, top + 22) and 'Not set …' in texts  # cut to the tile, 10 px a character here
+    assert texts['Sync'][0][:2] == (252, top + 22) and texts['Off'][0][:2] == (252, top + 43)
     labels = [(t, r, c) for t, r, c, f in canvas.texts if r[1] == top + 84 + 52 + 6]
     assert [t[:4] for t, _, _ in labels] == ['Blue', 'High', 'Stay', 'Touc']
     assert [c for _, _, c in labels] == [rgba(QS_T2), rgba(QS_T3), rgba(QS_T2), rgba(QS_T2)]  # High Gain's quiet
@@ -919,17 +919,25 @@ def test_tether_s_wheel_turns_a_taken_brightness_within_its_range(fw, world):
     assert page.key(KEY_PREV) == 1 and world[page.slider].props['value'] == 100  # no slider: taken, nothing to turn
 
 
-def test_tether_s_centre_clicks_stock_s_button_and_sync_does_nothing(fw, world):
+def test_tether_s_centre_clicks_stock_s_button_and_sync_starts_and_stops_the_link(fw, world):
+    """Sync with Wi-Fi off presses the Wi-Fi tile first, then starts q2link (link_ui.c); again, SIGTERM (MIPS 15)."""
     page = TilesPage(fw, world)
     q = qt(fw)
-    clicks = []
+    clicks, killed = [], []
     fw.mock('stock_dispatch_trampoline', lambda w, e, *_: clicks.append((w, C.c_int.from_address(e).value)))
+    fw.mock('fw_fork', lambda *_: 4242)
+    fw.mock('chapter_kill', lambda pid, sig, *_: killed.append((pid, sig)))
+    running = fw.fn('link_running', C.c_int)
     q.focus, q.grab = Q_WIFI, 0
     assert page.key(KEY_CENTER) == 1 and clicks == [(page.wifi, O['EVT_CLICK'])]
     q.focus = Q_SYNC
-    assert page.key(KEY_CENTER) == 1 and len(clicks) == 1
+    assert page.key(KEY_CENTER) == 1 and clicks[1:] == [(page.wifi, O['EVT_CLICK'])] and running() == 1
+    assert page.key(KEY_CENTER) == 1 and killed == [(4242, 15)] and len(clicks) == 2
+    fw.mock('fw_waitpid', lambda *_: 4242)  # it ended: link_poll reaps it
+    fw.fn('link_poll', None)()
+    assert running() == 0
     q.focus = Q_BT  # no Bluetooth button on this page
-    assert page.key(KEY_CENTER) == 1 and len(clicks) == 1
+    assert page.key(KEY_CENTER) == 1 and len(clicks) == 2
 
 
 def test_tether_s_stay_online_turns_smart_wifi_round_and_saves_it(fw, world, st):

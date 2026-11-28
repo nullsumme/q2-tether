@@ -5,7 +5,8 @@
  * wheel moves a focus ring between the eight controls; Centre presses a tile or button, or takes a
  * slider, which the wheel then adjusts (its fill in the accent) until Centre or Return lets it go.
  *
- * Sync has no daemon yet: its tile says "Not set up" and does nothing. Stay Online is Smart Wi-Fi
+ * Sync starts and stops the Tether link (link_ui.c), bringing Wi-Fi up first as the Wi-Fi tile
+ * does, and its line says what the link does ("Waiting for a Mac"). Stay Online is Smart Wi-Fi
  * turned round (Power's row, smart_wifi.c): on while the radio is never put to sleep. Touch Lock
  * is stock's key lock, Off or Everything. The volume slider sets the player's volume as stock's
  * volume dialog does a wheel tick (volume_to). */
@@ -46,7 +47,7 @@
 
 /* The controls in the wheel's order */
 enum { Q_WIFI, Q_SYNC, Q_BT, Q_GAIN, Q_STAY, Q_LOCK, Q_BRIGHT, Q_VOL, Q_N };
-static const char *const q_widget[Q_N] = { "img_wifiswitch",   0,          "img_btswitch",
+static const char *const q_widget[Q_N] = { "img_wifiswitch",   "_q2_sync", "img_btswitch",
                                            "img_gain",         "_q2_stay", "img_lock",
                                            "slider_backlight", 0 };
 static const char *const q_icon[Q_N] = {
@@ -57,9 +58,11 @@ static const char *const q_name[Q_N] = { N_("Wi-Fi"),      N_("Sync"),        N_
                                          N_("Brightness"), N_("Volume") };
 
 /* focus: the control the wheel is on; grab: its slider taken; vol: the volume slider's touch (its
- * start, and 1 its own, -1 the swipe's, 0 undecided); drawn: the volume last painted */
+ * start, and 1 its own, -1 the swipe's, 0 undecided); drawn: the volume last painted; link: the
+ * link's state last painted (link_serial) */
 static struct {
     int focus, grab, vol, vx, vy, vslide, drawn;
+    unsigned link;
 } qt __attribute__((section(".scratch")));
 
 int quick_tiles(void) { return flat_pages() && theme()->qs_tiles; }
@@ -69,6 +72,27 @@ static rect_t tile_rect(int i) { return (rect_t){ i ? 192 : 12, top_y() + QT_Y, 
 static int button_x(int i) { return 56 + (i - Q_BT) * QB_PITCH; } /* its centre */
 static rect_t slider_rect(int i) {
     return (rect_t){ QSL_X, top_y() + QSL_Y + (i - Q_BRIGHT) * QSL_PITCH, QSL_W, QSL_H };
+}
+
+/* stock's button i pressed, as a click on its widget */
+static void q_press(widget_t *win, int i) {
+    widget_t *w = widget_lookup(win, q_widget[i], 1);
+    char click[0x30];
+    if (w) stock_dispatch_trampoline(w, pointer_event_init(click, EVT_CLICK, w, 0, 0));
+}
+
+static int q_state(widget_t *win, int i);
+
+/* Sync: the link started, Wi-Fi first switched on as its tile does (and Smart Wi-Fi's radio woken),
+ * or stopped */
+static int sync_click(void *win, event_t *event) {
+    if (!link_running()) {
+        if (q_state(win, Q_WIFI) == 0) q_press(win, Q_WIFI);
+        smart_wake();
+    }
+    link_toggle();
+    widget_invalidate_force(win, (void *)0);
+    return 0;
 }
 
 static int stay_click(void *win, event_t *event) {
@@ -96,15 +120,16 @@ void tiles_open(widget_t *win, int (*down)(void *, event_t *)) {
             widget_set_visible(c, 0, 0);
         }
     widget_t *menu = widget_lookup(win, "view_menu", 1);
-    if (menu && !widget_lookup(win, q_widget[Q_STAY], 1)) {
-        c = image_create(menu, 0, 0, 1, 1);
-        widget_set_prop_str(c, "name", q_widget[Q_STAY]);
-        widget_set_prop_str(c, "clickable", "true");
-        widget_on(c, EVT_CLICK, stay_click, win);
-    }
+    for (int i = Q_SYNC; i <= Q_STAY; i += Q_STAY - Q_SYNC) /* Sync's and Stay Online's own */
+        if (menu && !widget_lookup(win, q_widget[i], 1)) {
+            c = image_create(menu, 0, 0, 1, 1);
+            widget_set_prop_str(c, "name", q_widget[i]);
+            widget_set_prop_str(c, "clickable", "true");
+            widget_on(c, EVT_CLICK, i == Q_SYNC ? sync_click : stay_click, win);
+        }
     for (int i = Q_WIFI; i <= Q_LOCK; ++i) {
         if (!q_widget[i] || !(c = widget_lookup(win, q_widget[i], 1))) continue;
-        rect_t r = i == Q_WIFI ? tile_rect(i)
+        rect_t r = i <= Q_SYNC ? tile_rect(i)
                                : (rect_t){ button_x(i) - QB_COL / 2, top_y() + QB_Y, QB_COL,
                                            QB_D + QB_LABEL + 16 };
         widget_t *p = P(c, W_PARENT); /* view_menu, from the window's top */
@@ -159,7 +184,7 @@ static unsigned accent_c(void) { return accent_tone(TONE_RED); }
 /* stock's button i as it shows: 1 on, 0 off, -1 disabled (stock's dimmed gain) */
 static int q_state(widget_t *win, int i) {
     if (i == Q_STAY) return !pod_value(POD_SMART_WIFI);
-    if (i == Q_SYNC) return 0;
+    if (i == Q_SYNC) return link_running();
     widget_t *w = q_widget[i] ? widget_lookup(win, q_widget[i], 1) : (void *)0;
     const char *image = w ? widget_get_prop_str(w, "image", "") : "";
     if (named_in(QS_LIT, image)) return 1;
@@ -248,9 +273,12 @@ void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed) {
         int state = q_state(win, i), down = w && w == pressed;
         if (i == Q_WIFI)
             q_tile(win, canvas, i, state > 0, state > 0 ? tr("On") : tr("Off"), down);
-        else if (i == Q_SYNC)
-            q_tile(win, canvas, i, 0, tr("Not set up"), 0);
-        else
+        else if (i == Q_SYNC) {
+            char line[64];
+            link_line(line, sizeof line);
+            qt.link = link_serial();
+            q_tile(win, canvas, i, state > 0, line, down);
+        } else
             q_button(win, canvas, i, state, down);
     }
     for (int i = Q_BRIGHT; i <= Q_VOL; ++i)
@@ -287,11 +315,10 @@ int tiles_key(widget_t *top, unsigned key) {
             qt.grab = !qt.grab;
         else if (i == Q_STAY)
             stay_click(top, (event_t *)0);
-        else if (q_widget[i]) {
-            widget_t *w = widget_lookup(top, q_widget[i], 1);
-            char click[0x30];
-            if (w) stock_dispatch_trampoline(w, pointer_event_init(click, EVT_CLICK, w, 0, 0));
-        }
+        else if (i == Q_SYNC)
+            sync_click(top, (event_t *)0);
+        else if (q_widget[i])
+            q_press(top, i);
     } else if (key == KEY_PREV || key == KEY_NEXT) {
         int dir = key == KEY_NEXT ? 1 : -1;
         if (qt.grab && i == Q_VOL)
@@ -348,10 +375,12 @@ int tiles_sliding(void) { return qt.vol && qt.vslide > 0; }
 /* Where quick_swipe's swipe up may start: the sliders' top */
 int tiles_swipe_y(void) { return top_y() + QSL_Y; }
 
-/* quick_poll's, the page on top: a volume changed elsewhere (a headset's keys) drawn again */
+/* quick_poll's, the page on top: a volume changed elsewhere (a headset's keys), or the link's
+ * state, drawn again */
 void tiles_poll(widget_t *top) {
-    if (quick_tiles() && qt.drawn != g_volume) {
+    if (quick_tiles() && (qt.drawn != g_volume || qt.link != link_serial())) {
         qt.drawn = g_volume;
+        qt.link = link_serial();
         widget_invalidate_force(top, (void *)0);
     }
 }

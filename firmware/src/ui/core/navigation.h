@@ -675,6 +675,25 @@ int bar_rate_stale(void); /* the rate now differs from what the bar last took: r
  * where the left group's text must end */
 #define RATE_CLOCK_LEFT (375 / 2 - 70 / 2 - 4)
 
+/* link_ui.c: the Tether link (q2link) running, started or stopped, its state's change count and
+ * the Sync tile's line; power_poll's */
+int link_running(void);
+void link_toggle(void);
+unsigned link_serial(void);
+void link_line(char *out, unsigned size);
+void link_poll(void);
+void link_card_mounted(void); /* system.c logo_poll: a USB sync's commit.json applied */
+/* link_journal.c: the Tether journal's events (a managed file's), from the playback polls, My Fav
+ * and the hold sheet; link_poll's */
+void journal_add(const char *type, const char *path, const char *extra);
+void journal_track(const char *path, int sec, int total, int spoken);
+void journal_stopped(void);
+void journal_poll(void);
+/* a file the desktop manages: 1, 2 when asked to leave at the next sync, else 0; that asked for
+ * (remove) or taken back */
+int journal_managed(const char *path);
+void journal_request(const char *path, int remove);
+
 /* smart_wifi.c */
 void smart_wake(void); /* Smart Wi-Fi's radio back now, if it had it off */
 int smart_config(const char *section, const char *key);

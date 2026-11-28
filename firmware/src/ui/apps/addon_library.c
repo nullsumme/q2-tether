@@ -169,8 +169,9 @@ static const char *library_missing(char *why, unsigned size) {
  * own pages. Any other waits, a dialog's (this poll runs inside its own loop, a toast's too: no
  * request starts there), a Library page's (the import reloads p_deque_playlist and
  * p_deque_showlist under it; Q2 Pod's own keep records read from the database the scan rebuilds),
- * the user's own Update Library, and a page this list doesn't know. */
-static int library_safe(void) {
+ * the user's own Update Library, and a page this list doesn't know. The Tether link's commits wait
+ * for it too (link_ui.c). */
+int library_safe(void) {
     static const char *const safe[] = {
         "home_page",      "stream_page",       "streamconf_page",    "addon_page",
         "qrcode_page",    "playing_page",      "sysset_page",        "display_page",
