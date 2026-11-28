@@ -83,6 +83,12 @@ paired Q2.
 | `devices_sync` | `target: TargetRef, options?: SyncOptions` | `SyncReport`; emits `sync:progress`. Without `options` removes happen unless `ask_before_removing` |
 | `devices_sync_cancel` | `device_id` | `boolean` (false: no sync running) |
 
+### Pickers
+
+| Command | Args | Returns |
+|---|---|---|
+| `dialog_open` | `directory: boolean, title?, filters?: {name, extensions: string[]}[]` | `string \| null`; the system's open panel (a folder to add, an M3U file to import), `null` when cancelled |
+
 ### Player
 
 The desktop player plays library tracks and downloaded episodes on this computer. Commands return at once; what
