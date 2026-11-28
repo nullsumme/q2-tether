@@ -3097,6 +3097,7 @@ def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw
     want = [h.rows[n] for n in order if shown or n != 'img_rockbox'] + [folder] + ([] if shown else [rockbox])
     assert ui[h.view].kids == want
     assert not ui[folder].visible and not ui[folder].sensitive and ui[rockbox].visible == shown
+    ui[rockbox].name = 'img_rockbox'  # the pane knows rows by their images' names, the layout by btn_
     assert home_row(fw, h.view, rockbox) == PANE_SHORTCUT  # the card shows what the Shortcut opens
 
 
