@@ -11,7 +11,7 @@ events to. Needs root, Linux, qemu-mipsel-static 11.1.3, squashfs-tools, clang a
 
 Script words: wait S | key NAME [MS] | wheel N | tap X Y | swipe X1 Y1 X2 Y2 [MS] | shot FILE
 (keys: centre return play next prev; coordinates are the upright screen's, 375x320)."""
-import argparse, fcntl, hashlib, mmap, os, pathlib, re, shlex, shutil, signal, socket, struct, subprocess, sys, tarfile, threading, time, zipfile
+import argparse, fcntl, hashlib, json, mmap, os, pathlib, re, shlex, shutil, signal, socket, struct, subprocess, sys, tarfile, threading, time, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path: sys.path.insert(0, str(HERE))
@@ -488,6 +488,10 @@ def guest_memory_kb(pid):
 TETHER = 'exec 3<&0; ( cat <&3 >/dev/null 2>&1; kill -KILL $$ ) & exec %s sh -c "$0" 3<&- </dev/null'
 
 
+# The player's own servers reachable from this PC's 127.0.0.1: the Tether link (its firmware's q2link).
+FORWARD = (7474,)
+
+
 class Q2:
     """The running firmware: its screen and its input devices."""
 
@@ -617,11 +621,31 @@ class Q2:
             except OSError: return
             time.sleep(0.05)
         else: return
+        api = f'/tmp/q2emu-slirp-{os.getpid()}.sock'
         try:
             self._slirp = subprocess.Popen(['slirp4netns', '--configure', '--mtu=1500', '--disable-host-loopback',
-                                            str(self.proc.pid), 'wlan0'], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+                                            f'--api-socket={api}', str(self.proc.pid), 'wlan0'],
+                                           stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         except OSError as e:
             print('q2emu: no internet for the player:', e, file=sys.stderr, flush=True)
+            return
+        self._forward(api)
+
+    def _forward(self, api):
+        """FORWARD's ports of the player served on this PC's 127.0.0.1 (Lima passes a VM's on to the Mac):
+        slirp4netns's add_hostfwd, once its API socket is up."""
+        for _ in range(100):
+            try:
+                for port in FORWARD:
+                    with socket.socket(socket.AF_UNIX) as s:
+                        s.settimeout(2)
+                        s.connect(api)
+                        s.sendall(json.dumps({'execute': 'add_hostfwd', 'arguments': {
+                            'proto': 'tcp', 'host_addr': '127.0.0.1', 'host_port': port, 'guest_port': port}}).encode())
+                        s.recv(4096)
+                return
+            except OSError:
+                time.sleep(0.05)
 
     def stop(self):
         """End the box (unshare's --kill-child takes the namespace's init with it, and so every process in
