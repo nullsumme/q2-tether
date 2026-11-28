@@ -1,46 +1,57 @@
-// The player's state for the components, over the adapter in player.ts, plus what the queue's items are (titles,
-// art) from the library and podcast lists the UI already has.
+// The player's state for the components, over the commands in player.ts: the `player:state` events, the queue
+// (refetched when `queue_version` changes), and the library rows of the songs in it (for links and Q2 states).
 
-import { api } from "./api";
+import { api, errorText } from "./api";
 import { app } from "./app.svelte";
-import { EMPTY, NOT_READY, commands, onState, probe, track, episode, type Playable, type PlayerState } from "./player";
+import { EMPTY, commands, onState, probe, type OutputDevice, type Playable, type PlayerState, type QueueEntry, type QueueView, type Repeat } from "./player";
 import type { EpisodeView, TrackView } from "./types";
-
-export type NowItem = {
-  key: string;
-  playable: Playable;
-  title: string;
-  /** "Artist · Album" or the show. */
-  sub: string;
-  art: string | null;
-  duration: number | null;
-  format: string | null;
-  track?: TrackView;
-  episode?: EpisodeView;
-};
 
 class NowPlaying {
   available = $state(false);
   state = $state<PlayerState>({ ...EMPTY });
-  error = $state<string | null>(null);
-  readonly notReady = NOT_READY;
+  queue = $state<QueueView>({ entries: [], index: null });
+  outputs = $state<OutputDevice[]>([]);
+  readonly notReady = "The desktop player isn't available in this build";
+  /** Library rows by track id, for what the queue entries don't carry (album and artist ids, the Q2 state). */
   private tracks = $state<Record<number, TrackView>>({});
   /** What the queue was started from ("Bright Lanterns"), for "Up next from …". */
   source = $state<string | null>(null);
+  private queueVersion = -1;
 
-  current = $derived<Playable | null>(this.state.index != null ? (this.state.queue[this.state.index] ?? null) : null);
-  item = $derived<NowItem | null>(this.current ? this.describe(this.current) : null);
-  upNext = $derived<NowItem[]>(
-    this.state.index == null ? [] : this.state.queue.slice(this.state.index + 1).map((p) => this.describe(p)),
-  );
+  item = $derived<QueueEntry | null>(this.state.now);
+  playing = $derived(this.state.status === "playing");
+  track = $derived<TrackView | null>(this.state.now?.item.kind === "track" ? (this.tracks[this.state.now.item.id] ?? null) : null);
+  upNext = $derived<QueueEntry[]>(this.queue.index == null ? this.queue.entries : this.queue.entries.slice(this.queue.index + 1));
 
   async init() {
     const s = await probe();
     if (!s) return;
     this.available = true;
+    this.apply(s);
+    await onState((st) => this.apply(st));
+    this.outputs = await commands.devices().catch(() => []);
+  }
+
+  private apply(s: PlayerState) {
+    const errorBefore = this.state.error;
     this.state = s;
-    await onState((st) => (this.state = st));
-    await this.fillUnknown();
+    if (s.queue_version !== this.queueVersion) {
+      this.queueVersion = s.queue_version;
+      void this.loadQueue();
+    } else if (this.queue.index !== s.index) {
+      this.queue = { ...this.queue, index: s.index };
+    }
+    if (s.error && s.error !== errorBefore) app.say(s.error, true);
+    const it = s.now?.item;
+    if (it?.kind === "track" && !this.tracks[it.id]) void this.fillUnknown();
+  }
+
+  private async loadQueue() {
+    try {
+      this.queue = await commands.queue();
+    } catch {
+      /* keeps the last one */
+    }
   }
 
   remember(ts: TrackView[]) {
@@ -49,86 +60,62 @@ class NowPlaying {
     this.tracks = next;
   }
 
-  /** Looks up tracks the queue has that this window hasn't seen (after a restart). */
+  trackOf(p: Playable): TrackView | null {
+    return p.kind === "track" ? (this.tracks[p.id] ?? null) : null;
+  }
+
+  private filling = false;
   private async fillUnknown() {
-    if (this.state.queue.some((p) => p.kind === "track" && !this.tracks[p.id])) {
-      this.remember(await api.tracks().catch(() => []));
-    }
+    if (this.filling) return;
+    this.filling = true;
+    this.remember(await api.tracks().catch(() => []));
+    this.filling = false;
   }
 
-  describe(p: Playable): NowItem {
-    if (p.kind === "track") {
-      const t = this.tracks[p.id];
-      return {
-        key: `t${p.id}`,
-        playable: p,
-        title: t?.title ?? "Unknown song",
-        sub: t ? `${t.artist} · ${t.album}` : "",
-        art: t?.art ?? null,
-        duration: t?.duration_ms != null ? t.duration_ms / 1000 : null,
-        format: t?.format ?? null,
-        track: t,
-      };
-    }
-    let e: EpisodeView | undefined;
-    for (const list of Object.values(app.episodes)) {
-      e = list.find((x) => x.id === p.id);
-      if (e) break;
-    }
-    const show = e ? app.shows.find((s) => s.id === e!.show_id) : undefined;
-    return {
-      key: `e${p.id}`,
-      playable: p,
-      title: e ? (e.number != null ? `#${e.number} · ${e.title}` : e.title) : "Unknown episode",
-      sub: show?.title ?? "",
-      art: null,
-      duration: e?.duration_s ?? null,
-      format: null,
-      episode: e,
-    };
-  }
-
-  private async call(f: () => Promise<PlayerState | null>) {
+  private async call(f: () => Promise<unknown>) {
     if (!this.available) return;
     try {
-      this.error = null;
-      const s = await f();
-      if (s) this.state = s;
+      await f();
     } catch (e) {
-      this.error = String(e);
-      app.say(String(e), true);
+      app.say(errorText(e), true);
     }
   }
 
+  /** Plays songs in the given order from `start` (Play turns shuffle off, as Shuffle turns it on). */
   playTracks(ts: TrackView[], start = 0, source: string | null = null) {
     if (!ts.length) return;
     this.remember(ts);
     this.source = source;
-    return this.call(() => commands.play(ts.map((t) => track(t.id)), start));
+    return this.call(async () => {
+      if (this.state.shuffle) await commands.setShuffle(false);
+      await commands.playTracks(
+        ts.map((t) => t.id),
+        start,
+      );
+    });
   }
 
   shuffleTracks(ts: TrackView[], source: string | null = null) {
-    const a = [...ts];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return this.playTracks(a, 0, source);
+    if (!ts.length) return;
+    this.remember(ts);
+    this.source = source;
+    return this.call(async () => {
+      if (!this.state.shuffle) await commands.setShuffle(true);
+      await commands.playTracks(ts.map((t) => t.id));
+    });
   }
 
   playEpisode(e: EpisodeView, source: string | null = null) {
     this.source = source;
-    return this.call(() => commands.play([episode(e.id)], 0));
+    return this.call(() => commands.playEpisode(e.id));
   }
 
-  /** Jumps to an item later in the queue. */
-  playAt(index: number) {
-    return this.call(() => commands.play(this.state.queue, index));
+  /** Plays the entry `offset` places after the current one in the queue. */
+  jump(index: number) {
+    return this.call(() => commands.jump(index));
   }
-
   toggle() {
-    if (this.state.playing) return this.call(commands.pause);
-    if (this.current) return this.call(commands.resume);
+    return this.call(commands.toggle);
   }
   next() {
     return this.call(commands.next);
@@ -143,14 +130,27 @@ class NowPlaying {
     return this.seek(this.state.position + by);
   }
   volume(v: number) {
-    return this.call(() => commands.volume(v));
+    return this.call(() => commands.setVolume(v));
+  }
+  setShuffle(on: boolean) {
+    return this.call(() => commands.setShuffle(on));
+  }
+  cycleRepeat() {
+    const next: Record<Repeat, Repeat> = { off: "all", all: "one", one: "off" };
+    return this.call(() => commands.setRepeat(next[this.state.repeat]));
+  }
+  setOutput(id: string | null) {
+    return this.call(() => commands.setDevice(id));
+  }
+  async refreshOutputs() {
+    if (this.available) this.outputs = await commands.devices().catch(() => this.outputs);
   }
   clear() {
     return this.call(commands.stop);
   }
 
   isCurrent(p: Playable): boolean {
-    const c = this.current;
+    const c = this.state.now?.item;
     return !!c && c.kind === p.kind && c.id === p.id;
   }
 }

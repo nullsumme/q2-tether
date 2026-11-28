@@ -10,21 +10,31 @@
   const off = $derived(!now.available);
   const tip = $derived(off ? now.notReady : undefined);
   const duration = $derived(now.state.duration ?? it?.duration ?? null);
-  const isEpisode = $derived(it?.playable.kind === "episode");
+  const isEpisode = $derived(it?.item.kind === "episode");
+  const fmt = $derived.by(() => {
+    if (!it) return "";
+    const t = now.track;
+    return formatBadge({ format: it.format, bit_depth: t?.bit_depth ?? null, sample_rate: now.state.now?.sample_rate ?? t?.sample_rate ?? null });
+  });
+  const sub = $derived(it ? (it.album ? `${it.artist} · ${it.album}` : it.artist) : "");
 </script>
 
 <footer class="bar" aria-label="Player">
   <div class="who">
     <span class="art">
-      {#if it}<Cover art={it.art} title={it.sub || it.title} radius={6} />{:else}<span class="blank"></span>{/if}
+      {#if it}<Cover art={it.art} title={(it.album ?? it.artist) + it.artist} radius={6} />{:else}<span class="blank"></span>{/if}
     </span>
     <div class="text">
       {#if it}
         <div class="title ellipsis">{it.title}</div>
-        <div class="sub ellipsis">{it.sub}{isEpisode && duration ? ` · ${clock(duration - now.state.position)} left` : ""}</div>
+        {#if now.state.error}
+          <div class="sub err ellipsis" title={now.state.error}>{now.state.error}</div>
+        {:else}
+          <div class="sub ellipsis">{sub}{isEpisode && duration ? ` · ${clock(duration - now.state.position)} left` : ""}</div>
+        {/if}
       {:else}
         <div class="title faint">Nothing playing</div>
-        <div class="sub faint ellipsis">{off ? now.notReady : "Pick an album or a song"}</div>
+        <div class="sub faint ellipsis">{off ? now.notReady : now.state.error ?? "Pick an album or a song"}</div>
       {/if}
     </div>
   </div>
@@ -34,12 +44,11 @@
       {#if isEpisode}
         <button class="side" aria-label="Back 15 seconds" disabled={off} title={tip} onclick={() => now.skip(-15)}>−15</button>
       {:else}
-        <!-- TODO(player): shuffle and repeat once the player has them; the queue is shuffled when it starts. -->
-        <button class="side" aria-label="Shuffle" disabled title={tip ?? "Shuffle starts from Shuffle on an album or playlist"}>⇄</button>
+        <button class="side" class:on={now.state.shuffle} aria-label="Shuffle" aria-pressed={now.state.shuffle} disabled={off} title={tip ?? "Shuffle"} onclick={() => now.setShuffle(!now.state.shuffle)}>⇄</button>
       {/if}
       <button class="skip" aria-label="Previous" disabled={off || !it} title={tip} onclick={() => now.previous()}>⏮</button>
-      <button class="play" aria-label={now.state.playing ? "Pause" : "Play"} disabled={off || !it} title={tip ?? "Play/Pause (Space)"} onclick={() => now.toggle()}>
-        {#if now.state.playing}
+      <button class="play" aria-label={now.playing ? "Pause" : "Play"} disabled={off || (!it && !now.state.queue_len)} title={tip ?? "Play/Pause (Space)"} onclick={() => now.toggle()}>
+        {#if now.playing}
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="3" height="10" rx="1" fill="currentColor" /><rect x="7" y="1" width="3" height="10" rx="1" fill="currentColor" /></svg>
         {:else}
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor" /></svg>
@@ -49,7 +58,14 @@
       {#if isEpisode}
         <button class="side" aria-label="Forward 30 seconds" disabled={off} title={tip} onclick={() => now.skip(30)}>+30</button>
       {:else}
-        <button class="side" aria-label="Repeat" disabled title={tip ?? "Not in the player yet"}>↻</button>
+        <button
+          class="side"
+          class:on={now.state.repeat !== "off"}
+          aria-label="Repeat: {now.state.repeat}"
+          disabled={off}
+          title={tip ?? `Repeat: ${now.state.repeat === "one" ? "this song" : now.state.repeat}`}
+          onclick={() => now.cycleRepeat()}>{now.state.repeat === "one" ? "↻¹" : "↻"}</button
+        >
       {/if}
     </div>
     <div class="time tnum">
@@ -68,8 +84,8 @@
 
   <div class="right">
     <button class="open" aria-label="Open Now Playing" title="Now Playing" onclick={() => nav.go({ name: "now" })}>⤢</button>
-    {#if it?.track}
-      <span class="fmt">{formatBadge(it.track)}</span>
+    {#if fmt}
+      <span class="fmt">{fmt}</span>
     {/if}
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
       ><path d="M4 9v6h4l5 4V5L8 9z"></path></svg
@@ -139,6 +155,12 @@
     color: var(--text-2);
     min-width: 22px;
     font-size: 12px;
+  }
+  .side.on {
+    color: var(--accent);
+  }
+  .err {
+    color: var(--red);
   }
   .skip {
     color: var(--text);

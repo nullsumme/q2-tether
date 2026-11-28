@@ -44,7 +44,7 @@ export function planRows(plan: Plan, albums: AlbumView[]): PlanRow[] {
     for (const [k, g] of groups) {
       const n = g.length;
       const first = g[0];
-      const title = n === 1 ? first.title : first.kind === "podcast" ? `${first.group} · ${plural(n, "episode")}` : first.group;
+      const title = n === 1 ? first.title : first.kind === "podcast" ? `${first.group} · ${plural(n, "episode")}` : groupTitle(first.group);
       rows.push({
         key: (add ? "+" : "−") + k,
         add,
@@ -84,4 +84,10 @@ export function planSummary(plan: Plan | null): string {
 
 export function planEmpty(plan: Plan | null): boolean {
   return !!plan && !plan.adds.length && !plan.removes.length;
+}
+
+/** "Kaito Sora – Bright Lanterns" → "Bright Lanterns": the mocks name an album by its title. */
+export function groupTitle(group: string): string {
+  const i = group.indexOf(" – ");
+  return i > 0 ? group.slice(i + 3) : group;
 }

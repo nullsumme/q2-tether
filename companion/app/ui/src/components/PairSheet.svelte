@@ -107,6 +107,7 @@
     if (code.length !== 6 || finishing || expired || locked) return;
     finishing = true;
     error = null;
+    let refocus = false;
     try {
       const dev = await api.pairFinish(code);
       await app.loadDevices();
@@ -123,8 +124,7 @@
         wrong += 1;
         lastWrong = [...digits];
         digits = ["", "", "", "", "", ""];
-        await tick();
-        boxes[0]?.focus();
+        refocus = true;
       } else if (/expired|no pairing/i.test(msg)) {
         expiresAt = Date.now();
       } else {
@@ -132,6 +132,11 @@
       }
     } finally {
       finishing = false;
+    }
+    if (refocus) {
+      // The boxes are enabled again only now.
+      await tick();
+      boxes[0]?.focus();
     }
   }
 

@@ -103,7 +103,7 @@
 
   function menu(e: EpisodeView): MenuItem[] {
     return [
-      { label: "Play", disabled: !now.available, run: () => void now.playEpisode(e, show?.title ?? null) },
+      { label: e.local_path ? "Play" : "Play (download it first)", disabled: !now.available || !e.local_path, run: () => void now.playEpisode(e, show?.title ?? null) },
       e.local_path
         ? { label: "Delete the download", run: () => void act(e, api.deleteDownload(e.id), "Couldn't delete the download") }
         : { label: "Download", disabled: e.id in app.downloads, run: () => download(e) },
@@ -200,7 +200,7 @@
           {@const tag = episodeTag(e, fresh, name)}
           {@const started = !!e.position && !e.played && !!e.duration_s}
           {@const playing = now.isCurrent(playable(e.id))}
-          <li class="ep" data-row tabindex="-1" ondblclick={() => now.playEpisode(e, show!.title)}>
+          <li class="ep" data-row tabindex="-1" ondblclick={() => e.local_path && now.playEpisode(e, show!.title)}>
             <span class="dot" class:new={fresh} class:part={started && !fresh} aria-hidden="true"></span>
             <span class="body">
               <span class="t ellipsis" class:dim={e.played} class:playing>{episodeTitle(e)}</span>
@@ -213,7 +213,7 @@
               {/if}
             </span>
             {#if tag}<Badge text={tag.text} variant={tag.variant} title={tag.title} />{/if}
-            <Menu label="More for {e.title}" items={menu(e)} />
+            <span class="more"><Menu label="More for {e.title}" items={menu(e)} /></span>
           </li>
         {/each}
       </ul>
@@ -407,6 +407,14 @@
   .ep:focus-visible {
     box-shadow: inset 0 0 0 2px var(--accent);
     border-radius: 8px;
+  }
+  .more {
+    display: flex;
+    opacity: 0;
+  }
+  .ep:hover .more,
+  .ep:focus-within .more {
+    opacity: 1;
   }
   .dot {
     width: 8px;

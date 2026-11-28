@@ -1,68 +1,92 @@
-// The desktop player, as the UI sees it: the one module that talks to the player's Tauri commands. The Rust side
-// (core/src/player.rs and its commands) is being built separately; `lib/nowplaying.svelte.ts` keeps the reactive
-// state the components read.
-//
-// TODO(player): check these against the real commands once they land. Assumed shape (mirrors core/src/player.rs):
-//   player_state                      -> PlayerState
-//   player_play     {queue, start}    queue: Playable[], replaces the queue and starts at `start`
-//   player_pause, player_resume, player_next, player_previous, player_stop
-//   player_seek     {seconds}
-//   player_volume   {level}           0.0 – 1.0
-//   event "player:state"              PlayerState, on every change and while playing
-// Until `player_state` answers, `probe()` resolves to null and the UI shows the controls disabled.
+// The desktop player's commands and event (docs/app-api.md, "Player"): the one module that talks to them.
+// `lib/nowplaying.svelte.ts` keeps the reactive state the components read.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-/** What can be played (serde: tag "kind", content "id"). */
-export type Playable = { kind: "track"; id: number } | { kind: "episode"; id: number };
-
+export type Playable = { kind: "track" | "episode"; id: number };
+export type Repeat = "off" | "all" | "one";
+export type QueueEntry = {
+  item: Playable;
+  title: string;
+  /** The show for an episode. */
+  artist: string;
+  album: string | null;
+  /** File path (tracks): use convertFileSrc. */
+  art: string | null;
+  duration: number | null;
+  format: string;
+};
+export type NowPlaying = QueueEntry & { sample_rate: number | null; channels: number | null };
+export type QueueView = { entries: QueueEntry[]; index: number | null };
+export type OutputDevice = { id: string; name: string; default: boolean };
+export type OutputInfo = { device: string; rate: number; channels: number };
 export type PlayerState = {
-  queue: Playable[];
+  status: "stopped" | "playing" | "paused";
   index: number | null;
-  playing: boolean;
-  /** Seconds into the current item. */
+  now: NowPlaying | null;
   position: number;
-  /** 0.0 – 1.0. */
+  duration: number | null;
   volume: number;
-  /** Seconds, when the player knows the current item's length. */
-  duration?: number | null;
+  shuffle: boolean;
+  repeat: Repeat;
+  queue_len: number;
+  queue_version: number;
+  device: string | null;
+  output: OutputInfo | null;
+  error: string | null;
 };
 
-export const EMPTY: PlayerState = { queue: [], index: null, playing: false, position: 0, volume: 1 };
+export const EMPTY: PlayerState = {
+  status: "stopped",
+  index: null,
+  now: null,
+  position: 0,
+  duration: null,
+  volume: 1,
+  shuffle: false,
+  repeat: "off",
+  queue_len: 0,
+  queue_version: 0,
+  device: null,
+  output: null,
+  error: null,
+};
 
-/** The disabled controls' tooltip while the player isn't there. */
-export const NOT_READY = "The desktop player isn't built yet";
-
-export const track = (id: number): Playable => ({ kind: "track", id });
-export const episode = (id: number): Playable => ({ kind: "episode", id });
-
-/** The player's state, or null when this build has no player commands. */
+/** The player's state, or null when this build has no player (the controls then stay disabled). */
 export async function probe(): Promise<PlayerState | null> {
   try {
-    return { ...EMPTY, ...(await invoke<PlayerState>("player_state")) };
+    return await invoke<PlayerState>("player_state");
   } catch {
-    return null; // "command player_state not found"
+    return null;
   }
 }
 
 export function onState(f: (s: PlayerState) => void): Promise<UnlistenFn> {
-  return listen<PlayerState>("player:state", (e) => f({ ...EMPTY, ...e.payload }));
+  return listen<PlayerState>("player:state", (e) => f(e.payload));
 }
 
-/** Each call answers the new state when the command returns one, else null. Rejects with the error text. */
-async function call(cmd: string, args?: Record<string, unknown>): Promise<PlayerState | null> {
-  const s = await invoke<unknown>(cmd, args);
-  return s && typeof s === "object" && "queue" in s ? { ...EMPTY, ...(s as PlayerState) } : null;
-}
-
+/** Every command returns at once; what happens arrives as `player:state`. Rejects with the error text. */
 export const commands = {
-  play: (queue: Playable[], start = 0) => call("player_play", { queue, start }),
-  pause: () => call("player_pause"),
-  resume: () => call("player_resume"),
-  next: () => call("player_next"),
-  previous: () => call("player_previous"),
-  seek: (seconds: number) => call("player_seek", { seconds: Math.max(0, seconds) }),
-  volume: (level: number) => call("player_volume", { level: Math.min(1, Math.max(0, level)) }),
-  stop: () => call("player_stop"),
+  playAlbum: (album_id: number, start?: number) => invoke<null>("player_play_album", { album_id, start }),
+  playPlaylist: (playlist_id: number, start?: number) => invoke<null>("player_play_playlist", { playlist_id, start }),
+  playTracks: (track_ids: number[], start?: number) => invoke<null>("player_play_tracks", { track_ids, start }),
+  playEpisode: (episode_id: number) => invoke<null>("player_play_episode", { episode_id }),
+  toggle: () => invoke<null>("player_toggle"),
+  pause: () => invoke<null>("player_pause"),
+  resume: () => invoke<null>("player_resume"),
+  stop: () => invoke<null>("player_stop"),
+  next: () => invoke<null>("player_next"),
+  previous: () => invoke<null>("player_previous"),
+  jump: (index: number) => invoke<null>("player_jump", { index }),
+  seek: (seconds: number) => invoke<null>("player_seek", { seconds: Math.max(0, seconds) }),
+  setVolume: (level: number) => invoke<null>("player_set_volume", { level: Math.min(1, Math.max(0, level)) }),
+  setShuffle: (on: boolean) => invoke<null>("player_set_shuffle", { on }),
+  setRepeat: (mode: Repeat) => invoke<null>("player_set_repeat", { mode }),
+  queue: () => invoke<QueueView>("player_queue"),
+  devices: () => invoke<OutputDevice[]>("player_devices"),
+  setDevice: (device_id: string | null) => invoke<null>("player_set_device", { device_id }),
 };
+
+export const track = (id: number): Playable => ({ kind: "track", id });
+export const episode = (id: number): Playable => ({ kind: "episode", id });

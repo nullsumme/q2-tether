@@ -6,6 +6,7 @@
   import TitleBar from "../components/TitleBar.svelte";
 
   const paired = $derived(app.devices.length > 0);
+  const computer = navigator.userAgent.includes("Mac") ? "Mac" : "computer";
 </script>
 
 <TitleBar title="Welcome to Tether" history={false}>
@@ -29,7 +30,7 @@
         </span>
         <span class="name">Tether</span>
       </div>
-      <h1>Your music on this computer,<br />the parts you choose on the Q2.</h1>
+      <h1>Your music on this {computer},<br />the parts you choose on the Q2.</h1>
       <ul>
         <li>
           <span class="ic" aria-hidden="true"

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { clock, formatBadge, trackTime } from "../lib/format";
+  import { clock, formatBadge } from "../lib/format";
   import { nav } from "../lib/nav.svelte";
   import { now } from "../lib/nowplaying.svelte";
   import { linkLabel } from "../lib/storage";
@@ -9,12 +9,16 @@
   import TitleBar from "../components/TitleBar.svelte";
 
   const it = $derived(now.item);
-  const t = $derived(it?.track ?? null);
+  const t = $derived(now.track);
   const off = $derived(!now.available);
   const tip = $derived(off ? now.notReady : undefined);
   const duration = $derived(now.state.duration ?? it?.duration ?? null);
   const d = $derived(app.active);
   const kbps = $derived(t?.duration_ms ? Math.round((t.size * 8) / t.duration_ms) : null);
+  const fmt = $derived(
+    it ? formatBadge({ format: it.format, bit_depth: t?.bit_depth ?? null, sample_rate: now.state.now?.sample_rate ?? t?.sample_rate ?? null }) : "",
+  );
+  const output = $derived(now.state.output);
   const pocket = $derived.by(() => {
     if (!t || !d) return null;
     if (t.device === "on") return { text: `Also on ${d.name} ✓`, tone: "green" };
@@ -26,6 +30,15 @@
 
 <TitleBar title="Now Playing" backLabel="Library" onback={() => (nav.back.length ? nav.goBack() : nav.go({ name: "albums" }))}>
   {#snippet right()}
+    {#if now.available && now.outputs.length}
+      <label class="output muted">
+        <span>Output</span>
+        <select value={now.state.device ?? ""} onfocus={() => void now.refreshOutputs()} onchange={(e) => void now.setOutput(e.currentTarget.value || null)}>
+          <option value="">System default</option>
+          {#each now.outputs as o (o.id)}<option value={o.id}>{o.name}{o.default ? " (default)" : ""}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if d}
       <button class="devchip" onclick={() => nav.go({ name: "device", id: d.device_id })}>
         <span class="dot" class:on={d.online} aria-hidden="true"></span>{d.name} · {d.online && d.status ? linkLabel(d.status.link.via) : "offline"}
@@ -38,7 +51,7 @@
   <main class="player">
     <div class="art">
       {#if it}
-        <Cover art={it.art} title={it.sub || it.title} radius={14} shadow label="Cover of {t?.album ?? it.title}" />
+        <Cover art={it.art} title={(it.album ?? it.artist) + it.artist} radius={14} shadow label="Cover of {it.album ?? it.title}" />
       {:else}
         <span class="blank" aria-hidden="true"></span>
       {/if}
@@ -55,12 +68,12 @@
               <button class="lnk muted" onclick={() => nav.go({ name: "album", id: t!.album_id })}>{t.album}</button>
             </div>
             <div class="meta">
-              <span class="fmt">{formatBadge(t)}</span>
-              {#if kbps}<span class="faint small">{kbps.toLocaleString("en-US")} kbps · original file</span>{/if}
+              <span class="fmt">{fmt}</span>
+              {#if kbps}<span class="faint small">{kbps.toLocaleString("en-US")} kbps · original file{output && now.state.now?.sample_rate && output.rate !== now.state.now.sample_rate ? ` · played at ${output.rate / 1000} kHz` : ""}</span>{/if}
               {#if pocket}<span class="pod {pocket.tone}" title="Where this song is on {d?.name}">{pocket.text}</span>{/if}
             </div>
           {:else if it}
-            <div class="by muted">{it.sub}</div>
+            <div class="by muted">{it.album ? `${it.artist} · ${it.album}` : it.artist}</div>
           {:else}
             <div class="by muted">{off ? now.notReady + "." : "Play an album, a playlist or an episode."}</div>
           {/if}
@@ -78,14 +91,20 @@
 
       <div class="transport">
         <div class="side-l">
-          <!-- TODO(player): shuffle and repeat modes once the player has them. -->
-          <button class="round" aria-label="Shuffle" disabled title={tip ?? "Not in the player yet"}>⇄</button>
-          <button class="round" aria-label="Repeat" disabled title={tip ?? "Not in the player yet"}>↻</button>
+          <button class="round" class:on={now.state.shuffle} aria-label="Shuffle" aria-pressed={now.state.shuffle} disabled={off} title={tip ?? "Shuffle"} onclick={() => now.setShuffle(!now.state.shuffle)}>⇄</button>
+          <button
+            class="round"
+            class:on={now.state.repeat !== "off"}
+            aria-label="Repeat: {now.state.repeat}"
+            disabled={off}
+            title={tip ?? `Repeat: ${now.state.repeat === "one" ? "this song" : now.state.repeat}`}
+            onclick={() => now.cycleRepeat()}>{now.state.repeat === "one" ? "↻¹" : "↻"}</button
+          >
         </div>
         <div class="center">
           <button class="skip" aria-label="Previous" disabled={off || !it} title={tip} onclick={() => now.previous()}>⏮</button>
-          <button class="play" aria-label={now.state.playing ? "Pause" : "Play"} disabled={off || !it} title={tip ?? "Play/Pause (Space)"} onclick={() => now.toggle()}>
-            {#if now.state.playing}
+          <button class="play" aria-label={now.playing ? "Pause" : "Play"} disabled={off || (!it && !now.state.queue_len)} title={tip ?? "Play/Pause (Space)"} onclick={() => now.toggle()}>
+            {#if now.playing}
               <svg width="20" height="20" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="3" height="10" rx="1" fill="currentColor" /><rect x="7" y="1" width="3" height="10" rx="1" fill="currentColor" /></svg>
             {:else}
               <svg width="20" height="20" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor" /></svg>
@@ -107,28 +126,29 @@
     <div class="qhead">
       <h2>Up next</h2>
       {#if now.source}<span class="muted ellipsis">from {now.source}</span>{/if}
-      <button class="clear" disabled={off || !it} title={tip} onclick={() => now.clear()}>Clear</button>
+      <button class="clear" disabled={off || !it} title={tip ?? "Stop playing"} onclick={() => now.clear()}>Stop</button>
     </div>
     <div class="qlist">
       {#if it}
         <div class="qrow current">
-          <span class="qart"><Cover art={it.art} title={it.sub || it.title} radius={5} /><span class="glyph" aria-hidden="true">{now.state.playing ? "▶" : "❚❚"}</span></span>
+          <span class="qart"><Cover art={it.art} title={(it.album ?? it.artist) + it.artist} radius={5} /><span class="glyph" aria-hidden="true">{now.playing ? "▶" : "❚❚"}</span></span>
           <span class="qtext"><span class="qt accent ellipsis">{it.title}</span><span class="qs">Playing now</span></span>
           <span class="qlen tnum">{clock(duration)}</span>
         </div>
       {/if}
-      {#each now.upNext as q, i (q.key + i)}
-        <button class="qrow" onclick={() => now.playAt((now.state.index ?? 0) + 1 + i)} disabled={off}>
-          <span class="qart"><Cover art={q.art} title={q.sub || q.title} radius={5} /></span>
+      {#each now.upNext as q, i (i)}
+        {@const qt = now.trackOf(q.item)}
+        <button class="qrow" onclick={() => now.jump((now.queue.index ?? -1) + 1 + i)} disabled={off}>
+          <span class="qart"><Cover art={q.art} title={(q.album ?? q.artist) + q.artist} radius={5} /></span>
           <span class="qtext">
             <span class="qt ellipsis">{q.title}</span>
-            {#if q.track?.device === "adding" && d}
-              <span class="qs accent ellipsis">{q.track.artist} · arrives on {d.name} at the next sync</span>
+            {#if qt?.device === "adding" && d}
+              <span class="qs accent ellipsis">{q.artist} · arrives on {d.name} at the next sync</span>
             {:else}
-              <span class="qs ellipsis">{q.track?.artist ?? q.sub}</span>
+              <span class="qs ellipsis">{q.artist}</span>
             {/if}
           </span>
-          <span class="qlen faint tnum">{q.track ? trackTime(q.track.duration_ms) : clock(q.duration)}</span>
+          <span class="qlen faint tnum">{clock(q.duration)}</span>
         </button>
       {:else}
         <p class="faint empty">{it ? "Nothing after this." : off ? now.notReady + "." : "The queue is empty."}</p>
@@ -302,6 +322,24 @@
     border-radius: 18px;
     color: var(--text-2);
     font-size: 16px;
+  }
+  .round.on {
+    background: rgba(255, 138, 61, 0.12);
+    color: var(--accent);
+  }
+  .output {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .output select {
+    color: var(--text);
+    max-width: 200px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: var(--fill);
   }
   .round:disabled,
   .skip:disabled,

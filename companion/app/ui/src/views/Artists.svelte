@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import type { BadgeInfo } from "../lib/badges";
+  import { albumBadge, type BadgeInfo } from "../lib/badges";
   import { nav } from "../lib/nav.svelte";
   import { now } from "../lib/nowplaying.svelte";
   import { listKeys } from "../lib/keys";
@@ -29,11 +29,12 @@
     return m;
   });
   const onPocket = (a: AlbumView) => a.on_device !== "off" || a.on_q2 > 0;
+  const arriving = (a: AlbumView) => app.devices.length > 0 && albumBadge(a, true)?.variant === "accent";
   const albumsOf = (ar: Artist) => byArtist.get(ar.id) ?? [];
 
   function tag(ar: Artist): BadgeInfo | null {
     const als = albumsOf(ar);
-    const adding = als.filter((a) => a.on_device !== "off" && a.on_q2 < a.tracks && app.devices.length).length;
+    const adding = als.filter(arriving).length;
     const on = als.filter(onPocket).length;
     if (adding) return { text: "+" + adding, variant: "accent", title: "Arriving at the next sync" };
     if (on && on === als.length) return { text: "ON Q2", variant: "outline-strong", title: `Every album on ${app.deviceName}` };
@@ -59,8 +60,8 @@
   });
   const onLine = $derived.by(() => {
     const on = curAlbums.filter(onPocket).length;
-    const adding = curAlbums.filter((a) => a.on_device !== "off" && a.on_q2 < a.tracks).length;
-    return (on ? `${on} on ${app.deviceName}` : `None on ${app.deviceName}`) + (adding && app.devices.length ? ` · ${adding} arriving` : "");
+    const adding = curAlbums.filter(arriving).length;
+    return (on ? `${on} on ${app.deviceName}` : `None on ${app.deviceName}`) + (adding ? ` · ${adding} arriving` : "");
   });
 
   async function play(shuffle: boolean) {

@@ -63,7 +63,7 @@
         {#if syncing && run}
           <span class="accent tnum">{Math.round(run.fraction * 100)}%</span>
         {:else if summary}
-          <span class="accent">{summary}</span>
+          <span class="accent ellipsis" title={summary}>{summary}</span>
         {/if}
       </div>
     {:else if status && !status.card.present}
@@ -132,6 +132,8 @@
   .line {
     display: flex;
     justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
     font-size: 12px;
     color: var(--text-2);
   }

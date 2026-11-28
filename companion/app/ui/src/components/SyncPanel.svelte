@@ -3,6 +3,7 @@
   // banner, and "This sync" with each item's state (docs/mocks/Syncing.html).
   import { app } from "../lib/app.svelte";
   import { bytes, left, plural } from "../lib/format";
+  import { groupTitle } from "../lib/plan";
   import type { SyncRun, SyncRow } from "../lib/sync.svelte";
   import type { DeviceView } from "../lib/types";
   import Cover from "./Cover.svelte";
@@ -45,9 +46,10 @@
 
   function rowTitle(r: SyncRow): string {
     if (r.files <= 1) return r.title;
-    if (r.state === "sending") return `${r.title} · ${r.kind === "podcast" ? "episode" : "song"} ${Math.min(r.through + 1, r.files)} of ${r.files}`;
-    if (r.state === "removing") return `${r.title} · ${r.through} of ${plural(r.files, "file")}`;
-    return `${r.title} · ${plural(r.files, r.kind === "podcast" ? "episode" : r.kind === "playlist" ? "playlist" : "song")}`;
+    const t = r.kind === "podcast" ? r.title : groupTitle(r.title);
+    if (r.state === "sending") return `${t} · ${r.kind === "podcast" ? "episode" : "song"} ${Math.min(r.through + 1, r.files)} of ${r.files}`;
+    if (r.state === "removing") return `${t} · ${r.through} of ${plural(r.files, "file")}`;
+    return `${t} · ${plural(r.files, r.kind === "podcast" ? "episode" : r.kind === "playlist" ? "playlist" : "song")}`;
   }
   function stateText(r: SyncRow): string {
     if (r.state === "sent") return "Sent ✓";
@@ -170,7 +172,7 @@
             {#if r.error}<span class="err small ellipsis" title={r.error}>{r.error}</span>{/if}
           </span>
           <span class="size tnum">{sizeText(r)}</span>
-          <span class="state {r.state}" class:quiet={paused && (r.state === "sending" || r.state === "removing")}>{stateText(r)}</span>
+          <span class="state {r.state}" class:quiet={(paused || !run.running) && (r.state === "sending" || r.state === "removing")}>{stateText(r)}</span>
         </li>
       {/each}
     </ul>

@@ -52,9 +52,11 @@
         field.focus();
       }
     } else if (e.key === " " && !mod && !typing(e)) {
-      // Space plays and pauses, except on a control that Space itself presses.
+      // Space plays and pauses, except on a control the keyboard is on (a clicked button keeps the focus, but
+      // not a visible one: Space still plays and pauses then).
       const t = e.target as HTMLElement;
-      if (t.closest("button, a, [role=switch], [role=radio], label") && !t.closest("[data-space-plays], [data-cell]")) return;
+      const control = t.closest("button, a, [role=switch], [role=radio], label");
+      if (control && t.matches(":focus-visible") && !t.closest("[data-space-plays], [data-cell]")) return;
       if (!now.available) return;
       e.preventDefault();
       void now.toggle();
@@ -100,7 +102,7 @@
     {:else if r.name === "now"}
       <NowPlaying />
     {/if}
-    <PlayerBar />
+    {#if r.name !== "now"}<PlayerBar />{/if}
   {/if}
 </div>
 

@@ -97,6 +97,7 @@
 
   const syncSub = $derived.by(() => {
     if (!plan) return "";
+    if (planEmpty(plan)) return "Nothing to send";
     const parts = [`+${bytes(plan.add_bytes)}`];
     if (plan.remove_bytes) parts.push(bytes(-plan.remove_bytes));
     return parts.join(" · ") + (usb ? " · over Wi-Fi or USB" : " · over Wi-Fi");
@@ -136,7 +137,7 @@
             <span class="chip red">Not reachable · seen {ago(d.seen_at)}</span>
             <button class="chip outline" disabled={looking} onclick={() => void look()}>{looking ? "Looking…" : "Look again"}</button>
           {/if}
-          {#if status?.battery != null}
+          {#if d.online && status?.battery != null}
             <span class="chip plain">Battery {status.battery}%{status.charging ? " · charging" : ""}</span>
           {/if}
           <span class="chip plain muted">Last sync {ago(d.synced_at)}</span>
