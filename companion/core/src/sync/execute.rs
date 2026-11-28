@@ -3,7 +3,7 @@
 //! from where the tracks actually landed), commit, re-read the manifest. Progress goes out as [`SyncEvent`]s.
 //!
 //! One file failing doesn't stop the others; a full card or a lost link stops the adds, and what was done is still
-//! committed.
+//! committed. A commit that fails is kept and sent with the next sync's.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -224,9 +224,20 @@ pub async fn execute<T: Target>(target: &mut T, cx: &Context<'_>, p: &Plan, opts
         }
     }
 
-    if !report.added.is_empty() || !report.removed.is_empty() {
+    // A commit that failed last time is sent along with this one.
+    let key = format!("pending_commit/{device_id}");
+    let (mut added, mut removed): (Vec<String>, Vec<String>) = db.setting(&key)?.unwrap_or_default();
+    added.retain(|p| !report.removed.contains(p));
+    removed.retain(|p| !report.added.contains(p));
+    added.extend(report.added.iter().cloned());
+    removed.extend(report.removed.iter().cloned());
+    if !added.is_empty() || !removed.is_empty() {
         emit(SyncEvent::Committing);
-        target.commit(&report.added, &report.removed).await?;
+        if let Err(e) = target.commit(&added, &removed).await {
+            db.set_setting(&key, &(added, removed))?;
+            return Err(e);
+        }
+        db.set_setting(&key, &(Vec::<String>::new(), Vec::<String>::new()))?;
     }
     let manifest = target.manifest().await?;
     state::store_manifest(db, &manifest)?;
