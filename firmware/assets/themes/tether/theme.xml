@@ -1,0 +1,42 @@
+<!-- Theme: Tether (IPOD/THEME 4): Minimal made denser for the Q2's 375 x 320 panel at about 236 ppi, where a pixel is
+     0.11 mm. Lists hold five 52 px rows (5.6 mm, still a fingertip across the full width) where Minimal holds four
+     72 px ones; covers are 40 px. Its own pages and prompts are the flat look's, as Modern's. One accent, tangerine,
+     marks what is new, playing or in progress. -->
+<theme format="1" id="tether" name="Tether" index="4" extends="minimal">
+  <!-- The tether set: a 26 px bar (the smallest Home's scratch frame allows) over a 294 px window. Plain rows are
+       52 px with a 48 px body: stock's 24 px title box at 4, its 16 px second line at 28. Album rows are 56 px with a
+       40 px cover inset 6; the Library's own rows are 56 px, as stock's icons are 52 px discs drawn 1:1. Songs are two lines at 52 px.
+       Settings lists hold five 52 px rows from 8 px under the bar with 36 px icons; stock's own list pages (Update
+       Library, More, Queue, Go to) take 52 px rows with their 20 px title centred, where stock's are 78 px. -->
+  <geometry name="tether" bar="26" pitch="52" body="48" art="40" art_inset="6" art_pitch="56" art_body="52"
+            text_art="40" text_art_inset="4" lib_pitch="56" lib_body="52" lib_art="52" lib_inset="0"
+            title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
+            song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="40"
+            set_row="52" set_top="8" set_rows="5" set_icon="36" stream_row="52"
+            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20"/>
+  <geometry set="tether"/>
+  <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
+  <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
+       playing or in progress, not where the wheel is -->
+  <colorScheme grey="1" fill="#2c2c30"/>
+  <colorScheme name="crimson" raw_red="1"/>
+  <colorScheme name="ivory" card="1"/>
+  <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
+  <option setting="time_title" preset="on"/>
+  <option key="SHOWQ2POD" label="Show Wordmark" default="On"><value label="Off"/><value label="On"/></option>
+  <option setting="light" preset="off" keep="auto"/>
+  <option setting="accent" key="TETHER_ACCENT" default="tangerine" preset="tangerine"/>
+  <option setting="corners" preset="round"/>
+  <option setting="home" preset="split"/>
+  <option setting="shortcut"/>
+  <option setting="battery"/>
+  <option setting="np_layout"/>
+  <!-- A card theme (Q2 Theme Studio) restyles the ipod set alone, so it leaves this one's colours be -->
+  <view name="card"><element name="theme" colors="0"/></view>
+  <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
+  <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/></view>
+  <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
+  <view name="pages"><element name="own" painter="flat" art_final="1"/></view>
+  <view name="dialog"><element name="confirm" painter="flat"/></view>
+  <view name="volume"><element name="panel" painter="flat"/></view>
+</theme>

@@ -186,6 +186,7 @@ SCHEMA = {k.path: k for k in (
     key('list.scrollbar.thumb', 'sb_thumb', 'color', final=True),
     key('scheme.card', 'card', 'bool'),
     key('scheme.raw_red', 'raw_red', 'bool'),
+    key('scheme.grey', 'grey', 'bool'),  # the card in fill under the rows' own ink (Tether), not Ivory's dark ink
     key('scheme.fill', 'fill', 'color'),
     key('scheme.chevron', 'chevron', 'color'),
     key('scheme.muted', 'muted', 'color'),
@@ -1173,7 +1174,7 @@ def emit(themes, out, redirects={}):
         return list(CHOICES[k.path].values())[v] if k.type == 'enum' else v
     lines = ['/* tools/theme.py wrote this from assets/themes/<id>/theme.xml; edit those. */']
     def rows(t, light):
-        return [f'    {{ .tones = accents[{s.get("base", v)}], .flags = {s["card"] | s["raw_red"] << 1}, .fill = 0x{s["fill"]:06x}, '
+        return [f'    {{ .tones = accents[{s.get("base", v)}], .flags = {s["card"] | s["raw_red"] << 1 | s["grey"] << 2}, .fill = 0x{s["fill"]:06x}, '
                 f'.chevron = 0x{s["chevron"]:06x}, .muted = 0x{s["muted"]:06x}, .bar_light = 0x{s["bar_light"]:06x}, '
                 f'.sel = {stops_c(s["sel"])}, .sel_top = 0x{s["sel_top"]:06x}, .sel_edge = 0x{s["sel_edge"]:06x}, '
                 f'.sel_tall_edge = 0x{s["sel_tall_edge"]:06x}, .sel_tall_line = 0x{s["sel_tall_line"]:06x}, .sel_tall_top = 0x{s["sel_tall_top"]:06x}, '

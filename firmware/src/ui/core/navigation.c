@@ -2569,7 +2569,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     /* Light Mode: ink on a coloured bar or card stays white (ringnav_style_color); so does the
      * stops band's, or its sel_text. */
     st.sel_accent =
-        (painter == SEL_STOPS || (!neutral(S->tones[0]) && !(S->flags & SCHEME_CARD))) &&
+        (painter == SEL_STOPS ||
+         (!neutral(S->tones[0]) && !(S->flags & (SCHEME_CARD | SCHEME_GREY)))) &&
                 !st.sel_home
             ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
             : (void *)0;
@@ -2613,7 +2614,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         int in = grid ? TILE_INSET : square ? 0 : SEL_INSET, vertical = grid ? TILE_INSET : 0;
         rect_t card = { r.x + in, r.y + vertical, r.w - 2 * in, r.h - 2 * vertical };
         int radius = !corners ? 0 : tile ? SEL_RADIUS : pill_radius(g_menu.at[i], card.h, in);
-        fill_box(canvas, &card, RGBA(S->flags & SCHEME_CARD ? S->fill : S->tones[0]), radius);
+        fill_box(canvas, &card,
+                 RGBA(S->flags & (SCHEME_CARD | SCHEME_GREY) ? S->fill : S->tones[0]), radius);
     }
     if (speed) {
         widget_t *button = P(speed_cell, W_PARENT);

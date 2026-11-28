@@ -324,7 +324,8 @@ def test_a_save_that_fails_says_so_and_leaves_no_tmp(fw, card):
 
 # The start: the guard and the accent
 def start(fw, **config):
-    Config(fw, **{k: str(v).encode() for k, v in config.items()})
+    # Minimal unless a test names a theme: a fresh Q2 boots Tether, whose set takes no card theme
+    Config(fw, **{k: str(v).encode() for k, v in {'THEME': INDEX['minimal'], **config}.items()})
     return fw.fn('accent', C.c_int)()
 
 

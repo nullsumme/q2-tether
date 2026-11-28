@@ -180,12 +180,14 @@ void light_apply(const int *tm) {
 /* accent()'s first call: the [IPOD] keys. Its own function, so accent()'s every later call (each
  * colour Light Mode flips asks twice: ipod_light(), scheme()) skips this frame. */
 __attribute__((noinline)) static void settings_read(void) {
-    /* Shortcut has no key, its default is none (see shortcut()); Rounded's is Round under Minimal;
-     * Light's is dark, 2 Auto; Time in Title's is the clock; the rest are off unless chosen. */
+    /* Theme's default is Tether; Shortcut has no key, its default is none (see shortcut());
+     * Rounded's is Round under Minimal and Tether; Light's is dark, 2 Auto; Time in Title's is the
+     * clock; the rest are off unless chosen. */
     for (int i = 0; i < SETTING_OWN; ++i)
         *setting_values[i] = config_value("IPOD", setting_keys[i], setting_counts[i],
-                                          i == 4   ? SETTING_N_SHORTCUT
-                                          : i == 5 ? !st.theme
+                                          i == 3   ? THEME_DEFAULT
+                                          : i == 4 ? SETTING_N_SHORTCUT
+                                          : i == 5 ? !st.theme || st.theme == THEME_DEFAULT
                                                    : i == 11);
     st.minimal_accent =
         config_value("IPOD", "MINIMAL_ACCENT", ACCENT_N, 0); /* Graphite, its preset */
@@ -308,18 +310,19 @@ int ipod_light(void) {
     int v = accent();
     return light_on(&themes[st.theme], v);
 }
-/* The Theme picker's rows, by stored THEME: Minimal, Modern, Classic, Classic Modern. Status Bar's
- * values are its first three. */
-const unsigned char theme_rows[] = { 0, 2, 1, 3 };
+/* The Theme picker's rows, by stored THEME: Tether, Minimal, Modern, Classic, Classic Modern. */
+const unsigned char theme_rows[] = { 4, 0, 2, 1, 3 };
 _Static_assert(sizeof theme_rows == THEME_N, "a row per theme");
+/* Status Bar's values after Theme, by stored THEME: Minimal, Modern, Classic. */
+static const unsigned char bar_rows[] = { 0, 2, 1 };
 /* Status Bar's look: the theme whose fill, battery, play state and icon rows (bar.icons) the bar
- * paints, Status Bar's value in the picker's order, 0 the theme's own. The row is still the booted
+ * paints, Status Bar's value in bar_rows, 0 the theme's own. The row is still the booted
  * set's, so a change needs no restart.
  * ponytail: its height, its widgets' places and its title stay the theme's; a look that moves those
  * needs a geometry set per bar and a restart. */
 const theme_t *bar_theme(void) {
     int v = theme_own(OWN_STATUSBAR);
-    return v ? &themes[theme_rows[v - 1]] : theme();
+    return v ? &themes[bar_rows[v - 1]] : theme();
 }
 /* Its row for its own stored accent, in the half this theme's Light Mode picks. */
 const scheme_t *bar_scheme(void) {

@@ -573,7 +573,7 @@ the hook and shows every recoloured part; nothing needs a restart.
 
 ## Themes
 
-Minimal (`THEME` 0), Classic (1) and Modern (2) are rows of `themes[]` (`src/ui/core/navigation.c`; the types are in
+Minimal (`THEME` 0), Classic (1), Modern (2), Classic Modern (3) and Tether (4) are rows of `themes[]` (`src/ui/core/navigation.c`; the types are in
 `src/ui/theme/theme.h`); a stored `THEME` past the last row reads as 0 (`config_value`). Code asks the active theme for a field, never which theme it is. `theme()` and
 `scheme()` read the settings first (`accent()`), then return `&themes[st.theme]` and its scheme for
 the stored accent.
@@ -649,6 +649,7 @@ The Library and Edit Playlist rows the payload builds follow the live geometry: 
 reads the Library constructor's body and icon x words after `theme_boot`, and Edit Playlist's row
 takes the written set's `pitch` and `body` (`geom()`).
 
+**Tether.** THEME 4, `assets/themes/tether/theme.xml`, the default on a fresh Q2 (`THEME_DEFAULT`, written into `stock.h` by `tools/build.py`) and first in the picker (`theme_rows`; Status Bar's values keep their own `bar_rows`). Minimal on its own set, `tether`: a 26 px bar, 52 px rows (56 px with a 40 px cover or a Library icon), settings and stock's list pages at 52 px. Its selection is a grey card under the rows' own ink (`SCHEME_GREY`: the card in `fill`, unlike Ivory's `SCHEME_CARD`, whose ink goes dark), lists keep stock's coloured icon discs, and its pages and prompts are the flat look's.
 **Classic.** THEME 1, `assets/themes/classic-light/theme.xml`. Its id stays `classic-light`, so its art (`classic_light_*`), geometry sets (`classic-light`, `classic-light-text`), face (`fonts/classic-light.ttf`) and accent key (`CLASSIC_LIGHT_ACCENT`) keep that name. It extends Minimal and states its own numbers in its theme.xml; what it leaves out is Minimal's or its `ROLE_MACROS` row's (`NP_BAR_IPOD`). A screen it does not theme yet (Tidal's pages, which keep their navbars, its dialogs, and the games and photo pages' own drawing) keeps Minimal's layout under this theme's colours and font. The values for Settings and dialogs, which have no measured reference, start from iPod.js (https://github.com/tvillarete/ipod-classic-js, MIT): values only, no files, code or marks.
 
 **Modern.** THEME 2, `assets/themes/modern/theme.xml`: 1.6.5's Classic, kept on Minimal's set (SET0) with its own Home inset (`HOME_MODERN_*`), the accent's bar (`SEL_BAR`: `gradient()`, a pill under Rounded Corners) and its accent in `ACCENT`, 1.6.5's Classic's key.

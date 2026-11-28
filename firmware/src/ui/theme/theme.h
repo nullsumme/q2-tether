@@ -31,7 +31,9 @@ enum {
     BATT_STOCK,
     BATT_CLASSIC_LIGHT
 }; /* painter[PAINT_BATTERY]: the bar's battery and status marks */
-enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2 };      /* scheme_t.flags (Ivory in Minimal; Crimson) */
+/* scheme_t.flags: Ivory's card in fill with dark ink; Crimson's stock reds; Tether's card in fill
+ * under the rows' own ink */
+enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2, SCHEME_GREY = 4 };
 enum { SCHEME_DERIVE, SCHEME_LIGHT, SCHEME_DARK }; /* scheme_t.mode */
 enum { NP_IPOD, NP_CENTRED, NP_N };                /* theme_t.np_layout: np_pages[] index */
 enum {
