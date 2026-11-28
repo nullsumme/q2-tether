@@ -1,0 +1,33 @@
+[package]
+name = "tether-core"
+description = "Tether Companion's core: library index, podcasts, sync planner and the Q2 link"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+feed-rs.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+if-addrs.workspace = true
+lofty.workspace = true
+percent-encoding.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+fake-q2 = { path = "../fake-q2" }
+tempfile.workspace = true
