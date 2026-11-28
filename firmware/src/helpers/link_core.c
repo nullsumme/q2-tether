@@ -688,3 +688,81 @@ void u32_sort(unsigned *a, unsigned n) {
         sift(a, 0, end);
     }
 }
+
+/* The folders under path's top one: the slashes past its first, but its last segment's */
+unsigned link_folders(const char *path) {
+    unsigned k = 0;
+    for (const char *p = strchr(path, '/'); p && (p = strchr(p + 1, '/'));) ++k;
+    return k;
+}
+
+unsigned link_managed(const char *const *paths, unsigned n, unsigned *h) {
+    unsigned k = 0;
+    char folder[PATH_MAX_BYTES + 1];
+    for (unsigned i = 0; i < n; ++i) {
+        h[k++] = link_hash(paths[i]);
+        unsigned len = strlen(paths[i]);
+        if (len > PATH_MAX_BYTES) continue;
+        memcpy(folder, paths[i], len + 1);
+        for (char *p = strchr(folder, '/'); p && (p = strchr(p + 1, '/'));) {
+            char was = p[1];
+            p[1] = 0;
+            h[k++] = link_hash(folder);
+            p[1] = was;
+        }
+    }
+    u32_sort(h, k);
+    unsigned out = 0;
+    for (unsigned i = 0; i < k; ++i)
+        if (!out || h[out - 1] != h[i]) h[out++] = h[i];
+    return out;
+}
+
+/* s's field i (white space apart) on its line, into out (cap bytes): 1 when there */
+static int field(const char *s, unsigned i, char *out, unsigned cap) {
+    for (;;) {
+        while (*s == ' ' || *s == '\t') ++s;
+        if (!*s || *s == '\n') return 0;
+        const char *e = s;
+        while (*e && *e != ' ' && *e != '\t' && *e != '\n') ++e;
+        if (!i--) {
+            unsigned n = (unsigned)(e - s);
+            if (n >= cap) return 0;
+            memcpy(out, s, n);
+            out[n] = 0;
+            return 1;
+        }
+        s = e;
+    }
+}
+
+static const char *next_line(const char *s) {
+    const char *e = strchr(s, '\n');
+    return e ? e + 1 : 0;
+}
+
+int link_network(const char *route, const char *arp, char *out, unsigned cap) {
+    char f[32], ip[16] = "";
+    for (const char *l = route ? next_line(route) : 0; l && !ip[0]; l = next_line(l)) {
+        unsigned g = 0, k = 0;
+        if (!field(l, 1, f, sizeof f) || strcmp(f, "00000000") || !field(l, 2, f, sizeof f))
+            continue;
+        for (; f[k] && k < 8; ++k) {
+            char c = f[k];
+            g = g << 4 | (unsigned)(c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0');
+        }
+        if (k == 8 && !f[k] && g &&
+            link_hex_ok(f, 8)) /* the kernel's order: the first byte lowest */
+            snprintf(ip, sizeof ip, "%u.%u.%u.%u", g & 255, g >> 8 & 255, g >> 16 & 255, g >> 24);
+    }
+    if (!ip[0]) return -1;
+    for (const char *l = arp ? next_line(arp) : 0; l; l = next_line(l))
+        if (field(l, 0, f, sizeof f) && !strcmp(f, ip) && field(l, 2, f, sizeof f) &&
+            strcmp(f, "0x0") && field(l, 3, f, sizeof f) && strlen(f) == 17 &&
+            strcmp(f, "00:00:00:00:00:00")) {
+            for (char *p = f; *p; ++p)
+                if (*p >= 'A' && *p <= 'Z') *p = (char)(*p + 32);
+            return snprintf(out, cap, "%s", f) < (int)cap ? (int)strlen(f) : -1;
+        }
+    return snprintf(out, cap, "%s", ip) < (int)cap ? (int)strlen(ip) : -1;
+}

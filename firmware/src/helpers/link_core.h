@@ -148,5 +148,15 @@ void link_name(const char *s, char *out);
 unsigned link_hash(const char *path);
 /* n numbers sorted ascending (heapsort: no recursion, no allocation) */
 void u32_sort(unsigned *a, unsigned n);
+/* The managed list's entries for n paths: each path's link_hash and its folders' below the top one
+ * ("Music/A/" and "Music/A/B/" for "Music/A/B/c.flac"), sorted, each once, into h (link_folders'
+ * count at most): how many */
+unsigned link_folders(const char *path);
+unsigned link_managed(const char *const *paths, unsigned n, unsigned *h);
+
+/* The network the Q2 is on, from /proc/net/route's and /proc/net/arp's text: the default route's
+ * gateway's hardware address ("aa:bb:cc:dd:ee:ff"), else its address ("192.168.1.1") when ARP has
+ * none, into out (cap bytes): its length, -1 for no default route */
+int link_network(const char *route, const char *arp, char *out, unsigned cap);
 
 #endif

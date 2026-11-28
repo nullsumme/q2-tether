@@ -21,7 +21,7 @@ import link_client  # noqa: E402
 
 CORE = [ROOT/'src/helpers/link_core.c', ROOT/'src/common/sha256.c']
 FLAGS = ['-DLINK_HOST', '-O1', '-Wall', '-Wextra', '-Werror', '-Wshadow', '-Wno-unused-parameter', '-I', str(ROOT/'src'), '-I', str(ROOT)]
-IDLE_S, PAIR_S = 6, 2
+IDLE_S, PAIR_S, AUTO_S = 6, 2, 3
 
 
 def core_checks(tmp):
@@ -218,6 +218,24 @@ def core_checks(tmp):
         arr = (ctypes.c_uint * len(values))(*values)
         lib.u32_sort(arr, len(values))
         assert list(arr) == sorted(values)
+    # the managed list: each file and its folders below the top one, once
+    paths = [b'Music/A/B/1.flac', b'Music/A/B/2.flac', b'Music/A/C/3.flac', b'Podcasts/S/1.mp3', b'_explaylist_data/L.m3u']
+    assert [lib.link_folders(p) for p in paths] == [2, 2, 2, 1, 0]
+    h = (ctypes.c_uint * 16)()
+    n = lib.link_managed((ctypes.c_char_p * len(paths))(*paths), len(paths), h)
+    want = {link_hash(p.decode()) for p in paths} | {link_hash(f) for f in ['Music/A/', 'Music/A/B/', 'Music/A/C/', 'Podcasts/S/']}
+    assert n == len(want) and list(h[:n]) == sorted(want)
+    # the network: the default route's gateway, by its hardware address when ARP has one
+    route = 'Iface\tDestination\tGateway \tFlags\nwlan0\t0002A8C0\t00000000\t0001\nwlan0\t00000000\t0102A8C0\t0003\n'
+    arp = ('IP address       HW type     Flags       HW address            Mask     Device\n'
+           '192.168.2.9      0x1         0x2         11:22:33:44:55:66     *        wlan0\n'
+           '192.168.2.1      0x1         0x2         AA:bb:CC:dd:EE:ff     *        wlan0\n')
+    net = ctypes.create_string_buffer(64)
+    assert lib.link_network(route.encode(), arp.encode(), net, 64) == 17 and net.value == b'aa:bb:cc:dd:ee:ff'
+    assert lib.link_network(route.encode(), arp.replace('0x2  ', '0x0  ').encode(), net, 64) == 11 and net.value == b'192.168.2.1'
+    assert lib.link_network(route.encode(), None, net, 64) == 11 and lib.link_network(route.encode(), b'', net, 8) == -1
+    for bad in ['Iface\n', 'Iface\nwlan0\t00000000\t00000000\t0001\n', 'Iface\nwlan0\t00000000\t0102XYC0\t0003\n', '']:
+        assert lib.link_network(bad.encode(), arp.encode(), net, 64) == -1, bad
 
 
 def link_hash(path):
@@ -244,20 +262,29 @@ class Server:
         self.card.mkdir()
         self.mounts, self.state, self.ui = tmp/'mounts', tmp/'q2link.state', tmp/'q2link.ui'
         self.commit, self.done = tmp/'q2link.commit', tmp/'q2link.commit.done'
+        self.route, self.arp = tmp/'route', tmp/'arp'
+        self.network('0102A8C0', 'aa:bb:cc:dd:ee:01')
         self.mount(True)
         self.exe = tmp/'q2link'
         subprocess.run(['cc', *FLAGS, f'-DCARD="{self.card}"', f'-DDATA="{self.data}"', f'-DMOUNTS="{self.mounts}"',
                         f'-DSTATE_FILE="{self.state}"', f'-DUI_FILE="{self.ui}"', f'-DIDLE_S={IDLE_S}', f'-DPAIR_S={PAIR_S}',
-                        f'-DCOMMIT_FILE="{self.commit}"', '-DCOMMIT_WAIT_S=1',
+                        f'-DCOMMIT_FILE="{self.commit}"', '-DCOMMIT_WAIT_S=1', f'-DAUTO_S={AUTO_S}',
+                        f'-DROUTE_FILE="{self.route}"', f'-DARP_FILE="{self.arp}"',
                         str(ROOT/'src/helpers/link.c'), *map(str, CORE), '-o', str(self.exe)], check=True)
         self.port, self.disc = free_port(), free_port(socket.SOCK_DGRAM)
         self.proc = None
 
+    def network(self, gateway, mac):
+        """The network the Q2 is on: its default route's gateway (the kernel's hex) and that gateway's address"""
+        self.route.write_text(f'Iface\tDestination\tGateway \tFlags\nwlan0\t00000000\t{gateway}\t0003\n')
+        ip = '.'.join(str(int(gateway[i:i + 2], 16)) for i in (6, 4, 2, 0))
+        self.arp.write_text(f'IP address HW type Flags HW address Mask Device\n' + (f'{ip} 0x1 0x2 {mac} * wlan0\n' if mac else ''))
+
     def mount(self, present):
         self.mounts.write_text(f'/dev/mmcblk0p1 {self.card if present else "/elsewhere"} vfat rw 0 0\n')
 
-    def start(self):
-        self.proc = subprocess.Popen([str(self.exe), '--name', 'Pocket', '--firmware', 'Tether test', '--port', str(self.port),
+    def start(self, *extra):
+        self.proc = subprocess.Popen([str(self.exe), *extra, '--name', 'Pocket', '--firmware', 'Tether test', '--port', str(self.port),
                                       '--discovery', str(self.disc)])
         for _ in range(100):
             try:
@@ -303,6 +330,8 @@ def wait_state(server, test):
 
 def link_checks(tmp):
     srv = Server(tmp)
+    # auto sync with nothing paired: it exits at once
+    assert subprocess.run([str(srv.exe), '--auto', '--port', str(srv.port)], timeout=5).returncode == 3
     old = srv.card/'.tether/incoming'
     old.mkdir(parents=True)
     (old/'stale.part').write_bytes(b'x')
@@ -360,6 +389,7 @@ def link_checks(tmp):
     assert [(c['client_id'], c['name'], c['token']) for c in clients] == [(link.client_id, 'Studio Mac', done['token'])]
     assert (srv.data/'clients.json').stat().st_mode & 0o777 == 0o600
     assert wait_state(srv, lambda s: s['state'] == 'paired')['paired'] == '1'
+    assert (srv.data/'networks').read_text() == 'aa:bb:cc:dd:ee:01\n'  # where the desktop paired
 
     # signatures
     assert link.call('GET', '/v1/hello')[1]['paired'] is True
@@ -600,8 +630,24 @@ def link_checks(tmp):
     usb.write_text('{"added": ["../x"]}')
     assert subprocess.run([str(srv.exe), '--card']).returncode == 0 and not usb.exists()
     managed = srv.data/'managed'
-    want = sorted(link_hash(f['path']) for f in usb_manifest['files'])
+    want = sorted({link_hash(f['path']) for f in usb_manifest['files']} | {link_hash('Music/U/')})  # a folder's too
     assert list(memoryview(managed.read_bytes()).cast('I')) == want
+    # a folder's remove request stays while a file under it is managed; one for a folder no longer managed goes
+    (srv.data/'removing').write_bytes(memoryview((ctypes.c_uint * 2)(link_hash('Music/U/'), link_hash('Music/Gone/'))).cast('B'))
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0
+    assert list(memoryview((srv.data/'removing').read_bytes()).cast('I')) == [link_hash('Music/U/')]
+    # the card's manifest of another device_id (another Q2's, or this one's before a data wipe): this Q2's, its files
+    # kept, its generation raised; a card without one gets one with no files
+    mf = srv.card/'.tether/manifest.json'
+    mf.write_text(json.dumps({**usb_manifest, 'device_id': 'q2-0123456789ab'}))
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0
+    assert json.loads(mf.read_text()) == {**usb_manifest, 'generation': 51}
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0 and json.loads(mf.read_text())['generation'] == 51
+    mf.rename(tmp/'kept.json')
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0
+    assert json.loads(mf.read_text()) == {'v': 1, 'device_id': device, 'generation': 0, 'files': []}
+    (tmp/'kept.json').rename(mf)
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0
 
     # the journal: what demo wrote, past an after and the acknowledged ones; an ack; the status's last
     events = [{'seq': i, 'at': 1764330000 + i, 'type': 'played', 'path': f'Music/U/{i}.flac'} for i in range(1, 8)]
@@ -627,6 +673,37 @@ def link_checks(tmp):
     srv.start()
     assert link_client.Link('127.0.0.1', port).call('GET', '/v1/hello', signed=False)[1]['device_id'] == device
     srv.stop()
+
+    # auto sync: on another network it exits at once (3), on none yet with 4; on the one a desktop paired on it runs,
+    # AUTO_S after the last request; with no desktop paired any more it exits too
+    srv.network('0101A8C0', 'aa:bb:cc:dd:ee:02')
+    assert subprocess.run([str(srv.exe), '--auto', '--port', str(port)], timeout=5).returncode == 3
+    (srv.data/'clients.json').write_text(json.dumps([{'client_id': link.client_id, 'name': 'Mac', 'token': link.token, 'seq': 0}]))
+    assert subprocess.run([str(srv.exe), '--auto', '--port', str(port)], timeout=5).returncode == 3
+    srv.route.write_text('Iface\tDestination\tGateway \tFlags\n')  # no network yet (joining): 4, demo tries again soon
+    assert subprocess.run([str(srv.exe), '--auto', '--port', str(port)], timeout=5).returncode == 4
+    srv.network('0102A8C0', 'aa:bb:cc:dd:ee:01')
+    srv.start('--auto')
+    st = link_client.Link('127.0.0.1', port, link.client_id, link.token, seq=50).call('GET', '/v1/status')[1]
+    assert 0 < st['link']['idle_off_in'] <= AUTO_S
+    began = time.time()
+    assert srv.proc.wait(timeout=AUTO_S + 3) == 0 and time.time() - began >= AUTO_S - 1.5
+    # a gateway ARP never resolves (a datagram to its discard port asks it to, for a second) is known by its address
+    srv.network('0200007F', None)
+    began = time.time()
+    assert subprocess.run([str(srv.exe), '--auto', '--port', str(port)], timeout=5).returncode == 3
+    assert time.time() - began >= 0.9
+    (srv.data/'networks').write_text('aa:bb:cc:dd:ee:01\n127.0.0.2\n')
+    srv.start('--auto')
+    srv.stop()
+    srv.network('0102A8C0', 'aa:bb:cc:dd:ee:01')
+    # the networks kept: each once, the last NETWORKS_MAX
+    (srv.data/'networks').write_text(''.join(f'aa:bb:cc:dd:ee:{i:02x}\n' for i in range(10, 18)))
+    srv.start()
+    other = link_client.Link('127.0.0.1', port, link.client_id, link.token, seq=100)
+    assert other.call('GET', '/v1/status')[0] == 200 and other.call('GET', '/v1/status')[0] == 200
+    srv.stop()
+    assert (srv.data/'networks').read_text() == ''.join(f'aa:bb:cc:dd:ee:{i:02x}\n' for i in range(11, 18)) + 'aa:bb:cc:dd:ee:01\n'
 
 
 def main():

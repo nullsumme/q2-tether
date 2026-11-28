@@ -5,9 +5,12 @@
  * cancels a pairing shown on the screen. It tells demo what to show in STATE_FILE and reads the
  * battery and the player in UI_FILE, which demo writes. It ends by itself IDLE_S after the last
  * request. One process, one request at a time: a request's body is read before the next is
- * looked at, from at most CONNS connections.
- * usage: q2link [--name NAME] [--firmware TEXT] [--port N] [--discovery N]
- *        q2link --card (the card back: its USB sync's commit and journal ack taken, link_ui.c) */
+ * looked at, from at most CONNS connections. --auto (demo's auto sync on the charger) runs only on
+ * a network a desktop talked to the Q2 on (NETWORKS), with a paired desktop, and ends AUTO_S after
+ * the last request; on any other it exits at once with 3, and with 4 on none (no default route).
+ * usage: q2link [--name NAME] [--firmware TEXT] [--port N] [--discovery N] [--auto]
+ *        q2link --card (the card back, or at boot: the card's manifest written for this Q2, its USB
+ *        sync's commit and journal ack taken, link_ui.c) */
 #ifndef CARD
 #define CARD "/mnt/mmc"
 #endif
@@ -33,6 +36,15 @@
 #define BUSY_RETRY "Retry-After: 30\r\n"
 #ifndef IDLE_S
 #define IDLE_S 300
+#endif
+#ifndef AUTO_S
+#define AUTO_S 600 /* an auto sync's link: up this long after its start or last request */
+#endif
+#ifndef ROUTE_FILE
+#define ROUTE_FILE "/proc/net/route"
+#endif
+#ifndef ARP_FILE
+#define ARP_FILE "/proc/net/arp"
 #endif
 #ifndef PAIR_S
 #define PAIR_S 120
@@ -85,7 +97,8 @@ static int stat_of(const char *path, unsigned *mode, long long *mtime) {
 static int space_of(const char *path, u64 *total, u64 *avail) {
     struct statfs s;
     if (statfs(path, &s)) return -1;
-    *total = (u64)s.f_blocks * (u64)s.f_bsize, *avail = (u64)s.f_bavail * (u64)s.f_bsize;
+    u64 unit = s.f_frsize ? (u64)s.f_frsize : (u64)s.f_bsize; /* the blocks' size, as statvfs's */
+    *total = (u64)s.f_blocks * unit, *avail = (u64)s.f_bavail * unit;
     return 0;
 }
 static long long mono(void) {
@@ -147,7 +160,7 @@ int open64(const char *, int, ...), fsync(int), ftruncate64(int, long long);
 long long lseek64(int, long long, int);
 int rename(const char *, const char *), unlink(const char *), mkdir(const char *, unsigned),
     rmdir(const char *), access(const char *, int);
-int __xstat(int, const char *, void *), statfs(const char *, void *);
+int __xstat(int, const char *, void *), statfs64(const char *, void *);
 void *opendir(const char *);
 struct dirent *readdir(void *);
 int closedir(void *);
@@ -163,9 +176,15 @@ static int stat_of(const char *path, unsigned *mode, long long *mtime) {
     return 0;
 }
 static int space_of(const char *path, u64 *total, u64 *avail) {
-    unsigned fs[32] = { 0 }; /* statfs, MIPS o32: f_bsize word 1, f_blocks 3, f_bavail 7 */
-    if (statfs(path, fs)) return -1;
-    *total = (u64)fs[3] * fs[1], *avail = (u64)fs[7] * fs[1];
+    /* statfs64, MIPS o32: f_bsize word 1, f_frsize 2, then (past a pad word) the 64-bit f_blocks
+     * at byte 16 and f_bavail at 48, so a card past 2^32 blocks reports right; the blocks are
+     * f_frsize's (statvfs's unit; 9p and virtiofs give a larger f_bsize), f_bsize's without one */
+    u64 fs[16] = { 0 };
+    unsigned head[4];
+    if (statfs64(path, fs)) return -1;
+    memcpy(head, fs, sizeof head);
+    u64 unit = head[2] ? head[2] : head[1];
+    *total = fs[2] * unit, *avail = fs[6] * unit;
     return 0;
 }
 static long long mono(void) {
@@ -186,6 +205,8 @@ static long long mono(void) {
 #define REMOVING DATA "/removing"       /* demo's remove requests (link_journal.c): link_hash()es */
 #define JOURNAL DATA "/journal"         /* demo's events, a JSON object a line (link_ui.c) */
 #define JOURNAL_ACK DATA "/journal-ack" /* the last seq a desktop acknowledged */
+#define NETWORKS DATA "/networks" /* the networks desktops talked to the Q2 on: link_network()s */
+#define NETWORKS_MAX 8
 #define JOURNAL_MAX (4u << 20)
 #define JOURNAL_PAGE 1000 /* events an answer gives at most */
 
@@ -230,7 +251,7 @@ static struct {
     char state[512];
     unsigned long used;
     volatile int quit, cancel;
-    int port, disc_port;
+    int port, disc_port, autorun, net_kept;
 } L;
 
 static char body[BODY_MAX + 1], scratch[1 << 16];
@@ -357,22 +378,32 @@ static void mf_stamp(void) {
 
 /* MANAGED written from the manifest in memory */
 static void managed_write(void) {
-    unsigned *h = malloc((L.mf.n + 1) * sizeof *h);
-    if (!h) return;
-    for (unsigned i = 0; i < L.mf.n; ++i) h[i] = link_hash(L.mf.f[i].path);
-    u32_sort(h, L.mf.n);
+    unsigned k = 1;
+    for (unsigned i = 0; i < L.mf.n; ++i) k += 1 + link_folders(L.mf.f[i].path);
+    unsigned *h = malloc(k * sizeof *h);
+    const char **paths = malloc((L.mf.n + 1) * sizeof *paths);
+    if (!h || !paths) {
+        free(h);
+        free(paths);
+        return;
+    }
+    for (unsigned i = 0; i < L.mf.n; ++i) paths[i] = L.mf.f[i].path;
+    unsigned n = link_managed(paths, L.mf.n, h); /* the files and their folders, for the sheet */
+    if (n > k) n = k;
+    free(paths);
     mkdir(DATA, 0700);
     int fd = open64(MANAGED ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    int ok = fd >= 0 && !write_all(fd, h, L.mf.n * sizeof *h) && !fsync(fd);
+    int ok = fd >= 0 && !write_all(fd, h, n * sizeof *h) && !fsync(fd);
     if (fd >= 0) close(fd);
     if (!ok || rename(MANAGED ".tmp", MANAGED)) unlink(MANAGED ".tmp");
-    /* remove requests for files no longer managed (removed at a sync) go */
-    unsigned req[512] = { 0 }, k = 0;
+    /* remove requests for files and folders no longer managed (removed at a sync) go */
+    unsigned req[512] = { 0 }, managed = n;
+    k = 0;
     char raw[sizeof req + 1];
-    long n = read_file(REMOVING, raw, sizeof raw);
-    if (n > 0) memcpy(req, raw, (unsigned)n);
-    for (long i = 0; i < n / 4; ++i) {
-        unsigned lo = 0, hi = L.mf.n;
+    long got = read_file(REMOVING, raw, sizeof raw);
+    if (got > 0) memcpy(req, raw, (unsigned)got);
+    for (long i = 0; i < got / 4; ++i) {
+        unsigned lo = 0, hi = managed;
         while (lo < hi) {
             unsigned mid = lo + (hi - lo) / 2;
             if (h[mid] < req[i])
@@ -380,9 +411,9 @@ static void managed_write(void) {
             else
                 hi = mid;
         }
-        if (lo < L.mf.n && h[lo] == req[i]) req[k++] = req[i];
+        if (lo < managed && h[lo] == req[i]) req[k++] = req[i];
     }
-    if (n > 0 && k * 4 != (unsigned)n) {
+    if (got > 0 && k * 4 != (unsigned)got) {
         fd = open64(REMOVING ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         ok = fd >= 0 && !write_all(fd, req, k * 4) && !fsync(fd);
         if (fd >= 0) close(fd);
@@ -399,7 +430,10 @@ static int mf_save(void) {
     return r;
 }
 
-/* The card's manifest read again when it changed on the card (a USB sync), or first written */
+/* The card's manifest read again when it changed on the card (a USB sync), or first written: with
+ * no files and this Q2's device_id on a card without one; one of another device_id (another Q2's
+ * card, or this one's after a data wipe gave it a new id) rewritten with this Q2's, its files kept
+ * and its generation raised */
 static void mf_load(void) {
     unsigned mode;
     long long mtime;
@@ -413,15 +447,26 @@ static void mf_load(void) {
     char *buf = malloc(16u << 20);
     long n = buf ? read_file(MANIFEST, buf, 16u << 20) : -1;
     manifest_t m = { 0 };
-    if (n >= 0 && !mf_parse(&m, buf, (unsigned)n)) { /* unreadable: kept as it was in memory */
-        mf_free(&L.mf);
-        L.mf = m;
-        managed_write();
-    } else
-        mf_free(&m);
+    const char *v, *ve;
+    char id[sizeof L.device_id];
+    int parsed = n >= 0 && !mf_parse(&m, buf, (unsigned)n),
+        ours = parsed && json_get(buf, buf + n, "device_id", &v, &ve) &&
+               json_string(v, ve, id, sizeof id) >= 0 && !strcmp(id, L.device_id);
     free(buf);
     L.mf_loaded = 1;
     L.mf_mtime = mtime;
+    if (!parsed) { /* unreadable: kept as it was in memory */
+        mf_free(&m);
+        return;
+    }
+    mf_free(&L.mf);
+    L.mf = m;
+    if (ours) {
+        managed_write();
+        return;
+    }
+    ++L.mf.generation;
+    mf_save();
 }
 
 static void cl_fill(jw_t *w) { clients_write(&L.cl, w); }
@@ -454,6 +499,87 @@ static void load_identity(void) {
         fsync(fd);
         close(fd);
     }
+}
+
+/* ---- networks: where auto sync may run ---- */
+
+/* The network the Q2 is on now (link_network: its gateway), into out (cap bytes): 1 when on one.
+ * A gateway ARP hasn't resolved yet (nothing went through it since the link came up) gets a
+ * datagram to its discard port, and ARP is read again for up to a second, so it is known by its
+ * hardware address rather than its address alone. */
+static int network_now(char *out, unsigned cap) {
+    char route[4096], arp[4096];
+    if (read_file(ROUTE_FILE, route, sizeof route) < 0) return 0;
+    if (read_file(ARP_FILE, arp, sizeof arp) < 0) arp[0] = 0;
+    if (link_network(route, arp, out, cap) <= 0) return 0;
+    unsigned ip = 0, part = 0, dots = 0;
+    for (const char *p = out; *p; ++p) {
+        if (*p == ':') return 1; /* its hardware address */
+        if (*p == '.')
+            ip |= part << 8 * dots++, part = 0;
+        else
+            part = part * 10 + (unsigned)(*p - '0');
+    }
+    ip |= part << 8 * dots; /* network order: the first number lowest */
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = 9 << 8; /* discard, big-endian */
+    a.sin_addr.s_addr = ip;
+    if (s >= 0) {
+        sendto(s, "", 1, 0, (void *)&a, sizeof a);
+        close(s);
+    }
+    for (int i = 0; i < 10 && s >= 0; ++i) {
+        poll((struct pollfd *)0, 0, 100);
+        if (read_file(ARP_FILE, arp, sizeof arp) < 0) arp[0] = 0;
+        if (link_network(route, arp, out, cap) > 0 && strchr(out, ':')) break;
+    }
+    return 1;
+}
+
+/* NETWORKS's lines into text (cap bytes): the line of net, -1 when not there */
+static int network_at(const char *net, char *text, unsigned cap) {
+    if (read_file(NETWORKS, text, cap) < 0) text[0] = 0;
+    unsigned k = strlen(net);
+    int i = 0;
+    for (const char *l = text; *l; ++i) {
+        const char *e = strchr(l, '\n');
+        unsigned n = e ? (unsigned)(e - l) : strlen(l);
+        if (n == k && !strncmp(l, net, k)) return i;
+        l += n + (e != 0);
+    }
+    return -1;
+}
+
+/* A desktop paired or made a signed call: the network it did on kept in NETWORKS (once a run; at
+ * most NETWORKS_MAX, the oldest goes) */
+static void network_keep(void) {
+    char net[64], text[NETWORKS_MAX * 72 + 72];
+    if (L.net_kept || !network_now(net, sizeof net)) return;
+    L.net_kept = 1;
+    if (network_at(net, text, sizeof text) >= 0) return;
+    unsigned lines = 0;
+    for (const char *l = text; (l = strchr(l, '\n')); ++l) ++lines;
+    char *keep = text;
+    for (; lines >= NETWORKS_MAX; --lines) keep = strchr(keep, '\n') + 1;
+    char out[sizeof text + sizeof net];
+    int n = snprintf(out, sizeof out, "%s%s\n", keep, net);
+    mkdir(DATA, 0700);
+    int fd = open64(NETWORKS ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int ok = fd >= 0 && !write_all(fd, out, (unsigned)n) && !fsync(fd);
+    if (fd >= 0) close(fd);
+    if (!ok || rename(NETWORKS ".tmp", NETWORKS)) unlink(NETWORKS ".tmp");
+}
+
+/* Whether an auto sync may run: 0 when a desktop is paired and has talked to the Q2 on this
+ * network; 4 on no network yet (no default route: demo tries again soon); else 3 */
+static int network_known(void) {
+    char net[64], text[NETWORKS_MAX * 72 + 72];
+    if (!L.cl.n) return 3;
+    if (!network_now(net, sizeof net)) return 4;
+    return network_at(net, text, sizeof text) >= 0 ? 0 : 3;
 }
 
 /* Parts untouched for PART_AGE_S go */
@@ -726,6 +852,7 @@ static int auth_body(conn_t *c, req_t *r, int i, const char *body_hex) {
     }
     L.cl.c[i].seq = r->seq;
     L.cl_dirty = 1;
+    network_keep();
     return 1;
 }
 
@@ -817,6 +944,7 @@ static void call_pair_finish(conn_t *c, req_t *r, unsigned n) {
     hex_of(t, 32, token);
     clients_add(&L.cl, id, L.pair.name, token, time(0));
     cl_save();
+    network_keep();
     L.pair.on = 0;
     char out[192];
     snprintf(out, sizeof out, "{\"device_id\": \"%s\", \"token\": \"%s\"}", L.device_id, token);
@@ -828,7 +956,8 @@ static u64 journal_last(void);
 static void call_status(conn_t *c, req_t *r) {
     char ui[512], buf[1024];
     if (read_file(UI_FILE, ui, sizeof ui) < 0) ui[0] = 0;
-    long long battery = ui_value(ui, "battery"), left = L.last + IDLE_S - mono();
+    long long battery = ui_value(ui, "battery"),
+              left = L.last + (L.autorun ? AUTO_S : IDLE_S) - mono();
     int present = card_present();
     u64 total = 0, avail = 0;
     if (present) {
@@ -1258,10 +1387,12 @@ static void journal_ack(u64 upto) {
     if (!ok || rename(JOURNAL_ACK ".tmp", JOURNAL_ACK)) unlink(JOURNAL_ACK ".tmp");
 }
 
-/* q2link --card, when the card comes back (boot, USB storage's end): a USB sync's commit.json
- * handed to demo as a commit and deleted, its journal-ack.json taken, and MANAGED written from the
- * manifest it may have changed */
+/* q2link --card, when the card is mounted (boot, USB storage's end): its manifest read, written
+ * for this Q2 when it has none or another device_id (mf_load), and MANAGED written from it; a USB
+ * sync's commit.json handed to demo as a commit and deleted, its journal-ack.json taken */
 static int card_back(void) {
+    load_identity();
+    if (card_present()) mf_load(); /* this Q2's manifest, a USB sync's taken */
     long n = read_file(USB_COMMIT, body, sizeof body);
     int bad = 0;
     if (n >= 0 && (commit_write(body, (unsigned)n, &bad) || bad))
@@ -1271,7 +1402,6 @@ static int card_back(void) {
     n = read_file(USB_ACK, body, sizeof body);
     if (n > 0 && json_get(body, body + n, "acked", &v, &ve) && json_u64(v, ve, &acked))
         journal_ack(acked);
-    if (!access(MANIFEST, F_OK)) mf_load();
     return 0;
 }
 
@@ -1525,7 +1655,7 @@ static void tick(void) {
     if (L.cancel || (L.pair.on && now >= L.pair.until)) L.pair.on = 0;
     L.cancel = 0;
     if (L.cl_dirty && now - L.cl_saved >= SEQ_SAVE_S) cl_save();
-    if (!L.pair.on && now - L.last >= IDLE_S) L.quit = 1;
+    if (!L.pair.on && now - L.last >= (L.autorun ? AUTO_S : IDLE_S)) L.quit = 1;
     for (int i = 0; i < CONNS; ++i)
         if (conns[i].fd >= 0 && now - conns[i].seen > CONN_IDLE_S) conn_close(&conns[i]);
     state_write();
@@ -1535,8 +1665,13 @@ static void args(int argc, char **argv) {
     copy_to(L.name, sizeof L.name, "Shanling Q2");
     copy_to(L.firmware, sizeof L.firmware, "Tether");
     L.port = PORT, L.disc_port = DISC_PORT;
-    for (int i = 1; i + 1 < argc; i += 2) {
+    for (int i = 1; i < argc; ++i) {
         u64 v = 0;
+        if (!strcmp(argv[i], "--auto")) {
+            L.autorun = 1;
+            continue;
+        }
+        if (i + 1 == argc) break;
         if (!strcmp(argv[i], "--name"))
             link_name(argv[i + 1], L.name);
         else if (!strcmp(argv[i], "--firmware"))
@@ -1545,6 +1680,9 @@ static void args(int argc, char **argv) {
             L.port = (int)v;
         else if (!strcmp(argv[i], "--discovery") && link_u64(argv[i + 1], &v))
             L.disc_port = (int)v;
+        else
+            continue;
+        ++i; /* its value */
     }
 }
 
@@ -1555,6 +1693,8 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_term);
     signal(SIGUSR1, on_cancel);
     load_identity();
+    int why = L.autorun ? network_known() : 0;
+    if (why) return why; /* no desktop to sync with here, or no network yet */
     if (card_present()) {
         mf_load();
         parts_clean();
