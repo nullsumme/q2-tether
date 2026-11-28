@@ -91,6 +91,7 @@ void np_next_attach(void) {
     if (!theme()->np_upnext || !album) return;
     int x = I(album, W_X), y = I(album, W_Y) + I(album, W_H) + NP_NEXT_GAP, w = I(album, W_W);
     np_next = label_create(P(album, W_PARENT), x, y, w, NP_NEXT_H);
+    if (!np_next) return; /* no memory: no line */
     slider_label(np_next, x, y, w, NP_NEXT_H, NP_NEXT_PX, "default");
     widget_set_prop_str(np_next, "style:normal:text_align_h", "left");
     text_ink(np_next, 0xff000000u | flat_quiet[ipod_light()], INK_LABEL);
@@ -156,9 +157,10 @@ int np_sync(widget_t *top) {
         if (np_next) {
             void *q = P(mcl_pdeqplaylist, 0);
             char name[256], line[300] = "";
-            if (next >= 0 && q && (unsigned)next < deque_size(q))
-                tk_snprintf(line, sizeof line, "%s  %s", tr("Up next"),
-                            track_name(name, sizeof name, deque_at(q, (unsigned)next)));
+            const char *t = next >= 0 && q && (unsigned)next < deque_size(q)
+                                ? track_name(name, sizeof name, deque_at(q, (unsigned)next))
+                                : (const char *)0; /* a record with no name: no line */
+            if (t) tk_snprintf(line, sizeof line, "%s  %s", tr("Up next"), t);
             widget_set_text_utf8(np_next, line);
         }
         st.np_off = 0;

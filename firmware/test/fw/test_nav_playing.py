@@ -9,7 +9,7 @@ import pytest
 
 import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
+from conftest import NAVIGATION_SOURCE, O, Config, libc, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
 
 THEMES = host.tools_theme.builtins()
 SETS = host.tools_theme.geometry_sets(THEMES)
@@ -149,7 +149,7 @@ class Ui:
         m('time_now_ms', lambda *_: self.now)
         m('fw___xstat', lambda *_: -1)  # no Rockbox on the card
         m('hscroll_label_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', x, y, w, h))
-        m('label_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', x, y, w, h))  # Up next's line
+        m('label_create', lambda *_: 0)  # Up next's line: none (its records can't name a track here), but in its own test
         m('image_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', C.c_int(x).value, C.c_int(y).value, w, h))
         m('widget_factory_create_widget', lambda f, kind, parent, *_: self.widget(parent, ''))
 
@@ -3172,10 +3172,23 @@ TETHER = next(t for t in THEMES if t['id'] == 'tether')
 @pytest.mark.parametrize('t, made', [(TETHER, 1), (MINIMAL, 0)])
 def test_an_up_next_theme_puts_a_line_under_the_album(fw, ui, mcl, st, t, made):
     theme(fw, st, t)
-    now = Now(fw, ui, mcl, st)
-    x, y, w, h = ui.box(now.album)
-    lines = [k for k in ui.kids[now.win] if ui.box(k) == (x, y + h + 6, w, 20)]
-    assert len(lines) == made
+    now = Now(fw, ui, mcl, st, opened=False)
+    fw.mock('label_create', lambda parent, x, y, w, h, *_: ui.widget(parent, '', x, y, w, h))
+    # The fourth track's record with its name alone: P() reads 8 bytes of stock's 4-byte slots, so a name below 4 GB
+    # with no path after it reads back whole, and the title before it stays empty.
+    low = libc.mmap(0, 0x1000, 3, 0x62, -1, 0)  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT
+    assert low and low < 1 << 32
+    try:
+        C.memmove(low, b'04.flac\0', 8)
+        rec = C.create_string_buffer(0x60)
+        struct.pack_into('<Q', rec, O['REC_NAME'], low)
+        now.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][3] = C.addressof(rec)
+        assert now.open() == 41
+        x, y, w, h = ui.box(now.album)
+        lines = [k for k in ui.kids[now.win] if ui.box(k) == (x, y + h + 6, w, 20)]
+        assert [ui.text(k) for k in lines] == ['Up next  04.flac'] * made  # the third plays: the fourth
+    finally:
+        libc.munmap(low, 0x1000)
 
 
 @pytest.mark.parametrize('loads, ground', [(True, rgba(200 * 3 // 8 << 16 | 100 * 3 // 8 << 8 | 50 * 3 // 8)),
