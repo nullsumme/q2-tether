@@ -3170,7 +3170,11 @@ TETHER = next(t for t in THEMES if t['id'] == 'tether')
 
 
 @pytest.mark.parametrize('t, made', [(TETHER, 1), (MINIMAL, 0)])
-def test_an_up_next_theme_puts_a_line_under_the_album(fw, ui, mcl, st, t, made):
+def test_an_up_next_theme_shows_what_plays_next(fw, ui, mcl, st, t, made):
+    """Tether's (playing.column.flat) an unseen label in its card's place under the bar, the card saying Up next
+    (np_column.c); none under Minimal."""
+    opacity = {}
+    fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     theme(fw, st, t)
     now = Now(fw, ui, mcl, st, opened=False)
     fw.mock('label_create', lambda parent, x, y, w, h, *_: ui.widget(parent, '', x, y, w, h))
@@ -3184,11 +3188,24 @@ def test_an_up_next_theme_puts_a_line_under_the_album(fw, ui, mcl, st, t, made):
         struct.pack_into('<Q', rec, O['REC_NAME'], low)
         now.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][3] = C.addressof(rec)
         assert now.open() == 41
-        x, y, w, h = ui.box(now.album)
-        lines = [k for k in ui.kids[now.win] if k != now.pos and ui.box(k) == (x, y + h + 6, w, 20)]  # "3 of 12" sits there too
-        assert [ui.text(k) for k in lines] == ['Up next  04.flac'] * made  # the third plays: the fourth
+        lines = [k for k in ui.kids[now.win] if ui.box(k) == (14, 246, 347, 36)]
+        assert [(ui.text(k), opacity.get(k)) for k in lines] == [('04.flac', 0)] * made  # the third plays: the fourth
     finally:
         libc.munmap(low, 0x1000)
+
+
+def test_tethers_count_leaves_its_format_to_the_chip_and_the_time_left_has_a_minus_sign(fw, ui, mcl, st):
+    """np_column: "3 of 12" alone, the format np_chip's for the painted chip; the time left after U+2212; the bar's fill
+    white, not the accent."""
+    theme(fw, st, TETHER)
+    now = Now(fw, ui, mcl, st)
+    chip = fw.fn('np_chip', C.c_char_p)
+    assert ui.text(now.pos) == '3 of 12' and chip().startswith(b'FLAC')
+    assert ui.text(now.remain) == '\u22122:30' and now.fill() == 0xffffffff
+    theme(fw, st, MINIMAL)
+    st.np_hash = 0
+    fw.fn('np_sync', C.c_int, C.c_void_p)(now.win)
+    assert chip() == b''
 
 
 @pytest.mark.parametrize('loads, ground', [(True, rgba(200 * 3 // 8 << 16 | 100 * 3 // 8 << 8 | 50 * 3 // 8)),

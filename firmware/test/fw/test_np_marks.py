@@ -57,6 +57,24 @@ def test_the_flat_themes_draw_each_mark_in_its_flat_glyph_the_half_s(fw, ui, mcl
     assert sorted(draws) == sorted((300 + 10 * i + 4, 254, 32, 32) for i in range(3))  # centred on each image's box
 
 
+TETHER = next(t for t in THEMES if t['id'] == 'tether')
+
+
+@pytest.mark.parametrize('mode, shuffle, repeat', [('play_order', 'flat_np_line_shuffle', 'flat_np_line_repeat'),
+                                                   ('play_random', 'np_line_shuffle_on', 'flat_np_line_repeat'),
+                                                   ('play_cycle', 'flat_np_line_shuffle', 'np_line_repeat_on'),
+                                                   ('play_cycle1', 'flat_np_line_shuffle', 'np_line_repeat1_on')])
+@pytest.mark.parametrize('fav, heart', [('play_unfav', 'flat_np_line_heart'), ('play_fav', 'np_line_heart_on')])
+def test_tethers_column_draws_the_heart_and_the_play_mode_as_shuffle_and_repeat(fw, ui, mcl, st, mode, shuffle, repeat, fav, heart):
+    """np_column.c: the heart's line, the play mode's box two: shuffle on in random order, repeat in a cycle (its 1 in a
+    cycle of one); on in the accent's image (stock's red, mapped), off quiet; More as the flat look's."""
+    page = Page(fw, ui, mcl, st, TETHER, images=(None, mode, fav))
+    loads, draws = page.paint()
+    assert loads == ['flat_np_more_d', shuffle, repeat, heart]
+    # 22 px marks 9 px into the 40 px boxes, the play mode's second 36 px after its first
+    assert draws[1:] == [(319, 259, 32, 32), (355, 259, 32, 32), (329, 259, 32, 32)]
+
+
 @pytest.mark.parametrize('image', GLYPHS)
 def test_each_state_has_its_own_glyph(fw, ui, mcl, st, image):
     """Heart on and off and each play mode: a name each, so each reads apart."""
