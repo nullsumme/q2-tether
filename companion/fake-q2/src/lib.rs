@@ -6,9 +6,14 @@
 //! manifest, journal mirror and upload parts under `<card>/.tether/`, the paired clients in `<data>/clients.json`.
 //!
 //! Besides the protocol it has test hooks: [`FakeQ2::pairing_code`] (what the Q2 shows on its screen),
-//! [`FakeQ2::push_event`] (something happening on the player), [`FakeQ2::set_library_busy`] and
-//! [`FakeQ2::interrupt_next_upload_after`]. The standalone binary offers the first two over HTTP as
-//! `GET /_fake/pairing` and `POST /_fake/journal`, so a UI can be developed without a device.
+//! [`FakeQ2::push_event`] (something happening on the player), [`FakeQ2::set_library_busy`],
+//! [`FakeQ2::interrupt_next_upload_after`], [`FakeQ2::set_battery`] and [`FakeQ2::answer_firmware`] (OK or Cancel
+//! on the Q2's update confirmation). The standalone binary offers the pairing code, journal events and the
+//! firmware answer over HTTP as `GET /_fake/pairing`, `POST /_fake/journal` and `POST /_fake/firmware`
+//! (`{"answer": "ok" | "cancel"}`), so a UI can be developed without a device.
+//!
+//! A firmware install that gets its OK "flashes": the link goes away (connections close, nothing listens, discovery
+//! is silent) for [`Options::flash_time`], then comes back on the same address with the uploaded tar's version.
 //!
 //! Not modelled: the 4-connection limit, the link's idle shutdown, parts expiring after 7 days.
 
@@ -38,6 +43,8 @@ const RESERVE: u64 = 64 * 1024 * 1024;
 const PAIRING_SECONDS: u64 = 120;
 const MAX_CLIENTS: usize = 8;
 const MAX_CODE_TRIES: u32 = 5;
+/// Where a firmware upload lands.
+const FIRMWARE_PATH: &str = "update.tar";
 
 /// How to start a fake Q2.
 #[derive(Clone, Debug)]
@@ -54,6 +61,21 @@ pub struct Options {
     pub discovery: Option<SocketAddr>,
     /// The card's size in bytes; free space is this less what the card folder holds.
     pub capacity: u64,
+    /// The installed firmware's version (`hello`'s `version`).
+    pub version: String,
+    /// Whether `hello` lists the `firmware` feature (and has a `version`); off, the Q2 is an older one.
+    pub firmware: bool,
+    /// Answer the update confirmation by itself, this long after it went up.
+    pub firmware_auto: Option<(Answer, Duration)>,
+    /// How long a firmware install keeps the link away.
+    pub flash_time: Duration,
+}
+
+/// OK or Cancel on the Q2's update confirmation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Ok,
+    Cancel,
 }
 
 impl Options {
@@ -66,6 +88,10 @@ impl Options {
             http: SocketAddr::from(([127, 0, 0, 1], 0)),
             discovery: None,
             capacity: 64_000_000_000,
+            version: "V044i".into(),
+            firmware: true,
+            firmware_auto: None,
+            flash_time: Duration::from_secs(1),
         }
     }
 }
@@ -75,12 +101,11 @@ pub struct FakeQ2 {
     addr: SocketAddr,
     discovery_addr: Option<SocketAddr>,
     shared: Arc<Shared>,
-    tasks: Vec<JoinHandle<()>>,
 }
 
 impl Drop for FakeQ2 {
     fn drop(&mut self) {
-        for t in &self.tasks {
+        for t in self.shared.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             t.abort();
         }
     }
@@ -118,41 +143,49 @@ impl FakeQ2 {
             busy_until: None,
             interrupt_after: None,
             progress: (None, None),
+            version: opts.version.clone(),
+            card_firmware: None,
+            install: "none",
+            battery: 80,
+            charging: true,
         };
+        let listener = TcpListener::bind(opts.http).await?;
+        let addr = listener.local_addr()?;
         let shared = Arc::new(Shared {
             card: opts.card.clone(),
             data,
             name: opts.name.clone(),
             capacity: opts.capacity,
+            addr,
+            firmware: opts.firmware,
+            firmware_auto: opts.firmware_auto,
+            flash_time: opts.flash_time,
+            offline: tokio::sync::watch::channel(false).0,
+            tasks: Mutex::new(vec![]),
             state: Mutex::new(state),
         });
         shared.lock().save_manifest(&shared.card)?;
-
-        let listener = TcpListener::bind(opts.http).await?;
-        let addr = listener.local_addr()?;
-        let app = router(shared.clone());
-        let mut tasks = vec![tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        })];
+        serve(&shared, listener);
 
         let mut discovery_addr = None;
         if let Some(d) = opts.discovery {
             let sock = UdpSocket::bind(d).await?;
             discovery_addr = Some(sock.local_addr()?);
-            let shared = shared.clone();
+            let shared2 = shared.clone();
             let port = addr.port();
-            tasks.push(tokio::spawn(async move {
+            shared.spawn(async move {
+                let shared = shared2;
                 let mut buf = [0u8; 512];
                 while let Ok((n, from)) = sock.recv_from(&mut buf).await {
-                    if &buf[..n] == b"TETHER?1" {
+                    if &buf[..n] == b"TETHER?1" && !*shared.offline.borrow() {
                         let device_id = shared.lock().manifest.device_id.clone();
                         let answer = json!({"tether": 1, "device_id": device_id, "name": shared.name, "port": port});
                         let _ = sock.send_to(answer.to_string().as_bytes(), from).await;
                     }
                 }
-            }));
+            });
         }
-        Ok(FakeQ2 { addr, discovery_addr, shared, tasks })
+        Ok(FakeQ2 { addr, discovery_addr, shared })
     }
 
     /// The link's address (`host:port`).
@@ -214,6 +247,33 @@ impl FakeQ2 {
         self.shared.lock().journal.clone()
     }
 
+    /// Sets what the battery reports (percent) and whether it charges.
+    pub fn set_battery(&self, percent: u8, charging: bool) {
+        let mut st = self.shared.lock();
+        st.battery = percent;
+        st.charging = charging;
+    }
+
+    /// The installed firmware's version.
+    pub fn version(&self) -> String {
+        self.shared.lock().version.clone()
+    }
+
+    /// Where an install stands: `none`, `asked` or `declined`.
+    pub fn install_state(&self) -> &'static str {
+        self.shared.lock().install
+    }
+
+    /// Whether the link is away (a firmware flashing).
+    pub fn flashing(&self) -> bool {
+        *self.shared.offline.borrow()
+    }
+
+    /// OK or Cancel on the update confirmation; false when none is up.
+    pub fn answer_firmware(&self, answer: Answer) -> bool {
+        answer_firmware(&self.shared, answer)
+    }
+
     /// The paired clients' names.
     pub fn client_names(&self) -> Vec<String> {
         self.shared.lock().clients.iter().map(|c| c.name.clone()).collect()
@@ -228,6 +288,15 @@ struct Shared {
     data: PathBuf,
     name: String,
     capacity: u64,
+    /// The link's address, kept over a flash.
+    addr: SocketAddr,
+    firmware: bool,
+    firmware_auto: Option<(Answer, Duration)>,
+    flash_time: Duration,
+    /// True while a firmware flashes: the server stops and discovery is silent.
+    offline: tokio::sync::watch::Sender<bool>,
+    /// The server, discovery and flash tasks, aborted when the fake is dropped.
+    tasks: Mutex<Vec<JoinHandle<()>>>,
     state: Mutex<State>,
 }
 
@@ -235,6 +304,89 @@ impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    fn spawn(&self, f: impl std::future::Future<Output = ()> + Send + 'static) {
+        let mut tasks = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+        tasks.retain(|t| !t.is_finished());
+        tasks.push(tokio::spawn(f));
+    }
+}
+
+/// Serves the link on `listener` until a flash takes it offline.
+fn serve(sh: &Arc<Shared>, listener: TcpListener) {
+    let app = router(sh.clone());
+    let mut offline = sh.offline.subscribe();
+    sh.spawn(async move {
+        let _ = axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                let _ = offline.wait_for(|o| *o).await;
+            })
+            .await;
+    });
+}
+
+fn answer_firmware(sh: &Arc<Shared>, answer: Answer) -> bool {
+    let mut st = sh.lock();
+    if st.install != "asked" {
+        return false;
+    }
+    match answer {
+        Answer::Cancel => st.install = "declined",
+        Answer::Ok => {
+            st.install = "none";
+            drop(st);
+            let sh2 = sh.clone();
+            sh.spawn(flash(sh2));
+        }
+    }
+    true
+}
+
+/// The OK: the Q2 restarts into its recovery system, flashes and starts the new firmware with the link.
+async fn flash(sh: Arc<Shared>) {
+    // Let the answer that pressed OK go out first.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    sh.offline.send_replace(true);
+    tokio::time::sleep(sh.flash_time).await;
+    {
+        let mut st = sh.lock();
+        if let Some(v) = st.card_firmware.as_ref().and_then(|c| c.version.clone()) {
+            st.version = v;
+        }
+        st.card_firmware = None;
+        st.install = "none";
+        st.uploads.clear();
+    }
+    let listener = loop {
+        match TcpListener::bind(sh.addr).await {
+            Ok(l) => break l,
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    };
+    sh.offline.send_replace(false);
+    serve(&sh, listener);
+}
+
+/// The card's `update.tar` as the Q2 knows it.
+#[derive(Clone, serde::Serialize)]
+struct CardFirmware {
+    size: u64,
+    sha256: String,
+    version: Option<String>,
+}
+
+/// The model and version from an update's first member, `firmware_v20.info` (its first two lines).
+fn update_identity(bytes: &[u8]) -> Option<(String, String)> {
+    let h = bytes.get(..512)?;
+    let name = &h[..h[..100].iter().position(|&b| b == 0).unwrap_or(100)];
+    if name != b"firmware_v20.info" {
+        return None;
+    }
+    let size_text = std::str::from_utf8(&h[124..136]).ok()?.trim_matches(|c: char| c == '\0' || c == ' ');
+    let size = usize::from_str_radix(size_text, 8).ok()?;
+    let text = std::str::from_utf8(bytes.get(512..512 + size)?).ok()?;
+    let mut lines = text.lines();
+    Some((lines.next()?.trim().to_string(), lines.next()?.trim().to_string()))
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -296,6 +448,13 @@ struct State {
     interrupt_after: Option<u64>,
     /// The sync's progress the desktop last announced ("Syncing · 3 of 12").
     progress: (Option<u64>, Option<u64>),
+    /// The installed firmware.
+    version: String,
+    card_firmware: Option<CardFirmware>,
+    /// `none`, `asked`, `declined`.
+    install: &'static str,
+    battery: u8,
+    charging: bool,
 }
 
 impl State {
@@ -511,8 +670,11 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/commit", post(commit))
         .route("/v1/journal", get(journal))
         .route("/v1/journal/ack", post(journal_ack))
+        .route("/v1/firmware", get(firmware))
+        .route("/v1/firmware/install", post(firmware_install))
         .route("/_fake/pairing", get(fake_pairing))
         .route("/_fake/journal", post(fake_journal))
+        .route("/_fake/firmware", post(fake_firmware))
         .fallback(|| async { api(404, "not_found", "no such call") })
         .layer(DefaultBodyLimit::max(MAX_BODY + 1))
         .with_state(shared)
@@ -522,11 +684,13 @@ async fn hello(AxState(sh): S, method: Method, uri: OriginalUri, headers: Header
     let mut st = sh.lock();
     let paired =
         headers.contains_key("X-Tether-Sig") && verify(&sh, &mut st, &method, &uri_str(&uri), &headers, b"").is_ok();
-    ok(
-        200,
-        json!({"tether": 1, "device_id": st.manifest.device_id, "name": sh.name, "model": "Shanling Q2",
-               "firmware": "Tether 0.4 (fake)", "paired": paired}),
-    )
+    let mut body = json!({"tether": 1, "device_id": st.manifest.device_id, "name": sh.name, "model": "Shanling Q2",
+                          "firmware": "Tether 0.4 (fake)", "paired": paired});
+    if sh.firmware {
+        body["version"] = json!(st.version);
+        body["features"] = json!(["firmware"]);
+    }
+    ok(200, body)
 }
 
 async fn pair_start(AxState(sh): S, body: Bytes) -> ApiResult {
@@ -614,7 +778,7 @@ async fn status(AxState(sh): S, method: Method, uri: OriginalUri, headers: Heade
     let managed: u64 = st.manifest.files.iter().map(|f| f.size).sum();
     ok(
         200,
-        json!({"battery": 80, "charging": true,
+        json!({"battery": st.battery, "charging": st.charging,
                "card": {"present": true, "total": sh.capacity, "free": free, "managed": managed},
                "playing": false, "link": {"via": "wifi", "idle_off_in": 300},
                "manifest_generation": st.manifest.generation, "journal_last": st.journal_last}),
@@ -654,16 +818,29 @@ async fn upload_start(AxState(sh): S, method: Method, uri: OriginalUri, headers:
     let sha = str_field(&v, "sha256")?.to_string();
     let kind = str_field(&v, "kind")?.to_string();
     let size = v["size"].as_u64().ok_or_else(|| api(400, "bad_request", "missing \"size\""))?;
-    if !is_sha(&sha) || !["music", "podcast", "playlist"].contains(&kind.as_str()) {
+    let kinds: &[&str] =
+        if sh.firmware { &["music", "podcast", "playlist", "firmware"] } else { &["music", "podcast", "playlist"] };
+    if !is_sha(&sha) || !kinds.contains(&kind.as_str()) {
         return Err(api(400, "bad_request", "bad sha256 or kind"));
     }
-    check_path(&path)?;
-    if unmanaged_at(&sh, &st, &path) {
-        return Err(api(409, "conflict", "the path exists and is not managed"));
-    }
     let offset = std::fs::metadata(part_path(&sh, &sha)).map(|m| m.len()).unwrap_or(0);
-    if size.saturating_sub(offset) > free.saturating_sub(RESERVE) {
-        return Err(api(507, "no_space", "not enough space on the card"));
+    if kind == "firmware" || path == FIRMWARE_PATH {
+        // That path takes only that kind and that kind only that path; room is the size twice and 64 MB.
+        if kind != "firmware" || path != FIRMWARE_PATH {
+            return Err(api(400, "bad_path", "update.tar takes only a firmware, a firmware only update.tar"));
+        }
+        let replaced = std::fs::metadata(sh.card.join(FIRMWARE_PATH)).map(|m| m.len()).unwrap_or(0);
+        if (2 * size).saturating_sub(offset) > (free + replaced).saturating_sub(RESERVE) {
+            return Err(api(507, "no_space", "not enough space on the card for the firmware"));
+        }
+    } else {
+        check_path(&path)?;
+        if unmanaged_at(&sh, &st, &path) {
+            return Err(api(409, "conflict", "the path exists and is not managed"));
+        }
+        if size.saturating_sub(offset) > free.saturating_sub(RESERVE) {
+            return Err(api(507, "no_space", "not enough space on the card"));
+        }
     }
     if let Some(p) = v.get("progress") {
         st.progress = (p["item"].as_u64(), p["of"].as_u64());
@@ -735,6 +912,14 @@ async fn upload_put(
         let _ = std::fs::remove_file(&part);
         st.uploads.remove(&sha);
         return Err(api(422, "hash_mismatch", "the file's SHA-256 does not match"));
+    }
+    if kind == "firmware" {
+        // Replaces the card's update.tar; the manifest doesn't change.
+        let version = update_identity(&bytes).map(|(_, v)| v);
+        std::fs::rename(&part, sh.card.join(FIRMWARE_PATH)).map_err(io_err)?;
+        st.uploads.remove(&sha);
+        st.card_firmware = Some(CardFirmware { size, sha256: sha, version });
+        return ok(201, json!({"path": FIRMWARE_PATH, "generation": st.manifest.generation}));
     }
     if unmanaged_at(&sh, &st, &path) {
         return Err(api(409, "conflict", "the path exists and is not managed"));
@@ -834,6 +1019,74 @@ async fn journal_ack(AxState(sh): S, method: Method, uri: OriginalUri, headers: 
     st.journal.retain(|e| e["seq"].as_u64().unwrap_or(0) > upto);
     st.save_journal(&sh.card);
     ok(200, json!({}))
+}
+
+async fn firmware(AxState(sh): S, method: Method, uri: OriginalUri, headers: HeaderMap, body: Bytes) -> ApiResult {
+    if !sh.firmware {
+        return Err(api(404, "not_found", "no such call"));
+    }
+    let mut st = sh.lock();
+    verify(&sh, &mut st, &method, &uri_str(&uri), &headers, &body)?;
+    ok(200, json!({"version": st.version, "card": st.card_firmware, "install": st.install}))
+}
+
+async fn firmware_install(
+    AxState(sh): S,
+    method: Method,
+    uri: OriginalUri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult {
+    if !sh.firmware {
+        return Err(api(404, "not_found", "no such call"));
+    }
+    let mut st = sh.lock();
+    verify(&sh, &mut st, &method, &uri_str(&uri), &headers, &body)?;
+    let v = parse_json(&body)?;
+    let sha = str_field(&v, "sha256")?.to_string();
+    // The Q2 reads the card's update.tar back and checks its hash, its first member and its version.
+    let Ok(bytes) = std::fs::read(sh.card.join(FIRMWARE_PATH)) else {
+        return Err(api(404, "not_found", "no update.tar on the card"));
+    };
+    if hex::encode(Sha256::digest(&bytes)) != sha {
+        return Err(api(404, "not_found", "the card's update.tar has another hash"));
+    }
+    let Some((model, version)) = update_identity(&bytes) else {
+        return Err(api(422, "bad_firmware", "update.tar doesn't start with firmware_v20.info"));
+    };
+    if model != "Shanling Q2" {
+        return Err(api(422, "bad_firmware", format!("update.tar is for {model}")));
+    }
+    if version == st.version {
+        return Err(api(409, "same_version", format!("{version} is installed")));
+    }
+    if st.battery < 16 && !st.charging {
+        return Err(api(409, "battery_low", format!("battery {}%", st.battery)));
+    }
+    st.card_firmware = Some(CardFirmware { size: bytes.len() as u64, sha256: sha, version: Some(version) });
+    st.install = "asked";
+    drop(st);
+    if let Some((answer, after)) = sh.firmware_auto {
+        let sh2 = sh.clone();
+        sh.spawn(async move {
+            tokio::time::sleep(after).await;
+            answer_firmware(&sh2, answer);
+        });
+    }
+    ok(202, json!({"install": "asked"}))
+}
+
+async fn fake_firmware(AxState(sh): S, body: Bytes) -> ApiResult {
+    let v = parse_json(&body)?;
+    let answer = match str_field(&v, "answer")? {
+        "ok" => Answer::Ok,
+        "cancel" => Answer::Cancel,
+        _ => return Err(api(400, "bad_request", "answer is ok or cancel")),
+    };
+    if !answer_firmware(&sh, answer) {
+        return Err(api(409, "conflict", "no update confirmation is up"));
+    }
+    ok(200, json!({"install": sh.lock().install}))
 }
 
 async fn fake_pairing(AxState(sh): S) -> ApiResult {

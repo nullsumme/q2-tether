@@ -25,6 +25,9 @@ pub enum ErrorCode {
     NoSpace,
     CardMissing,
     ShuttingDown,
+    BadFirmware,
+    SameVersion,
+    BatteryLow,
     /// A code this desktop doesn't know.
     Other(String),
 }
@@ -50,6 +53,9 @@ impl ErrorCode {
             "no_space" => NoSpace,
             "card_missing" => CardMissing,
             "shutting_down" => ShuttingDown,
+            "bad_firmware" => BadFirmware,
+            "same_version" => SameVersion,
+            "battery_low" => BatteryLow,
             other => Other(other.to_string()),
         }
     }
@@ -74,6 +80,9 @@ impl ErrorCode {
             NoSpace => "no_space",
             CardMissing => "card_missing",
             ShuttingDown => "shutting_down",
+            BadFirmware => "bad_firmware",
+            SameVersion => "same_version",
+            BatteryLow => "battery_low",
             Other(s) => s,
         }
     }

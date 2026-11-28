@@ -16,8 +16,21 @@ pub struct Hello {
     pub model: String,
     #[serde(default)]
     pub firmware: String,
+    /// The installed firmware's updater identity (`V044i`, `V1.36`); missing on an older Q2.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// Optional calls this Q2 has (`firmware`).
+    #[serde(default)]
+    pub features: Vec<String>,
     #[serde(default)]
     pub paired: bool,
+}
+
+impl Hello {
+    /// Whether the Q2 offers an optional call (`features`).
+    pub fn has(&self, feature: &str) -> bool {
+        self.features.iter().any(|f| f == feature)
+    }
 }
 
 /// `GET /v1/status`.
@@ -52,13 +65,14 @@ pub struct LinkStatus {
     pub idle_off_in: Option<u64>,
 }
 
-/// What a managed file is.
+/// What a managed file is (`firmware`: an upload of `update.tar`, never in the manifest).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Music,
     Podcast,
     Playlist,
+    Firmware,
 }
 
 /// `.tether/manifest.json` / `GET /v1/manifest`: every file the desktop placed on the card.
@@ -125,4 +139,38 @@ pub struct Announcement {
     pub device_id: String,
     pub name: String,
     pub port: u16,
+}
+
+/// `GET /v1/firmware`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct FirmwareState {
+    /// The installed firmware's version (as in `hello`).
+    pub version: Option<String>,
+    /// The card's `update.tar` as the last upload or install call found it.
+    pub card: Option<CardFirmware>,
+    pub install: InstallState,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CardFirmware {
+    pub size: u64,
+    pub sha256: String,
+    pub version: Option<String>,
+}
+
+/// Where a firmware install stands on the Q2.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallState {
+    #[default]
+    None,
+    /// The Q2 shows stock's confirmation.
+    Asked,
+    /// The user said Cancel, or the Q2's own checks refused (its battery).
+    Declined,
+    /// A state this desktop doesn't know.
+    #[serde(other)]
+    Unknown,
 }

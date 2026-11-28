@@ -217,6 +217,11 @@ impl DeviceClient {
         &self.host
     }
 
+    /// The store this client takes its token and seq from.
+    pub fn store(&self) -> &Arc<DeviceStore> {
+        &self.store
+    }
+
     /// Sends a signed request. A `401 stale` (a seq lost in a crash) moves the seq past the Q2's and tries once more.
     async fn signed(
         &self,
@@ -411,6 +416,32 @@ impl DeviceClient {
                     tokio::time::sleep(Duration::from_secs(retry_after.unwrap_or(5).clamp(1, 30))).await;
                 }
                 other => return other.map(|_| ()),
+            }
+        }
+    }
+
+    /// `GET /v1/firmware`: the installed version, the card's `update.tar` and where an install stands.
+    pub async fn firmware(&self) -> Result<FirmwareState> {
+        self.get_json("/v1/firmware").await
+    }
+
+    /// `POST /v1/firmware/install`: asks the Q2 to install the card's `update.tar` (whose hash is `sha256`). The Q2
+    /// then shows its confirmation; `409 busy` (a commit being applied) is waited out as for a commit.
+    pub async fn firmware_install(&self, sha256: &str) -> Result<InstallState> {
+        #[derive(Deserialize)]
+        struct Asked {
+            #[serde(default)]
+            install: InstallState,
+        }
+        let body = json!({"sha256": sha256});
+        let mut tries = 0;
+        loop {
+            match self.post_json::<Asked>("/v1/firmware/install", &body).await {
+                Err(DeviceError::Remote { code: ErrorCode::Busy, retry_after, .. }) if tries < BUSY_RETRIES => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_secs(retry_after.unwrap_or(5).clamp(1, 30))).await;
+                }
+                other => return other.map(|a| a.install),
             }
         }
     }

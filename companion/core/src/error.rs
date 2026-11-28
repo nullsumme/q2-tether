@@ -1,6 +1,7 @@
 //! The core's error type. It serialises to its message, which is what the UI shows.
 
 use crate::device::DeviceError;
+use crate::firmware::FirmwareError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -10,6 +11,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Device(#[from] DeviceError),
+    #[error(transparent)]
+    Firmware(#[from] FirmwareError),
     #[error("download: {0}")]
     Http(#[from] reqwest::Error),
     #[error("feed: {0}")]
