@@ -1188,12 +1188,32 @@ static int restart_refused(int key, int restarts) {
     restart_key = key;
     return restart_ask = 1;
 }
+/* A podcast (the card's Podcasts folder): a press of Next skips PODCAST_FWD_S on and Previous
+ * PODCAST_BACK_S back within the episode, as a podcast app's do, instead of changing it; held, the
+ * keys still scrub (stock's long press, side_seek). Audiobooks keep their chapters' Next. The seek
+ * goes through player_seek_time's hook, which stamps the press. 1 when it skipped. */
+#define PODCAST_FWD_S 30
+#define PODCAST_BACK_S 15
+static int podcast_skip(int next) {
+    unsigned pos = (unsigned)M(MCL_POS);
+    if (!local_class(M(MCL_TYPE)) || !queue() || pos >= deque_size(queue()) ||
+        !podcast(P(deque_at(queue(), pos), REC_PATH)))
+        return 0;
+    int now = -1, total = 0;
+    player_playtime_and_length(&now, &total);
+    if (now < 0) return 0;
+    int to = now + (next ? PODCAST_FWD_S : -PODCAST_BACK_S);
+    if (total > 0 && to > total - 1) to = total - 1;
+    player_seek_time(to < 0 ? 0 : to);
+    return 1;
+}
 /* Manual Next/Prev (player_change_music). List Play stops at a library queue's end, as above. At
  * queue index 0 or n-1 stock wraps or loads a sibling folder itself; in Repeat All without Folder
  * Skip every branch calls mclNextSong(0)/mclPrevSong, so advanced order applies. MCL_MODE is
  * written directly: mclSetPlayMode would end advanced play. */
 static int change_music(int next) {
     headset_manual();
+    if (!press_natural && podcast_skip(next)) return 0;
     /* Stock's skip past a file it can't play is automatic, and never asks. */
     if (!press_natural &&
         restart_refused(next, (local_class(M(MCL_TYPE)) && resume_held()) && change_restarts(next)))
@@ -1235,6 +1255,7 @@ int ringnav_seek_time(int sec) {
  * player_change_music. A refusal returns 1 too, so it goes no further. Under 11 s stock returns 0
  * and Previous changes track. */
 int ringnav_seek_start(void) {
+    if (podcast_skip(0)) return 1; /* a podcast: 15 s back, never the start */
     int restarts = player_playtime() > 10;
     if (restart_refused(0, restarts && (local_class(M(MCL_TYPE)) && resume_held()))) return 1;
     if (restarts) press_stamp();

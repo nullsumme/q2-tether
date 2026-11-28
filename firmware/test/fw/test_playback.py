@@ -3416,6 +3416,46 @@ def test_previous_that_holds_nothing_goes_to_stock_at_once(fw, held, press, sec,
     assert press.value == stamp  # under 11 s nothing seeks: the change that follows stamps
 
 
+# A podcast (the card's Podcasts folder): Previous and Next skip 15 s back and 30 s on within it (playback.c podcast_skip).
+@pytest.fixture
+def podcast(fw, mcl, scratch, player):
+    player.load([player.song(b'/mnt/mmc/Podcasts/Show/1.mp3'), player.song(b'/mnt/mmc/Podcasts/Show/2.mp3')], 0)
+    h = Held(fw, mcl, scratch, sec=600, total=3600)
+    h.seeks, h.total = [], 3600
+    def times(sec, total, *_):
+        C.c_int.from_address(sec).value, C.c_int.from_address(total).value = h.sec, h.total
+    fw.mock('player_playtime_and_length', times)
+    fw.mock('player_seek_time', lambda sec, *_: h.seeks.append(sec) or 0)
+    return h
+
+
+@pytest.mark.parametrize('key, sec, to', [(1, 600, 630), (1, 3590, 3599), (0, 600, 585), (0, 5, 0)])
+def test_a_podcasts_next_and_previous_skip_within_it(podcast, key, sec, to):
+    podcast.sec = sec
+    assert podcast.change(key) == 0 and podcast.seeks == [to] and podcast.changes() == [] and not podcast.armed(key)
+
+
+def test_a_podcasts_previous_skips_back_before_stocks_restart(fw, podcast):
+    fw.mock('stock_seek_start_trampoline', lambda *_: 7)
+    assert fw.fn('ringnav_seek_start', C.c_int)() == 1 and podcast.seeks == [585]
+    assert not fw.calls('stock_seek_start_trampoline')
+
+
+def test_a_podcasts_unplayable_skip_still_changes(fw, podcast, stock_call):
+    skip = stock_call(UNPLAYABLE_NEXT_RET, 'ringnav_change', C.c_int, C.c_int)
+    skip(1)
+    assert podcast.seeks == [] and podcast.changes() == [1]
+
+
+@pytest.mark.parametrize('path', [b'/mnt/mmc/Audiobooks/Book/1.mp3', b'/mnt/mmc/Music/1.mp3', b'/mnt/mmc/PodcastsOld/1.mp3'])
+def test_only_the_podcasts_folder_skips(fw, mcl, scratch, player, path):
+    player.load([player.song(path), player.song(path + b'2')], 0)
+    h = Held(fw, mcl, scratch, sec=29)  # no place held: a change goes straight to stock
+    fw.mock('player_seek_time', lambda *_: pytest.fail('seeked'))
+    h.change(1)
+    assert h.changes() == [1]
+
+
 def test_a_users_seek_stamps_before_stock(fw, mcl, press):
     mcl.type = LIBRARY
     fw.mock('stock_seek_time_trampoline', lambda sec, *_: press.value + sec)
