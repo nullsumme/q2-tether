@@ -689,8 +689,8 @@ void journal_add(const char *type, const char *path, const char *extra);
 void journal_track(const char *path, int sec, int total, int spoken);
 void journal_stopped(void);
 void journal_poll(void);
-/* a file the desktop manages: 1, 2 when asked to leave at the next sync, else 0; that asked for
- * (remove) or taken back */
+/* a file the desktop manages, or a folder (ending in /) holding one: 1, 2 when asked to leave at
+ * the next sync, else 0; that asked for (remove) or taken back */
 int journal_managed(const char *path);
 void journal_request(const char *path, int remove);
 

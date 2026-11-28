@@ -133,7 +133,7 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     pane = {f'flat_pane_icon_{n}{k}' for n in art.PANE_ICONS for k in ('', '_l')}
     marks = {f'flat_np_line_{n}{k}' for n in art.NP_LINES for k in art.FLAT_INK}
     qs = {f'flat_qs_{n}{k}' for n in art.QS_ICONS for k in art.QS_INK_LINE}
-    sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS}
+    sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS} | {'flat_sheet_trash'}
     assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | {'flat_head_back'}
     for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
         for k, rgb in art.CARD_INK.items():
@@ -172,6 +172,17 @@ def test_quick_settings_and_sheet_icons_are_line_drawings_in_each_ink(name, size
         w, h, at = pixels(tether()[f'flat_{"qs" if size == art.QS_ICON else "sheet"}_{name}{k}'])
         seen = {at(x, y) for x in range(w) for y in range(h)}
         assert (w, h) == (size, size) and {c[:3] for c in seen if c[3]} == {tuple(rgb.to_bytes(3, 'big'))}
+        assert any(c[3] == 255 for c in seen) and at(0, 0)[3] == 0
+
+
+def test_the_sheets_tether_options_are_the_red_trash_and_the_accents_undo():
+    """Remove at Next Sync's trash in the design's red, final; Keep After All's undo in stock's red, which the image hook
+    turns the accent: each SHEET_ICON square, one ink on clear."""
+    got = tether()
+    for name, rgb in (('flat_sheet_trash', art.SHEET_RED), ('sheet_undo_on', ipod.inc('STOCK_RED'))):
+        w, h, at = pixels(got[name])
+        seen = {at(x, y) for x in range(w) for y in range(h)}
+        assert (w, h) == (art.SHEET_ICON,) * 2 and {c[:3] for c in seen if c[3]} == {tuple(rgb.to_bytes(3, 'big'))}
         assert any(c[3] == 255 for c in seen) and at(0, 0)[3] == 0
 
 

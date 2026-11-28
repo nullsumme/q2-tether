@@ -21,6 +21,7 @@ static struct {
     void *qm_songs;    /* an album's songs for Add to Playlist's picker, taken as it opens */
     char qm_line[160]; /* a sheet's head (sheet_head): its second line and its cover's key */
     unsigned qm_cover;
+    char qm_tether[1024]; /* the Tether options' item: a managed file, or a folder ending in / */
 } qm __attribute__((section(".scratch")));
 
 /* Play/Pause hold queue menu (docs/internals.md). Stock long press fires once per press, so a hold
@@ -58,7 +59,7 @@ enum {
     QA_MORE,
     QA_NEW_PLAYLIST,
     QA_EDIT_PLAYLISTS,
-    QA_TETHER_REMOVE, /* a managed song's (link_journal.c), under a sheet theme */
+    QA_TETHER_REMOVE, /* a managed item's (link_journal.c), under a sheet theme */
     QA_TETHER_KEEP
 };
 
@@ -436,7 +437,7 @@ static int qm_run(const void *unused) {
         } else
             toast(tr("Queue unchanged"));
     } else if (r && (a == QA_TETHER_REMOVE || a == QA_TETHER_KEEP)) {
-        journal_request(P(r, REC_PATH), a == QA_TETHER_REMOVE);
+        journal_request(qm.qm_tether, a == QA_TETHER_REMOVE);
         toast(a == QA_TETHER_REMOVE ? tr("Leaves at the next sync") : tr("Stays after all"));
     } else if (r && a == QA_FOLDER) {
         st.go_layer = song_folder(r, st.go_folder);
@@ -507,19 +508,23 @@ static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
 #define SHEET_OPS 222
 #define SHEET_SEL_IN 6
 #define SHEET_SEL_R 9
+#define SHEET_GROUP 26 /* a group's label row: "TETHER", 11 px 600, 0.1 em apart, t3, 18 px in */
+#define SHEET_GROUP_X 18
 #define SHEET_ICON_X (SHEET_SEL_IN + 12)
 #define SHEET_TEXT_X (SHEET_ICON_X + 18 + 12)
 #define SHEET_BG 0x1c1c1f /* final: the sheet, its ring and rule (ln), text, the selected row */
 #define SHEET_LN 0x2c2c30
 #define SHEET_T2 0xa1a1a6
 #define SHEET_S3 0x36363b
+#define SHEET_T3 0x6e6e73
+#define SHEET_RED 0xff6b61 /* removing only */
 static int hold_sheet(void) { return flat_dialogs() && theme()->hold_sheet; }
 static int hold_w(void) { return hold_sheet() ? 375 - 2 * SHEET_INSET : BACK_W; }
 static int hold_row(void) { return hold_sheet() ? SHEET_ROW : theme()->page_row; }
 /* The sheet laid out from the bottom: its head (the title beside the cover, over the line when
- * there is one; a play mode's choices have neither) and n options under it */
-static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int n) {
-    int w = hold_w(), ops = n * SHEET_ROW < SHEET_OPS ? n * SHEET_ROW : SHEET_OPS,
+ * there is one; a play mode's choices have neither) and h px of options under it */
+static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int h) {
+    int w = hold_w(), ops = h < SHEET_OPS ? h : SHEET_OPS,
         y = 320 - SHEET_INSET - SHEET_PAD - ops - SHEET_GAP - SHEET_HEAD,
         x = qm.qm_choice ? SHEET_COVER_X : SHEET_COVER_X + SHEET_COVER + 10;
     widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
@@ -536,12 +541,13 @@ static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int n) {
     widget_set_prop_str(widget_lookup(list, "scroll_view", 1), "self_layout",
                         "default(x=0,y=0,w=100%,h=100%)");
 }
-static void hold_open(widget_t *dialog, int n) {
+/* The menu's frame for n rows; a sheet's options ops px high (its group label's row with them) */
+static void hold_open(widget_t *dialog, int n, int ops) {
     widget_t *nav = widget_lookup(dialog, "view_navbar", 1),
              *list = widget_lookup(dialog, "list_view", 1);
     if (!nav || !list) return;
     if (hold_sheet()) {
-        sheet_open(dialog, nav, list, n);
+        sheet_open(dialog, nav, list, ops);
         return;
     }
     int flat = flat_dialogs(), row = theme()->page_row, foot = flat ? HOLD_FOOT : 0, w = hold_w(),
@@ -646,9 +652,29 @@ void hold_sheet_row(widget_t *w, canvas_t *canvas) {
         [QA_NEW_PLAYLIST] = "playlist",
     };
     unsigned act = (unsigned)widget_get_prop_int(w, "_q2_act", 0);
-    if (act >= sizeof icons / sizeof *icons || !icons[act]) return;
+    /* the Tether options' label, its letters spaced */
+    if (widget_get_prop_int(w, "_q2_group", 0)) {
+        unsigned s[16], n = wide_text(s, 16, "TETHER");
+        float x = SHEET_GROUP_X;
+        canvas_set_font(canvas, "bold", 11);
+        for (unsigned i = 0; i < n; ++i) {
+            float k = canvas_measure_text(canvas, s + i, 1);
+            unsigned c[2] = { s[i], 0 };
+            rect_t r = { (int)(x + 0.5f), 0, (int)(k + 1.5f), SHEET_GROUP + 6 }; /* 32 px line */
+            final_text(canvas, "bold", c, &r, 11, 0xff000000u | SHEET_T3);
+            x += k + 1.1f;
+        }
+        return;
+    }
     char name[32];
-    tk_snprintf(name, sizeof name, FLAT_ART "sheet_%s", icons[act]);
+    if (act == QA_TETHER_REMOVE) /* the design's red, final */
+        tk_snprintf(name, sizeof name, FLAT_ART "sheet_trash");
+    else if (act == QA_TETHER_KEEP) /* stock's red: the accent */
+        tk_snprintf(name, sizeof name, "sheet_undo_on");
+    else if (act < sizeof icons / sizeof *icons && icons[act])
+        tk_snprintf(name, sizeof name, FLAT_ART "sheet_%s", icons[act]);
+    else
+        return;
     paint_art(w, canvas, name, SHEET_ICON_X, (I(w, W_H) - 18) / 2);
 }
 /* paint_selection's for w, a sheet's rows: the selected row's card r (the row) as the design's,
@@ -659,6 +685,38 @@ unsigned hold_sheet_sel(widget_t *w, rect_t *r, int *radius) {
     *radius = SHEET_SEL_R;
     return SHEET_S3;
 }
+/* The Tether options' item for r, into qm.qm_tether: a song's file; a folder row's folder; an
+ * album's folder when all its songs are in one (each ending in /). journal_managed says whether the
+ * desktop placed it. */
+static const char *tether_item(void *r, int song) {
+    char *out = qm.qm_tether;
+    const char *p = song ? P(r, REC_PATH) : (const char *)0;
+    out[0] = 0;
+    if (access("/mnt/data/tether/managed", 0)) return out; /* nothing placed: no album's walk */
+    if (p)
+        tk_snprintf(out, sizeof qm.qm_tether, "%s", p);
+    else if (qm.qm_kind == QM_FOLDER) {
+        if ((unsigned)tk_snprintf(out, sizeof qm.qm_tether, "%s/%s/", (const char *)g_folder_path,
+                                  (const char *)P(r, REC_NAME)) >= sizeof qm.qm_tether)
+            out[0] = 0; /* cut: another folder's path */
+    } else if (qm.qm_kind == QM_ALBUM || qm.qm_kind == QM_COVERALBUM) {
+        void *songs = qm_collect(r);
+        unsigned k = 0;
+        for (unsigned i = 0; songs && i < deque_size(songs); ++i) {
+            const char *s = P(deque_at(songs, i), REC_PATH), *slash = s ? strrchr(s, '/') : 0;
+            unsigned n = slash ? (unsigned)(slash - s) + 1 : 0;
+            if (!n || n >= sizeof qm.qm_tether || (k && (n != k || strncmp(out, s, n)))) {
+                k = 0; /* none, or a second folder: no folder of its own */
+                break;
+            }
+            if (!k) memcpy(out, s, n), out[n] = 0, k = n;
+        }
+        if (!k) out[0] = 0;
+        if (songs) deque_destroy(songs);
+    }
+    return out;
+}
+
 /* The title loops, as Now Playing's; stock's sortselect title doesn't. Its holds at its start and
  * end are every label's (ringnav_hscroll_start, ringnav_hscroll_lull). */
 static void qm_title(widget_t *dialog, const char *s) {
@@ -728,7 +786,7 @@ static int qm_open(const void *unused) {
             widget_on(item, EVT_CLICK, qm_pick, (void *)(long)(100 + i));
         }
         widget_set_prop_int(view, "virtual_h", count * row);
-        if (painted) hold_open(dialog, count);
+        if (painted) hold_open(dialog, count, count * row);
         st.qm_dialog = dialog;
         ringnav_select(view, playback_option(kind), count);
         return 0;
@@ -800,8 +858,9 @@ static int qm_open(const void *unused) {
         acts[n++] = QA_NEW_PLAYLIST;
         if (!geom_val(V_TOOLBAR)) acts[n++] = QA_EDIT_PLAYLISTS;
     }
-    /* a song the Tether desktop placed: asked to leave at the next sync, or to stay after all */
-    int tether = song && hold_sheet() ? journal_managed(P(r, REC_PATH)) : 0;
+    /* a song, album or folder the Tether desktop placed: asked to leave at the next sync, or to
+     * stay after all; after the rest, under the sheet's TETHER label */
+    int tether = hold_sheet() ? journal_managed(tether_item(r, song)) : 0, group = n;
     if (tether) acts[n++] = tether == 2 ? QA_TETHER_KEEP : QA_TETHER_REMOVE;
     static const char *const rows[] = { N_("Play Next"),
                                         N_("Add to Queue"),
@@ -828,9 +887,17 @@ static int qm_open(const void *unused) {
                                         N_("Keep After All") };
     char rated[128];
     /* stock sortselect row styles */
-    int painted = own_hold(), pitch = painted ? hold_row() : QM_ROW;
+    int painted = own_hold(), pitch = painted ? hold_row() : QM_ROW, y = 0;
     for (int i = 0; i < n; ++i) {
-        widget_t *item = list_item_create(view, 0, i * pitch, painted ? hold_w() : 375, pitch);
+        if (tether && i == group) { /* a label, not a row: no click, so the wheel passes it */
+            widget_t *label = list_item_create(view, 0, y, hold_w(), SHEET_GROUP);
+            widget_use_style(label, "s_listitem_black");
+            widget_set_prop_int(label, "style:normal:bg_color", 0);
+            widget_set_prop_int(label, "_q2_group", 1); /* hold_sheet_row paints it */
+            y += SHEET_GROUP;
+        }
+        widget_t *item = list_item_create(view, 0, y, painted ? hold_w() : 375, pitch);
+        y += pitch;
         widget_use_style(item, "s_listitem_black");
         widget_t *label = hscroll_label_create(item, 30, 0, 266, pitch);
         widget_use_style(label, "s_scrlabel_white24l");
@@ -848,11 +915,13 @@ static int qm_open(const void *unused) {
                    : acts[i] == QA_PREV_GROUP && playback_option(2) ? tr("Previous Folder")
                                                                     : tr(rows[acts[i] - 1]));
         if (painted) hold_label(item, label);
+        if (acts[i] == QA_TETHER_REMOVE) /* in red, as its icon */
+            widget_set_prop_int(label, "style:normal:text_color", (int)(0xff000000u | SHEET_RED));
         widget_set_prop_int(item, "_q2_act", acts[i]); /* a sheet's icon (hold_sheet_row) */
         widget_on(item, EVT_CLICK, qm_pick, (void *)(long)acts[i]);
     }
-    widget_set_prop_int(view, "virtual_h", n * pitch);
-    if (painted) hold_open(dialog, n);
+    widget_set_prop_int(view, "virtual_h", y);
+    if (painted) hold_open(dialog, n, y);
     st.qm_dialog = dialog;
     return 0;
 }

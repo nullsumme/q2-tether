@@ -38,9 +38,9 @@ static unsigned link_hash(const char *path) {
     return h;
 }
 
-/* A file the desktop placed: its card path (past /mnt/mmc/) in MANAGED, a binary search. A folder
- * (a trailing /) is managed when a file under it is, which needs the whole list: not offered then.
- */
+/* A file the desktop placed, or a folder (a trailing /) holding one below the card's top folders:
+ * its card path (past /mnt/mmc/) in MANAGED, which q2link writes with each file's folders
+ * (link_core.c link_managed), a binary search. */
 static int managed(const char *rel) {
     void *f = fopen(MANAGED, "rb");
     long size = f && !fseek(f, 0, 2) ? ftell(f) : 0;

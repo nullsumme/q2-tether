@@ -993,8 +993,13 @@ LINE_DRAWINGS = {
     'queue': ('M4 6h14M4 11h14M4 16h8M17 14v6M14 17h6',),
     'album': (rounded_path(4, 4, 16, 16, 2), circle(12, 12, 3.5)),
     'repeat': ('M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3',),
+    'trash': ('M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7',),
+    'undo': ('M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 0 12h-3'),
 }
 QS_ICON, SHEET_ICON, SHEET_INK = 20, 18, 0xa1a1a6
+# The sheet's Tether options (queue_menu.c hold_sheet_row): Remove at Next Sync's trash in the design's red, final; Keep
+# After All's undo in stock's red, which the image hook turns the accent.
+SHEET_RED = 0xff6b61
 QS_INK_LINE = {'': 0xf5f5f7, '_k': 0x000000, '_a': 0x1f0e00, '_q': 0x6e6e73}
 QS_ICONS = ('wifi', 'sync', 'bt', 'gain', 'globe', 'lock', 'sun', 'vol')
 SHEET_ICONS = ('play', 'next', 'queue', 'shuffle', 'heart', 'playlist', 'album', 'artist', 'repeat', 'folder')
@@ -1084,6 +1089,8 @@ def images(t):
             out |= {f'{FLAT_ART}qs_{name}{k}': line_png(name, QS_ICON, rgb) for name in QS_ICONS for k, rgb in QS_INK_LINE.items()}
         if t['hold_sheet']:
             out |= {f'{FLAT_ART}sheet_{name}': line_png(name, SHEET_ICON, SHEET_INK) for name in SHEET_ICONS}
+            out[f'{FLAT_ART}sheet_trash'] = line_png('trash', SHEET_ICON, SHEET_RED)
+            out['sheet_undo_on'] = line_png('undo', SHEET_ICON, inc('STOCK_RED'))
     if t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('classic-light'):
         out |= {f'{prefix}_sun_{name}': sun(*a) for name, a in SUNS.items()}
         out |= {f'{prefix}_orb_note': png(116, 116, orb(100, False)), f'{prefix}_orb_usb': png(130, 130, orb(114, True))}

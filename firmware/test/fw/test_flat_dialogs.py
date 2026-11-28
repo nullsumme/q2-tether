@@ -1,6 +1,7 @@
 """The flat look's prompts (dialog.confirm painter flat, Modern's): the confirm's cells, track and words. Classic's are
 test_nav_painters'. The hold menu a round card; the toast stays stock's under Modern."""
 import ctypes as C
+import struct
 
 import pytest
 
@@ -152,6 +153,131 @@ def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui,
     assert lst[1] + lst[3] + 6 == 320 - 8  # the sheet's foot 8 px above the glass's
     assert ((0, 0, 375, 320), 0x99000000, 0) in canvas.boxes  # the scrim over the page
     assert {ui.nodes[ui.kids(item)[0]].rect()[0] for item in items} == {48}  # 6 + 12 + 18 + 12
+
+
+def link_hash(path):
+    """link_core.c's: FNV-1a 32 over a card path, ASCII folded to lower case"""
+    h = 2166136261
+    for b in path.encode():
+        h = ((h ^ (b + 32 if 65 <= b <= 90 else b)) * 16777619) & 0xffffffff
+    return h
+
+
+def paint_row(fw, w, canvas):
+    fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(w, canvas.addr)
+
+
+def tether_hold(fw, ui, st, recs, mcl, managed, removing=()):
+    """A hold under Tether with the desktop's files and folders (q2link's managed list, card paths past /mnt/mmc/) and
+    the remove requests the sheet asked for. q2link lists a file's folders too (link_core.c link_managed): given here as
+    paths ending in /."""
+    theme(fw, 4)
+    hold_.use_set(st, hold_.MINIMAL)
+    st('theme').value = 4
+    hold = hold_.Hold(fw, ui, st, recs, mcl)
+    files = hold.card.files
+    files['/mnt/data/tether'] = b''
+    files['/mnt/data/tether/managed'] = struct.pack(f'<{len(managed)}I', *sorted(map(link_hash, managed)))
+    if removing:
+        files['/mnt/data/tether/removing'] = struct.pack(f'<{len(removing)}I', *map(link_hash, removing))
+    return hold
+
+
+def test_a_managed_songs_sheet_has_the_tether_group_its_label_a_row_no_wheel_stops_on(fw, ui, st, recs, mcl):
+    """The design's Options sheet: a 26 px TETHER label before the Tether options, not selectable (no click), its height
+    in the scroll and the sheet's; Remove at Next Sync in red."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/1.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    rows = hold.menu()
+    assert rows[-2:] == [None, 'Remove at Next Sync'] and None not in rows[:-2] and len(rows) > 6
+    items = ui.kids(hold.view())
+    label, remove = items[-2], items[-1]
+    n = len(rows) - 2
+    assert ui.nodes[label].rect() == (0, 40 * n, 359, 26) and ui.nodes[remove].rect() == (0, 40 * n + 26, 359, 40)
+    assert not ui.handlers(label, hold_.EVT_CLICK) and ui.handlers(remove, hold_.EVT_CLICK)
+    lst = ui.nodes[ui.lookup(hold.dialog, 'list_view', 1)].rect()
+    assert lst[3] == 222 and lst[1] + lst[3] + 6 == 320 - 8  # past 222 px the options scroll
+    text = ui.kids(remove)[0]
+    assert ui.nodes[text].props['style:normal:text_color'] & 0xffffffff == 0xffff6b61
+
+
+def test_the_tether_label_spaces_its_letters_in_t3_and_the_options_take_their_icons(fw, ui, st, recs, mcl):
+    """TETHER at 18 px in, 11 px, each letter 0.1 em after the last; Remove's trash (final, red) and Keep's undo (stock's
+    red, the accent) at the icons' column."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/1.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    hold.menu()
+    label, remove = ui.kids(hold.view())[-2:]
+    canvas = Canvas(fw)
+    paint_row(fw, label, canvas)
+    assert ''.join(s for s, _, _ in canvas.texts) == 'TETHER' and {c for _, _, c in canvas.texts} == {rgba(0x6e6e73)}
+    assert [r[0] for _, r, _ in canvas.texts] == [round(18 + i * 11.1 + 1e-9) for i in range(6)]  # 10 px letters, 1.1 apart
+    assert not canvas.images
+    canvas.art = {'flat_sheet_trash': (18, 18)}
+    paint_row(fw, remove, canvas)
+    assert canvas.images == [(18, 11, 18, 18)]
+
+
+def test_a_song_asked_to_leave_offers_keep_after_all_with_the_accents_undo(fw, ui, st, recs, mcl):
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/1.flac'], removing=['Music/1.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    assert hold.menu()[-2:] == [None, 'Keep After All']
+    keep = ui.kids(hold.view())[-1]
+    assert 'style:normal:text_color' not in ui.nodes[ui.kids(keep)[0]].props
+    canvas = Canvas(fw)
+    canvas.art = {'sheet_undo_on': (18, 18)}
+    paint_row(fw, keep, canvas)
+    assert canvas.images == [(18, 11, 18, 18)]
+
+
+def test_an_unmanaged_song_has_no_tether_group(fw, ui, st, recs, mcl):
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Other.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    rows = hold.menu()
+    assert None not in rows and 'Remove at Next Sync' not in rows
+
+
+def test_a_managed_albums_sheet_asks_for_its_folder(fw, ui, st, recs, mcl):
+    """An album whose songs are all in one folder the desktop placed: its options ask for the folder (ending in /), as
+    protocol.md's remove_request has it, into the journal and the requests kept."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Abbey/1.flac', 'Music/Abbey/2.flac', 'Music/Abbey/'])
+    songs = [recs(path=f'/mnt/mmc/Music/Abbey/{i}.flac', title=f'Song {i}', album='Abbey Road', artist='The Beatles')
+             for i in (1, 2)]
+    albums = [recs(path='/mnt/mmc/Music/Abbey/1.flac', album=a, artist='The Beatles', kind=4, id_=i + 1)
+              for i, a in enumerate(('Abbey Road', 'Revolver'))]
+    hold.songs_page('localclass_page', albums, sel=0, cls=0xf003)
+    hold_.answers(hold, fw, 'getMusicByAlbum', songs)
+    hold.hold()
+    assert hold.menu()[-2:] == [None, 'Remove at Next Sync']
+    hold.pick('Remove at Next Sync')
+    files = hold.card.files
+    assert struct.unpack('<I', files['/mnt/data/tether/removing']) == (link_hash('Music/Abbey/'),)
+    assert b'"type": "remove_request", "path": "Music/Abbey/"' in files['/mnt/data/tether/journal']
+
+
+def test_an_album_in_a_folder_the_desktop_didnt_place_has_no_tether_group(fw, ui, st, recs, mcl):
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/B/2.flac', 'Music/B/'])
+    songs = [recs(path=f'/mnt/mmc/Music/A/{i}.flac', title='x', album='Mine', artist='V') for i in (1, 2)]
+    album = recs(path='/mnt/mmc/Music/A/1.flac', album='Mine', artist='V', kind=4, id_=1)
+    hold.songs_page('localclass_page', [album], sel=0, cls=0xf003)
+    hold_.answers(hold, fw, 'getMusicByAlbum', songs)
+    hold.hold()
+    assert 'Remove at Next Sync' not in hold.menu() and None not in hold.menu()
+
+
+def test_a_managed_folders_sheet_asks_for_the_folder(fw, ui, st, recs, mcl):
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Jazz/1.flac', 'Music/Jazz/'], removing=['Music/Jazz/'])
+    C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), b'/mnt/mmc/Music\0', 15)
+    hold.songs_page('folder_page', [recs(name=n, kind=4) for n in ('Jazz', 'Rock')], sel=0)
+    hold.hold()
+    assert hold.menu()[-2:] == [None, 'Keep After All']
+    hold.pick('Keep After All')
+    assert hold.card.files['/mnt/data/tether/removing'] == b''
+    assert b'"type": "keep_request", "path": "Music/Jazz/"' in hold.card.files['/mnt/data/tether/journal']
 
 
 def test_modern_s_hold_card_in_the_light_half_is_its_paper(fw, ui, st, recs, mcl):
