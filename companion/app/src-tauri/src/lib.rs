@@ -3,6 +3,7 @@
 //! paired Q2s.
 
 mod commands;
+mod dialogs;
 mod state;
 
 use tauri::{Emitter, Manager};
@@ -90,6 +91,7 @@ pub fn run() {
             commands::player_queue,
             commands::player_devices,
             commands::player_set_device,
+            dialogs::dialog_open,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tether Companion");

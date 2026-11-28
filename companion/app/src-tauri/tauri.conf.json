@@ -13,10 +13,17 @@
     "windows": [
       {
         "title": "Tether Companion",
-        "width": 1200,
-        "height": 780,
-        "minWidth": 900,
-        "minHeight": 600
+        "width": 1280,
+        "height": 820,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 20
+        },
+        "backgroundColor": "#0b0b0c"
       }
     ],
     "security": {
