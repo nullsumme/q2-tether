@@ -33,7 +33,6 @@
 static const unsigned al_t1[2] = { 0xf5f5f7, 0x1c1c1e }, al_t2[2] = { 0xa1a1a6, 0x6e6e73 },
                       al_t3[2] = { 0x6e6e73, 0x8e8e93 };
 
-void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R);
 unsigned album_key(void *r);
 
 /* The album list on show (its scroll view), compared, and let go as it goes */
@@ -270,7 +269,7 @@ static void card_paint(canvas_t *canvas) {
                       ? a
                       : first;
     coverflow_cover_paint(canvas, album_key(keyed), COVER_X, top + (CARD_H - COVER) / 2, COVER,
-                          COVER_R);
+                          COVER_R, flat_page());
     const char *name = tag(first, REC_ALBUM) ?: tr("Unknown Album"),
                *by = tag(first, REC_ALBUM_ARTIST) ?: tag(first, REC_ARTIST);
     char meta[96];

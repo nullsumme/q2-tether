@@ -482,6 +482,18 @@ void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max);
 void quick_poll(void);
 int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
+/* quick_tiles.c: Quick Settings under pages.quick.tiles (Tether), from quick_settings.c, edit_key
+ * and the key-up filter */
+int quick_tiles(void);
+void tiles_open(widget_t *win, int (*down)(void *, event_t *));
+void tiles_touched(widget_t *w);
+void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed);
+void tiles_scrub(widget_t *w, canvas_t *canvas, int ox, int oy);
+int tiles_key(widget_t *top, unsigned key);
+void tiles_touch(widget_t *top, event_t *event);
+int tiles_sliding(void), tiles_swipe_y(void);
+void tiles_poll(widget_t *top);
+void volume_to(int value); /* navigation.c */
 
 /* flat.c */
 extern const unsigned flat_rest[2],
@@ -706,6 +718,16 @@ void flat_chevron(void *bitmap, const unsigned char *at);
 void album_layout(widget_t *list, widget_t *view, int after);
 void album_row_layout(widget_t *row);
 void album_paint(widget_t *w, canvas_t *canvas);
+/* coverflow.c: an album's cover, rounded R onto ground (album_page.c's card, the hold sheet's head)
+ */
+void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R,
+                           unsigned ground);
+unsigned album_key(void *r);
+/* queue_menu.c: the hold sheet (dialog.hold.sheet): hold_paint's, a row's icon from its ground
+ * (ringnav_paint_bg) and the selected row's card (paint_selection) */
+int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t *list, int over);
+void hold_sheet_row(widget_t *w, canvas_t *canvas);
+unsigned hold_sheet_sel(widget_t *w, rect_t *r, int *radius);
 
 /* window_split.c: a theme's anim="split", given to stock's window animator factory (motion_hint) */
 void window_split_register(void);

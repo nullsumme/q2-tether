@@ -5037,27 +5037,29 @@ static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int li
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
-/* album_page.c's head card: the album of key's Cover Flow cover, side px square at x, y, its
- * corners rounded R onto the page's ground; a missing cover's tile with the note. The picture is
- * made once a key and kept. */
+/* album_page.c's head card and the hold sheet's head (queue_menu.c): the album of key's Cover Flow
+ * cover, side px square at x, y, its corners rounded R onto ground; a missing cover's tile with the
+ * note. The picture is made once a key and kept, one for each of two sizes. */
 static struct {
     void *frame;
     unsigned at;
     int side, have;
-} sq __attribute__((section(".scratch")));
-void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R) {
+} sq[2] __attribute__((section(".scratch")));
+void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R,
+                           unsigned ground) {
     int light = ipod_light();
-    unsigned ground = flat_page(), *d = 0;
-    if (sq.frame && sq.side != side) bitmap_destroy(sq.frame), sq.frame = 0;
-    if (!sq.frame) sq.frame = opaque_frame(side, side, 1), sq.side = side, sq.at = 0;
+    unsigned *d = 0;
+    __typeof__(&sq[0]) q = &sq[sq[0].frame && sq[0].side != side]; /* the first, or its own */
+    if (q->frame && q->side != side) bitmap_destroy(q->frame), q->frame = 0;
+    if (!q->frame) q->frame = opaque_frame(side, side, 1), q->side = side, q->at = 0;
     unsigned at = key ^ ground ^ (unsigned)light << 31 ^ (unsigned)R << 24;
-    if (sq.frame && (at != sq.at || !at) &&
-        (d = (unsigned *)bitmap_lock_buffer_for_write(sq.frame))) {
-        int pitch = (int)(bitmap_get_line_length(sq.frame) / 4);
+    if (q->frame && (at != q->at || !at) &&
+        (d = (unsigned *)bitmap_lock_buffer_for_write(q->frame))) {
+        int pitch = (int)(bitmap_get_line_length(q->frame) / 4);
         char url[600] = "file://";
         art_path(url + 7, key, "");
-        sq.have = key && !access(url + 7, 0) && card_cover(d, pitch, url, side, 0);
-        if (!sq.have) card_fill(d, pitch, side, side, card_none[light]);
+        q->have = key && !access(url + 7, 0) && card_cover(d, pitch, url, side, 0);
+        if (!q->have) card_fill(d, pitch, side, side, card_none[light]);
         for (int j = 0; j < R; ++j) /* each corner texel toward the ground by its share outside */
             for (int i = 0; i < R; ++i) {
                 unsigned in = 0;
@@ -5071,12 +5073,12 @@ void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int sid
                                    d + (side - 1 - j) * pitch + side - 1 - i };
                 for (int k = 0; k < 4; ++k) *c[k] = lerp(RGBA(ground), *c[k], in * 16);
             }
-        bitmap_unlock_buffer(sq.frame);
-        sq.at = at;
+        bitmap_unlock_buffer(q->frame);
+        q->at = at;
     }
     int src[4] = { 0, 0, side, side }, dst[4] = { x, y, side, side };
-    if (sq.frame && sq.at == at) canvas_draw_image(canvas, sq.frame, src, dst);
-    if (!sq.have) card_icon(canvas, "songs", x + side / 2, y + side / 2, light);
+    if (q->frame && q->at == at) canvas_draw_image(canvas, q->frame, src, dst);
+    if (!q->have) card_icon(canvas, "songs", x + side / 2, y + side / 2, light);
 }
 
 /* Now Playing's progress, px of CARD_W - 2 x CARD_PAD */

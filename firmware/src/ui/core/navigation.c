@@ -2411,10 +2411,9 @@ static void confirm_labels(widget_t *w, canvas_t *canvas) {
                                                                      : 0xcfd6dc));
     }
 }
-/* The hold menu's panel, Cover Flow's flip panel (coverflow_panel_paint), or the flat look's card
- * (hold_card_flat): the navbar its header, the list its rows. over: 0 before the dialog's
- * children, 1 after them. */
-#define HOLD_SCRIM 0x99000000u /* a sheet's dim over the page: black at 60% */
+/* The hold menu's panel, Cover Flow's flip panel (coverflow_panel_paint), the flat look's card
+ * (hold_card_flat) or a sheet (hold_sheet_paint): the navbar its header, the list its rows. over: 0
+ * before the dialog's children, 1 after them. */
 static void hold_paint(widget_t *w, canvas_t *canvas, int over) {
     int flat = flat_dialogs();
     widget_t *nav = w && w == st.qm_dialog && (flat || classic_dialogs())
@@ -2424,13 +2423,10 @@ static void hold_paint(widget_t *w, canvas_t *canvas, int over) {
     if (!list || !P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     rect_t card = { I(nav, W_X), I(nav, W_Y), I(nav, W_W), I(nav, W_H) + I(list, W_H) + HOLD_FOOT };
-    if (flat && theme()->hold_sheet && !over) { /* a sheet dims the page under it */
-        rect_t page = { 0, 0, 375, 320 };
-        fill_box(canvas, &page, HOLD_SCRIM, 0);
-    }
-    if (flat)
-        hold_card_flat(canvas, &card, I(nav, W_H), over);
-    else
+    if (flat) {
+        if (!hold_sheet_paint(w, canvas, nav, list, over))
+            hold_card_flat(canvas, &card, I(nav, W_H), over);
+    } else
         coverflow_panel_paint(canvas, I(nav, W_X), I(nav, W_Y), I(nav, W_H),
                               I(nav, W_H) + I(list, W_H), over);
     stock_canvas_set_fill_color(canvas, fill);
@@ -2640,8 +2636,12 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
                      : T->sel_radius && 2 * T->sel_radius <= card.h
                          ? T->sel_radius
                          : pill_radius(g_menu.at[i], card.h, in);
-        fill_box(canvas, &card,
-                 RGBA(S->flags & (SCHEME_CARD | SCHEME_GREY) ? S->fill : S->tones[0]), radius);
+        unsigned sheet = hold_sheet_sel(w, &r, &radius); /* a hold sheet's row: the design's */
+        fill_box(canvas, sheet ? &r : &card,
+                 RGBA(sheet                                    ? sheet
+                      : S->flags & (SCHEME_CARD | SCHEME_GREY) ? S->fill
+                                                               : S->tones[0]),
+                 radius);
     }
     if (speed) {
         widget_t *button = P(speed_cell, W_PARENT);
@@ -5517,6 +5517,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     library_count_paint(w, canvas);
     album_paint(w, canvas);
     np_column_paint(w, canvas);
+    hold_sheet_row(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {
@@ -9287,10 +9288,9 @@ static int tick_gate(event_t *e) {
     if (Q2POD_DEV && !muted) wheel_gate_note();
     return 1;
 }
-/* A wheel tick's step of the volume, as stock's dialog makes it (volume_dialog_on_keyup): within 0
- * and the volume limit, set and saved. */
-static void vol_step(unsigned key) {
-    int value = g_volume + (key == KEY_NEXT ? 1 : -1);
+/* The volume set as stock's dialog sets a wheel tick's (volume_dialog_on_keyup): within 0 and the
+ * volume limit, set and saved; a tiles theme's Quick Settings slider too (quick_tiles.c). */
+void volume_to(int value) {
     if (value < 0) value = 0;
     if (value > g_maxvolume) value = g_maxvolume;
     if (value > 100) value = 100;
@@ -9299,6 +9299,7 @@ static void vol_step(unsigned key) {
     device_set_volume(value, 1);
     write_int_config(value, "PLAYSET", "VOLUME");
 }
+static void vol_step(unsigned key) { volume_to(g_volume + (key == KEY_NEXT ? 1 : -1)); }
 int ringnav_input(widget_t *wm, event_t *e) {
     if (e && tick_gate(e)) return 0;
     if (e && (chord_gate(e) || wake_gate(e))) return 0;
@@ -9547,6 +9548,7 @@ static int edit_key(widget_t *top, unsigned key) {
     widget_t *wm = window_manager();
     if (window_manager_is_animating(wm) || pointer_down()) return 1;
     int dir = key == KEY_NEXT ? 1 : -1;
+    if (qs && tiles_key(top, key)) return 1; /* a tiles theme's controls */
     if (qs) {
         widget_t *slider = widget_lookup(top, "slider_backlight", 1);
         if (!slider || !widget_get_visible(slider)) return 1;
@@ -9719,7 +9721,7 @@ int ringnav(void *ctx, event_t *event) {
         usable()) {
         widget_t *top = window_manager_get_top_window(window_manager());
         if (top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog")) {
-            dialog_quit(top, 0);
+            if (!tiles_key(top, key)) dialog_quit(top, 0); /* a tiles theme's Centre and Return */
             return STOP;
         }
         /* The library scan's dialog, once its scan has ended: stock's Return and Cancel only stop

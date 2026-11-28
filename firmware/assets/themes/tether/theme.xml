@@ -72,7 +72,8 @@
          their place while the wheel turns it, and Up next a card under them. No page dots, no More (Hold Play) -->
     <element name="column" flat="1"/><element name="album" caps="0"/></view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
-  <!-- ... and Quick Settings with Wi-Fi and Bluetooth as wide tiles that say whether they are on, the rest a row of discs -->
+  <!-- ... and Quick Settings as Wi-Fi and Sync tiles, four round buttons and the brightness and volume sliders, the wheel
+       moving a focus ring between them -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/><element name="quick" tiles="1"/></view>
   <!-- the toast a pill at the top, over the bar, in 17 px: the page under it stays readable -->
   <view name="dialog"><element name="confirm" painter="flat"/><element name="toast" y="2" px="17"/>

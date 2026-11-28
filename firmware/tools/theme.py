@@ -166,7 +166,7 @@ SCHEMA = {k.path: k for k in (
     key('dialog.hold.sheet', 'hold_sheet', 'bool'),  # the flat hold menu a sheet from the bottom (queue_menu.c hold_open)
     key('playing.next.visible', 'np_upnext', 'bool'),  # Up next under the album (np_bar.c np_next_attach)
     key('playing.art.ground', 'np_ground', 'bool'),  # Now Playing's ground the cover's colour (np_bar.c np_ground)
-    key('pages.quick.tiles', 'qs_tiles', 'bool'),  # the flat Quick Settings' Wi-Fi and Bluetooth as tiles (quick_settings.c qs_spot)
+    key('pages.quick.tiles', 'qs_tiles', 'bool'),  # the flat Quick Settings as tiles, round buttons and two sliders (quick_tiles.c)
     key('bar.battery.lead', 'batt_lead', 'bool'),  # Icon + Percent's number before the icon (navigation.c paint_battery)
     key('home.pane.card', 'pane_card', 'bool'),  # Split's pane a card that previews the selected row (coverflow.c home_card)
     key('home.shortcut.after_library', 'home_shortcut_up', 'bool'),  # the Shortcut's row after the Library's (coverflow_home_layout)

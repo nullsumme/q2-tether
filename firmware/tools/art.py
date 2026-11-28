@@ -978,6 +978,30 @@ TILES = {'shuffle': ('shuffle', 0x3d63c9), 'songer': ('artist', 0xc0455b), 'albu
          'games': ('games', 0xa04fb0), 'store': ('store', 0xd14b3d), 'upmusic': ('sync', 0x5d6470),
          'scrobble': ('upload', 0x5d6470)}
 HEAD_BACK, HEAD_BACK_BOX, HEAD_INK = 'M7 1 1 7l6 6', (0, 0, 8, 14), 0xa1a1a6
+# Quick Settings' tiles page (quick_settings.c, pages.quick.tiles) and the hold menu's sheet (queue_menu.c, dialog.hold.sheet):
+# the design's line drawings, QS_ICON px in each QS_INK_LINE ink (t1, black on a lit button or the fill, the accent's ink, t3
+# disabled), and SHEET_ICON px in t2 before each option.
+LINE_DRAWINGS = {
+    'wifi': ('M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0', circle(12, 19.5, .8)),
+    'bt': ('M7 7 17 17 12 21V3l5 4L7 17',),
+    'lock': (rounded_path(6, 11, 12, 9, 1.5), 'M9 11V8a3 3 0 0 1 6 0'),
+    'globe': (circle(12, 12, 8.5), 'M3.5 12h17M12 3.5c2.4 2.5 3.5 5.5 3.5 8.5c0 3-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.5-3.5-8.5c0-3 1.1-6 3.5-8.5z'),
+    'sun': (circle(12, 12, 3.5), 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4'),
+    'vol': ('M4 9.5h3.5L12 6v12l-4.5-3.5H4z', 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
+    'play': ('M7 5v14l12-7z',),
+    'next': ('M4 6h10M4 11h10M4 16h6M15 14v6l5-3z',),
+    'queue': ('M4 6h14M4 11h14M4 16h8M17 14v6M14 17h6',),
+    'album': (rounded_path(4, 4, 16, 16, 2), circle(12, 12, 3.5)),
+    'repeat': ('M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3',),
+}
+QS_ICON, SHEET_ICON, SHEET_INK = 20, 18, 0xa1a1a6
+QS_INK_LINE = {'': 0xf5f5f7, '_k': 0x000000, '_a': 0x1f0e00, '_q': 0x6e6e73}
+QS_ICONS = ('wifi', 'sync', 'bt', 'gain', 'globe', 'lock', 'sun', 'vol')
+SHEET_ICONS = ('play', 'next', 'queue', 'shuffle', 'heart', 'playlist', 'album', 'artist', 'repeat', 'folder')
+def line_png(name, size, rgb):
+    """One of LINE_DRAWINGS, CARD_ICONS' or TILE_DRAWINGS' line drawings, size px square in rgb, a PNG on clear."""
+    ds = {**CARD_ICONS, **TILE_DRAWINGS, **LINE_DRAWINGS}[name]
+    return png(size, size, compose((0, 0, size, size), [(line_icon(ds, size), lambda x, y: (rgb, 1))]))
 def lib_tile(name):
     """One Library tile, a PNG."""
     drawing, rgb = TILES[name]
@@ -1056,6 +1080,10 @@ def images(t):
             out |= {f'{FLAT_ART}tile_{name}': lib_tile(name) for name in TILES}
             out[f'{FLAT_ART}head_back'] = png(*HEAD_BACK_BOX[2:], compose(HEAD_BACK_BOX, [
                 (stroke(path(HEAD_BACK), 2, closed=False), lambda x, y: (HEAD_INK, 1))]))
+        if t['qs_tiles']:
+            out |= {f'{FLAT_ART}qs_{name}{k}': line_png(name, QS_ICON, rgb) for name in QS_ICONS for k, rgb in QS_INK_LINE.items()}
+        if t['hold_sheet']:
+            out |= {f'{FLAT_ART}sheet_{name}': line_png(name, SHEET_ICON, SHEET_INK) for name in SHEET_ICONS}
     if t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('classic-light'):
         out |= {f'{prefix}_sun_{name}': sun(*a) for name, a in SUNS.items()}
         out |= {f'{prefix}_orb_note': png(116, 116, orb(100, False)), f'{prefix}_orb_usb': png(130, 130, orb(114, True))}

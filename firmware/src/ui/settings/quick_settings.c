@@ -10,7 +10,7 @@ static void quick_lock_text(widget_t *win) {
                          g_keylock_flag ? "drop_keylockopen" : "drop_keylock");
 }
 int ringnav_quick_lock(widget_t *win, event_t *event) {
-    lock_set((lock_choice() + 1) % 4);
+    lock_set(quick_tiles() ? !lock_choice() : (lock_choice() + 1) % 4); /* tiles: Touch Lock's */
     quick_lock_text(win);
     return 0;
 }
@@ -72,6 +72,7 @@ static void quick_press(widget_t *icon) {
 static int quick_down(void *icon, event_t *event) {
     int page = widget_get_prop_int(icon, QUICK_HOLD, 0);
     if (own_pages()) quick_press(icon);
+    if (quick_tiles()) tiles_touched(icon);
     if (!page) return 0; /* a button with no hold */
     prop(icon, QUICK_HOLD, page < 0 ? -page : page);
     quick.win = window_manager_get_top_window(window_manager());
@@ -103,41 +104,26 @@ static int quick_moved(void *view, event_t *event) {
 #define QS_BAR_W 309
 #define QS_BAR_H 36
 const rect_t qs_bar_card = { 18, 226, 339, 62 }; /* the bar's card, round it */
-/* A tiles theme's flat page (Tether, pages.quick.tiles): Wi-Fi and Bluetooth as wide tiles, a 54 px
- * disc at their left with the button's name and its state beside it, and the other six a row of
- * 54 px discs QS_ROW_PITCH apart under them, their names in QS_ROW_W boxes; the bar's card as ever.
- * Each button's widget is its whole tile or disc, so a touch anywhere on it counts. */
-#define QS_TILE_Y 14
-#define QS_TILE_W 169
-#define QS_TILE_H 64
-#define QS_ROW_Y 96
-#define QS_ROW_X 14
-#define QS_ROW_PITCH 58
-#define QS_ROW_W 58
-static rect_t qs_spot(unsigned i) {
-    rect_t tile = { i ? 192 : 14, QS_TILE_Y, QS_TILE_W, QS_TILE_H },
-           disc = { QS_ROW_X + (int)(i - 2) * QS_ROW_PITCH + 2, QS_ROW_Y, 54, 54 };
-    return i < 2 ? tile : disc;
-}
 static void quick_open(widget_t *win) {
     int flat = flat_pages();
     widget_t *c = widget_lookup(win, "view_menu", 1);
+    if (quick_tiles()) { /* quick_tiles.c lays it out */
+        tiles_open(win, quick_down);
+        if ((c = widget_lookup(win, "slider_backlight", 1))) {
+            widget_on(c, EVT_VALUE_CHANGING, quick_moved, P(c, W_PARENT));
+            widget_on(c, EVT_VALUE_CHANGED, quick_moved, P(c, W_PARENT));
+        }
+        return;
+    }
     /* Classic's to the slider's foot; the flat look's the buttons' card and the gap under it */
     if (c) widget_move_resize(c, 0, 0, I(c, W_W), flat ? 226 : I(c, W_Y) + I(c, W_H));
     /* [flat]: Classic's 60 px buttons 24 apart; the flat look's 54 px ones 31 apart, 15 in from
      * the card's sides */
     static const short column[2][4] = { { 31, 115, 199, 283 }, { 33, 118, 203, 288 } },
                        row[2][2] = { { 20, 138 }, { 34, 122 } }, side[2] = { 60, 54 };
-    int tiles = flat && theme()->qs_tiles;
     for (unsigned i = 0; i < sizeof quick_icons / sizeof *quick_icons; ++i) {
         if (!(c = widget_lookup(win, quick_icons[i], 1))) continue;
-        if (tiles) { /* Wi-Fi and Bluetooth the tiles, whole; the rest a row of discs */
-            rect_t r = qs_spot(i);
-            widget_move_resize(c, r.x, r.y, r.w, r.h);
-            widget_t *label = i < 2 ? widget_lookup(win, quick_labels[i], 1) : (void *)0;
-            if (label) widget_set_visible(label, 0, 0); /* the tile paints its name */
-        } else
-            widget_move_resize(c, column[flat][i % 4], row[flat][i >= 4], side[flat], side[flat]);
+        widget_move_resize(c, column[flat][i % 4], row[flat][i >= 4], side[flat], side[flat]);
         widget_set_opacity(c, 0);
         if (!widget_get_prop_int(c, QUICK_HOLD, 0)) widget_on(c, EVT_POINTER_DOWN, quick_down, c);
     }
@@ -364,53 +350,18 @@ static void quick_label_flat(canvas_t *canvas, widget_t *label, int x, int y, in
  * icon: a 54 px disc, at rest or on (QS_LIT, tools/art.py), a sixth darker while pressed, its glyph
  * in the disc's ink (white, or _l at rest in the light half and on a bright fill), and its label.
  */
-/* s (UTF-8) as the wide string final_text takes, at most size - 1 characters. */
-static void quick_wide(const char *s, unsigned *to, unsigned size) {
-    unsigned n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p && n + 1 < size;) {
-        unsigned c = *p++, more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
-        c &= more ? 0x3fu >> more : 0x7fu;
-        for (; more && (*p & 0xc0) == 0x80; --more) c = c << 6 | (*p++ & 0x3fu);
-        to[n++] = c;
-    }
-    to[n] = 0;
-}
-/* s left-aligned at x, its line's box from y h high, at px: final_text centres it in a box as wide
- * as it. */
-static void quick_left(canvas_t *canvas, const unsigned *s, int x, int y, int h, unsigned px,
-                       unsigned color) {
-    unsigned n = wide_len(s);
-    if (!n) return;
-    canvas_set_font(canvas, (void *)0, px);
-    rect_t r = { x, y, (int)(canvas_measure_text(canvas, s, n) + 1.5f), h };
-    final_text(canvas, (void *)0, s, &r, px, color);
-}
-/* A tiles theme's Wi-Fi or Bluetooth tile: its card, its disc in c with the glyph, its name and its
- * state, On or Off as its disc is lit. */
-static void quick_tile_flat(widget_t *win, canvas_t *canvas, widget_t *icon, widget_t *label,
-                            unsigned c, const char *name, int lit) {
-    int light = ipod_light();
-    rect_t tile = { I(icon, W_X), I(icon, W_Y), I(icon, W_W), I(icon, W_H) },
-           disc = { tile.x + 5, tile.y + 5, 54, 54 };
-    round_fill(canvas, &tile, qs_card[light], 18);
-    round_fill(canvas, &disc, c, 27);
-    paint_art(win, canvas, name, disc.x, disc.y);
-    unsigned state[16];
-    quick_wide(lit ? tr("On") : tr("Off"), state, sizeof state / sizeof *state);
-    if (label)
-        quick_left(canvas, widget_get_text(label), disc.x + 64, tile.y + 11, 22, 16,
-                   0xff000000u | flat_ink[light]);
-    quick_left(canvas, state, disc.x + 64, tile.y + 33, 18, QS_FLAT_PX,
-               0xff000000u | flat_quiet[light]);
-}
 static void quick_page_flat(widget_t *win, canvas_t *canvas) {
     int light = ipod_light();
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), on = flat_on();
+    if (quick_tiles()) {
+        tiles_page(win, canvas, quick.pressed);
+        stock_canvas_set_fill_color(canvas, fill);
+        return;
+    }
     unsigned ground = light && theme()->qs_ground ? theme()->qs_ground : flat_page();
-    int tiles = theme()->qs_tiles;
-    rect_t buttons = { 18, 20, 339, 196 }, row = { 8, QS_ROW_Y - 8, 359, 100 }, bar = qs_bar_card;
+    rect_t buttons = { 18, 20, 339, 196 }, bar = qs_bar_card;
     bar_rect(canvas, RGBA(ground), 0, 0, I(win, W_W), I(win, W_H));
-    round_fill(canvas, tiles ? &row : &buttons, qs_card[light], tiles ? 22 : 26);
+    round_fill(canvas, &buttons, qs_card[light], 26);
     round_fill(canvas, &bar, qs_card[light], 26);
     for (unsigned i = 0; i < sizeof quick_icons / sizeof *quick_icons; ++i) {
         widget_t *icon = widget_lookup(win, quick_icons[i], 1);
@@ -422,16 +373,11 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         unsigned c = lit ? on : qs_rest[light];
         const char *ink = (lit ? bright_tone(c) : light) ? "_l" : "";
         if (icon == quick.pressed) c = mix(c, 0, 1, 6);
-        tk_snprintf(name, sizeof name, FLAT_ART "%s%s", image, ink);
-        if (tiles && i < 2) {
-            quick_tile_flat(win, canvas, icon, label, c, name, lit);
-            continue;
-        }
         rect_t r = { I(icon, W_X), I(icon, W_Y), 54, 54 };
         round_fill(canvas, &r, c, 27);
+        tk_snprintf(name, sizeof name, FLAT_ART "%s%s", image, ink);
         paint_art(win, canvas, name, r.x, r.y);
-        int w = tiles ? QS_ROW_W : QS_FLAT_W;
-        if (label) quick_label_flat(canvas, label, r.x - (w - 54) / 2, r.y + 57, w);
+        if (label) quick_label_flat(canvas, label, r.x - (QS_FLAT_W - 54) / 2, r.y + 57, QS_FLAT_W);
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
@@ -441,6 +387,11 @@ static void quick_scrub_flat(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     void *view = P(w, W_PARENT);
     int ox = -I(view, W_X) - I(w, W_X), oy = -I(view, W_Y) - I(w, W_Y);
+    if (quick_tiles()) {
+        tiles_scrub(w, canvas, ox, oy);
+        stock_canvas_set_fill_color(canvas, fill);
+        return;
+    }
     int min = widget_get_prop_int(w, "min", 0), max = widget_get_prop_int(w, "max", 100);
     int part = QS_BAR_H;
     if (max > min)
@@ -468,11 +419,14 @@ void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max) {
  * one from its line. */
 static void quick_swipe(widget_t *target, event_t *event) {
     int from = I(g_pressdown_y, 0);
-    /* the flat look's from its bar's card, which its slider's touch fills from 233 */
-    if (from < (flat_pages() ? qs_bar_card.y : QS_SWIPE_Y) || from >= QS_SWIPE_STOCK ||
-        from - I(event, EVENT_Y) < SLIDE_PX || I(g_dropdown_menu_state, 0) != 3 ||
-        (quick.slider && quick.slide > 0) || !own_pages() ||
-        tk_strcmp(widget_get_prop_str(target, "name", ""), "statusbar_dialog"))
+    /* the flat look's from its bar's card, which its slider's touch fills from 233; the tiles' from
+     * their sliders */
+    if (from < (quick_tiles()  ? tiles_swipe_y()
+                : flat_pages() ? qs_bar_card.y
+                               : QS_SWIPE_Y) ||
+        from >= QS_SWIPE_STOCK || from - I(event, EVENT_Y) < SLIDE_PX ||
+        I(g_dropdown_menu_state, 0) != 3 || (quick.slider && quick.slide > 0) || tiles_sliding() ||
+        !own_pages() || tk_strcmp(widget_get_prop_str(target, "name", ""), "statusbar_dialog"))
         return;
     I(g_pressdown_y, 0) = QS_SWIPE_STOCK;
 }
@@ -492,6 +446,9 @@ int quick_dispatch(widget_t *target, event_t *event) {
                           type == EVT_POINTER_ABORT))
         quick_press(0);
     if (target && type == EVT_CLICK && widget_get_prop_int(target, QUICK_HOLD, 0) < 0) return STOP;
+    widget_t *top = quick_tiles() ? window_manager_get_top_window(window_manager()) : (void *)0;
+    if (top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog"))
+        tiles_touch(top, event); /* the volume slider's */
     /* Quick Settings' swipe up to close may start on its brightness slider. The slider gets
      * its press only once the touch has moved SLIDE_PX more sideways than up or down, or on a
      * tap's release; a touch that moves up or down first, or while stock slides the pull-down
@@ -506,6 +463,7 @@ int quick_dispatch(widget_t *target, event_t *event) {
     else
         qs = 0;
     if (qs) {
+        if (quick_tiles()) tiles_touched(target);
         quick.slider = target, quick.slide = 0;
         quick.sx = I(event, EVENT_X), quick.sy = I(event, EVENT_Y);
         return 0;
@@ -540,13 +498,15 @@ int quick_dispatch(widget_t *target, event_t *event) {
  * ponytail: the toast is modal, so it takes the wheel and Centre for its 2 s; a floating band kept
  * them live (until 1.8.2) but had no theme's look. */
 int quick_volume(void) {
+    if (quick_tiles()) return 0; /* the wheel moves between the controls (tiles_key) */
     if (!quick.wheel) quick.wheel = 1 + config_value("Q2POD", "QSVOLUME", 2, 0);
     return quick.wheel - 1;
 }
 /* The words for ringnav_keylong's toast; 0 when the hold is not Quick Settings'. */
 const char *quick_wheel_toggle(widget_t *top) {
-    if (!usable() || !top || tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog"))
-        return 0;
+    if (!usable() || !top || quick_tiles() ||
+        tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog"))
+        return 0; /* the tiles' wheel moves between their controls, the volume one of them */
     int volume = !quick_volume();
     quick.wheel = 1 + volume;
     write_int_config(volume, "Q2POD", "QSVOLUME");
@@ -575,6 +535,8 @@ void quick_poll(void) {
     unsigned up[12];
     if (quick_stuck(top))
         ringnav_dispatch(top, pointer_event_init(up, EVT_POINTER_UP_BEFORE - 1, top, 0, 0));
+    if (top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog"))
+        tiles_poll(top);
     /* Return's hold over Quick Settings (compact_now_playing), once the dialog has gone: its own
      * idle closes it, a pass or two on. One still up QS_HOLD_MS later was no hold's to wait for. */
     if (st.qs_hold && (unsigned)time_now_ms() - st.qs_hold >= QS_HOLD_MS) st.qs_hold = 0;

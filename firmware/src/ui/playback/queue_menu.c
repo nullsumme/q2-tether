@@ -18,7 +18,9 @@ static struct {
     void *qm_queue;
     unsigned qm_queue_hash;
     unsigned char qm_classinfo[912];
-    void *qm_songs; /* an album's songs for Add to Playlist's picker, taken as it opens */
+    void *qm_songs;    /* an album's songs for Add to Playlist's picker, taken as it opens */
+    char qm_line[160]; /* a sheet's head (sheet_head): its second line and its cover's key */
+    unsigned qm_cover;
 } qm __attribute__((section(".scratch")));
 
 /* Play/Pause hold queue menu (docs/internals.md). Stock long press fires once per press, so a hold
@@ -481,24 +483,67 @@ static int qm_pick(void *action, event_t *event) {
 #define QM_HEAD 44
 #define QM_ROWS 6
 static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
-/* A sheet theme's (Tether) flat card: from the bottom, SHEET_INSET from the glass's sides and foot,
- * its title SHEET_TITLE_PX; else the flip panel's width, centred under the bar. */
+/* A sheet theme's (Tether, dialog.hold.sheet) flat card: a sheet from the bottom, SHEET_INSET from
+ * the glass's sides and foot, rounded SHEET_R, with a SHEET_PAD foot. Its head, SHEET_HEAD high and
+ * ruled off, holds the item's cover (SHEET_COVER px, SHEET_COVER_X in), its title (15 px, 600) and
+ * a line (12 px, t2: artist · album); SHEET_GAP under it the options, SHEET_ROW rows each led by an
+ * 18 px t2 icon (tools/art.py SHEET_ICONS) at SHEET_ICON_X, their labels (15 px) at SHEET_TEXT_X;
+ * at most SHEET_OPS of them show, then they scroll. The selected row is an s3 card SHEET_SEL_IN
+ * from the sheet's sides, rounded SHEET_SEL_R (hold_sheet_sel). Else the flip panel's width,
+ * centred under the bar. */
 #define SHEET_INSET 8
-#define SHEET_TITLE_PX 17
+#define SHEET_R 16
+#define SHEET_PAD 6
+#define SHEET_HEAD 56
+#define SHEET_COVER 36
+#define SHEET_COVER_X 14
+#define SHEET_GAP 4
+#define SHEET_ROW 40
+#define SHEET_OPS 222
+#define SHEET_SEL_IN 6
+#define SHEET_SEL_R 9
+#define SHEET_ICON_X (SHEET_SEL_IN + 12)
+#define SHEET_TEXT_X (SHEET_ICON_X + 18 + 12)
+#define SHEET_BG 0x1c1c1f /* final: the sheet, its ring and rule (ln), text, the selected row */
+#define SHEET_LN 0x2c2c30
+#define SHEET_T2 0xa1a1a6
+#define SHEET_S3 0x36363b
 static int hold_sheet(void) { return flat_dialogs() && theme()->hold_sheet; }
 static int hold_w(void) { return hold_sheet() ? 375 - 2 * SHEET_INSET : BACK_W; }
+static int hold_row(void) { return hold_sheet() ? SHEET_ROW : theme()->page_row; }
+/* The sheet laid out from the bottom: its head (the title beside the cover, over the line when
+ * there is one; a play mode's choices have neither) and n options under it */
+static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int n) {
+    int w = hold_w(), ops = n * SHEET_ROW < SHEET_OPS ? n * SHEET_ROW : SHEET_OPS,
+        y = 320 - SHEET_INSET - SHEET_PAD - ops - SHEET_GAP - SHEET_HEAD,
+        x = qm.qm_choice ? SHEET_COVER_X : SHEET_COVER_X + SHEET_COVER + 10;
+    widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
+    widget_set_prop_str(dialog, "highlight", "");
+    widget_set_prop_int(dialog, "style:normal:bg_color", 0);
+    widget_set_prop_int(nav, "style:normal:bg_color", 0);
+    widget_move_resize(nav, SHEET_INSET, y, w, SHEET_HEAD);
+    widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
+    widget_move_resize(title, x, *qm.qm_line ? 10 : (SHEET_HEAD - 19) / 2, w - x - 14, 19);
+    panel_font(title, 15, 1);
+    widget_set_prop_int(title, "style:normal:text_color", (int)0xfff5f5f7u);
+    widget_set_prop_int(list, "style:normal:bg_color", 0);
+    widget_move_resize(list, SHEET_INSET, y + SHEET_HEAD + SHEET_GAP, w, ops);
+    widget_set_prop_str(widget_lookup(list, "scroll_view", 1), "self_layout",
+                        "default(x=0,y=0,w=100%,h=100%)");
+}
 static void hold_open(widget_t *dialog, int n) {
     widget_t *nav = widget_lookup(dialog, "view_navbar", 1),
              *list = widget_lookup(dialog, "list_view", 1);
     if (!nav || !list) return;
-    int flat = flat_dialogs(), sheet = hold_sheet(), row = theme()->page_row,
-        foot = flat ? HOLD_FOOT : 0, w = hold_w(), x = sheet ? SHEET_INSET : PANEL_X,
-        fit = sheet ? (320 - BAR_ROWS - 2 * SHEET_INSET - QM_HEAD - foot) / row
-                    : (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
+    if (hold_sheet()) {
+        sheet_open(dialog, nav, list, n);
+        return;
+    }
+    int flat = flat_dialogs(), row = theme()->page_row, foot = flat ? HOLD_FOOT : 0, w = hold_w(),
+        x = PANEL_X, fit = (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
         rows = n < QM_ROWS ? n : QM_ROWS;
     if (rows > fit) rows = fit;
-    int h = QM_HEAD + rows * row + foot,
-        y = sheet ? 320 - SHEET_INSET - h : BAR_ROWS + (320 - BAR_ROWS - h) / 2;
+    int h = QM_HEAD + rows * row + foot, y = BAR_ROWS + (320 - BAR_ROWS - h) / 2;
     widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
     widget_set_prop_str(dialog, "highlight", "");
     widget_set_prop_int(dialog, "style:normal:bg_color", 0);
@@ -507,7 +552,7 @@ static void hold_open(widget_t *dialog, int n) {
     widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
     widget_move_resize(title, 12, (QM_HEAD - 33) / 2, w - 24, 33);
     if (flat) { /* the rows' size and ink: white, which Light Mode turns on the paper */
-        panel_font(title, sheet ? SHEET_TITLE_PX : 25, 1);
+        panel_font(title, 25, 1);
         widget_set_prop_int(title, "style:normal:text_color", (int)0xffffffffu);
     } else {
         panel_font(title, 31, 1);
@@ -518,11 +563,96 @@ static void hold_open(widget_t *dialog, int n) {
     widget_set_prop_str(widget_lookup(list, "scroll_view", 1), "self_layout",
                         "default(x=0,y=0,w=100%,h=100%)");
 }
-/* A row's label as the flip panel's track: the theme's face, left; Light Mode flips its white. */
+/* A row's label as the flip panel's track: the theme's face, left; Light Mode flips its white. A
+ * sheet's after its icon's column, 15 px, regular. */
 static void hold_label(widget_t *item, widget_t *label) {
     widget_set_prop_int(item, "style:normal:bg_color", 0);
+    if (hold_sheet()) {
+        widget_move_resize(label, SHEET_TEXT_X, 0, hold_w() - SHEET_TEXT_X - 12, SHEET_ROW);
+        panel_font(label, 15, 0);
+        return;
+    }
     widget_move_resize(label, 12, 0, hold_w() - 24, theme()->page_row);
     panel_font(label, 25, 1);
+}
+/* A non-empty tag of r, or 0 ("(null)" is stock's "%s" of none) */
+static const char *sheet_tag(void *r, int at) {
+    const char *t = r ? P(r, at) : 0;
+    return t && *t && tk_strcmp(t, "(null)") ? t : 0;
+}
+/* A sheet's head for r: a song's artist and album, an album's artist, as its line; a song's or an
+ * album's cover by its album (else the placeholder) */
+static void sheet_head(void *r, int song) {
+    const char *artist = sheet_tag(r, REC_ARTIST), *album = sheet_tag(r, REC_ALBUM);
+    int albums = song || qm.qm_kind == QM_ALBUM || qm.qm_kind == QM_COVERALBUM;
+    qm.qm_cover = albums && album ? album_key(r) : 0;
+    if (!song) album = 0;
+    if (!albums) artist = 0;
+    tk_snprintf(qm.qm_line, sizeof qm.qm_line, "%s%s%s", artist ? artist : "",
+                artist && album ? " \xc2\xb7 " : "", album ? album : "");
+}
+/* hold_paint's for a sheet (1, else 0): before the dialog's children (over 0) the scrim, the sheet,
+ * its head's rule, the cover and the line; after them (over 1) its 1 px ring */
+int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t *list, int over) {
+    if (!hold_sheet()) return 0;
+    rect_t card = { I(nav, W_X), I(nav, W_Y), I(nav, W_W),
+                    SHEET_HEAD + SHEET_GAP + I(list, W_H) + SHEET_PAD };
+    if (over) {
+        rect_t ring = { card.x - 1, card.y - 1, card.w + 2, card.h + 2 };
+        round_ring(canvas, &ring, SHEET_R + 1, 0xff000000u | SHEET_LN);
+        return 1;
+    }
+    rect_t page = { 0, 0, 375, 320 };
+    fill_box(canvas, &page, 0x99000000u, 0); /* the page dimmed: black at 60% */
+    round_fill(canvas, &card, SHEET_BG, SHEET_R);
+    bar_rect(canvas, RGBA(SHEET_LN), card.x, card.y + SHEET_HEAD - 1, card.w, 1);
+    if (qm.qm_choice) return 1;
+    coverflow_cover_paint(canvas, qm.qm_cover, card.x + SHEET_COVER_X,
+                          card.y + (SHEET_HEAD - SHEET_COVER) / 2, SHEET_COVER, 5, SHEET_BG);
+    unsigned s[160], n = wide_text(s, 160, qm.qm_line);
+    int x = card.x + SHEET_COVER_X + SHEET_COVER + 10, w = card.x + card.w - 14 - x;
+    if (!n) return 1;
+    canvas_set_font(canvas, (const char *)0, 12);
+    while (n > 1 && canvas_measure_text(canvas, s, n) > w) s[--n - 1] = 0x2026;
+    s[n] = 0;
+    rect_t r = { x, card.y + 10 + 19 + 2, (int)(canvas_measure_text(canvas, s, n) + 1.5f), 15 };
+    final_text(canvas, (const char *)0, s, &r, 12, 0xff000000u | SHEET_T2);
+    return 1;
+}
+/* From ringnav_paint_bg: a sheet's row w, its option's icon from its ground; none for a choice or
+ * an option the design draws none for */
+void hold_sheet_row(widget_t *w, canvas_t *canvas) {
+    widget_t *view =
+        st.qm_dialog && hold_sheet() ? widget_lookup(st.qm_dialog, "scroll_view", 1) : (void *)0;
+    if (!w || !view || P(w, W_PARENT) != view || !P(canvas, CANVAS_LCD)) return;
+    static const char *const icons[] = {
+        [QA_NEXT] = "next",
+        [QA_ADD] = "queue",
+        [QA_SHUFFLE] = "shuffle",
+        [QA_FAV] = "heart",
+        [QA_UNFAV] = "heart",
+        [QA_PLAYLIST] = "playlist",
+        [QA_ALBUM] = "album",
+        [QA_ARTIST] = "artist",
+        [QA_ADV_SHUFFLE] = "shuffle",
+        [QA_REPEAT] = "repeat",
+        [QA_RESUME] = "play",
+        [QA_FOLDER] = "folder",
+        [QA_NEW_PLAYLIST] = "playlist",
+    };
+    unsigned act = (unsigned)widget_get_prop_int(w, "_q2_act", 0);
+    if (act >= sizeof icons / sizeof *icons || !icons[act]) return;
+    char name[32];
+    tk_snprintf(name, sizeof name, FLAT_ART "sheet_%s", icons[act]);
+    paint_art(w, canvas, name, SHEET_ICON_X, (I(w, W_H) - 18) / 2);
+}
+/* paint_selection's for w, a sheet's rows: the selected row's card r (the row) as the design's,
+ * its colour; 0 for any other list */
+unsigned hold_sheet_sel(widget_t *w, rect_t *r, int *radius) {
+    if (!st.qm_dialog || !hold_sheet() || !w || window_of(w) != st.qm_dialog) return 0;
+    r->x += SHEET_SEL_IN, r->w -= 2 * SHEET_SEL_IN;
+    *radius = SHEET_SEL_R;
+    return SHEET_S3;
 }
 /* The title loops, as Now Playing's; stock's sortselect title doesn't. Its holds at its start and
  * end are every label's (ringnav_hscroll_start, ringnav_hscroll_lull). */
@@ -578,9 +708,9 @@ static int qm_open(const void *unused) {
                                    : kind == 1 ? repeat[folder]
                                                : groups;
         qm_title(dialog, kind == 0 ? tr("Shuffle") : kind == 1 ? tr("Repeat") : tr("Group by"));
+        *qm.qm_line = 0; /* a sheet's head: the choice's name alone */
         widget_destroy_children(view);
-        int painted = own_hold(), row = painted ? theme()->page_row : QM_ROW,
-            w = painted ? hold_w() : 375;
+        int painted = own_hold(), row = painted ? hold_row() : QM_ROW, w = painted ? hold_w() : 375;
         for (int i = 0; i < count; ++i) {
             widget_t *item = list_item_create(view, 0, i * row, w, row);
             widget_use_style(item, "s_listitem_black");
@@ -611,6 +741,7 @@ static int qm_open(const void *unused) {
                                                  : P(r, REC_NAME);
     if (qm.qm_kind == QM_PLAYLIST && *qm.qm_name) title = qm.qm_name;
     qm_title(dialog, title ? title : "");
+    sheet_head(r, song);
     widget_destroy_children(view);
     /* Songs favourite, as stock's heart, and go to their album and artist; collections shuffle.
      * Go to is left out where its single-instance page is already open, or the album is the page.
@@ -687,7 +818,7 @@ static int qm_open(const void *unused) {
                                         N_("Select Playlists…") };
     char rated[128];
     /* stock sortselect row styles */
-    int painted = own_hold(), pitch = painted ? theme()->page_row : QM_ROW;
+    int painted = own_hold(), pitch = painted ? hold_row() : QM_ROW;
     for (int i = 0; i < n; ++i) {
         widget_t *item = list_item_create(view, 0, i * pitch, painted ? hold_w() : 375, pitch);
         widget_use_style(item, "s_listitem_black");
@@ -707,6 +838,7 @@ static int qm_open(const void *unused) {
                    : acts[i] == QA_PREV_GROUP && playback_option(2) ? tr("Previous Folder")
                                                                     : tr(rows[acts[i] - 1]));
         if (painted) hold_label(item, label);
+        widget_set_prop_int(item, "_q2_act", acts[i]); /* a sheet's icon (hold_sheet_row) */
         widget_on(item, EVT_CLICK, qm_pick, (void *)(long)acts[i]);
     }
     widget_set_prop_int(view, "virtual_h", n * pitch);
