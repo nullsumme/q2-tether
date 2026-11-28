@@ -739,9 +739,9 @@ void ao_uninit(int immed) {
     ((void (*)(int))0x437f4cu)(immed);
 }
 /* Bluetooth's cold route keeps the PCM only with this much of the ring still to play. A kept PCM
- * gets no Drain, so bluealsa's silence fill (src/patches/bluealsa/bt_silence.S) doesn't start: a first write later
- * than the ring sends no packet for the whole stall and the headset's buffer can run dry. With less
- * left, stock's reopen and its Drain run.
+ * gets no Drain, so bluealsa's silence fill (src/patches/bluealsa/bt_silence.S) doesn't start: a
+ * first write later than the ring sends no packet for the whole stall and the headset's buffer can
+ * run dry. With less left, stock's reopen and its Drain run.
  *
  * ponytail: a stall starting after ao_init has no fill, as a late preload already hasn't. A failed
  * status reads as a full ring, leaving it to the ioplug's state. MQA's get_space counts 6 bytes a

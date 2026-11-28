@@ -65,11 +65,13 @@ def platform_header():
     return '\n'.join(lines) + '\n'
 
 
-def stock_header(themes):
+# A fresh Q2 here boots Minimal, upstream q2-pod's, which these tests were written against; a fresh
+# Q2 boots Tether on the device (test/unit/test_build.py test_stock_header_default_theme).
+def stock_header(themes, default='minimal'):
     lines = [f'extern unsigned char fw_ctx_{name}[{size}];' for name, size in CONTEXT.items()]
     ranges = [tools_build.bold_font()[1], tools_build.classic_light_font()[1], tools_build.GLYPH_FALLBACK_MACRO]
     context = {name: f'fw_ctx_{name}' for name in tools_build.CONTEXT_DATA}
-    return '\n'.join(lines) + '\n' + tools_build.stock_header(context, ranges, themes, repo='owner/repo')
+    return '\n'.join(lines) + '\n' + tools_build.stock_header(context, ranges, themes, repo='owner/repo', default=default)
 
 
 def nm(path, *flags):

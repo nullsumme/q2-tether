@@ -2568,12 +2568,11 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     st.sel_home = home && !band;
     /* Light Mode: ink on a coloured bar or card stays white (ringnav_style_color); so does the
      * stops band's, or its sel_text. */
-    st.sel_accent =
-        (painter == SEL_STOPS ||
-         (!neutral(S->tones[0]) && !(S->flags & (SCHEME_CARD | SCHEME_GREY)))) &&
-                !st.sel_home
-            ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
-            : (void *)0;
+    st.sel_accent = (painter == SEL_STOPS ||
+                     (!neutral(S->tones[0]) && !(S->flags & (SCHEME_CARD | SCHEME_GREY)))) &&
+                            !st.sel_home
+                        ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
+                        : (void *)0;
     if (band && (!tile || g_menu.kind == 4)) {
         if (speed) st.sel_accent = speed;
         if (painter == SEL_STOPS) { /* Classic's band: square and full width, the glass clips it */
@@ -2608,7 +2607,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     } else if (home) {
         rect_t dot = { HOME_DOT_X, r.y + (r.h - HOME_DOT) / 2, HOME_DOT, HOME_DOT };
         /* white, or the accent where the selection is a grey card (Tether): the one lit mark */
-        fill_box(canvas, &dot, S->flags & SCHEME_GREY ? RGBA(S->tones[0]) : 0xffffffffu, HOME_DOT / 2);
+        fill_box(canvas, &dot, S->flags & SCHEME_GREY ? RGBA(S->tones[0]) : 0xffffffffu,
+                 HOME_DOT / 2);
     } else { /* Sudo's card: inset from the glass's edges, its corners rounded */
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
         int square = !tile && !corners;      /* Corners: Square, full width */
@@ -4735,7 +4735,9 @@ static int geom_with(const theme_t *T, int setting, int v, int chosen) {
 int theme_geom(const theme_t *T) { return geom_with(T, -1, 0, 0); }
 static void theme_preset(const theme_t *T, int live);
 static void theme_boot(void) {
-    if (theme_fresh) { /* a fresh Q2 takes its default theme as if picked: THEME and presets */
+    /* A fresh Q2 takes its default theme as if picked: THEME and presets. Minimal's presets are
+     * what settings_read reads with no key, so a Minimal default owes nothing. */
+    if (theme_fresh && THEME_DEFAULT) {
         theme_fresh = 0;
         write_int_config(st.theme, "IPOD", "THEME");
         theme_preset(theme(), 1);

@@ -1159,6 +1159,15 @@ def stock_h(dev=0, repo=build.REPO):
     return build.stock_header(context, RANGES, builtins(), dev, repo)
 
 
+def test_stock_header_default_theme():
+    """A fresh Q2 boots Tether; the host tests' stock.h asks for Minimal, upstream's."""
+    from theme import builtins
+    context = {name: '0u' for name in build.CONTEXT_DATA}
+    index = {t['id']: t['index'] for t in builtins()}
+    assert f"#define THEME_DEFAULT {index['tether']}\n" in stock_h()
+    assert f"#define THEME_DEFAULT {index['minimal']}\n" in build.stock_header(context, RANGES, builtins(), default='minimal')
+
+
 @pytest.mark.parametrize('dev,beta,repo,version,tag,flag', [(0, 0, build.REPO, build.VERSION, build.VERSION, '0'),
                                                             (0, 2, build.REPO, f'{build.VERSION} beta 2', build.VERSION, '0'),
                                                             (7, 2, 'someone/q2-fork', f'{build.VERSION} dev 7', '', '1')])
