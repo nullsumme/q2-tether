@@ -64,6 +64,20 @@ int np_fit_due(const void *info) {
     return 0;
 }
 
+/* A format theme's tag after the count: the file's type and the rate the Q2 sends ("  ·  FLAC
+ * 96k"), as far as it knows them; nothing when it knows neither. */
+static void np_format(void *r, char *to, int size) {
+    const char *path = P(r, REC_PATH), *dot = (void *)0; /* now_tag maps only the tags */
+    for (const char *p = path; p && *p; ++p) dot = *p == '.' ? p : *p == '/' ? (void *)0 : dot;
+    char ext[8] = "", rate[16] = "";
+    for (unsigned i = 0; dot && dot[i + 1] && i < sizeof ext - 1; ++i)
+        ext[i] = dot[i + 1] >= 'a' && dot[i + 1] <= 'z' ? (char)(dot[i + 1] - 32) : dot[i + 1];
+    sr_now(1, rate, sizeof rate);
+    *to = 0;
+    if (*ext || *rate)
+        tk_snprintf(to, size, "  \xc2\xb7  %s%s%s", ext, *ext && *rate ? " " : "", rate);
+}
+
 /* Now Playing's "3 of 12", album and remaining time (slider max less value, stock's seconds, so a
  * drag or scrub previews it). Labels are written only when their source changes; 1 when the
  * remaining time was. Classic's times beside the bar refit when the length's class changes: a
@@ -74,13 +88,18 @@ int np_sync(widget_t *top) {
     unsigned at, n;
     void *r = queue_now(&at, &n);
     const char *album = now_tag(r, REC_ALBUM);
-    char s[48] = "";
+    char s[64] = "", tag[32] = "";
+    if (r && theme()->np_format) np_format(r, tag, sizeof tag);
     unsigned pos[2] = { at, n };
-    unsigned h = hash_bytes(fnv(FNV_SEED, (const unsigned char *)album), (const unsigned char *)pos,
-                            sizeof pos);
+    unsigned h =
+        hash_bytes(fnv(fnv(FNV_SEED, (const unsigned char *)album), (const unsigned char *)tag),
+                   (const unsigned char *)pos, sizeof pos);
     if (h != st.np_hash) {
         st.np_hash = h;
-        if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), at + 1, n);
+        if (r) {
+            int k = tk_snprintf(s, sizeof s, tr("%d of %d"), at + 1, n);
+            if (k > 0 && k < (int)sizeof s) tk_snprintf(s + k, (int)sizeof s - k, "%s", tag);
+        }
         widget_set_text_utf8(st.np_pos, s);
         widget_set_text_utf8(st.np_album, album ? album : "");
         st.np_off = 0;
