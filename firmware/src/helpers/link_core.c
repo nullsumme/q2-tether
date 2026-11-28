@@ -661,3 +661,30 @@ void clients_write(const clients_t *cs, jw_t *w) {
     }
     jw_raw(w, "]\n");
 }
+
+/* ---- the managed list ---- */
+
+unsigned link_hash(const char *path) {
+    unsigned h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)path; *p; ++p)
+        h = (h ^ (*p >= 'A' && *p <= 'Z' ? *p + 32u : *p)) * 16777619u;
+    return h;
+}
+
+static void sift(unsigned *a, unsigned i, unsigned n) {
+    for (unsigned c; (c = 2 * i + 1) < n; i = c) {
+        if (c + 1 < n && a[c + 1] > a[c]) ++c;
+        if (a[i] >= a[c]) return;
+        unsigned t = a[i];
+        a[i] = a[c], a[c] = t;
+    }
+}
+
+void u32_sort(unsigned *a, unsigned n) {
+    for (unsigned i = n / 2; i-- > 0;) sift(a, i, n);
+    for (unsigned end = n; end > 1;) {
+        unsigned t = a[0];
+        a[0] = a[--end], a[end] = t;
+        sift(a, 0, end);
+    }
+}

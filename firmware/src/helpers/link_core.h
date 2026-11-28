@@ -143,4 +143,10 @@ void clients_write(const clients_t *cs, jw_t *w);
  * character's start, into out (CLIENT_NAME_MAX + 1) */
 void link_name(const char *s, char *out);
 
+/* The managed list demo reads (link_ui.c link_hash, the same function): FNV-1a 32 over a card path,
+ * ASCII folded to lower case, as FAT folds it */
+unsigned link_hash(const char *path);
+/* n numbers sorted ascending (heapsort: no recursion, no allocation) */
+void u32_sort(unsigned *a, unsigned n);
+
 #endif

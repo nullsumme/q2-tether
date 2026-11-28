@@ -6,7 +6,8 @@
  * battery and the player in UI_FILE, which demo writes. It ends by itself IDLE_S after the last
  * request. One process, one request at a time: a request's body is read before the next is
  * looked at, from at most CONNS connections.
- * usage: q2link [--name NAME] [--firmware TEXT] [--port N] [--discovery N] */
+ * usage: q2link [--name NAME] [--firmware TEXT] [--port N] [--discovery N]
+ *        q2link --card (the card back: its USB sync's commit and journal ack taken, link_ui.c) */
 #ifndef CARD
 #define CARD "/mnt/mmc"
 #endif
@@ -22,6 +23,14 @@
 #ifndef UI_FILE
 #define UI_FILE "/tmp/q2link.ui"
 #endif
+#ifndef COMMIT_FILE
+#define COMMIT_FILE DATA "/commit" /* a commit for demo (link_ui.c), kept over a restart */
+#endif
+#ifndef COMMIT_WAIT_S
+#define COMMIT_WAIT_S 20 /* a commit's answer waits this long for demo */
+#endif
+#define COMMIT_DONE COMMIT_FILE ".done"
+#define BUSY_RETRY "Retry-After: 30\r\n"
 #ifndef IDLE_S
 #define IDLE_S 300
 #endif
@@ -171,6 +180,14 @@ static long long mono(void) {
 #define MANIFEST TETHER "/manifest.json"
 #define CLIENTS DATA "/clients.json"
 #define DEVICE_ID DATA "/device_id"
+#define USB_COMMIT TETHER "/commit.json"
+#define USB_ACK TETHER "/journal-ack.json" /* a USB sync's journal ack */
+#define MANAGED DATA "/managed"            /* the manifest's link_hash()es, sorted, for demo */
+#define REMOVING DATA "/removing"       /* demo's remove requests (link_journal.c): link_hash()es */
+#define JOURNAL DATA "/journal"         /* demo's events, a JSON object a line (link_ui.c) */
+#define JOURNAL_ACK DATA "/journal-ack" /* the last seq a desktop acknowledged */
+#define JOURNAL_MAX (4u << 20)
+#define JOURNAL_PAGE 1000 /* events an answer gives at most */
 
 typedef struct {
     int fd;
@@ -338,10 +355,47 @@ static void mf_stamp(void) {
     if (stat_of(MANIFEST, &mode, &L.mf_mtime)) L.mf_mtime = -1;
 }
 
+/* MANAGED written from the manifest in memory */
+static void managed_write(void) {
+    unsigned *h = malloc((L.mf.n + 1) * sizeof *h);
+    if (!h) return;
+    for (unsigned i = 0; i < L.mf.n; ++i) h[i] = link_hash(L.mf.f[i].path);
+    u32_sort(h, L.mf.n);
+    mkdir(DATA, 0700);
+    int fd = open64(MANAGED ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int ok = fd >= 0 && !write_all(fd, h, L.mf.n * sizeof *h) && !fsync(fd);
+    if (fd >= 0) close(fd);
+    if (!ok || rename(MANAGED ".tmp", MANAGED)) unlink(MANAGED ".tmp");
+    /* remove requests for files no longer managed (removed at a sync) go */
+    unsigned req[512] = { 0 }, k = 0;
+    char raw[sizeof req + 1];
+    long n = read_file(REMOVING, raw, sizeof raw);
+    if (n > 0) memcpy(req, raw, (unsigned)n);
+    for (long i = 0; i < n / 4; ++i) {
+        unsigned lo = 0, hi = L.mf.n;
+        while (lo < hi) {
+            unsigned mid = lo + (hi - lo) / 2;
+            if (h[mid] < req[i])
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo < L.mf.n && h[lo] == req[i]) req[k++] = req[i];
+    }
+    if (n > 0 && k * 4 != (unsigned)n) {
+        fd = open64(REMOVING ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        ok = fd >= 0 && !write_all(fd, req, k * 4) && !fsync(fd);
+        if (fd >= 0) close(fd);
+        if (!ok || rename(REMOVING ".tmp", REMOVING)) unlink(REMOVING ".tmp");
+    }
+    free(h);
+}
+
 static int mf_save(void) {
     mkdir(TETHER, 0777);
     int r = save_json(MANIFEST, mf_fill, 0);
     mf_stamp();
+    managed_write();
     return r;
 }
 
@@ -358,10 +412,13 @@ static void mf_load(void) {
     if (L.mf_loaded && mtime == L.mf_mtime) return;
     char *buf = malloc(16u << 20);
     long n = buf ? read_file(MANIFEST, buf, 16u << 20) : -1;
-    u64 generation = L.mf.generation;
-    if (n < 0 || mf_parse(&L.mf, buf, (unsigned)n)) { /* unreadable: kept as it was in memory */
-        L.mf.generation = generation;
-    }
+    manifest_t m = { 0 };
+    if (n >= 0 && !mf_parse(&m, buf, (unsigned)n)) { /* unreadable: kept as it was in memory */
+        mf_free(&L.mf);
+        L.mf = m;
+        managed_write();
+    } else
+        mf_free(&m);
     free(buf);
     L.mf_loaded = 1;
     L.mf_mtime = mtime;
@@ -766,6 +823,8 @@ static void call_pair_finish(conn_t *c, req_t *r, unsigned n) {
     reply(c, r, 200, out);
 }
 
+static u64 journal_last(void);
+
 static void call_status(conn_t *c, req_t *r) {
     char ui[512], buf[1024];
     if (read_file(UI_FILE, ui, sizeof ui) < 0) ui[0] = 0;
@@ -796,7 +855,9 @@ static void call_status(conn_t *c, req_t *r) {
     jw_i64(&w, left < 0 ? 0 : left);
     jw_raw(&w, "}, \"manifest_generation\": ");
     jw_u64(&w, L.mf.generation);
-    jw_raw(&w, ", \"journal_last\": 0}");
+    jw_raw(&w, ", \"journal_last\": ");
+    jw_u64(&w, journal_last());
+    jw_raw(&w, "}");
     reply(c, r, 200, buf);
 }
 
@@ -1089,6 +1150,205 @@ static void call_file_drop(conn_t *c, req_t *r) {
     reply(c, r, 200, out);
 }
 
+/* A commit's added and removed paths in its n bytes of JSON written to fd as COMMIT_FILE lines
+ * ("+/mnt/mmc/<path>" added, "-/mnt/mmc/<path>" removed), or only checked when fd is -1: 0, -1 for
+ * a path that isn't one, -2 for a failed write */
+static int commit_paths(const char *json, unsigned n, int fd) {
+    static const char *const keys[] = { "added", "removed" };
+    char path[PATH_MAX_BYTES + 1], line[PATH_MAX_BYTES + sizeof CARD + 4];
+    if (!json_skip(json, json + n, 0)) return -1;
+    for (int k = 0; k < 2; ++k) {
+        const char *v, *ve, *a, *ae;
+        json_iter_t it;
+        if (!json_get(json, json + n, keys[k], &v, &ve)) continue;
+        if (!json_iter_begin(&it, v, ve)) return -1;
+        while (json_iter_next(&it, &a, &ae)) {
+            int pn = json_string(a, ae, path, sizeof path);
+            if (pn < 0 || !link_path_ok(path, (unsigned)pn, 0)) return -1;
+            int ln = snprintf(line, sizeof line, "%c%s/%s\n", k ? '-' : '+', CARD, path);
+            if (fd >= 0 && write_all(fd, line, (unsigned)ln)) return -2;
+        }
+        if (!it.p) return -1;
+    }
+    return 0;
+}
+
+/* A commit for demo, in COMMIT_FILE under a new seq: the lines of one demo hasn't taken yet (its
+ * seq not in COMMIT_DONE), then this one's. The seq, 0 when it can't be written or (*bad) a path
+ * isn't one. */
+static u64 commit_write(const char *json, unsigned n, int *bad) {
+    *bad = commit_paths(json, n, -1) < 0;
+    if (*bad) return 0;
+    char done[32], first[32], head[32];
+    u64 seq = (u64)time(0) * 1000, last = 0, taken = 0;
+    if (read_file(COMMIT_DONE, done, sizeof done) < 0 || !link_u64(done, &taken)) taken = 0;
+    int old = open64(COMMIT_FILE, O_RDONLY),
+        fd = open64(COMMIT_FILE ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int got = old < 0 ? 0 : read(old, first, sizeof first - 1);
+    first[got > 0 ? got : 0] = 0;
+    char *nl = strchr(first, '\n');
+    if (nl) *nl = 0;
+    int pending = nl && link_u64(first, &last) && last != taken;
+    if (last >= seq) seq = last + 1;
+    int ok = fd >= 0;
+    snprintf(head, sizeof head, "%llu\n", seq);
+    if (ok) ok = !write_all(fd, head, strlen(head));
+    if (ok && pending) {
+        long long at = (long long)(nl - first) + 1;
+        ok = lseek64(old, at, 0) == at;
+        for (int r; ok && (r = read(old, scratch, sizeof scratch)) > 0;)
+            ok = !write_all(fd, scratch, (unsigned)r);
+    }
+    if (old >= 0) close(old);
+    if (ok) ok = !commit_paths(json, n, fd) && !fsync(fd);
+    if (fd >= 0) close(fd);
+    if (!ok || rename(COMMIT_FILE ".tmp", COMMIT_FILE)) {
+        unlink(COMMIT_FILE ".tmp");
+        return 0;
+    }
+    return seq;
+}
+
+/* demo's answer to commit seq: whether COMMIT_DONE holds it */
+static int commit_done(u64 seq) {
+    char done[32];
+    u64 v;
+    return read_file(COMMIT_DONE, done, sizeof done) > 0 && link_u64(done, &v) && v == seq;
+}
+
+static void call_commit(conn_t *c, req_t *r, unsigned n) {
+    char ui[512];
+    if (!need_card(c, r)) return;
+    if (read_file(UI_FILE, ui, sizeof ui) < 0) ui[0] = 0;
+    if (ui_value(ui, "busy") > 0) {
+        fail_with(c, r, 409, "busy", "The Q2's library is being updated.", 0, BUSY_RETRY);
+        return;
+    }
+    int bad;
+    u64 seq = commit_write(body, n, &bad);
+    if (!seq) {
+        if (bad)
+            fail(c, r, 400, "bad_path", "added and removed are lists of card paths.");
+        else
+            fail(c, r, 503, "card_missing", "The commit can't be written.");
+        return;
+    }
+    L.sync_until = 0, L.item = L.of = L.received = 0;
+    state_write();
+    for (int i = 0; i < COMMIT_WAIT_S * 4 && !commit_done(seq); ++i) poll(0, 0, 250);
+    reply(c, r, commit_done(seq) ? 200 : 202,
+          commit_done(seq) ? "{\"library\": \"updated\"}" : "{\"library\": \"pending\"}");
+}
+
+/* The acknowledged seq: JOURNAL_ACK's, 0 for none */
+static u64 journal_acked(void) {
+    char t[32];
+    u64 v;
+    return read_file(JOURNAL_ACK, t, sizeof t) > 0 && link_u64(t, &v) ? v : 0;
+}
+
+static void journal_ack(u64 upto) {
+    char t[32];
+    if (upto <= journal_acked()) return;
+    mkdir(DATA, 0700);
+    int fd = open64(JOURNAL_ACK ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    snprintf(t, sizeof t, "%llu", upto);
+    int ok = fd >= 0 && !write_all(fd, t, strlen(t)) && !fsync(fd);
+    if (fd >= 0) close(fd);
+    if (!ok || rename(JOURNAL_ACK ".tmp", JOURNAL_ACK)) unlink(JOURNAL_ACK ".tmp");
+}
+
+/* q2link --card, when the card comes back (boot, USB storage's end): a USB sync's commit.json
+ * handed to demo as a commit and deleted, its journal-ack.json taken, and MANAGED written from the
+ * manifest it may have changed */
+static int card_back(void) {
+    long n = read_file(USB_COMMIT, body, sizeof body);
+    int bad = 0;
+    if (n >= 0 && (commit_write(body, (unsigned)n, &bad) || bad))
+        unlink(USB_COMMIT); /* a bad one never applies: not left to be tried at every mount */
+    const char *v, *ve;
+    u64 acked;
+    n = read_file(USB_ACK, body, sizeof body);
+    if (n > 0 && json_get(body, body + n, "acked", &v, &ve) && json_u64(v, ve, &acked))
+        journal_ack(acked);
+    if (!access(MANIFEST, F_OK)) mf_load();
+    return 0;
+}
+
+/* The journal's n bytes of text (a NUL put at each line's end): the events past seq after, at
+ * most JOURNAL_PAGE and what fits, into w when given; its last seq into *last */
+static void journal_read(char *text, unsigned n, u64 after, jw_t *w, u64 *last) {
+    unsigned given = 0;
+    *last = 0;
+    for (char *p = text, *end; p < text + n; p = end + 1) {
+        end = strchr(p, '\n');
+        if (!end) end = text + n;
+        *end = 0;
+        const char *v, *ve;
+        u64 seq;
+        if (!json_skip(p, end, 0) || !json_get(p, end, "seq", &v, &ve) || !json_u64(v, ve, &seq))
+            continue;
+        if (seq > *last) *last = seq;
+        if (!w || seq <= after || given >= JOURNAL_PAGE ||
+            w->n + (unsigned)(end - p) + 64 >= w->cap)
+            continue;
+        jw_raw(w, given++ ? ",\n " : "\n ");
+        jw_raw(w, p);
+    }
+}
+
+static char *journal_text(long *n) {
+    char *text = malloc(JOURNAL_MAX + 1);
+    *n = text ? read_file(JOURNAL, text, JOURNAL_MAX + 1) : -1;
+    if (*n < 0) *n = 0;
+    return text;
+}
+
+static u64 journal_last(void) {
+    long n;
+    char *text = journal_text(&n);
+    u64 last = 0;
+    if (text) journal_read(text, (unsigned)n, 0, 0, &last);
+    free(text);
+    return last;
+}
+
+static void call_journal(conn_t *c, req_t *r) {
+    char want[32];
+    u64 after = 0, last, acked = journal_acked();
+    if (link_query(r->query, "after", want, sizeof want) >= 0 && !link_u64(want, &after)) {
+        fail(c, r, 400, "bad_request", "after is a number.");
+        return;
+    }
+    long n;
+    char *text = journal_text(&n), *out = malloc(1u << 19);
+    if (!text || !out) {
+        free(text), free(out);
+        fail(c, r, 500, "internal", "No memory.");
+        return;
+    }
+    jw_t w;
+    jw_init(&w, out, 1u << 19);
+    jw_raw(&w, "{\"events\": [");
+    journal_read(text, (unsigned)n, after > acked ? after : acked, &w, &last);
+    jw_raw(&w, "], \"last\": ");
+    jw_u64(&w, last);
+    jw_raw(&w, "}");
+    reply(c, r, 200, out);
+    free(text), free(out);
+}
+
+static void call_journal_ack(conn_t *c, req_t *r, unsigned n) {
+    const char *v, *ve;
+    u64 upto;
+    if (!json_get(body, body + n, "upto", &v, &ve) || !json_u64(v, ve, &upto)) {
+        fail(c, r, 400, "bad_request", "upto is needed.");
+        return;
+    }
+    journal_ack(upto);
+    reply(c, r, 200, "{}");
+}
+
 /* One request, its head in h: answered (or the connection marked broken) */
 static void handle(conn_t *c, req_t *r) {
     const char *m = r->method, *p = r->path;
@@ -1110,9 +1370,11 @@ static void handle(conn_t *c, req_t *r) {
         return;
     }
     static const char up[] = "/v1/uploads/";
-    int known = (get && (!strcmp(p, "/v1/status") || !strcmp(p, "/v1/manifest"))) ||
+    int known = (get && (!strcmp(p, "/v1/status") || !strcmp(p, "/v1/manifest") ||
+                         !strcmp(p, "/v1/journal"))) ||
+                (post && !strcmp(p, "/v1/journal/ack")) ||
                 (del && (!strcmp(p, "/v1/pair") || !strcmp(p, "/v1/files"))) ||
-                (post && !strcmp(p, "/v1/uploads")) ||
+                (post && (!strcmp(p, "/v1/uploads") || !strcmp(p, "/v1/commit"))) ||
                 ((put || del) && !strncmp(p, up, sizeof up - 1));
     if (!known) {
         fail(c, r, 404, "not_found", "No such call.");
@@ -1135,6 +1397,12 @@ static void handle(conn_t *c, req_t *r) {
         reply(c, r, 200, "{}");
     } else if (!strcmp(p, "/v1/files"))
         call_file_drop(c, r);
+    else if (!strcmp(p, "/v1/commit"))
+        call_commit(c, r, n);
+    else if (!strcmp(p, "/v1/journal"))
+        call_journal(c, r);
+    else if (!strcmp(p, "/v1/journal/ack"))
+        call_journal_ack(c, r, n);
     else if (post)
         call_upload_start(c, r, n);
     else
@@ -1281,6 +1549,7 @@ static void args(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--card")) return card_back();
     args(argc, argv);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_term);

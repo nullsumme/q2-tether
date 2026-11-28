@@ -209,6 +209,23 @@ def core_checks(tmp):
     name = ctypes.create_string_buffer(65)
     lib.link_name('a\x01b\nc\xc3'.encode('latin-1') + b'd', name)
     assert name.value == b'abcd'
+    lib.link_hash.restype = ctypes.c_uint
+    for p in ['Music/A/b.flac', 'Music/Sigur Rós/x', '']:
+        assert lib.link_hash(p.encode()) == link_hash(p) == link_hash(p.upper().replace('Ó', 'ó')), p
+    import random
+    for n in [0, 1, 2, 7, 100, 1000]:
+        values = [random.getrandbits(32) for _ in range(n)] + [5, 5]
+        arr = (ctypes.c_uint * len(values))(*values)
+        lib.u32_sort(arr, len(values))
+        assert list(arr) == sorted(values)
+
+
+def link_hash(path):
+    """link.c's and link_journal.c's: FNV-1a 32 over the path, ASCII folded to lower case"""
+    h = 2166136261
+    for b in path.encode():
+        h = ((h ^ (b + 32 if 65 <= b <= 90 else b)) * 16777619) & 0xffffffff
+    return h
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -226,10 +243,12 @@ class Server:
         self.tmp, self.card, self.data = tmp, tmp/'card', tmp/'data'
         self.card.mkdir()
         self.mounts, self.state, self.ui = tmp/'mounts', tmp/'q2link.state', tmp/'q2link.ui'
+        self.commit, self.done = tmp/'q2link.commit', tmp/'q2link.commit.done'
         self.mount(True)
         self.exe = tmp/'q2link'
         subprocess.run(['cc', *FLAGS, f'-DCARD="{self.card}"', f'-DDATA="{self.data}"', f'-DMOUNTS="{self.mounts}"',
                         f'-DSTATE_FILE="{self.state}"', f'-DUI_FILE="{self.ui}"', f'-DIDLE_S={IDLE_S}', f'-DPAIR_S={PAIR_S}',
+                        f'-DCOMMIT_FILE="{self.commit}"', '-DCOMMIT_WAIT_S=1',
                         str(ROOT/'src/helpers/link.c'), *map(str, CORE), '-o', str(self.exe)], check=True)
         self.port, self.disc = free_port(), free_port(socket.SOCK_DGRAM)
         self.proc = None
@@ -500,7 +519,7 @@ def link_checks(tmp):
     assert link.call('GET', '/v1/manifest')[1]['error'] == 'card_missing'
     assert link.call('POST', '/v1/uploads', start)[1]['error'] == 'card_missing'
     assert link.call('GET', '/v1/status')[1]['card'] == {'present': False, 'total': 0, 'free': 0, 'managed': 0}
-    usb = {'v': 1, 'device_id': device, 'generation': 50, 'files': [
+    usb = usb_manifest = {'v': 1, 'device_id': device, 'generation': 50, 'files': [
         {'path': 'Music/U/u.flac', 'size': 7, 'sha256': 'b' * 64, 'kind': 'music', 'added': 1}]}
     (srv.card/'.tether/manifest.json').write_text(json.dumps(usb))
     os.utime(srv.card/'.tether/manifest.json', (time.time() + 5,) * 2)
@@ -508,6 +527,11 @@ def link_checks(tmp):
     st = link.call('GET', '/v1/status')[1]
     assert st['manifest_generation'] == 50 and st['card']['managed'] == 7
     assert json.loads(link.request('GET', '/v1/manifest')[2]) == usb
+    (srv.card/'.tether/manifest.json').write_text('{"files": [')  # unreadable: the one in memory stays
+    os.utime(srv.card/'.tether/manifest.json', (time.time() + 10,) * 2)
+    assert link.call('GET', '/v1/status')[1]['card']['managed'] == 7
+    (srv.card/'.tether/manifest.json').write_text(json.dumps(usb))
+    os.utime(srv.card/'.tether/manifest.json', (time.time() + 15,) * 2)
 
     # malformed requests, sizes, unknown calls, too many connections
     assert raw(port, b'nonsense\r\n\r\n').startswith(b'HTTP/1.1 400')
@@ -533,6 +557,66 @@ def link_checks(tmp):
         except ConnectionResetError: answered.append(False)
         s.close()
     assert answered == [False, True, True, True, True], answered
+
+    # commits: refused while a scan runs, and for a path that isn't one; one demo doesn't take in time is pending,
+    # and the next keeps its lines under a new seq; one demo answers is updated
+    srv.ui.write_text('battery=50\nbusy=1\n')
+    status, headers, data = link.request('POST', '/v1/commit', {'added': ['Music/A/a.mp3']})
+    assert status == 409 and json.loads(data)['error'] == 'busy' and headers['Retry-After'] == '30'
+    srv.ui.write_text('battery=50\nbusy=0\n')
+    for bad in [{'added': ['Music/../a']}, {'removed': 'Music/a'}, {'added': [3]}, {'added': ['Music/a'], 'removed': ['x']}]:
+        assert link.call('POST', '/v1/commit', bad)[1]['error'] == 'bad_path', bad
+    assert not srv.commit.exists()
+    assert link.call('POST', '/v1/commit', {'added': ['Music/A/a.mp3', 'Music/A/b.mp3'], 'removed': ['Music/Old/x.flac']}) == (202, {'library': 'pending'})
+    first = srv.commit.read_text().splitlines()
+    assert first[1:] == [f'+{srv.card}/Music/A/a.mp3', f'+{srv.card}/Music/A/b.mp3', f'-{srv.card}/Music/Old/x.flac']
+    def answer(seq_after):  # demo: the seq it took into .done, once it is there
+        for _ in range(40):
+            lines = srv.commit.read_text().splitlines() if srv.commit.exists() else []
+            if lines and int(lines[0]) > seq_after:
+                srv.done.write_text(lines[0])
+                return
+            time.sleep(0.05)
+    import threading
+    t = threading.Thread(target=answer, args=(int(first[0]),))
+    t.start()
+    assert link.call('POST', '/v1/commit', {'added': ['Podcasts/S/1.mp3']}) == (200, {'library': 'updated'})
+    t.join()
+    second = srv.commit.read_text().splitlines()
+    assert int(second[0]) > int(first[0]) and second[1:] == first[1:] + [f'+{srv.card}/Podcasts/S/1.mp3']
+    t = threading.Thread(target=answer, args=(int(second[0]),))
+    t.start()
+    assert link.call('POST', '/v1/commit', {'removed': ['Music/B/b.mp3']})[0] == 200  # the last one taken: not kept
+    t.join()
+    assert srv.commit.read_text().splitlines()[1:] == [f'-{srv.card}/Music/B/b.mp3']
+    # the card back from USB storage: its commit.json handed over and deleted (a bad one deleted too), its
+    # journal-ack.json taken, the managed list written from its manifest
+    usb = srv.card/'.tether/commit.json'
+    usb.write_text(json.dumps({'added': ['Music/U/u.flac'], 'removed': []}))
+    (srv.card/'.tether/journal-ack.json').write_text('{"acked": 3}')
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0 and not usb.exists()
+    assert srv.commit.read_text().splitlines()[1:] == [f'+{srv.card}/Music/U/u.flac']
+    assert (srv.data/'journal-ack').read_text() == '3'
+    usb.write_text('{"added": ["../x"]}')
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0 and not usb.exists()
+    managed = srv.data/'managed'
+    want = sorted(link_hash(f['path']) for f in usb_manifest['files'])
+    assert list(memoryview(managed.read_bytes()).cast('I')) == want
+
+    # the journal: what demo wrote, past an after and the acknowledged ones; an ack; the status's last
+    events = [{'seq': i, 'at': 1764330000 + i, 'type': 'played', 'path': f'Music/U/{i}.flac'} for i in range(1, 8)]
+    (srv.data/'journal').write_text(''.join(json.dumps(e) + '\n' for e in events) + 'garbage\n{"seq": "x"}\n')
+    assert link.call('GET', '/v1/journal') == (200, {'events': events[3:], 'last': 7})
+    assert link.call('GET', '/v1/journal?after=5') == (200, {'events': events[5:], 'last': 7})
+    assert link.call('GET', '/v1/journal?after=x')[1]['error'] == 'bad_request'
+    assert link.call('POST', '/v1/journal/ack', {'upto': 6}) == (200, {})
+    assert link.call('POST', '/v1/journal/ack', {'upto': 2}) == (200, {}) and (srv.data/'journal-ack').read_text() == '6'
+    assert link.call('POST', '/v1/journal/ack', {})[1]['error'] == 'bad_request'
+    assert link.call('GET', '/v1/journal') == (200, {'events': events[6:], 'last': 7})
+    assert link.call('GET', '/v1/status')[1]['journal_last'] == 7
+    (srv.data/'journal').write_text(''.join(json.dumps({**events[0], 'seq': i}) + '\n' for i in range(1, 1500)))
+    page = link.call('GET', '/v1/journal')[1]
+    assert len(page['events']) == 1000 and page['events'][0]['seq'] == 7 and page['last'] == 1499
 
     # forget, then the idle-off
     assert link.call('DELETE', '/v1/pair') == (200, {})
