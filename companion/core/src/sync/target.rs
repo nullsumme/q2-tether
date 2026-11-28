@@ -77,7 +77,15 @@ impl Target for WifiTarget {
         let mut out: Vec<JournalEvent> = vec![];
         let mut from = after;
         loop {
-            let page = self.client.journal(from).await?;
+            let page = match self.client.journal(from).await {
+                Ok(p) => p,
+                // A helper without a journal yet (firmware in development): nothing happened, as far as we know.
+                Err(DeviceError::Remote { code: ErrorCode::NotFound, .. }) if out.is_empty() => {
+                    tracing::warn!("the Q2 has no journal call; skipping it");
+                    return Ok(vec![]);
+                }
+                Err(e) => return Err(e.into()),
+            };
             let Some(last) = page.events.iter().map(|e| e.seq).max().filter(|s| *s > from) else { break };
             out.extend(page.events.into_iter().filter(|e| e.seq > from));
             from = last;

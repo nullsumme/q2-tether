@@ -24,7 +24,8 @@ pub struct Hello {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Status {
-    pub battery: u8,
+    /// Percent; `null` when the Q2 can't tell.
+    pub battery: Option<u8>,
     pub charging: bool,
     pub card: CardStatus,
     pub playing: bool,

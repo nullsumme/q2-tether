@@ -170,7 +170,7 @@ type PodcastRefresh = {
 
 // ---- Devices
 type Status = {
-  battery: number; charging: boolean;
+  battery: number | null; charging: boolean;
   card: { present: boolean; total: number; free: number; managed: number };  // the storage bar
   playing: boolean; link: { via: string; idle_off_in: number | null };
   manifest_generation: number; journal_last: number;
