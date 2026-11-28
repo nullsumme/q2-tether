@@ -47,7 +47,10 @@ class Home(C.Structure):
                 *((k, C.c_void_p) for k in 'row row_image row_label svc'.split()), ('svc_name', C.c_char * 72),
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
-                ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int)]
+                ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
+                ('newest', C.c_uint * 4), ('got_newest', C.c_uint * 4), ('have', C.c_uint),
+                *((k, C.c_int) for k in 'got_new shows bar'.split()), *((k, C.c_void_p) for k in 'card_now card_lib'.split()),
+                *((k, C.c_uint) for k in 'now_key lib_key now_ground'.split()), ('card_url', C.c_char * 520)]
 
 
 class Row(C.Structure):
