@@ -77,7 +77,7 @@ deque_assign deque_destroy deque_size deque_at window_create widget_factory
 widget_factory_create_widget image_create hscroll_label_create set_hscroll_label_attribute
 slide_menu_set_value slide_menu_item_width list_view_create scroll_view_create list_item_create image_set_draw_type
 image_base_set_image widget_load_image widget_unload_image widget_set_name widget_use_style
-widget_set_text_utf8 widget_restack widget_animator_prop_create widget_animator_prop_set_params widget_animator_start widget_set_visible widget_get_prop_int widget_set_prop_int
+widget_set_text_utf8 widget_get_text_utf8 widget_restack widget_animator_prop_create widget_animator_prop_set_params widget_animator_start widget_set_visible widget_get_prop_int widget_set_prop_int
 widget_get_prop_str widget_on widget_destroy_children widget_invalidate_force
 widget_count_children widget_get_child widget_lookup widget_lookup_by_type widget_move_resize widget_resize widget_get_canvas widget_get_visible
 canvas_get_clip_rect canvas_set_clip_rect widget_set_sensitive widget_get_type tk_strcmp widget_animator_destroy
@@ -252,6 +252,7 @@ unsigned wide_text(unsigned *to, unsigned room, const char *s) { /* lyrics.c's, 
 }
 int widget_use_style(void *x, const char *s) { return 0; }
 int widget_set_text_utf8(void *x, const char *s) { if (s) snprintf(W(x)->text, 160, "%s", s); return 0; } /* stock: NULL keeps the text */
+int widget_get_text_utf8(void *x, char *s, unsigned n) { snprintf(s, n, "%s", W(x)->text); return 0; }
 int widget_restack(void *x, unsigned i) { return 0; }
 void *widget_animator_prop_create(void *x, unsigned d, unsigned l, int e, const char *p) { return 0; }
 int widget_animator_prop_set_params(void *a, double f, double t) { return 0; }
