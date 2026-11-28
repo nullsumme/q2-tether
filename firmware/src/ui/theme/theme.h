@@ -240,6 +240,11 @@ typedef struct {
     unsigned char pane_card; /* Split's pane a card previewing the row (coverflow.c home_card) */
     unsigned char home_shortcut_up; /* the Shortcut's row right after the Library's */
     unsigned char home_no_folder;   /* Folder's row off Home */
+    unsigned char sel_inset_y;      /* a list row's selection card: px in from its top and bottom */
+    unsigned char sel_radius;       /* ... and its corners' radius; 0: as round as the row allows */
+    unsigned char chevron_flat;     /* stock's `>` a 7 x 12 line in t3 (list_head.c) */
+    unsigned char lib_tiles;        /* the Library's icons tiles, counts after names (home.c) */
+    unsigned char art_every; /* list.art's columns on a row of the pitch too (compact_row_layout) */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

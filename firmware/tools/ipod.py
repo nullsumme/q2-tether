@@ -92,6 +92,7 @@ class Geometry:
     search_meta_y: int = 41
     search_meta_h: int = 16
     toolbar: int = 1  # 0: the toolbars of TOOLBAR_SWITCHES and STOCK_ROWS hide and the bar holds the title, as on NAVBAR_ONLY pages
+    head: int = 0  # a list page's header under the bar this high (navigation.c list_head): its list starts under it, and a toolbar shown takes its height; 0: none
 
 
 SET0 = Geometry()
@@ -199,7 +200,7 @@ def with_geometry(g):
         NP_TIME_X=max(MARGIN, corner_x(g.bar + NP_TIMES_Y + 1, 14)))
 
 
-GEOM_VALS = ('bar', 'set_row', 'set_icon', 'batt_w', 'batt_h', 'text_x', 'lib_art', 'list_end', 'action_row', 'stream_row', 'stock_row', 'toolbar')  # Geometry fields the payload reads at run time (themes.inc geom_vals), not immediates
+GEOM_VALS = ('bar', 'set_row', 'set_icon', 'batt_w', 'batt_h', 'text_x', 'lib_art', 'list_end', 'action_row', 'stream_row', 'stock_row', 'toolbar', 'head')  # Geometry fields the payload reads at run time (themes.inc geom_vals), not immediates
 
 
 def immediate_values(g=SET0):
@@ -1151,6 +1152,32 @@ def songs_action_row(root, g):
             n[1][1] = g.action_row
 
 
+# A toolbar's children the header draws instead (list_head.c): the title and the back mark.
+HEAD_DRAWS = ('scrlabel_title', 'img_return')
+
+
+def head_toolbar(root, g):
+    """A page that keeps stock's toolbar under a set with a header (g.head): the toolbar the header's height, its title and
+    back mark hidden as the header draws them, its buttons kept; what was under it moved up and the lists to the bottom.
+    A toolbar whose title stock makes as the page opens (Lock Screen's, the Sleep Timer's, Go to's) stays stock's, its page
+    as it was: the header would sit under that title. So does Playlists', whose buttons playlists.c fills in."""
+    nav = next(n for n in root[3] if n[2].get('name') == 'view_navbar')
+    if not g.head or not any(n[2].get('name') == 'scrlabel_title' for n in nav[3]):
+        return
+    nav[1][3] = g.head
+    for n in nav[3]:
+        if n[2].get('name') in HEAD_DRAWS:
+            n[2]['visible'] = 'false'
+        n[1][1], n[1][3] = 0, min(n[1][3], g.head)
+    for n in root[3]:
+        box = n[1]
+        if n is not nav and box[1] >= 50:
+            low = n[0] in ('list_view', 'table_view') and box[1] + box[3] >= 260  # a list to stock's end, nothing under it
+            box[1] -= 50 - g.head
+            if low:
+                box[3] = 320 - g.bar - box[1]
+
+
 def patch_asset(path, data, g=SET0):  # pragma: no mutate block
     geo = with_geometry(g)
     pitch, body, inset = page_rows(g, PAGE_KIND.get(path, 'text'))
@@ -1191,8 +1218,9 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
     playlist = path == 'localmusic/playlist_page.bin' and g.toolbar  # keeps stock's toolbar, under it
     if path in TOOLBAR_SWITCHES and not plain:
         slider_plain(path, root)
+        head_toolbar(root, g)
         return encode(root)
-    if stock and not plain:  # the rows alone, under the toolbar; the lists keep their boxes
+    if stock and not plain:  # the rows alone, under the toolbar; the lists keep their boxes, but for a header's
         def table_rows(n):
             for prop in ('row_height', 'default_item_height'):
                 if n[2].get(prop) == '78':
@@ -1200,6 +1228,7 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
             for child in n[3]:
                 table_rows(child)
         table_rows(root)
+        head_toolbar(root, g)
         return encode(root)
     if not playlist:
         nav[0][2]['visible'] = 'false'
@@ -1221,15 +1250,15 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
         elif kind in ('list_view', 'table_view', 'tab_control'):
             check(box[1] in (50, 100), f'{path}: unexpected list position')
             if not playlist:
-                box[1] -= 50
+                box[1] -= 50 - g.head  # under the header, if the set has one
             box[3] = geo.BOTTOM - box[1]
         elif props.get('name') == 'view_navbar_allplay':
             check(box == [0, 50, 375, 50], f'{path}: unexpected action bar')
-            box[1] = 0
+            box[1] = g.head
         elif kind == 'list_item':  # playlist editing actions
             box[1] = (10 if g.toolbar else 0) + ((box[1] - 60) // 78) * pitch  # playlists.c ringnav_playlistsmore
         elif props.get('name') == 'view':  # allmusic's stock empty-state panel
-            box[1] -= 50
+            box[1] -= 50 - g.head
         elif path in NAVBAR_ONLY:  # settings panels and notes keep their size; text ends clear of a top corner
             check(box[1] >= 50, f'{path}: unexpected content under the toolbar')
             box[1] -= 50 - (g.set_row if path == SLEEP_TIMER and plain else 0)  # under the row its switch moves to
@@ -1275,10 +1304,10 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
         if path == ARTIST_PAGE:
             if kind == 'pages':
                 check(props.get('self_layout') == 'default(x=0,y=40,w=100%,h=170)', 'Unexpected tabs layout')
-                props['self_layout'] = f'default(x=0,y=40,w=100%,h={geo.BOTTOM - 40})'
-                box[3] = geo.BOTTOM - 40
+                props['self_layout'] = f'default(x=0,y=40,w=100%,h={geo.BOTTOM - g.head - 40})'
+                box[3] = geo.BOTTOM - g.head - 40
             if props.get('name') == 'list_view_album':
-                box[3] = geo.BOTTOM - 40
+                box[3] = geo.BOTTOM - g.head - 40
         for child in children:
             rows(child, in_row)
     rows(root)

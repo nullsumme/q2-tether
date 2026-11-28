@@ -3,22 +3,24 @@
      72 px ones; covers are 40 px. Its own pages and prompts are the flat look's, as Modern's. One accent, tangerine,
      marks what is new, playing or in progress. -->
 <theme format="1" id="tether" name="Tether" index="4" extends="minimal">
-  <!-- The tether set: a 24 px bar over a 296 px window. Plain rows are
+  <!-- The tether set: a 24 px bar over a 296 px window, and every list page a 36 px header under it (navigation.c
+       list_head): its page's title, a back mark, and where the selection is. Plain rows are
        52 px with a 48 px body: stock's 24 px title box at 4, its 16 px second line at 28. Album rows are 56 px with a
-       40 px cover inset 6; the Library's own rows are 56 px, as stock's icons are 52 px discs drawn 1:1. Songs are two lines at 52 px.
-       Settings lists hold five 52 px rows from 8 px under the bar with 36 px icons; stock's own list pages (Update
-       Library, More, Queue, Go to) take 52 px rows with their 20 px title centred, where stock's are 78 px. -->
+       40 px cover inset 6; the Library's own rows are 52 px, their icons 32 px tiles (list.library.tiles). Songs are two lines at 52 px.
+       Settings lists hold five 52 px rows under the header with 36 px icons; stock's own list pages (Update
+       Library, More, Queue, Go to) take 52 px rows with their 20 px title centred, where stock's are 78 px, and their
+       toolbar is the header's height, drawn as the header. Text leading a row starts 16 px in, as a cover or tile does. -->
   <geometry name="tether" bar="24" pitch="52" body="48" art="40" art_inset="6" art_pitch="56" art_body="52"
-            text_art="40" text_art_inset="4" lib_pitch="56" lib_body="52" lib_art="52" lib_inset="0"
+            text_art="40" text_art_inset="4" lib_pitch="52" lib_body="52" lib_art="52" lib_inset="0"
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
             song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="40"
-            set_row="52" set_top="8" set_rows="5" set_icon="36" stream_row="52"
-            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20"/>
+            set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
+            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="16"/>
   <geometry set="tether"/>
   <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
   <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
        playing or in progress, not where the wheel is -->
-  <colorScheme grey="1" fill="#2c2c30"/>
+  <colorScheme grey="1" fill="#26262a"/>
   <colorScheme name="crimson" raw_red="1"/>
   <colorScheme name="ivory" card="1"/>
   <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
@@ -36,7 +38,20 @@
   <!-- A card theme (Q2 Theme Studio) restyles the ipod set alone, so it leaves this one's colours be -->
   <view name="card"><element name="theme" colors="0"/></view>
   <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
-  <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/></view>
+  <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/>
+    <!-- the card 6 px in from the sides and 2 px from the row's top and bottom, radius 10; titles 16 px, second lines
+         13 px; a quiet 7 x 12 `>`; a 3 px thumb at the right under the header, clear of the
+         glass's lower corner -->
+    <element name="selection" inset_y="2" radius="10"/>
+    <element name="row" title_px="16" meta_px="13" text_end="336" tall_px="16"/>
+    <!-- a cover 16 px in, its text 12 px after it, both lines ending 12 px before the `>`, on every row with one -->
+    <element name="art" x="16" text_x="68" text_end="336" every="1"/>
+    <element name="chevron" flat="1"/>
+    <element name="scrollbar" w="3" right="2" top="60" bottom="260" min="18" light.thumb="#6e6e73" dark.thumb="#6e6e73"/>
+    <!-- the Library's icons 32 px tiles in a colour per row, a white line drawing on each, its counts after the names -->
+    <element name="library" tiles="1"/>
+  </view>
+  <view name="settings"><element name="rows" top="36"/></view>
   <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper) inset from the panel's edges, the
        Library's four newest covers, Now Playing's cover and song, the other rows an icon tile, name and line.
        The Shortcut's row (Podcasts) follows the Library's; Folder's is off Home -->

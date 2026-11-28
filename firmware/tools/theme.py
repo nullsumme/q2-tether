@@ -171,6 +171,11 @@ SCHEMA = {k.path: k for k in (
     key('home.pane.card', 'pane_card', 'bool'),  # Split's pane a card that previews the selected row (coverflow.c home_card)
     key('home.shortcut.after_library', 'home_shortcut_up', 'bool'),  # the Shortcut's row after the Library's (coverflow_home_layout)
     key('home.folder.hidden', 'home_no_folder', 'bool'),  # Folder's row off Home
+    key('list.selection.inset_y', 'sel_inset_y', 'int', 8),  # the card's px in from a list row's top and bottom
+    key('list.selection.radius', 'sel_radius', 'int', 40),  # ... and its corners' radius; 0: as round as the row allows
+    key('list.chevron.flat', 'chevron_flat', 'bool'),  # stock's `>` a 7 x 12 line in t3 (list_head.c flat_chevron)
+    key('list.library.tiles', 'lib_tiles', 'bool'),
+    key('list.art.every', 'art_every', 'bool'),  # list.art's columns on a row of the set's pitch too, not only a taller one  # the Library's icons small tiles, its counts after the names (home.c library_look)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -375,6 +380,7 @@ GEOM_RANGES = {
     'search_meta_y': (0, lambda g: g.search_body - g.search_meta_h),
     'search_meta_h': (16, lambda g: g.search_body),
     'toolbar': (0, 1),
+    'head': (0, 40),  # a short header at most under the bar
 }
 THEME_GEOM_OFF = 4  # offsetof(theme_t, geom), right after name so no field moves it; asserted in navigation.c; test/patch.py pokes it
 THEME_MOTION_OFF = 8  # offsetof(theme_t, motion), right after geom; asserted in navigation.c; test/patch.py pokes it

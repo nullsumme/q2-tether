@@ -3253,3 +3253,82 @@ def test_the_first_reachable_list_is_repainted_once(fw, world, st):
     paint_bg(fw, bar, Canvas(fw))
     paint_bg(fw, bar, Canvas(fw))
     assert world.invalid.count((rows, None)) == 1
+
+
+# Tether's list header (list_head.c, geometry head): under the bar, the page's title, its back mark and, past five rows, where
+# the selection is; on the window's ground where the toolbar hides, on the toolbar where stock keeps it.
+TETHER = '4'
+HEAD = 36
+
+
+def head_page(fw, st, world, t=TETHER, toolbar=0, list_y=HEAD):
+    theme(fw, t)
+    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    win = world.window('albuminfo_page')
+    nav = world.add(win, 'view_navbar', box=(0, 0, 375, HEAD if toolbar else 50))
+    world[nav].visible = toolbar
+    world.add(nav, 'scrlabel_title', 'hscroll_label', box=(70, 0, 276, 50), text='Blue Train')
+    lst = world.add(win, 'list_view', 'list_view', box=(0, list_y, 375, 296 - list_y))
+    view = world.add(lst, 'scroll_view', 'scroll_view', box=(0, 0, 375, 600), _ringnav_index=2, _ringnav_count=12)
+    return win, nav, view
+
+
+def head(fw, w):
+    canvas = Canvas(fw)
+    fw.fn('list_head', None, C.c_void_p, C.c_void_p)(w, canvas.p)
+    return canvas
+
+
+def test_a_list_page_s_header_names_it_and_says_where_the_selection_is(fw, st, world):
+    win, nav, view = head_page(fw, st, world)
+    fw.fn('list_head_moved', None, C.c_void_p)(view)
+    (fn, _, ms), = world.timers
+    assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(win, (0, 0, 375, HEAD))]  # after the paint
+    canvas = head(fw, win)
+    assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('Blue Train', (56, 0, 263, HEAD), rgba(0xf5f5f7)),
+                                                          ('3/12', (375 - 14 - 41, 0, 41, HEAD), rgba(0x6e6e73))]
+    assert [f for _, _, _, f in canvas.texts] == [('bold', 16), (None, 12)]
+    assert canvas.art('flat_head_back') or 'flat_head_back' in canvas.loaded.values()
+    fw.fn('list_head_moved', None, C.c_void_p)(view)
+    assert len(world.timers) == 1  # the same place: nothing to draw again
+
+
+def test_a_header_shows_no_position_for_five_rows_and_cuts_a_long_title(fw, st, world):
+    win, nav, view = head_page(fw, st, world)
+    world[view].props['_ringnav_count'] = 5
+    world[world.find(nav, 'scrlabel_title')].text = 'x' * 40
+    fw.fn('list_head_moved', None, C.c_void_p)(view)
+    (text, r, _, _), = head(fw, win).texts
+    assert len(text) * 10 <= 263 and text.endswith('…') and r == (56, 0, 263, HEAD)
+
+
+def test_a_kept_toolbar_draws_the_header_and_its_window_none(fw, st, world):
+    win, nav, view = head_page(fw, st, world, toolbar=1)
+    assert head(fw, win).texts == []
+    assert [t for t, *_ in head(fw, nav).texts] == ['Blue Train']
+
+
+@pytest.mark.parametrize('t, list_y', [(MINIMAL, HEAD), (TETHER, 0)])
+def test_no_header_without_the_set_s_or_over_a_page_s_own_top(fw, st, world, t, list_y):
+    win, nav, view = head_page(fw, st, world, t=t, list_y=list_y)
+    canvas = head(fw, win)
+    assert canvas.texts == [] and canvas.fills == [] and canvas.rounded == []
+
+
+@pytest.mark.parametrize('number, flat', [(TETHER, 1), (MODERN, 0)])
+def test_tether_s_list_into_is_a_small_quiet_line(fw, bitmaps, number, flat):
+    theme(fw, number)
+    rows = fill(50, 50, CLEAR)
+    for y in range(16, 34):
+        rows[y][25] = WHITE  # stock's `>`, as a stroke
+    bm = bitmaps(fw, rows, flags=OPAQUE)
+    image_add(fw, b'list_into', bm)
+    inked = {(x, y): p for y, row in enumerate(bm.rows()) for x, p in enumerate(row) if p[3]}
+    if not flat:
+        assert (0x6e, 0x6e, 0x73) not in {p[:3] for p in inked.values()}
+        return
+    assert {p[:3] for p in inked.values()} == {(0x6e, 0x6e, 0x73)} and max(p[3] for p in inked.values()) == 255
+    xs, ys = {x for x, _ in inked}, {y for _, y in inked}
+    assert (min(xs), max(xs), min(ys), max(ys)) == (21, 28, 19, 30)  # 7 x 12 in the middle, the stroke's edges soft
+    assert inked[(21, 19)][3] > 0 and (28, 19) not in inked and inked.get((27, 25), (0,) * 4)[3] > 0  # its point at the right
+    assert not bm.flags & OPAQUE and bm.padding() == {b'\x5a' * 8}

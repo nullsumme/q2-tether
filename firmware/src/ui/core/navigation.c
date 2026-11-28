@@ -1743,6 +1743,8 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
             canvas_draw_icon(
                 canvas, lit && i == st.sel_row ? white : bitmap,
                 box ? r.x + box + (int)(lit && i == st.sel_row ? white : bitmap)[0] / 2
+                : T->chevron_flat && !home
+                    ? r.x + r.w - FLAT_CHEVRON_END
                     : r.x + r.w - CHEVRON_W + (int)bitmap[0] / 2 +
                           (home ? (ipod_home() == 1 ? HOME_FULL_CHEVRON_SHIFT : HOME_CHEVRON_SHIFT)
                                 : 0),
@@ -2619,11 +2621,21 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         fill_box(canvas, &dot, S->flags & SCHEME_GREY ? RGBA(S->tones[0]) : 0xffffffffu,
                  HOME_DOT / 2);
     } else { /* Sudo's card: inset from the glass's edges, its corners rounded */
+        const theme_t *T = theme();
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
         int square = !tile && !corners;      /* Corners: Square, full width */
-        int in = grid ? TILE_INSET : square ? 0 : SEL_INSET, vertical = grid ? TILE_INSET : 0;
+        int in = grid     ? TILE_INSET
+                 : square ? 0
+                          : SEL_INSET,
+            vertical = grid   ? TILE_INSET
+                       : tile ? 0
+                              : T->sel_inset_y; /* a theme's row inset */
         rect_t card = { r.x + in, r.y + vertical, r.w - 2 * in, r.h - 2 * vertical };
-        int radius = !corners ? 0 : tile ? SEL_RADIUS : pill_radius(g_menu.at[i], card.h, in);
+        int radius = !corners ? 0
+                     : tile   ? SEL_RADIUS
+                     : T->sel_radius && 2 * T->sel_radius <= card.h
+                         ? T->sel_radius
+                         : pill_radius(g_menu.at[i], card.h, in);
         fill_box(canvas, &card,
                  RGBA(S->flags & (SCHEME_CARD | SCHEME_GREY) ? S->fill : S->tones[0]), radius);
     }
@@ -2640,6 +2652,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     st.sel_w = w;
     st.sel_row = i;
     st.sel_y = r.y + r.h / 2;
+    list_head_moved(w);
     if (g_menu.at[i] != st.marq_row || g_menu.id[i] != st.marq_id) {
         st.marq_row = g_menu.at[i];
         st.marq_id = g_menu.id[i];
@@ -5496,6 +5509,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         search_x(w, canvas);
     else if (!pressed_pill(w, canvas))
         result = stock_paint_bg_trampoline(w, canvas);
+    list_head(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {
@@ -5839,6 +5853,8 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         }
     }
     if (format < 4 && name && ipod_square_art()) square_disc(name, bitmap, at[format]);
+    if (format < 4 && name && T->chevron_flat && !tk_strcmp(name, "list_into"))
+        flat_chevron(bitmap, at[format]);
     const char *s = name;
     int dark = s && tk_str_start_with(s, CONFIRM_IMAGE);
     int control = s && tk_str_start_with(s, DROPDOWN_IMAGE) && !tk_str_start_with(s, DROPDOWN_SUN);
@@ -6793,8 +6809,8 @@ static int compact_row_layout(void *layout, widget_t *row) {
     }
     unsigned count = widget_count_children(row);
     const theme_t *T = theme();
-    int tall = T->art_x && I(row, W_H) > geom(G_PITCH), plain = two_lines(row), choice = 0,
-        fixed = 0; /* the text's box ends at a theme's column */
+    int tall = T->art_x && (I(row, W_H) > geom(G_PITCH) || T->art_every), plain = two_lines(row),
+        choice = 0, fixed = 0; /* the text's box ends at a theme's column */
     /* Names differ (view_info, viewinfo_N, ...); all seven constructors put the title
      * first, either directly in the row or one level inside its text container. */
     for (unsigned i = 0; i < count && !text; ++i) {
@@ -6896,6 +6912,12 @@ static int compact_row_layout(void *layout, widget_t *row) {
         widget_move_resize(text, tx, I(text, W_Y),
                            fixed ? I(text, W_W) : I(text, W_W) - (tx - I(text, W_X)), I(text, W_H));
     }
+    /* the flat `>` (list.chevron.flat): stock's list_into, laid out last, where every list's is */
+    widget_t *into = count ? widget_get_child(row, count - 1) : (void *)0;
+    if (T->chevron_flat && into && widget_get_visible(into) &&
+        !tk_strcmp(widget_get_prop_str(into, "image", ""), "list_into"))
+        widget_move_resize(into, 375 - FLAT_CHEVRON_END - I(into, W_W) / 2 - I(row, W_X),
+                           I(into, W_Y), I(into, W_W), I(into, W_H));
     return ret;
 }
 
@@ -7075,6 +7097,13 @@ static void set_row(widget_t *item) {
         for (unsigned j = 0; j < n; ++j)
             set_child(widget_get_child(b, j), row_w, row_h,
                       row_w - SET_EDGE - 50 - SET_STOCK_X - trail);
+        /* the flat `>` (list.chevron.flat) where every list's is */
+        for (unsigned j = 0; theme()->chevron_flat && j < n; ++j) {
+            widget_t *c = widget_get_child(b, j);
+            if (!tk_strcmp(widget_get_prop_str(c, "image", ""), "list_into"))
+                widget_move_resize(c, row_w - FLAT_CHEVRON_END - I(c, W_W) / 2, I(c, W_Y),
+                                   I(c, W_W), I(c, W_H));
+        }
         /* a marked row's text ends before the chevron's box, as row_into's; stock's box has no x */
         int chevron_x = theme()->chevron_x;
         if (chevron_x && into_mark(item))

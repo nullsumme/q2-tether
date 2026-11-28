@@ -680,6 +680,14 @@ int told_once(const char *src, const char *seen, const char *tmp);
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);
 
+/* list_head.c: a list page's header under the bar (geometry head), from the window's or its
+ * toolbar's ground (ringnav_paint_bg); its position follows the selection painted in a surface
+ * (paint_selection); the flat `>` (list.chevron.flat), stock's list_into redrawn as it loads */
+void list_head(widget_t *w, canvas_t *canvas);
+void list_head_moved(widget_t *w);
+void flat_chevron(void *bitmap, const unsigned char *at);
+#define FLAT_CHEVRON_END 23 /* the flat `>`'s middle, px in from a list row's right end */
+
 /* window_split.c: a theme's anim="split", given to stock's window animator factory (motion_hint) */
 void window_split_register(void);
 
