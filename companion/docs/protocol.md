@@ -41,7 +41,8 @@ rename).
 
 ### Paths
 
-A path is relative to the card's root, `/` separated, UTF-8 (NFC), and must:
+A path is relative to the card's root, `/` separated, UTF-8 (NFC; the Q2 checks it is well-formed UTF-8, not that it
+is NFC), and must:
 
 - start with `Music/`, `Podcasts/` or `_explaylist_data/`;
 - have no empty, `.` or `..` segment, no segment starting with `.`, no backslash, no NUL;
@@ -72,7 +73,10 @@ response that is not a file has a JSON body; errors are `{"error": "<code>", "me
 status codes: `400 bad_request|bad_path|bad_range`, `401 unpaired|bad_signature|stale`, `403 not_managed`,
 `404 not_found`, `409 conflict|busy`, `413 too_large`, `422 hash_mismatch`, `423 pairing_locked`,
 `507 no_space`, `503 card_missing|shutting_down`. `Connection: keep-alive` is supported; the Q2 serves one request at
-a time per connection and at most 4 connections.
+a time (all connections share one) and keeps at most 4 connections: a fifth takes the place of the one used longest
+ago, so a client reopens a kept-alive connection the Q2 closed. Limits: a request head 8 KB, a JSON body 1 MB, an
+upload's request 64 MB (`413 too_large`); no chunked bodies (`Content-Length` is needed). Calls that need the card
+answer `503 card_missing` while it is out or in USB mode.
 
 ## Security
 
@@ -83,11 +87,13 @@ two pairing calls is signed with a secret only the paired desktop and the Q2 hol
 
 1. `POST /v1/pair/start` `{"client_id": "<uuid>", "client_name": "Sönke's MacBook"}` → `200 {"pairing": "<id>",
    "expires_in": 120}`. The Q2 shows a six-digit code and the client's name on its screen ("Pair with Sönke's
-   MacBook? 482 913") until paired, cancelled on the Q2 (Return) or expired.
+   MacBook? 482 913") until paired, cancelled on the Q2 (Return) or expired. A new `pair/start` replaces a pairing
+   still waiting.
 2. The user types the code into the desktop.
 3. `POST /v1/pair/finish` `{"pairing": "<id>", "client_id": "<uuid>", "code": "482913"}` → `200 {"device_id":
    "…", "token": "<64 hex: 32 random bytes>"}`. A wrong code is `401 bad_code`; after 5 wrong codes the pairing is
-   dropped (`423 pairing_locked`) and a new one must start.
+   dropped (`423 pairing_locked`) and a new one must start. A pairing that expired, was cancelled or replaced, or
+   another client's, is `404 not_found`.
 
 The Q2 keeps paired clients in `/mnt/data/tether/clients.json` (`[{"client_id", "name", "token", "seq",
 "paired_at"}]`, at most 8: the oldest goes). "Forget" on either side removes it (`DELETE /v1/pair`, signed).
@@ -102,7 +108,11 @@ Headers on every other request:
   client can resume after a crash);
 - `X-Tether-Sig: <hex>` = `HMAC-SHA256(token, METHOD "\n" PATH_AND_QUERY "\n" SEQ "\n" BODY_SHA256_HEX)`, where
   `BODY_SHA256_HEX` is the SHA-256 of the request body (of the empty string for none). For a file upload the body
-  hash is the hash of the bytes in this request.
+  hash is the hash of the bytes in this request. The HMAC key is the token as text (its 64 hex characters' bytes, not
+  the 32 bytes they spell); `PATH_AND_QUERY` is the request line's target exactly as sent (percent-escapes and all);
+  `SEQ` is the header's decimal text; the hex is lowercase (the Q2 takes either case).
+- `GET /v1/hello` may carry these headers: `paired` is then true for a valid signature (the seq isn't required to be
+  new there).
 
 ## Calls
 
@@ -135,10 +145,17 @@ Uploads are resumable and land only when their hash matches.
 1. `POST /v1/uploads` `{"path": "Music/…/01 Lantern.m4a", "size": 31457280, "sha256": "9f86d0…", "kind": "music"}`
    → `200 {"upload": "<sha256>", "offset": 0}`. If a part for that hash exists, `offset` is how much of it the Q2 has.
    Refused: `507 no_space` (size more than free space less 64 MB), `409 conflict` (the path exists and is not
-   managed: the desktop must pick another path), `400 bad_path`.
+   managed: the desktop must pick another path; FAT's case folding counts), `400 bad_path`. An optional
+   `"progress": {"item": 3, "of": 12}` (this file's place in the sync, the sync's file count) is what the Q2 shows
+   ("Syncing · 3 of 12"); without it the Q2 counts the files it received. The Q2 remembers the last 8 uploads
+   started; a `PUT` for another (the helper restarted since) is `404 not_found`, and the desktop starts it again.
 2. `PUT /v1/uploads/<sha256>` with `Content-Range: bytes <offset>-<end>/<size>` and the bytes. The Q2 appends to
    `.tether/incoming/<sha256>.part` and fsyncs every 4 MB and at the end of the request. A range not starting at the
    part's length is `400 bad_range` with `{"offset": <part length>}`. Chunks may be any size; the desktop sends 8 MB.
+   A request that leaves the part short of `size` answers `200 {"offset": <part length>}`. A broken connection
+   keeps the bytes that arrived; a body whose signature is wrong is cut off the part again.
+   When `offset` is already `size` (an earlier request ended after the last byte, or the file is empty), the
+   desktop finishes it with an empty `PUT` carrying `Content-Range: bytes */<size>`.
 3. When the part reaches `size`, the Q2 hashes it. A mismatch deletes the part: `422 hash_mismatch`. A match moves it
    to its path (creating folders; replacing a managed file at that path), adds it to the manifest and answers
    `201 {"path": "…", "generation": 43}`.
@@ -157,14 +174,19 @@ too. `403 not_managed` for a file the desktop didn't place. Answers `200 {"gener
 ```
 Tells the Q2 that a batch is complete: it adds the added files to its Library and drops the removed ones, without a
 full scan, then answers `200 {"library": "updated"}`. The desktop calls it once at the end of a sync. A commit while
-the Q2's Library is busy (a scan running) is `409 busy`; retry after `Retry-After` seconds.
+the Q2's Library is busy (a scan running) is `409 busy`; retry after `Retry-After` seconds. The Q2 changes its
+Library only while nothing plays and no Library page is open, so when it couldn't within 20 s it answers
+`202 {"library": "pending"}` and applies the commit (kept over a restart, joined with any later one) as soon as it
+can: the desktop treats that as done. A path that isn't one is `400 bad_path` and nothing is kept. On the Q2 an
+added file's folder is scanned (stock's folder scan, which stops playback); playlists are not imported.
 
 ### Journal (signed)
 
 What happened on the Q2 since the desktop last looked. Events have increasing `seq` numbers; the Q2 keeps them until
 the desktop acknowledges them (and at most 10,000: the oldest go).
 
-`GET /v1/journal?after=<seq>` →
+`GET /v1/journal?after=<seq>` (events past `after` and past the acknowledged ones, at most 1,000; `last` is the
+newest seq the Q2 has, so a desktop whose last event is older asks again after it) →
 
 ```json
 {"events": [
@@ -182,10 +204,14 @@ the desktop acknowledges them (and at most 10,000: the oldest go).
 - `favourite`: a heart turned on or off.
 - `remove_request`, `keep_request`: the Q2's options sheet asked for an item (a file, or a folder ending in `/`) to
   leave at the next sync, or to stay after all. Only managed items offer them.
-- `plays`: play counts since the last report, for the desktop's own counts.
+- `plays`: play counts since the last report, for the desktop's own counts (the Q2 reports each listen, `count` 1).
 
-`POST /v1/journal/ack` `{"upto": 123}` lets the Q2 forget events up to that seq. The Q2 also mirrors unacknowledged
-events into `.tether/journal.jsonl` on the card, so a USB sync can read them.
+Events are only for managed files (the manifest's), as the Q2 last listed it (at an upload, a delete, a link start
+and the card's return from USB storage).
+
+`POST /v1/journal/ack` `{"upto": 123}` lets the Q2 forget events up to that seq (`200 {}`; a lower `upto` than one
+given before changes nothing). The Q2 also mirrors unacknowledged events into `.tether/journal.jsonl` on the card,
+so a USB sync can read them.
 
 ### `DELETE /v1/pair` (signed)
 
@@ -212,7 +238,9 @@ same rules:
 - it reads `.tether/journal.jsonl` and, after taking the events, writes `{"acked": <seq>}` to
   `.tether/journal-ack.json`;
 - instead of `POST /v1/commit`, it writes `.tether/commit.json` (`{"added": [...], "removed": [...]}`). When the
-  drive is ejected the Q2 applies it as a commit and deletes the file.
+  drive is ejected the Q2 applies it as a commit and deletes the file (one that isn't valid is deleted unapplied).
+  If a `commit.json` is already there (the Q2 hasn't seen the card since), the desktop merges its lists into it.
+  On the card's return the Q2 also takes `journal-ack.json` (it leaves the file) and reads the manifest again.
 
 ## Versioning
 
