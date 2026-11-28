@@ -74,7 +74,9 @@ async fn against_a_real_link() {
     lib.set_on_device(Item::Playlist(p), false).unwrap();
     let report = sync(&mut wifi, &cx, SyncOptions::default()).await.unwrap();
     assert_eq!(report.removed.len(), 4, "{report:?}");
-    assert!(client.manifest(None).await.unwrap().unwrap().files.is_empty());
+    // A Q2's card may hold other managed files (an earlier sync's): only this test's are gone.
+    let left = client.manifest(None).await.unwrap().unwrap().files;
+    assert!(left.iter().all(|f| !report.removed.contains(&f.path)), "{left:?}");
 
     match client.journal(0).await {
         Ok(page) => println!("journal: {page:?}"),
