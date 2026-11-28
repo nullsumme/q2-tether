@@ -83,6 +83,21 @@ paired Q2.
 | `devices_sync` | `target: TargetRef, options?: SyncOptions` | `SyncReport`; emits `sync:progress`. Without `options` removes happen unless `ask_before_removing` |
 | `devices_sync_cancel` | `device_id` | `boolean` (false: no sync running) |
 
+### Firmware
+
+Installing a firmware (`docs/protocol.md`, Firmware). Only a Q2 whose `Hello.features` has `"firmware"` installs
+from here; any Q2 takes one over USB.
+
+| Command | Args | Returns |
+|---|---|---|
+| `firmware_check` | `path` | `FirmwareFile` (an `update.tar`, checked: its four members, model `Shanling Q2`, both MD5s, a five-character version); rejects with the reason in plain words |
+| `firmware_install` | `device_id, path` | `InstallReport`; emits `firmware:progress`. Checks the file, refuses the installed version and a low battery (under 16 %, not charging), uploads it, asks the Q2, waits for the OK on its screen (polling every 2 s, up to 10 min), then for the Q2 to answer again after the flash (its address or discovery, up to 20 min). Rejects with the reason in plain words (`cancelled` after `firmware_install_cancel`) |
+| `firmware_install_cancel` | `device_id` | `boolean` (false: none running); stops the upload, or the waiting: the Q2 then still asks, or still flashes |
+| `firmware_copy_to_card` | `root, path` | `FirmwareFile`; the same checks, then `update.tar` at the root of the card mounted at `root` (temp name, synced, renamed); emits `firmware:progress` (`copying`). The user then ejects the card and picks System Update → TF card update on the Q2 |
+
+A firmware install or card copy and a sync of the same Q2 exclude each other; the background loop leaves a Q2 alone
+while a firmware install runs on it.
+
 ### Pickers
 
 | Command | Args | Returns |
@@ -130,6 +145,7 @@ plan → the user confirms → `devices_sync({target, options: {apply_removes: t
 | `podcasts:download` | `{episode_id: number, done: number, total: number \| null}` | during `podcasts_download` |
 | `sync:progress` | `SyncProgress` | during any sync (also automatic ones) |
 | `devices:status` | `{device_id: string, online: boolean, status: Status \| null}` | the background check, once a minute per paired Q2 |
+| `firmware:progress` | `FirmwareProgress` | during `firmware_install` and `firmware_copy_to_card` |
 | `player:state` | `PlayerState` | on every change, and four times a second while playing |
 
 The background loop also syncs a paired Q2 that answers while charging when `sync_while_charging` is on (removes
@@ -218,7 +234,13 @@ type DeviceView = {
   seen_at: number | null; synced_at: number | null; active: boolean; syncing: boolean;
 };
 type Found = { device_id: string; name: string; host: string; tether: number };
-type Hello = { tether: number; device_id: string; name: string; model: string; firmware: string; paired: boolean };
+type Hello = {
+  tether: number; device_id: string; name: string; model: string;
+  firmware: string;             // "Tether 1.9.5 dev 44"
+  version?: string | null;      // the updater identity, "V044i"; missing on an older Q2
+  features?: string[];          // ["firmware"] when it installs firmware from here
+  paired: boolean;
+};
 type PairingStarted = { host: string; device_id: string; name: string; expires_in: number; client_name: string };
 type UsbCard = { root: string; device_id: string };
 type LogEntry = {
@@ -277,6 +299,27 @@ type SyncEvent =
 ```
 
 ```ts
+// ---- Firmware
+type Flavor = "tether" | "stock" | "other";   // tether: V + 3 base-36 digits + digit or i (V044i, V1950);
+                                              // stock: Shanling's (V1.36), after which the link and this app stop working
+type FirmwareFile = { path: string; size: number; sha256: string; version: string; flavor: Flavor };
+type Outcome =
+  | "updated"                   // back with the new version
+  | "declined"                  // Cancel on the Q2, or its own checks refused (its battery)
+  | "not_updated"               // back, still with the old version
+  | "no_link";                  // a stock firmware flashes: the Q2 won't answer again
+type InstallReport = { outcome: Outcome; version: string | null; hello: Hello | null };  // version: what it runs now
+type FirmwareProgress = { device_id: string; event: FirmwareEvent };   // a card copy: the card's device id (else its root)
+type FirmwareEvent =
+  | { type: "checked"; version: string; size: number; flavor: Flavor; installed: string | null }
+  | { type: "uploading"; done: number; size: number }
+  | { type: "confirm" }         // the Q2 shows its confirmation: "Confirm on your Q2"
+  | { type: "installing" }      // the link is gone: the Q2 flashes (a few minutes), then Sync must be turned on
+  | { type: "copying"; done: number; size: number }
+  | { type: "done"; report: InstallReport };
+```
+
+```ts
 // ---- Player
 type Playable = { kind: "track" | "episode"; id: number };
 type Repeat = "off" | "all" | "one";   // one: the entry repeats by itself; next/previous still move
@@ -319,3 +362,9 @@ type PlayerState = {
 Make things happen "on the player" with `POST /_fake/journal`, for example
 `curl -d '{"type":"played","path":"Podcasts/Show/001 Ep.mp3"}' http://127.0.0.1:7474/_fake/journal`. The same card
 folder works as a USB card: `devices_sync({target: {via: "usb", root: "/tmp/fake-card"}})`.
+
+For firmware installs the fake reports `--version` (default `V044i`) with the `firmware` feature (`--no-firmware`
+plays an older Q2; `--battery 10 --unplugged` a low battery). After `firmware_install` it shows the confirmation until
+`curl -d '{"answer":"ok"}' http://127.0.0.1:7474/_fake/firmware` (or `"cancel"`), or answers by itself with
+`--firmware-auto ok|cancel`; an OK takes the link away for `--flash-secs` (8), then it answers with the uploaded
+tar's version.

@@ -1,12 +1,14 @@
 //! The Tauri commands the UI calls. `docs/app-api.md` lists them with their types; keep the two in step.
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tether_core::device::{self, Found, Hello, PairedDevice, Status};
+use tether_core::firmware::{self, FirmwareEvent, FirmwareFile, InstallReport};
 use tether_core::library::{Album, Artist, Folder, Item, Playlist, ScanProgress, ScanReport, Track, TrackFilter};
 use tether_core::player::{OutputDevice, Playable, PlayerState, QueueView, Repeat};
 use tether_core::podcasts::{Episode, Housekeeping, Rules, Show};
@@ -16,7 +18,7 @@ use tether_core::sync::{
 };
 use tether_core::{Error, Result};
 
-use crate::state::{AppState, Settings, SyncProgress, computer_name, run_wifi_sync};
+use crate::state::{AppState, FirmwareProgress, Settings, SyncProgress, computer_name, run_wifi_sync};
 
 type S<'a> = State<'a, AppState>;
 
@@ -491,7 +493,7 @@ pub async fn devices_sync(
             let mut usb = UsbTarget::open(root)?;
             let device_id = sync::Target::device_id(&usb).to_string();
             let Some(cancel) = st.begin_sync(&device_id) else {
-                return Err(Error::Invalid("a sync of this Q2 is already running".into()));
+                return Err(Error::Invalid("a sync or firmware install of this Q2 is already running".into()));
             };
             let id = device_id.clone();
             let events = move |event: SyncEvent| {
@@ -509,6 +511,77 @@ pub async fn devices_sync(
 #[tauri::command(rename_all = "snake_case")]
 pub fn devices_sync_cancel(st: S<'_>, device_id: String) -> bool {
     st.cancel_sync(&device_id)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Firmware
+
+/// Checks an `update.tar` (members, model, MD5s, version) without touching a Q2.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn firmware_check(path: String) -> Result<FirmwareFile> {
+    tauri::async_runtime::spawn_blocking(move || firmware::check(Path::new(&path)))
+        .await
+        .map_err(|e| Error::Invalid(e.to_string()))?
+        .map_err(Error::from)
+}
+
+/// Installs the `update.tar` at `path` on a paired Q2 over Wi-Fi: check, upload, the Q2's confirmation, the flash,
+/// the Q2 back. Emits `firmware:progress`; answers when the Q2 is back (or declined, or a stock firmware flashes).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn firmware_install(app: AppHandle, st: S<'_>, device_id: String, path: String) -> Result<InstallReport> {
+    let Some(cancel) = st.begin_firmware(&device_id) else {
+        return Err(Error::Invalid("a sync or firmware install of this Q2 is already running".into()));
+    };
+    let result = async {
+        let (client, _) = st.reach(&device_id).await?;
+        let emitter = app.clone();
+        let id = device_id.clone();
+        let events = move |event: FirmwareEvent| {
+            let _ = emitter.emit("firmware:progress", FirmwareProgress { device_id: id.clone(), event });
+        };
+        let report =
+            firmware::install(client, Path::new(&path), &firmware::InstallOptions::default(), &events, &cancel).await?;
+        events(FirmwareEvent::Done { report: report.clone() });
+        Ok::<_, Error>(report)
+    }
+    .await;
+    st.end_firmware(&device_id);
+    if matches!(&result, Ok(r) if r.hello.is_some()) {
+        let _ = st.reach(&device_id).await;
+    }
+    result
+}
+
+/// Stops an install's upload or its waiting (the Q2 then still asks, or still flashes); false when none runs.
+#[tauri::command(rename_all = "snake_case")]
+pub fn firmware_install_cancel(st: S<'_>, device_id: String) -> bool {
+    st.cancel_firmware(&device_id)
+}
+
+/// Checks the `update.tar` at `path` and copies it to the root of the card mounted at `root`; emits
+/// `firmware:progress` (`copying`) with the card's device id. The user then ejects the card and picks System
+/// Update → TF card update on the Q2.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn firmware_copy_to_card(app: AppHandle, st: S<'_>, root: String, path: String) -> Result<FirmwareFile> {
+    let device_id = UsbTarget::open(&root).map(|t| sync::Target::device_id(&t).to_string()).unwrap_or(root.clone());
+    let Some(cancel) = st.begin_firmware(&device_id) else {
+        return Err(Error::Invalid("a sync or firmware install of this Q2 is already running".into()));
+    };
+    let id = device_id.clone();
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut progress = |done: u64| {
+            let _ = app.emit(
+                "firmware:progress",
+                FirmwareProgress { device_id: id.clone(), event: FirmwareEvent::Copying { done, size } },
+            );
+        };
+        firmware::copy_to_card(Path::new(&root), Path::new(&path), &mut progress, &cancel)
+    })
+    .await
+    .map_err(|e| Error::Invalid(e.to_string()));
+    st.end_firmware(&device_id);
+    Ok(result??)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

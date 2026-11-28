@@ -47,6 +47,8 @@ pub struct AppState {
     pub pairing: Mutex<Option<PendingPairing>>,
     /// Running syncs by device id, with their cancel flags.
     pub syncs: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Running firmware installs (and card copies) by device id, with their cancel flags.
+    pub firmware: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Devices that answered on the last look (id → status).
     pub online: Mutex<HashMap<String, Status>>,
     /// The desktop player.
@@ -70,6 +72,7 @@ impl AppState {
             data_dir,
             pairing: Mutex::new(None),
             syncs: Mutex::new(HashMap::new()),
+            firmware: Mutex::new(HashMap::new()),
             online: Mutex::new(HashMap::new()),
         })
     }
@@ -116,12 +119,42 @@ impl AppState {
     /// Marks a sync of `device_id` as running; `None` if one already is.
     pub fn begin_sync(&self, device_id: &str) -> Option<Arc<AtomicBool>> {
         let mut s = self.syncs.lock().unwrap();
-        if s.contains_key(device_id) {
+        if s.contains_key(device_id) || self.flashing(device_id) {
             return None;
         }
         let flag = Arc::new(AtomicBool::new(false));
         s.insert(device_id.to_string(), flag.clone());
         Some(flag)
+    }
+
+    /// Marks a firmware install on `device_id` as running; `None` if one is, or a sync runs.
+    pub fn begin_firmware(&self, device_id: &str) -> Option<Arc<AtomicBool>> {
+        let mut f = self.firmware.lock().unwrap();
+        if f.contains_key(device_id) || self.syncs.lock().unwrap().contains_key(device_id) {
+            return None;
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        f.insert(device_id.to_string(), flag.clone());
+        Some(flag)
+    }
+
+    pub fn end_firmware(&self, device_id: &str) {
+        self.firmware.lock().unwrap().remove(device_id);
+    }
+
+    /// A firmware install runs on it: the background loop leaves it alone.
+    pub fn flashing(&self, device_id: &str) -> bool {
+        self.firmware.lock().unwrap().contains_key(device_id)
+    }
+
+    pub fn cancel_firmware(&self, device_id: &str) -> bool {
+        match self.firmware.lock().unwrap().get(device_id) {
+            Some(f) => {
+                f.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn end_sync(&self, device_id: &str) {
@@ -146,6 +179,13 @@ pub struct SyncProgress {
     pub event: SyncEvent,
 }
 
+/// `firmware:progress` payload.
+#[derive(Clone, Serialize)]
+pub struct FirmwareProgress {
+    pub device_id: String,
+    pub event: tether_core::firmware::FirmwareEvent,
+}
+
 /// `devices:status` payload.
 #[derive(Clone, Serialize)]
 pub struct DeviceSeen {
@@ -158,7 +198,7 @@ pub struct DeviceSeen {
 pub async fn run_wifi_sync(app: &AppHandle, device_id: &str, opts: SyncOptions) -> Result<SyncReport> {
     let st = app.state::<AppState>();
     let Some(cancel) = st.begin_sync(device_id) else {
-        return Err(Error::Invalid("a sync of this Q2 is already running".into()));
+        return Err(Error::Invalid("a sync or firmware install of this Q2 is already running".into()));
     };
     let result = async {
         let (client, _) = st.reach(device_id).await?;
@@ -185,6 +225,10 @@ pub fn spawn_background(app: AppHandle) {
             let st = app.state::<AppState>();
             let settings = st.settings().unwrap_or_default();
             for dev in st.store.devices() {
+                // An install polls the Q2 itself, and the Q2 goes away while it flashes.
+                if st.flashing(&dev.device_id) {
+                    continue;
+                }
                 let seen = st.reach(&dev.device_id).await;
                 let status = seen.as_ref().ok().map(|(_, s)| s.clone());
                 if status.is_none() {

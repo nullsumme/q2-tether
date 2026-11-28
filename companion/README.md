@@ -44,4 +44,7 @@ cargo run -p fake-q2 -- --card /tmp/fake-card
 The fake listens on 7474 (discovery on UDP 7475) like a Q2, prints the pairing code when the app pairs (also at
 `GET http://127.0.0.1:7474/_fake/pairing`), and takes journal events at `POST /_fake/journal`, e.g.
 `curl -d '{"type":"played","path":"Podcasts/Show/001 Ep.mp3"}' http://127.0.0.1:7474/_fake/journal`. The card
-folder doubles as a mounted USB card. `--help` lists the options (port, name, capacity).
+folder doubles as a mounted USB card. A firmware install waits on the fake's confirmation until
+`curl -d '{"answer":"ok"}' http://127.0.0.1:7474/_fake/firmware` (or `"cancel"`, or `--firmware-auto ok`), then the
+fake drops the link for a few seconds and comes back with the uploaded version. `--help` lists the options (port,
+name, capacity, firmware version, battery).
