@@ -75,6 +75,39 @@ pub fn wav(path: &Path, t: &T, seed: u8) -> PathBuf {
     path.to_path_buf()
 }
 
+/// A 16-bit PCM WAV of `frames` frames whose samples are `f(frame, channel)` (-1 to 1), tagged like [`wav`].
+pub fn pcm_wav(path: &Path, t: &T, rate: u32, channels: u16, frames: u32, f: impl Fn(u32, u16) -> f32) -> PathBuf {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data_len = frames * u32::from(channels) * 2;
+    let mut b = Vec::new();
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&channels.to_le_bytes());
+    b.extend_from_slice(&rate.to_le_bytes());
+    b.extend_from_slice(&(rate * u32::from(channels) * 2).to_le_bytes());
+    b.extend_from_slice(&(channels * 2).to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..frames {
+        for c in 0..channels {
+            let v = (f(i, c).clamp(-1.0, 1.0) * 32767.0).round() as i16;
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    std::fs::write(path, b).unwrap();
+    let mut tag = Tag::new(TagType::Id3v2);
+    tag.set_title(t.title.into());
+    tag.set_artist(t.artist.into());
+    tag.set_album(t.album.into());
+    tag.set_track(t.track);
+    tag.save_to_path(path, WriteOptions::default()).unwrap();
+    path.to_path_buf()
+}
+
 /// A podcast feed with `n` episodes (numbered 1..=n, a day apart, newest last in the file's order reversed) served
 /// over HTTP along with their audio, at `http://addr/feed.xml`. Returns the address.
 pub async fn serve_podcast(title: &str, n: u32) -> std::net::SocketAddr {

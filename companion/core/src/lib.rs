@@ -1,5 +1,5 @@
 //! Tether Companion's core, with no UI code: the Q2 link ([`device`]), the music library ([`library`]),
-//! podcasts ([`podcasts`]), the sync planner and executor ([`sync`]) and the desktop player ([`player`], a stub).
+//! podcasts ([`podcasts`]), the sync planner and executor ([`sync`]) and the desktop player ([`player`]).
 //!
 //! Everything persistent lives in one SQLite database ([`db::Db`]), plus `devices.json` (pairing secrets, see
 //! [`device::DeviceStore`]) and the art cache and podcast downloads in the app's folders.
