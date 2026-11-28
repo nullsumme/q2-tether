@@ -37,7 +37,7 @@ int process(mp3_private *p, unsigned char *a, unsigned n, unsigned bps) {
 void destroy(mp3_private *p) { free(p->tail); free(p); }
 ''')
     run('cc', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-fsanitize=undefined',
-        '-fno-sanitize-recover=undefined', str(src), '-o', str(tmp/'check.so'))
+        '-fno-sanitize-recover=undefined', '-I', str(ROOT/'src'), '-I', str(ROOT), str(src), '-o', str(tmp/'check.so'))
     lib = C.CDLL(str(tmp/'check.so'))
     lib.create.argtypes, lib.create.restype = [C.c_char_p, C.c_uint], C.c_void_p
     lib.process.argtypes = [C.c_void_p, C.c_void_p, C.c_uint, C.c_uint]
