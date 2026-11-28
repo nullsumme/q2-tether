@@ -149,6 +149,7 @@ class Ui:
         m('time_now_ms', lambda *_: self.now)
         m('fw___xstat', lambda *_: -1)  # no Rockbox on the card
         m('hscroll_label_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', x, y, w, h))
+        m('label_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', x, y, w, h))  # Up next's line
         m('image_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', C.c_int(x).value, C.c_int(y).value, w, h))
         m('widget_factory_create_widget', lambda f, kind, parent, *_: self.widget(parent, ''))
 
@@ -3161,3 +3162,38 @@ def test_a_playlist_dialog_missing_a_part_stays_stocks(fw, st, ui):
     ui.widget(win, 'ssedit', 0, 0, 300, 40)
     load(fw, ui, win)
     assert st.pl_box == 0 and ui.due('pl_box_due') == []
+
+
+# Tether's Now Playing: what plays next under the album (playing.next.visible), the page's ground the cover's colour
+# (playing.art.ground).
+TETHER = next(t for t in THEMES if t['id'] == 'tether')
+
+
+@pytest.mark.parametrize('t, made', [(TETHER, 1), (MINIMAL, 0)])
+def test_an_up_next_theme_puts_a_line_under_the_album(fw, ui, mcl, st, t, made):
+    theme(fw, st, t)
+    now = Now(fw, ui, mcl, st)
+    x, y, w, h = ui.box(now.album)
+    lines = [k for k in ui.kids[now.win] if ui.box(k) == (x, y + h + 6, w, 20)]
+    assert len(lines) == made
+
+
+@pytest.mark.parametrize('loads, ground', [(True, rgba(200 * 3 // 8 << 16 | 100 * 3 // 8 << 8 | 50 * 3 // 8)),
+                                           (False, rgba(0))])
+def test_a_ground_themes_page_takes_its_covers_colour_darkened(fw, ui, mcl, st, loads, ground):
+    theme(fw, st, TETHER)
+    now = Now(fw, ui, mcl, st)
+    pixels = (C.c_ubyte * (16 * 16 * 4))(*([200, 100, 50, 255] * 256))
+
+    def load(w, name, bitmap, *_):
+        if not loads:
+            return -1
+        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = 16, 16
+        C.c_ushort.from_address(bitmap + 14).value = 1  # RGBA8888
+        return 0
+    fw.mock('widget_load_image', load)
+    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: C.addressof(pixels))
+    fw.mock('bitmap_get_line_length', lambda bm, *_: 16 * 4)
+    fw.fn('np_ground', None, C.c_char_p)(b'/tmp/playcover.jpg')
+    assert C.c_uint(ui.ints[now.win, b'style:normal:bg_color']).value == ground
+    assert rgba(fw.var('np_paper', C.c_uint).value) == ground  # the cover's corners are painted in it
