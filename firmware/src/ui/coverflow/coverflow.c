@@ -5651,10 +5651,20 @@ void coverflow_home_layout(void) {
     rearm(&home.repaint, home_repaint, 0);
 }
 
-/* bar_sync, at each bar paint: Home laid out again when a song loads or the last goes, on screen or
- * under a page. */
+/* Whether the Shortcut row's label still reads the Shortcut: a language change re-translates its
+ * stock tr_text ("Rockbox") over what coverflow_home_layout wrote (a fresh Q2's language page). */
+static int shortcut_label_stale(void) {
+    widget_t *label = home.win ? widget_lookup(home.win, "label_rockbox", 1) : (widget_t *)0;
+    char now[64] = "";
+    if (!label || widget_get_text_utf8(label, now, sizeof now)) return 0;
+    return tk_strcmp(now, tr(ipod_home_shortcut())) != 0;
+}
+
+/* bar_sync, at each bar paint: Home laid out again when a song loads or the last goes, or when a
+ * language change put stock's Shortcut label back, on screen or under a page. */
 void coverflow_home_sync(void) {
-    if (home.list && home.playing != queue_loaded()) coverflow_home_layout();
+    if (home.list && (home.playing != queue_loaded() || shortcut_label_stale()))
+        coverflow_home_layout();
 }
 
 /* w from x+dx to its x over m's ms and easing. Returns 0 without touching w when m->ms is 0;
