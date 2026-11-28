@@ -1,0 +1,511 @@
+//! The Tauri commands the UI calls. `docs/app-api.md` lists them with their types; keep the two in step.
+
+use std::collections::HashSet;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tether_core::device::{self, Found, Hello, PairedDevice, Status};
+use tether_core::library::{Album, Artist, Folder, Item, Playlist, ScanProgress, ScanReport, Track, TrackFilter};
+use tether_core::podcasts::{Episode, Housekeeping, Rules, Show};
+use tether_core::sync::{
+    self, Context, ItemKind, LogEntry, Plan, PlanOptions, SyncEvent, SyncOptions, SyncReport, UsbCard, UsbTarget,
+    WifiTarget,
+};
+use tether_core::{Error, Result};
+
+use crate::state::{AppState, Settings, SyncProgress, computer_name, run_wifi_sync};
+
+type S<'a> = State<'a, AppState>;
+
+#[derive(Serialize)]
+pub struct AppInfo {
+    version: &'static str,
+    data_dir: String,
+    computer_name: String,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn app_info(st: S<'_>) -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        data_dir: st.data_dir.display().to_string(),
+        computer_name: computer_name(),
+    }
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn settings_get(st: S<'_>) -> Result<Settings> {
+    st.settings()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn settings_set(st: S<'_>, settings: Settings) -> Result<()> {
+    st.db.set_setting("settings", &settings)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Library
+
+/// A track's state on the active Q2.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceState {
+    /// On the Q2 and wanted.
+    On,
+    /// Wanted, goes over at the next sync.
+    Adding,
+    /// On the Q2, leaves at the next sync.
+    Removing,
+    Off,
+}
+
+fn device_state(wanted: bool, on: bool) -> DeviceState {
+    match (wanted, on) {
+        (true, true) => DeviceState::On,
+        (true, false) => DeviceState::Adding,
+        (false, true) => DeviceState::Removing,
+        (false, false) => DeviceState::Off,
+    }
+}
+
+#[derive(Serialize)]
+pub struct AlbumView {
+    #[serde(flatten)]
+    album: Album,
+    /// Its tracks on the active Q2 now.
+    on_q2: usize,
+}
+
+#[derive(Serialize)]
+pub struct TrackView {
+    #[serde(flatten)]
+    track: Track,
+    device: DeviceState,
+}
+
+#[derive(Serialize)]
+pub struct AlbumDetail {
+    album: AlbumView,
+    tracks: Vec<TrackView>,
+}
+
+fn on_q2(st: &AppState, kind: ItemKind) -> Result<HashSet<i64>> {
+    let Some(dev) = st.active_device()? else { return Ok(HashSet::new()) };
+    Ok(sync::state::on_device(&st.db, &dev)?.into_iter().filter(|(k, _)| *k == kind).map(|(_, id)| id).collect())
+}
+
+fn track_views(st: &AppState, tracks: Vec<Track>) -> Result<Vec<TrackView>> {
+    let on = on_q2(st, ItemKind::Track)?;
+    Ok(tracks.into_iter().map(|t| TrackView { device: device_state(t.wanted, on.contains(&t.id)), track: t }).collect())
+}
+
+fn album_views(st: &AppState, albums: Vec<Album>) -> Result<Vec<AlbumView>> {
+    let on = on_q2(st, ItemKind::Track)?;
+    let mut counts = std::collections::HashMap::<i64, usize>::new();
+    if !on.is_empty() {
+        for t in st.lib.tracks(&TrackFilter::default())? {
+            if on.contains(&t.id) {
+                *counts.entry(t.album_id).or_default() += 1;
+            }
+        }
+    }
+    Ok(albums.into_iter().map(|a| AlbumView { on_q2: counts.get(&a.id).copied().unwrap_or(0), album: a }).collect())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_folders(st: S<'_>) -> Result<Vec<Folder>> {
+    st.lib.folders()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_add_folder(app: AppHandle, st: S<'_>, path: String) -> Result<Folder> {
+    let f = st.lib.add_folder(&path)?;
+    let _ = app.asset_protocol_scope().allow_directory(&f.path, true);
+    Ok(f)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_remove_folder(st: S<'_>, id: i64) -> Result<()> {
+    st.lib.remove_folder(id)
+}
+
+/// Scans one folder or all; emits `library:scan` (ScanProgress) as it goes.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_scan(app: AppHandle, st: S<'_>, folder_id: Option<i64>) -> Result<ScanReport> {
+    let lib = st.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut progress = |p: &ScanProgress| {
+            let _ = app.emit("library:scan", p);
+        };
+        match folder_id {
+            Some(id) => lib.scan_folder(id, &mut progress),
+            None => lib.scan(&mut progress),
+        }
+    })
+    .await
+    .map_err(|e| Error::Invalid(e.to_string()))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_albums(st: S<'_>) -> Result<Vec<AlbumView>> {
+    album_views(&st, st.lib.albums()?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_album(st: S<'_>, id: i64) -> Result<AlbumDetail> {
+    let album = album_views(&st, vec![st.lib.album(id)?])?.pop().unwrap();
+    let tracks = track_views(&st, st.lib.tracks(&TrackFilter { album_id: Some(id), ..Default::default() })?)?;
+    Ok(AlbumDetail { album, tracks })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_artists(st: S<'_>) -> Result<Vec<Artist>> {
+    st.lib.artists()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_artist_albums(st: S<'_>, artist_id: i64) -> Result<Vec<AlbumView>> {
+    album_views(&st, st.lib.artist_albums(artist_id)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_tracks(st: S<'_>, filter: Option<TrackFilter>) -> Result<Vec<TrackView>> {
+    track_views(&st, st.lib.tracks(&filter.unwrap_or_default())?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_playlists(st: S<'_>) -> Result<Vec<Playlist>> {
+    st.lib.playlists()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_playlist_create(st: S<'_>, name: String, track_ids: Vec<i64>) -> Result<i64> {
+    st.lib.create_playlist(&name, &track_ids)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_playlist_set_tracks(st: S<'_>, id: i64, track_ids: Vec<i64>) -> Result<()> {
+    st.lib.set_playlist_tracks(id, &track_ids)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_playlist_rename(st: S<'_>, id: i64, name: String) -> Result<()> {
+    st.lib.rename_playlist(id, &name)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_playlist_delete(st: S<'_>, id: i64) -> Result<()> {
+    st.lib.delete_playlist(id)
+}
+
+#[derive(Serialize)]
+pub struct M3uImport {
+    playlist_id: i64,
+    /// Entries not found in the library.
+    missing: Vec<String>,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_import_m3u(st: S<'_>, path: String) -> Result<M3uImport> {
+    let (playlist_id, missing) = st.lib.import_m3u(&path)?;
+    Ok(M3uImport { playlist_id, missing })
+}
+
+/// Switches an album, playlist or track on or off for the Q2.
+#[tauri::command(rename_all = "snake_case")]
+pub fn library_set_on_device(st: S<'_>, item: Item, on: bool) -> Result<()> {
+    st.lib.set_on_device(item, on)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Podcasts
+
+#[derive(Serialize)]
+pub struct EpisodeView {
+    #[serde(flatten)]
+    episode: Episode,
+    device: DeviceState,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_shows(st: S<'_>) -> Result<Vec<Show>> {
+    st.pods.shows()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn podcasts_subscribe(st: S<'_>, url: String, rules: Option<Rules>) -> Result<Show> {
+    st.pods.subscribe(&url, rules).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_unsubscribe(st: S<'_>, show_id: i64) -> Result<()> {
+    st.pods.unsubscribe(show_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_episodes(st: S<'_>, show_id: i64) -> Result<Vec<EpisodeView>> {
+    let on = on_q2(&st, ItemKind::Episode)?;
+    let wanted: HashSet<i64> = st.pods.wanted_on_device(&on)?.into_iter().map(|w| w.episode.id).collect();
+    Ok(st
+        .pods
+        .episodes(show_id)?
+        .into_iter()
+        .map(|e| EpisodeView { device: device_state(wanted.contains(&e.id), on.contains(&e.id)), episode: e })
+        .collect())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_set_rules(st: S<'_>, show_id: i64, rules: Rules) -> Result<()> {
+    st.pods.set_rules(show_id, &rules)
+}
+
+#[derive(Clone, Serialize)]
+struct DownloadProgress {
+    episode_id: i64,
+    done: u64,
+    total: Option<u64>,
+}
+
+/// Downloads an episode; emits `podcasts:download`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn podcasts_download(app: AppHandle, st: S<'_>, episode_id: i64) -> Result<String> {
+    let p = st
+        .pods
+        .download(episode_id, &mut |done, total| {
+            let _ = app.emit("podcasts:download", DownloadProgress { episode_id, done, total });
+        })
+        .await?;
+    Ok(p.display().to_string())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_delete_download(st: S<'_>, episode_id: i64) -> Result<()> {
+    st.pods.delete_download(episode_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn podcasts_set_played(st: S<'_>, episode_id: i64, played: bool) -> Result<()> {
+    st.pods.set_played(episode_id, played)
+}
+
+#[derive(Serialize, Default)]
+pub struct PodcastRefresh {
+    new_episodes: usize,
+    failed: Vec<(i64, String)>,
+    housekeeping: Housekeeping,
+}
+
+pub async fn refresh_podcasts(st: &AppState) -> Result<PodcastRefresh> {
+    let mut out = PodcastRefresh::default();
+    let mut new = vec![];
+    for (show, r) in st.pods.refresh_all().await? {
+        match r {
+            Ok(ids) => new.extend(ids),
+            Err(e) => out.failed.push((show, e.to_string())),
+        }
+    }
+    out.new_episodes = new.len();
+    let on = on_q2(st, ItemKind::Episode)?;
+    let wanted: HashSet<i64> = st.pods.wanted_on_device(&on)?.into_iter().map(|w| w.episode.id).collect();
+    out.housekeeping = st.pods.housekeeping(&new, &on, &wanted).await?;
+    Ok(out)
+}
+
+/// Refreshes every feed, downloads new episodes and cleans up per the rules.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn podcasts_refresh(st: S<'_>) -> Result<PodcastRefresh> {
+    refresh_podcasts(&st).await
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Devices
+
+#[derive(Serialize)]
+pub struct DeviceView {
+    device_id: String,
+    name: String,
+    host: String,
+    paired_at: i64,
+    /// Answered on the last look.
+    online: bool,
+    /// Live when online, else the last one seen.
+    status: Option<Status>,
+    seen_at: Option<i64>,
+    synced_at: Option<i64>,
+    active: bool,
+    syncing: bool,
+}
+
+fn device_view(st: &AppState, d: PairedDevice) -> Result<DeviceView> {
+    let r = sync::state::remembered(&st.db, &d.device_id)?;
+    let live = st.online.lock().unwrap().get(&d.device_id).cloned();
+    Ok(DeviceView {
+        online: live.is_some(),
+        status: live.or(r.status),
+        seen_at: r.seen_at,
+        synced_at: r.synced_at,
+        active: st.active_device()?.as_deref() == Some(d.device_id.as_str()),
+        syncing: st.syncs.lock().unwrap().contains_key(&d.device_id),
+        device_id: d.device_id,
+        name: d.name,
+        host: d.host,
+        paired_at: d.paired_at,
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_list(st: S<'_>) -> Result<Vec<DeviceView>> {
+    st.store.devices().into_iter().map(|d| device_view(&st, d)).collect()
+}
+
+/// Broadcasts for Q2s on the network.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_discover(timeout_ms: Option<u64>) -> Result<Vec<Found>> {
+    Ok(device::discover(Duration::from_millis(timeout_ms.unwrap_or(1500))).await?)
+}
+
+/// `hello` at a typed host (`host` or `host:port`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_hello(host: String) -> Result<Hello> {
+    Ok(device::hello(&host).await?)
+}
+
+#[derive(Serialize)]
+pub struct PairingStarted {
+    host: String,
+    device_id: String,
+    name: String,
+    expires_in: u64,
+    client_name: String,
+}
+
+/// Asks the Q2 at `host` to show a pairing code.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_pair_start(st: S<'_>, host: String) -> Result<PairingStarted> {
+    let client_name = computer_name();
+    let p = device::pair_start(&st.store, &host, &client_name).await?;
+    let out = PairingStarted {
+        host: p.host.clone(),
+        device_id: p.hello.device_id.clone(),
+        name: p.hello.name.clone(),
+        expires_in: p.expires_in,
+        client_name,
+    };
+    *st.pairing.lock().unwrap() = Some(p);
+    Ok(out)
+}
+
+/// Sends the code shown on the Q2.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_pair_finish(st: S<'_>, code: String) -> Result<DeviceView> {
+    let pending = st.pairing.lock().unwrap().clone().ok_or_else(|| Error::Invalid("no pairing in progress".into()))?;
+    let dev = device::pair_finish(&st.store, &pending, &code).await?;
+    *st.pairing.lock().unwrap() = None;
+    let _ = st.reach(&dev.device_id).await;
+    device_view(&st, dev)
+}
+
+/// Looks for a paired Q2 now (its last address, then discovery).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_status(st: S<'_>, device_id: String) -> Result<DeviceView> {
+    if st.reach(&device_id).await.is_err() {
+        st.online.lock().unwrap().remove(&device_id);
+    }
+    let d = st.store.get(&device_id).ok_or_else(|| Error::NotFound(format!("device {device_id}")))?;
+    device_view(&st, d)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_set_active(st: S<'_>, device_id: String) -> Result<()> {
+    let mut s = st.settings()?;
+    s.active_device = Some(device_id);
+    st.db.set_setting("settings", &s)
+}
+
+/// Unpairs (on the Q2 too, when it can be reached).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_forget(st: S<'_>, device_id: String) -> Result<()> {
+    let client = st.client(&device_id)?;
+    if client.forget().await.is_err() {
+        st.store.remove(&device_id)?;
+    }
+    st.online.lock().unwrap().remove(&device_id);
+    Ok(())
+}
+
+/// "From Pocket": the journal events taken from a device, newest first.
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_journal(st: S<'_>, device_id: String, limit: Option<i64>) -> Result<Vec<LogEntry>> {
+    sync::journal::log(&st.db, &device_id, limit.unwrap_or(100))
+}
+
+/// Mounted cards that carry a Tether manifest.
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_usb_cards() -> Vec<UsbCard> {
+    sync::find_usb_cards()
+}
+
+/// Which Q2 a plan or sync is for: a paired one over Wi-Fi, or a card mounted over USB.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "via", rename_all = "snake_case")]
+pub enum TargetRef {
+    Wifi { device_id: String },
+    Usb { root: String },
+}
+
+/// The next sync's plan (takes the journal first, so it reflects what happened on the Q2).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_plan(st: S<'_>, target: TargetRef, options: Option<PlanOptions>) -> Result<Plan> {
+    let no_events = |_: SyncEvent| {};
+    let cancel = AtomicBool::new(false);
+    let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &no_events, cancel: &cancel };
+    let opts = options.unwrap_or_default();
+    match target {
+        TargetRef::Wifi { device_id } => {
+            let (client, _) = st.reach(&device_id).await?;
+            sync::prepare(&mut WifiTarget::new(client), &cx, opts).await
+        }
+        TargetRef::Usb { root } => sync::prepare(&mut UsbTarget::open(root)?, &cx, opts).await,
+    }
+}
+
+/// Syncs now; emits `sync:progress` ({device_id, event}) and answers with the report. Without `options`, removes
+/// are carried out unless the settings say to ask first.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn devices_sync(
+    app: AppHandle,
+    st: S<'_>,
+    target: TargetRef,
+    options: Option<SyncOptions>,
+) -> Result<SyncReport> {
+    let opts = match options {
+        Some(o) => o,
+        None => SyncOptions { apply_removes: !st.settings()?.ask_before_removing, plan: PlanOptions::default() },
+    };
+    match target {
+        TargetRef::Wifi { device_id } => run_wifi_sync(&app, &device_id, opts).await,
+        TargetRef::Usb { root } => {
+            let mut usb = UsbTarget::open(root)?;
+            let device_id = sync::Target::device_id(&usb).to_string();
+            let Some(cancel) = st.begin_sync(&device_id) else {
+                return Err(Error::Invalid("a sync of this Q2 is already running".into()));
+            };
+            let id = device_id.clone();
+            let events = move |event: SyncEvent| {
+                let _ = app.emit("sync:progress", SyncProgress { device_id: id.clone(), event });
+            };
+            let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &events, cancel: &cancel };
+            let r = sync::sync(&mut usb, &cx, opts).await;
+            st.end_sync(&device_id);
+            r
+        }
+    }
+}
+
+/// Stops a running sync after the current chunk; what was done is committed.
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_sync_cancel(st: S<'_>, device_id: String) -> bool {
+    st.cancel_sync(&device_id)
+}

@@ -1,0 +1,222 @@
+//! The app's state (the core's handles, opened in the app data folder), its settings, and the background loop that
+//! watches paired Q2s and syncs one that is charging when the user asked for that.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+use tether_core::db::Db;
+use tether_core::device::{DeviceClient, DeviceStore, PendingPairing, Status, discover};
+use tether_core::library::Library;
+use tether_core::podcasts::Podcasts;
+use tether_core::sync::{self, Context, PlanOptions, SyncEvent, SyncOptions, SyncReport, WifiTarget};
+use tether_core::{Error, Result};
+
+/// The settings page.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Settings {
+    /// Sync a paired Q2 whenever it answers while charging.
+    pub sync_while_charging: bool,
+    /// Show the plan's removes and wait for a confirmation instead of carrying them out.
+    pub ask_before_removing: bool,
+    /// Refresh podcast feeds this often (hours; 0 = only by hand).
+    pub podcast_refresh_hours: u32,
+    /// The device the library's "on the Q2" badges refer to (default: the first paired one).
+    pub active_device: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { sync_while_charging: true, ask_before_removing: true, podcast_refresh_hours: 6, active_device: None }
+    }
+}
+
+pub struct AppState {
+    pub db: Arc<Db>,
+    pub lib: Library,
+    pub pods: Podcasts,
+    pub store: Arc<DeviceStore>,
+    pub data_dir: PathBuf,
+    pub scratch: PathBuf,
+    pub pairing: Mutex<Option<PendingPairing>>,
+    /// Running syncs by device id, with their cancel flags.
+    pub syncs: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Devices that answered on the last look (id → status).
+    pub online: Mutex<HashMap<String, Status>>,
+}
+
+impl AppState {
+    pub fn open(data_dir: PathBuf) -> Result<AppState> {
+        std::fs::create_dir_all(&data_dir)?;
+        let db = Arc::new(Db::open(data_dir.join("library.sqlite"))?);
+        Ok(AppState {
+            lib: Library::new(db.clone(), data_dir.join("art")),
+            pods: Podcasts::new(db.clone(), data_dir.join("podcasts")),
+            store: Arc::new(DeviceStore::open(data_dir.join("devices.json"))?),
+            scratch: data_dir.join("scratch"),
+            db,
+            data_dir,
+            pairing: Mutex::new(None),
+            syncs: Mutex::new(HashMap::new()),
+            online: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        Ok(self.db.setting("settings")?.unwrap_or_default())
+    }
+
+    /// The device the library's badges refer to.
+    pub fn active_device(&self) -> Result<Option<String>> {
+        if let Some(d) = self.settings()?.active_device {
+            return Ok(Some(d));
+        }
+        Ok(self.store.devices().first().map(|d| d.device_id.clone()))
+    }
+
+    pub fn client(&self, device_id: &str) -> Result<Arc<DeviceClient>> {
+        Ok(Arc::new(DeviceClient::new(self.store.clone(), device_id)?))
+    }
+
+    /// Reaches a paired Q2: its last address, else whatever address discovery finds it at.
+    pub async fn reach(&self, device_id: &str) -> Result<(Arc<DeviceClient>, Status)> {
+        let client = self.client(device_id)?;
+        let first = match client.status().await {
+            Ok(st) => return self.seen(client, st),
+            Err(e) => e,
+        };
+        let found = discover(Duration::from_millis(800)).await?;
+        if let Some(f) = found.into_iter().find(|f| f.device_id == device_id) {
+            let client = Arc::new(DeviceClient::at(self.store.clone(), device_id, &f.host)?);
+            let st = client.status().await?;
+            return self.seen(client, st);
+        }
+        Err(first.into())
+    }
+
+    fn seen(&self, client: Arc<DeviceClient>, st: Status) -> Result<(Arc<DeviceClient>, Status)> {
+        let name = self.store.get(client.device_id()).map(|d| d.name).unwrap_or_default();
+        sync::state::set_status(&self.db, client.device_id(), &name, &st)?;
+        self.online.lock().unwrap().insert(client.device_id().to_string(), st.clone());
+        Ok((client, st))
+    }
+
+    /// Marks a sync of `device_id` as running; `None` if one already is.
+    pub fn begin_sync(&self, device_id: &str) -> Option<Arc<AtomicBool>> {
+        let mut s = self.syncs.lock().unwrap();
+        if s.contains_key(device_id) {
+            return None;
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        s.insert(device_id.to_string(), flag.clone());
+        Some(flag)
+    }
+
+    pub fn end_sync(&self, device_id: &str) {
+        self.syncs.lock().unwrap().remove(device_id);
+    }
+
+    pub fn cancel_sync(&self, device_id: &str) -> bool {
+        match self.syncs.lock().unwrap().get(device_id) {
+            Some(f) => {
+                f.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+/// `sync:progress` payload.
+#[derive(Clone, Serialize)]
+pub struct SyncProgress {
+    pub device_id: String,
+    pub event: SyncEvent,
+}
+
+/// `devices:status` payload.
+#[derive(Clone, Serialize)]
+pub struct DeviceSeen {
+    pub device_id: String,
+    pub online: bool,
+    pub status: Option<Status>,
+}
+
+/// Runs a whole Wi-Fi sync, emitting `sync:progress`.
+pub async fn run_wifi_sync(app: &AppHandle, device_id: &str, opts: SyncOptions) -> Result<SyncReport> {
+    let st = app.state::<AppState>();
+    let Some(cancel) = st.begin_sync(device_id) else {
+        return Err(Error::Invalid("a sync of this Q2 is already running".into()));
+    };
+    let result = async {
+        let (client, _) = st.reach(device_id).await?;
+        let mut target = WifiTarget::new(client);
+        let emitter = app.clone();
+        let id = device_id.to_string();
+        let events = move |event: SyncEvent| {
+            let _ = emitter.emit("sync:progress", SyncProgress { device_id: id.clone(), event });
+        };
+        let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &events, cancel: &cancel };
+        sync::sync(&mut target, &cx, opts).await
+    }
+    .await;
+    st.end_sync(device_id);
+    result
+}
+
+/// Every minute: ask each paired Q2 for its status (emitting `devices:status`); sync one that answers while charging
+/// if the settings say so. Every `podcast_refresh_hours`: refresh feeds and apply the download rules.
+pub fn spawn_background(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut last_refresh = std::time::Instant::now() - Duration::from_secs(365 * 86_400);
+        loop {
+            let st = app.state::<AppState>();
+            let settings = st.settings().unwrap_or_default();
+            for dev in st.store.devices() {
+                let seen = st.reach(&dev.device_id).await;
+                let status = seen.as_ref().ok().map(|(_, s)| s.clone());
+                if status.is_none() {
+                    st.online.lock().unwrap().remove(&dev.device_id);
+                }
+                let _ = app.emit(
+                    "devices:status",
+                    DeviceSeen { device_id: dev.device_id.clone(), online: status.is_some(), status: status.clone() },
+                );
+                if settings.sync_while_charging && status.is_some_and(|s| s.charging && s.card.present) {
+                    let opts =
+                        SyncOptions { apply_removes: !settings.ask_before_removing, plan: PlanOptions::default() };
+                    if let Err(e) = run_wifi_sync(&app, &dev.device_id, opts).await {
+                        tracing::warn!("auto sync of {}: {e}", dev.device_id);
+                    }
+                }
+            }
+            let every = Duration::from_secs(u64::from(settings.podcast_refresh_hours) * 3600);
+            if settings.podcast_refresh_hours > 0 && last_refresh.elapsed() >= every {
+                last_refresh = std::time::Instant::now();
+                if let Err(e) = crate::commands::refresh_podcasts(&st).await {
+                    tracing::warn!("podcast refresh: {e}");
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
+/// This computer's name, for the Q2's pairing screen.
+pub fn computer_name() -> String {
+    #[cfg(target_os = "macos")]
+    if let Ok(out) = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output()
+        && out.status.success()
+    {
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !name.is_empty() {
+            return name;
+        }
+    }
+    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Tether Companion".into())
+}

@@ -21,14 +21,21 @@ pub enum Playable {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PlayerCommand {
     /// Replaces the queue and starts at `start`.
-    Play { queue: Vec<Playable>, start: usize },
+    Play {
+        queue: Vec<Playable>,
+        start: usize,
+    },
     Pause,
     Resume,
     Next,
     Previous,
-    Seek { seconds: f64 },
+    Seek {
+        seconds: f64,
+    },
     /// 0.0 to 1.0.
-    Volume { level: f32 },
+    Volume {
+        level: f32,
+    },
     Stop,
 }
 
