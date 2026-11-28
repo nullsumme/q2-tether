@@ -3185,7 +3185,7 @@ def test_an_up_next_theme_puts_a_line_under_the_album(fw, ui, mcl, st, t, made):
         now.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][3] = C.addressof(rec)
         assert now.open() == 41
         x, y, w, h = ui.box(now.album)
-        lines = [k for k in ui.kids[now.win] if ui.box(k) == (x, y + h + 6, w, 20)]
+        lines = [k for k in ui.kids[now.win] if k != now.pos and ui.box(k) == (x, y + h + 6, w, 20)]  # "3 of 12" sits there too
         assert [ui.text(k) for k in lines] == ['Up next  04.flac'] * made  # the third plays: the fourth
     finally:
         libc.munmap(low, 0x1000)

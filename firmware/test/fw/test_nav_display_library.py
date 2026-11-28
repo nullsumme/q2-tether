@@ -255,6 +255,7 @@ class Display:
             return 0
         win = self.ui.window('display_page')
         nav = self.ui.add('view', win, name='view_navbar')
+        nav.visible = 0  # as its asset has it (tools/ipod.py NAVBAR_ONLY)
         self.ui.add('label', nav, name='title')
         self.ui.add('scroll_view', win, (0, 30, 375, 290), 'scroll_view_display')
         self.display(win.addr, None)
