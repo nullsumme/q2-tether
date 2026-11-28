@@ -1,12 +1,20 @@
 # Building
 
-| Path      | Holds                                                                        |
-| --------- | ---------------------------------------------------------------------------- |
-| `patch/`  | The firmware payload (C, MIPS assembly, linker script) and the iPod UI audit |
-| `tools/`  | Build, port and release scripts                                              |
-| `test/`   | Host and MIPS emulator tests, each runnable as `python3 test/<name>.py`      |
-| `assets/` | Boot splash, added icons (`icons/`) and the README banner                    |
-| `docs/`   | Documentation                                                                |
+| Path                | Holds                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `src/ui/`           | The payload inside `demo`, the UI, a folder for each feature (`core/` holds the hooks)   |
+| `src/player/`       | The payload inside `hciplayer`: gapless, FLAC fast paths, the EQ's DSP                  |
+| `src/common/`       | What both payloads link: the EQ core and the shared header `peq.h`                      |
+| `src/helpers/`      | Programs of their own: `q2boot`, `q2video`, `q2remote`, and their `start.c`             |
+| `src/patches/`      | MIPS assembly patched into other stock binaries (`bluealsa`, TagLib)                    |
+| `src/rootfs/`       | Files copied into the image as they are                                                 |
+| `stock/`            | What is known about Shanling's V1.36: `demo`'s offsets and types, the maps of its code  |
+| `tools/`            | Build, port and release scripts; `tools/layout.py` says where the files above are       |
+| `test/`             | Host and MIPS emulator tests, each runnable as `python3 test/<name>.py`                 |
+| `assets/`           | Boot splash, added icons (`icons/`) and the README banner                               |
+| `docs/`             | Documentation                                                                           |
+
+C files include each other's headers from `src/` (`#include "ui/core/navigation.h"`) and stock's from the firmware's root (`#include "stock/demo/offsets.inc"`). File names are unique under `src/`, so the build's lists name files, not paths.
 
 ## Requirements
 
@@ -93,7 +101,7 @@ python3 -m pytest test/fw --basetemp ~/.cache/q2-pytest/fw  # the firmware's C o
 - **Space:** the payload is built with `-Oz`, and every stock executable and shared library ships its `.pdr` section (MIPS procedure descriptors, outside every segment, never read at run time) zeroed: demo's 438,656 bytes, and 3.3 MB in 192 others (`zero_pdr`), whose zeroing saves about 530 KB. Kernel modules keep theirs. mksquashfs packs file tails into fragments (`-tailends`), which saves about 26 KB.
 - **Free space:** the repacked `rootfs.squashfs` may be no larger than stock's, 50,688,000 bytes, the size the stock update proves fits, and must leave `ROOTFS_FREE_MIN` (`tools/build.py`) of it unused. mksquashfs pads to 4,096 bytes, so free space moves in such steps. A build under the floor stops before `update.tar` is written, with `Repacked rootfs leaves … bytes of stock size free` and how many it is short. `unsquashfs -ll` of its `rootfs.squashfs` beside the last release build's shows what grew: shrink that, or lower `ROOTFS_FREE_MIN` in the same change. A custom logo counts too: see [Boot](boot.md#making-a-logo-that-works). The summary a build prints ends with `payload_room`, `state_room` and `rootfs_room`: the bytes left between the payload's end and `SCRATCH`, between its state's end and `SCRATCH + SCRATCH_MAX`, and over the rootfs's floor, so a change that eats into one shows before a check refuses it.
 - **Manifest checks:** the runner refuses a `manifest.json` whose `source_sha256` doesn't match the current patch sources, and verifies the stock, patched and payload hashes against it.
-- **Guards:** the builder rejects any `patch/contexts.inc` name that isn't a window name in the stock rootfs UI assets, so an allowlist typo can't silently disable a screen. Widget offsets and shared ABI constants live in `patch/offsets.inc`, which both the payload and the test mocks read.
+- **Guards:** the builder rejects any `src/ui/core/contexts.inc` name that isn't a window name in the stock rootfs UI assets, so an allowlist typo can't silently disable a screen. Widget offsets and shared ABI constants live in `stock/demo/offsets.inc`, which both the payload and the test mocks read.
 - **Limits:** instruction counts are mocked-service measurements, not hardware latency.
 
 ## Firmware tests
@@ -115,7 +123,7 @@ Q2_FW_STRICT=1 python3 -m pytest test/fw    # fail a test that reaches a stub to
 - **On every CPU:** with [pytest-xdist](https://pytest-xdist.readthedocs.io), `-n logical` starts a worker for each CPU, `--dist loadfile` gives each test file to one worker, in the file's own order, and `--max-worker-restart 0` ends the run at a test that crashes the C, with the test named in the summary. The workers share one build of the library, which the first to need it makes (`conftest.py`'s `library`), and gcovr finds the same lines and branches as one process leaves. Both of `firmware.yml`'s `test/fw` runs go this way.
 - **Python:** stock's fixed addresses (0x400000-0xc00000) must be free, so the python has to be position-independent. Debian's and Ubuntu's own `/usr/bin/python3` isn't; one built with the toolchain's default `-pie` (Arch's, Fedora's, `actions/setup-python`'s builds) is. conftest stops with a message on one that isn't.
 - **Mirrors:** `fw.var` checks a ctypes Structure mirror against the symbol's size, so a C struct that changed fails there instead of reading wrong offsets; `host.offsets(obj, type)` reads a struct's offsets from the debug info where a mirror would be fragile.
-- **q2video:** `patch/video.c` is a program of its own on the Q2, so `test/fw/video_host.py` builds it into a library of its own, the same way: the glibc and alsa-lib calls it declares are stubs, and `fw_video_run` runs `main` to its return or its `_exit`. There is no second process: when `fork` answers a pid, the harness first runs `ffmpeg()`'s child's half in place, with that call's own arguments read off its frame where the debug info puts them, so the child's `dup2`s and `execv` reach the stubs too. Reading that frame takes x86-64's layout, so the harness builds nowhere else. `test/fw/test_video.py` answers the stubs as a simulated Q2.
+- **q2video:** `src/helpers/video.c` is a program of its own on the Q2, so `test/fw/video_host.py` builds it into a library of its own, the same way: the glibc and alsa-lib calls it declares are stubs, and `fw_video_run` runs `main` to its return or its `_exit`. There is no second process: when `fork` answers a pid, the harness first runs `ffmpeg()`'s child's half in place, with that call's own arguments read off its frame where the debug info puts them, so the child's `dup2`s and `execv` reach the stubs too. Reading that frame takes x86-64's layout, so the harness builds nowhere else. `test/fw/test_video.py` answers the stubs as a simulated Q2.
 
 - **Writing one:** `fw.fn('lyrics__lrc_time', restype, *argtypes)` reaches a static as `<file>__<name>`, and `fw.mock` and `fw.calls` take stub names: a stock function's, or `fw_<name>` for libc (`fw_fopen`). Work out the expected answer from what the function is for before running it.
 - **Song durations:** `python3 -m pytest test/fw/test_durations.py test/fw/test_nav_library_pages.py -k 'durations or long_songs or lengths or cue'` covers the shared cache, Long Songs and Update Library's pass; Classic's turned panel and the MIPS worker are `test/patch.py`'s.
@@ -143,7 +151,7 @@ mypy test/fw  # its own run: test/unit has a conftest module too
 ```sh
 pip install clang-tidy==23.1.4  # or your distribution's clang-tidy 23
 tools/tidy.sh
-tools/tidy.sh patch/navigation.c
+tools/tidy.sh src/ui/core/navigation.c
 ```
 
 - **Checks:** `bugprone-*` and the clang static analyzer, less what the codebase does on purpose (listed in `.clang-tidy`), and caps on a function's lines and cognitive complexity just above today's largest, so none grows past them.
@@ -154,7 +162,7 @@ tools/tidy.sh patch/navigation.c
 `.github/workflows/tests.yml` runs `test/unit` on every pull request and push to `main`. `.github/workflows/mutation.yml` runs [mutmut](https://github.com/boxed/mutmut) on every function in `tools/`, and on Sundays `test/cmut` over the C ([below](#c)). mutmut breaks a copy of each function in one small way at a time and checks that `test/unit` notices. It uploads every surviving mutant and mutmut's log as `surviving-mutants`.
 
 - **Pull requests:** mutate only the functions they add or change since their base commit (`targets.py --since`), and report the score in the run's summary without failing. `targets.py` asks mutmut's own generator which functions have mutants, so a change to a decorated function (but for a lone `@staticmethod` or `@classmethod`) or to one with nothing to mutate, such as `return self.x`, mutates nothing.
-- **Nightly:** mutmut keeps a hash of each function with its results in `mutants/`, which the workflow caches, and reruns only the mutants of functions whose code changed. It finds each function's tests afresh, so a function added since Sunday gets its tests, and copies `patch/`, `assets/`, `docs/` and `test/` again. A function already marked as reached by no test keeps that until Sunday. A night with no change to `tools/` still makes every mutant and finds the tests, about three minutes on a desktop. A change to `test/unit`, `test/release.py`, `test/mips.py`, the requirements, or a `.S` file in `tools/` starts the cache afresh: mutmut keeps its old copies of those, and tests read them. The job fails under 90%, a floor under a fresh run's score: it catches a collapse, not each survivor.
+- **Nightly:** mutmut keeps a hash of each function with its results in `mutants/`, which the workflow caches, and reruns only the mutants of functions whose code changed. It finds each function's tests afresh, so a function added since Sunday gets its tests, and copies `src/`, `stock/`, `assets/`, `docs/` and `test/` again. A function already marked as reached by no test keeps that until Sunday. A night with no change to `tools/` still makes every mutant and finds the tests, about three minutes on a desktop. A change to `test/unit`, `test/release.py`, `test/mips.py`, the requirements, or a `.S` file in `tools/` starts the cache afresh: mutmut keeps its old copies of those, and tests read them. The job fails under 90%, a floor under a fresh run's score: it catches a collapse, not each survivor.
 - **Sundays, and by hand from the Actions tab:** everything from scratch, because a cached result can't see a change outside its own function, such as a module's constant or a function it calls. art.py's mutants are the slowest, because drawing the images is slow; everything else's are quick. GitHub's runners are slower than a desktop: one tested 16,519 of 20,043 mutants in 4 hours, before art.py drew faster, so the job allows 330 minutes. mutmut gives a mutant only the tests that called its function during its stats pass, so there each `test_art.py` test starts with art's caches cleared and draws what it reads: every art.py mutant runs every test that reads its images. A mutant's own run draws once a session: only the two tests that read the pane's icons draw those, the slow part, and the rest share one drawing. One of them checks the other tests' images are the shipped theme's. mutmut forks each mutant's run from a process that has already run the tests, so `conftest.py` clears every `functools` cache at the start of a session, or art's cached images would hide the mutants under them, and caps each process at 4 GB, as a mutant can loop for ever filling memory.
 
 ```sh
@@ -175,12 +183,12 @@ mutmut mutates Python only. For the C (1,158 functions added or changed since 1.
 
 ```sh
 docker build -t q2-cmut test/cmut
-python3 test/cmut/mutate.py patch/radio.c /tmp/cmut/radio  # each mutant a whole copy, and manifest.jsonl saying where
-CMUT_PYTHON=$pythonLocation test/cmut/sandbox.sh patch/radio.c /tmp/cmut/radio /tmp/cmut/radio.jsonl --workers 4  # rerun to resume after a stop
-python3 test/cmut/report.py patch/radio.c /tmp/cmut/radio /tmp/cmut/radio.jsonl --survivors /tmp/cmut/radio.txt --copy /tmp/cmut/radio-left  # the score; each survivor as a diff
+python3 test/cmut/mutate.py src/ui/streaming/radio.c /tmp/cmut/radio  # each mutant a whole copy, and manifest.jsonl saying where
+CMUT_PYTHON=$pythonLocation test/cmut/sandbox.sh src/ui/streaming/radio.c /tmp/cmut/radio /tmp/cmut/radio.jsonl --workers 4  # rerun to resume after a stop
+python3 test/cmut/report.py src/ui/streaming/radio.c /tmp/cmut/radio /tmp/cmut/radio.jsonl --survivors /tmp/cmut/radio.txt --copy /tmp/cmut/radio-left  # the score; each survivor as a diff
 # after a new test: the survivors alone, into a fresh results file
-CMUT_PYTHON=$pythonLocation test/cmut/sandbox.sh patch/radio.c /tmp/cmut/radio-left /tmp/cmut/radio-left.jsonl --workers 4
-python3 test/cmut/report.py patch/radio.c /tmp/cmut/radio-left /tmp/cmut/radio-left.jsonl --survivors /tmp/cmut/radio-left.txt
+CMUT_PYTHON=$pythonLocation test/cmut/sandbox.sh src/ui/streaming/radio.c /tmp/cmut/radio-left /tmp/cmut/radio-left.jsonl --workers 4
+python3 test/cmut/report.py src/ui/streaming/radio.c /tmp/cmut/radio-left /tmp/cmut/radio-left.jsonl --survivors /tmp/cmut/radio-left.txt
 ```
 
 - **Wired up:** a table in `sandbox.sh` holds each file, its test and what that test reads. `library_scope.c`, `chapters.c` and `mp3_gapless.c` run through their own scripts, which build the file themselves, with the flags the table repeats. `lockscreen.c`, `photos.c`, `headset.c`, `radio.c` and `visualizer.c` run through their own `test/fw/test_<name>.py` alone. Another file `test/fw` builds is one more name in the table's `test/fw` line, and its run takes longer the less of it its tests select: a test file that forks runs all its tests for every mutant, as below, so `navigation.c`'s and `playback.c`'s would.
@@ -221,5 +229,5 @@ pip install -r requirements.txt -r test/unit/requirements.txt gcovr==8.4
 coverage run -m pytest test/unit --basetemp ~/.cache/q2-pytest/unit && coverage report  # needs clang, lld and llvm
 export Q2_COV=~/.cache/q2-cov; rm -rf $Q2_COV; mkdir -p $Q2_COV  # counts add up across runs: start empty
 PATH=$PWD/test/coverage:$PATH python3 -m pytest test/fw --basetemp ~/.cache/q2-pytest/fw  # and the host suites, the same way
-gcovr --root . --filter patch/ --gcov-ignore-errors=source_not_found --html-details ~/.cache/c-coverage.html $Q2_COV
+gcovr --root . --filter src/ --gcov-ignore-errors=source_not_found --html-details ~/.cache/c-coverage.html $Q2_COV
 ```

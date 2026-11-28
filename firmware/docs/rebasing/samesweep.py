@@ -3,7 +3,7 @@ samesweep.py REPO [BASE=main]. The rebase tool rewrites only what it judges an a
 import sys, re, subprocess, pathlib
 repo = pathlib.Path(sys.argv[1]); base = sys.argv[2] if len(sys.argv) > 2 else 'main'
 HEX = re.compile(r'(?<![0-9A-Za-z_])0[xX]([0-9a-fA-F]{6,7})(?=(?:[uU][lL]{0,2})?(?![0-9A-Za-z_]))')
-files = subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--', 'patch', 'tools', 'test', 'docs'], text=True).split()
+files = subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--', 'src', 'stock', 'tools', 'test', 'docs'], text=True).split()
 for rel in files:
     try: now = (repo/rel).read_text()
     except (UnicodeDecodeError, FileNotFoundError): continue

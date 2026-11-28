@@ -1,4 +1,4 @@
-"""patch/video.c, q2video (docs/internals.md#q2video): Internet Radio's sound (-r) and Spotify's sink (-s), run
+"""src/helpers/video.c, q2video (docs/internals.md#q2video): Internet Radio's sound (-r) and Spotify's sink (-s), run
 whole as the program it is (video_host.py) on a Q2 made of its stubs (Q2 below).
 
 Each ffmpeg it starts runs video.c's own child's half up to its exec (video_host.py), so the command line and

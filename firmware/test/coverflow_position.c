@@ -1,5 +1,5 @@
 /* The actual position painter, with only its widget/canvas boundary replaced. */
-#include "../patch/offsets.inc"
+#include "../stock/demo/offsets.inc"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -116,7 +116,7 @@ static int canvas_fill_rect(void *c, int x, int y, int w, int h) {
     dot_alpha = fill >> 24;
     return 0;
 }
-#include "../patch/coverflow_position.c"
+#include "../src/ui/coverflow/coverflow_position.c"
 
 static int footer_mid(void) {
     return (cfs.text_y + cfs.artist_y + CF_ARTIST_H + I(covers, W_H)) / 2;

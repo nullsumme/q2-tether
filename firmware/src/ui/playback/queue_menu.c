@@ -2,7 +2,7 @@
  * row, a Cover Flow cover or Now Playing opens stock's sortselect dialog rebuilt as that row's menu
  * (docs/internals.md#queue-menu): Play Next, Add to Queue, Shuffle, Favourites, Rate, Add to
  * Playlist, Go to, Now Playing's play modes and More…. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* The menu's row (qm_record): its kind (QM_*), the class its list holds, its record's and the
  * browsing state's hashes, Now Playing's queue and its hash; the action picked, the play mode

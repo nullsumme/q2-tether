@@ -1,4 +1,4 @@
-"""Pairs of records for the library's name order (patch/name_sort.c), with stock's own answers: each pair was asked of
+"""Pairs of records for the library's name order (src/ui/text/name_sort.c), with stock's own answers: each pair was asked of
 stock's two name comparators on the Q2's libc. test/fw/test_name_sort.py asks the hook for them; test/patch.py's
 scenarios/name_sort.py asks the hook and stock's own body.
 

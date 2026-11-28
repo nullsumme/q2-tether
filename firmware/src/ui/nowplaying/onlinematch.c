@@ -1,7 +1,7 @@
 /* Online match (docs/internals.md#lyrics-search, #cover-search): Now Playing's ⋯ lyrics match asks
  * LRCLIB alone (no Kugou or NetEase), and its cover match MusicBrainz's Cover Art Archive and
  * iTunes before stock's Kugou search. */
-#include "peq.h"
+#include "common/peq.h"
 
 /* part joined into out, the odd ones percent-encoded and, with lucene, a backslash before each "
  * and \ (MusicBrainz's query syntax); 0 if it does not fit in n. */
@@ -270,7 +270,7 @@ void album_note(char *out, unsigned n, const lyr_job *job) {
 }
 
 #ifndef PEQ_HOST
-#include "offsets.inc"
+#include "stock/demo/offsets.inc"
 #include "stock.h"
 
 /* clang-format off */

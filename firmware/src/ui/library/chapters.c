@@ -1,4 +1,4 @@
-#include "peq.h"
+#include "common/peq.h"
 #include "chapters.h"
 #ifdef PEQ_HOST
 #include <signal.h>

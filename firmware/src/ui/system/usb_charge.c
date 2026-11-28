@@ -2,7 +2,7 @@
  * Stock's direct PE22 writes and other GPIOs are not hooked. No enumeration timeout is evidence
  * of a charger: a host rejecting the Q2 looks the same, so Never blocks a wall adapter too.
  */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 static struct {
     int mutex[6]; /* MIPS glibc's zero-initialized pthread_mutex_t */

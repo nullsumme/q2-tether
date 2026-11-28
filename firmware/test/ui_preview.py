@@ -26,7 +26,7 @@ before, after, out = map(pathlib.Path, argv[:3])
 cf_paths = list(map(pathlib.Path, argv[3:]))
 assert len(cf_paths) in (0, 2) and not (classic_light and (cf_paths or before.resolve() != after.resolve()))
 out.mkdir(parents=True, exist_ok=True)
-# Classic: patch/offsets.inc ACCENTS (top, bottom, light); Minimal has no accent.
+# Classic: stock/demo/offsets.inc ACCENTS (top, bottom, light); Minimal has no accent.
 classic_accents = [tuple(int(v, 16) for v in g) for g in re.findall(r'\{ 0x(\w+), 0x(\w+), 0x(\w+), 0x(\w+), 0x\w+ \}', INC)]
 minimal = (0xeeeeec, 0xeeeeec, inc('MINIMAL_FILL'))
 

@@ -2,8 +2,8 @@
  * hciplayer's tap (peq.h), in one of six styles after Rockbox's FFT, Oscilloscope and VU Meter
  * plugins, Apple's radial spectrum, pulsr's ridge and a contour map; a tap moves to the next
  * style. */
-#include "peq.h"
-#include "offsets.inc"
+#include "common/peq.h"
+#include "stock/demo/offsets.inc"
 
 /* clang-format off */
 #define VIS_N 1024           /* frames each frame analyses */

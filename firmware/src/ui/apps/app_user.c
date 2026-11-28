@@ -11,8 +11,8 @@
  * takeover=1 app's q2-<id>, Network Update's update.tar), and root kills the pid an app's own pid
  * file names (addon.c stop_cmd takes one pid above 1 from it). An app that ran as root earlier in
  * the same boot leaves /tmp files it can no longer replace until a restart clears /tmp. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h" /* APP_UID (tools/build.py) */
 
 /* o32 numbers (arch/mips/kernel/syscalls/syscall_o32.tbl): demo imports none of these */

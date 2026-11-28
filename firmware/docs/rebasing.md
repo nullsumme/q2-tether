@@ -8,7 +8,7 @@ The stock ZIPs are untrusted input and Shanling's copyright. Run everything that
 
 ```sh
 python3 -I tools/rebase.py report OLD.zip NEW.zip   # what Shanling changed, and which of our addresses sit in it
-python3 -I tools/rebase.py apply OLD.zip NEW.zip    # rewrite addresses, expected words and pins in patch/, tools/, test/, docs/
+python3 -I tools/rebase.py apply OLD.zip NEW.zip    # rewrite addresses, expected words and pins in src/, stock/, tools/, test/, docs/
 python3 -I tools/rebase.py check OLD.zip NEW.zip    # fail while an address is still on OLD's layout
 python3 -I tools/rebase.py refs ZIP BINARY WHAT...  # where code forms an address, calls a function or loads a string
 ```
@@ -17,14 +17,14 @@ It aligns the two `.text` streams between exported symbols on words with their a
 
 Two tracked tables go with it, both carried by `apply`:
 
-- `tools/stock_map.tsv`: our names for stock's unnamed functions, with a line on what each does. A name goes in only on evidence (a string it loads, what it calls, how its caller uses it). `report` and `refs` print these names.
-- `tools/stock_sites.tsv`: for every stock code address `patch/` and `tools/` name, the function it is in and how to find it again: the call it is, or the instruction, with the last string loaded before it and the next call after it, and what of ours uses it. `docs/rebasing/sitenotes.py` writes it. A row `apply` cannot carry keeps its old address, and `report` lists it under "Patch sites to find by hand".
+- `stock/stock_map.tsv`: our names for stock's unnamed functions, with a line on what each does. A name goes in only on evidence (a string it loads, what it calls, how its caller uses it). `report` and `refs` print these names.
+- `stock/stock_sites.tsv`: for every stock code address `src/`, `stock/` and `tools/` name, the function it is in and how to find it again: the call it is, or the instruction, with the last string loaded before it and the next call after it, and what of ours uses it. `docs/rebasing/sitenotes.py` writes it. A row `apply` cannot carry keeps its old address, and `report` lists it under "Patch sites to find by hand".
 
 ## The routine
 
 1. Work in a new worktree on a branch from `main`. Save `report`'s output: the rootfs files that changed, new config keys and strings, the functions that changed, and our addresses inside them.
 2. Run `apply` and commit its output alone, so the hand work reads apart from it.
-3. Build. Each failing check names a site. Find it by its row in `tools/stock_sites.tsv` and `refs` on the string or callee the row names, then disassemble the old and new function side by side. Put the reason for any change beside the literal.
+3. Build. Each failing check names a site. Find it by its row in `stock/stock_sites.tsv` and `refs` on the string or callee the row names, then disassemble the old and new function side by side. Put the reason for any change beside the literal.
 4. Read every site that sits in a function Shanling changed against the new code, passing check or not. A word can match while its meaning moved: a row index, a table's length, a register that now holds something else, a count of children.
 5. Run the sweeps below for what the tool cannot see.
 6. Decide each new stock option by the rule in use: shown where our Settings order puts it, unless it conflicts with a Q2 Pod system; then held in RAM at the value that behaves as before, its row not offered, its key never written.
@@ -35,7 +35,7 @@ Two tracked tables go with it, both carried by `apply`:
 
 ## Finding a site again
 
-Start from the site's row in `tools/stock_sites.tsv`, which names the function and what the site is in it. `refs` then finds that in the new build:
+Start from the site's row in `stock/stock_sites.tsv`, which names the function and what the site is in it. `refs` then finds that in the new build:
 
 - **From a string to the function that uses it:** `refs NEW.zip demo scroll_view_playset` lists each load of a string holding the text, with the function it is in. Widget and page names, config keys and log lines all work.
 - **From a callee to its call sites:** `refs NEW.zip demo 0x4f2cac` lists every call of the function at that address, direct or through its GOT slot, and every place its address is formed (a handler being bound). A row that says "the 2nd of 3 calls to" a function is the second of these inside its own function.

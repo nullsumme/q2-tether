@@ -2,13 +2,13 @@
 #define Q2_NAVIGATION_H
 /* navigation.c's shared state, types and macros, and the functions each file of tools/build.py's
  * NAVIGATION calls in another. */
-#include "chapters.h"
-#include "offsets.inc"
-#include "peq.h" /* libc/libcstl imports (deque_*, send) and the shared helpers */
-#include "playback.h"
+#include "ui/library/chapters.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h" /* libc/libcstl imports (deque_*, send) and the shared helpers */
+#include "ui/playback/playback.h"
 #include "stock.h"
 #include "themes.h" /* tools/theme.py: the themes' enums and macros; theme_engine.c has the tables */
-#include "xiph.h"
+#include "ui/library/xiph.h"
 #undef select /* navigation.c's UI selection helper; headset.c uses libc select */
 
 #define STOP 11

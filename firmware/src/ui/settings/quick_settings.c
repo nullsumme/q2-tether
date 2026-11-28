@@ -1,7 +1,7 @@
 /* Quick Settings, stock's pull-down: its holds (Wi-Fi's, Bluetooth's and the EQ's settings), the
  * key lock's button, the wheel's choice of brightness or volume, a stuck pull-down's release, and
  * the own pages' page, buttons and brightness slider: Classic's, and the flat look's. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 extern int stock_quicksettings_trampoline(widget_t *, void *);
 
 static void quick_lock_text(widget_t *win) {

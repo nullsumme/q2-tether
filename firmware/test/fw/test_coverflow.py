@@ -1281,7 +1281,7 @@ def test_initial_any_bytes_stay_in_bounds(fw):
 
 
 def test_the_misc_table_is_sorted_and_is_numbers_punctuation_and_separators():
-    source = (ROOT/'patch/coverflow.c').read_text()
+    source = (ROOT/'src/ui/coverflow/coverflow.c').read_text()
     body = source[source.index('initial_misc[][2] = {'):source.index('/* Initial of the active')]
     table = [(int(a, 16), int(b, 16)) for a, b in re.findall(r'\{ (0x[0-9a-f]+), (0x[0-9a-f]+) \}', body)]
     assert all(a <= b for a, b in table) and all(x[1] < y[0] for x, y in zip(table, table[1:]))
@@ -2309,8 +2309,8 @@ def test_a_song_is_dated_by_its_creation_stamp_where_the_card_keeps_one(fw, resu
 
 
 def xiph_h(name):
-    """A size patch/xiph.h defines: a number, or a number shifted."""
-    m = re.search(rf'^#define {name} \(?(\d+)(?: << (\d+))?\)?', (ROOT/'patch/xiph.h').read_text(), re.M)
+    """A size src/ui/library/xiph.h defines: a number, or a number shifted."""
+    m = re.search(rf'^#define {name} \(?(\d+)(?: << (\d+))?\)?', (ROOT/'src/ui/library/xiph.h').read_text(), re.M)
     assert m, name
     return int(m[1]) << int(m[2] or 0)
 
@@ -2372,8 +2372,8 @@ def py_key(artist, album):
     return fnv1a(album, fnv1a(artist) * 16777619 % 2**32) * 16777619 % 2**32
 
 
-FX_POOL = int(host.tools_build.need(re.search(r'^#define FX_POOL (\d+)', (ROOT/'patch/coverflow.h').read_text(), re.M), 'No FX_POOL')[1])
-LD_SLOTS = int(host.tools_build.need(re.search(r'^#define LD_SLOTS (\d+)', (ROOT/'patch/coverflow.h').read_text(), re.M), 'No LD_SLOTS')[1])
+FX_POOL = int(host.tools_build.need(re.search(r'^#define FX_POOL (\d+)', (ROOT/'src/ui/coverflow/coverflow.h').read_text(), re.M), 'No FX_POOL')[1])
+LD_SLOTS = int(host.tools_build.need(re.search(r'^#define LD_SLOTS (\d+)', (ROOT/'src/ui/coverflow/coverflow.h').read_text(), re.M), 'No LD_SLOTS')[1])
 
 
 class Ld(C.Structure):

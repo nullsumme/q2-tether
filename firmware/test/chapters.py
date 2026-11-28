@@ -19,8 +19,8 @@ class Chapters(C.Structure):
 
 with tempfile.TemporaryDirectory(prefix='q2-chapters-') as tmp:
     d = pathlib.Path(tmp)
-    S.run(['cc', '-shared', '-fPIC', '-DPEQ_HOST', '-Wall', '-Wextra', '-Werror',
-           str(ROOT/'patch/chapters.c'), '-o', str(d/'chapters.so')], check=True)
+    S.run(['cc', '-shared', '-fPIC', '-DPEQ_HOST', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(ROOT),
+           str(ROOT/'src/ui/library/chapters.c'), '-o', str(d/'chapters.so')], check=True)
     lib = C.CDLL(str(d/'chapters.so'))
     lib.chapters_parse.argtypes = [C.c_char_p, C.POINTER(Chapter)]
     lib.chapters_start.argtypes = [C.c_char_p, C.c_ulonglong]
@@ -195,7 +195,7 @@ with tempfile.TemporaryDirectory(prefix='q2-chapters-') as tmp:
 
     # The process and its pipe, scripted: nothing forks, and a poll's order of reads and waits is exact.
     fakes = d/'fake.c'
-    fakes.write_text(f'#define PEQ_HOST\n#include "{ROOT}/patch/peq.h"\n#include "{ROOT}/patch/chapters.h"\n' + r'''
+    fakes.write_text(f'#define PEQ_HOST\n#include "{ROOT}/src/common/peq.h"\n#include "{ROOT}/src/ui/library/chapters.h"\n' + r'''
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -277,11 +277,11 @@ static int f_fseek(FILE *f, long at, int whence) {
 #define fseek f_fseek
 #undef child_exit
 #define child_exit f_exit
-''' + f'#include "{ROOT}/patch/chapters.c"\n' + r'''
+''' + f'#include "{ROOT}/src/ui/library/chapters.c"\n' + r'''
 int run_child(const char *path) { if (setjmp(out)) return 1; chapters_start(path, 0); return 0; }
 ''')
     S.run(['cc', '-shared', '-fPIC', '-w', '-fsanitize=undefined', '-fno-sanitize-recover=undefined',
-           str(fakes), '-o', str(d/'fake.so')], check=True)
+           '-I', str(ROOT/'src'), '-I', str(ROOT), str(fakes), '-o', str(d/'fake.so')], check=True)
     fake = C.CDLL(str(d/'fake.so'))
     fake.chapters_start.argtypes = lib.chapters_start.argtypes
     fake.chapters_start.restype = lib.chapters_start.restype

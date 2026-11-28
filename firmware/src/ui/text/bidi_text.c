@@ -5,7 +5,7 @@
  * canvas_draw_text_in_rect take the string as it is, so an Arabic title drawn by them would read
  * backwards, its letters unjoined. These give the payload's painters the same visual string the
  * widgets draw. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Stock's bidi_t, as canvas_draw_text_bidi_in_rect keeps it on its stack (0x64cc00: the frame from
  * sp + 0x18 to sp + 0x234): the visual string's pointer and length first, then the requested and

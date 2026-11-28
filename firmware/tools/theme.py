@@ -8,6 +8,7 @@ import math
 import re
 from typing import NoReturn
 from build import ROOT, check, need
+from layout import sources
 from ipod import AUDIT, GEOM_VALS, INC, O, SET0, SLIDE, VALUE_NAMES, Geometry, corner_inset, immediate_values
 
 
@@ -25,8 +26,8 @@ ACCENT_KEYS = {'ACCENT': '&st.accent', 'MINIMAL_ACCENT': '&st.minimal_accent'}
 # The IPOD keys the payload reads itself (theme_engine.c setting_keys[], every "IPOD", "<KEY>" literal): a
 # theme's own key is never one of them.
 PAYLOAD_KEYS = frozenset(
-    re.findall(r'"([A-Z0-9_]+)"', need(re.search(r'setting_keys\[\] = \{([^}]*)\}', (ROOT/'patch/theme_engine.c').read_text()), 'Missing setting_keys')[1])
-    + [k for f in sorted((ROOT/'patch').glob('*.c')) for k in re.findall(r'"IPOD", "([A-Z0-9_]+)"', f.read_text())])
+    re.findall(r'"([A-Z0-9_]+)"', need(re.search(r'setting_keys\[\] = \{([^}]*)\}', (ROOT/'src/ui/theme/theme_engine.c').read_text()), 'Missing setting_keys')[1])
+    + [k for f in sources('*.c') for k in re.findall(r'"IPOD", "([A-Z0-9_]+)"', f.read_text())])
 # value name -> its C name (theme.h); the font keys take FONTS
 FONTS = {'regular': 'FONT_DEFAULT', 'bold': 'FONT_BOLD', 'classic-light': 'FONT_CLASSIC_LIGHT'}
 CHOICES = {'list.selection.painter': {'card': 'SEL_CARD', 'stops': 'SEL_STOPS', 'bar': 'SEL_BAR'},
@@ -53,14 +54,14 @@ CF_THUMB = {'thumb': 1, 'ticks_turn': 200, 'ticks_album': 200, 'fast_at': 1000, 
             'jump_ms': 5000, 'jump_ticks': 200, 'jump_at': 1000, 'jump_pace': 2000, 'big_jump_at': 1000, 'big_jump_ms': 5000,
             'enter_albums': 12, 'slide_ms': 1000, 'fold_near': 50,
             'arch_at': 100, 'arch_full': 100, 'arch_span': 700, 'arch_in': 1000, 'arch_out': 1000, 'arch_tau': 1000}
-CF_WIDE = 2 * int(need(re.search(r'#define CF_WIDE_REACH (\d+)', (ROOT/'patch/coverflow.h').read_text()),
+CF_WIDE = 2 * int(need(re.search(r'#define CF_WIDE_REACH (\d+)', (ROOT/'src/ui/coverflow/coverflow.h').read_text()),
                        'Missing CF_WIDE_REACH')[1]) + 1  # the row's window
 # AWTK's easing_type_t, in enum order: a value's index is its number
 EASINGS = ('linear', 'quadratic_in', 'quadratic_out', 'quadratic_inout', 'cubic_in', 'cubic_out', 'sin_in', 'sin_out', 'sin_inout',
            'pow_in', 'pow_out', 'pow_inout', 'circular_in', 'circular_out', 'circular_inout', 'elastic_in', 'elastic_out', 'elastic_inout',
            'back_in', 'back_out', 'back_inout', 'bounce_in', 'bounce_out', 'bounce_inout', 'follow')  # follow: ours, EASE_FOLLOW
 ANIMS = ('htranslate', 'vtranslate', 'fade', 'center_scale', 'popup', 'popdown', 'slide_up', 'slide_down', 'slide_left', 'slide_right',
-         'split')  # split: the payload's own (patch/window_split.c)
+         'split')  # split: the payload's own (src/ui/theme/window_split.c)
 # theme.h's MOTION_* order: what a window animates on load or open, what a widget glide takes
 MOTION_WINDOW = ('page', 'playing', 'coverflow')
 MOTION_WIDGET = ('inplace', 'swap', 'step', 'step_fast', 'coverflow_step', 'coverflow_step_fast')
@@ -159,7 +160,7 @@ SCHEMA = {k.path: k for k in (
     Key('playing.scrubber.stops', 'np_track', 'stops', 0, 0, (), 'live', True),  # Classic's track, final (paint_scrubber); (): stock's bar
     Key('playing.scrubber.fill', 'np_fill', 'stops', 0, 0, (), 'live'),  # its played part under the theme's own scheme (ipod_bar); (): the scheme's band
     key('playing.art.square', 'art_square', 'bool'),
-    key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (patch/card_theme.c, card_rules.c)
+    key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
     key('list.row.title_px', 'font_px[ROLE_TITLE]', 'int', 64),
@@ -601,7 +602,7 @@ def value(node, path, text, macros):
     if k in FINAL and k.type == 'color' and text.lower() == '#000000':
         err(f'{path}: #000000 reads as unset; use #010101')
     if k.field in macros:
-        err(f'{path} comes from patch/offsets.inc')
+        err(f'{path} comes from stock/demo/offsets.inc')
     if k.type == 'bool':
         if text not in ('0', '1'):
             err(f'{path}: expected 0 or 1')
@@ -1059,7 +1060,7 @@ def validate(t, name):
         for s in o['sets']:  # theme_t has one bar; the caption check above then holds for every set
             if sets(t)[s].bar != bar:
                 err(f"{o['key']}: set {s} has a {sets(t)[s].bar} px bar, the theme's is {bar}")
-    # a card theme's rules come with the flag, and their boxes (patch/card_widgets.inc) are the ipod set's
+    # a card theme's rules come with the flag, and their boxes (src/ui/theme/card_widgets.inc) are the ipod set's
     if t['card_colors'] and {t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())} != {SET0.name}:
         err(f'card.theme.colors needs geometry set {SET0.name} alone')
 

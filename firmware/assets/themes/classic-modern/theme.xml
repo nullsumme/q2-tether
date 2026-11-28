@@ -1,5 +1,5 @@
 <!-- Theme: Classic Modern (IPOD/THEME 3, docs/ipod.md#display-settings): Classic in everything, on its sets and
-     options (a switch between the two is live), but for the flat look's screens (patch/flat.c) over Classic's
+     options (a switch between the two is live), but for the flat look's screens (src/ui/theme/flat.c) over Classic's
      own pages: Quick Settings, the slider pages, the message screens, Set Date and Set Time, the confirm
      prompts, the hold menu and Cover Flow's flip panel, Now Playing's marks, the flat volume panel and Home's flat pane. Over Classic's own
      pages the flat look takes Classic's face and its lit tiles' colour. -->
@@ -16,5 +16,5 @@
   <!-- Split's pane where no cover shows: the flat pages' pale grey on paper, each row's flat icon in the half's ink
        (coverflow.c pane_art) and the caption quiet in the system's face -->
   <view name="home"><element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" count_px="17"/></view>
-  <!-- the Lock Screen's At a Glance: the shine across slide to unlock (patch/lock_glance.c), Classic's alone, not here -->
+  <!-- the Lock Screen's At a Glance: the shine across slide to unlock (src/ui/lockscreen/lock_glance.c), Classic's alone, not here -->
 </theme>

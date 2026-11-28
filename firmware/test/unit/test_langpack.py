@@ -1,4 +1,4 @@
-"""tools/langpack.py: the texts a pack translates, read from a build and patch/, and a translation's check."""
+"""tools/langpack.py: the texts a pack translates, read from a build and src/, and a translation's check."""
 import re
 import struct
 
@@ -42,9 +42,9 @@ def test_escape():
 
 
 def tree(tmp_path, files):
-    (tmp_path/'patch').mkdir()
+    (tmp_path/'src').mkdir()
     for name, text in files.items():
-        (tmp_path/'patch'/name).write_text(text, encoding='utf-8')
+        (tmp_path/'src'/name).write_text(text, encoding='utf-8')
     return tmp_path
 
 
@@ -186,6 +186,6 @@ def test_every_literal_handed_to_tr_is_listed():
     """A literal in an expression, tr(c ? "A" : "B"), is one the template can't list: no pack translates it.
     Each literal goes alone: c ? tr("A") : tr("B")."""
     alone = re.compile(r'\s*(?:"(?:[^"\\\n]|\\.)*"\s*)+')
-    for path in sorted((langpack.ROOT/'patch').glob('*.c')):
+    for path in sorted((langpack.ROOT/'src').rglob('*.c'), key=lambda p: p.name):
         for arg in marked_calls(path.read_text(encoding='utf-8')):
             assert '"' not in arg or alone.fullmatch(arg), f'{path.name}: tr({arg})'

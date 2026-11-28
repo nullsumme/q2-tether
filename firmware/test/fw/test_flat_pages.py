@@ -1,5 +1,5 @@
 """The flat look's own pages (pages.own painter flat, Modern's): Quick Settings' page, buttons and brightness bar,
-patch/flat.c's colours and bar, and its images through the image hook. Classic's are test_nav_paint's."""
+src/ui/theme/flat.c's colours and bar, and its images through the image hook. Classic's are test_nav_paint's."""
 import calendar
 import ctypes as C
 import struct

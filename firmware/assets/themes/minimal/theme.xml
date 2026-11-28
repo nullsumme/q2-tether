@@ -1,5 +1,5 @@
 <!-- Theme: Minimal (IPOD/THEME 0, docs/ipod.md#display-settings). Its numbers (Home rows, the settings
-     top, the progress bar, the scheme colours) come from patch/offsets.inc via tools/theme.py ROLE_MACROS. -->
+     top, the progress bar, the scheme colours) come from stock/demo/offsets.inc via tools/theme.py ROLE_MACROS. -->
 <theme format="1" id="minimal" name="Minimal" index="0">
   <colorSchemes accents="graphite crimson tidal champagne cobalt tangerine plum ivory green"/>
   <colorScheme name="crimson" raw_red="1"/>  <!-- stock's own reds: the identity -->
@@ -17,7 +17,7 @@
   <option setting="battery"/>
   <option setting="np_layout"/>
   <view name="bar"><element name="title" caps="1"/></view>
-  <!-- A card theme's accent (patch/card_theme.c) stands for the Accent row's here, and in Modern by extends -->
+  <!-- A card theme's accent (src/ui/theme/card_theme.c) stands for the Accent row's here, and in Modern by extends -->
   <view name="card"><element name="theme" colors="1"/></view>
   <view name="list">
     <element name="selection" painter="card"/>
@@ -51,5 +51,5 @@
              row_width="40" row_key="72" jump_ms="700" jump_ticks="5" jump_at="32" jump_pace="140"
              big_jump_at="75" big_jump_ms="240" enter_albums="8" slide_ms="160" fold_near="50"/>
   </view>
-  <!-- the Lock Screen's At a Glance: the shine across slide to unlock (patch/lock_glance.c), none -->
+  <!-- the Lock Screen's At a Glance: the shine across slide to unlock (src/ui/lockscreen/lock_glance.c), none -->
 </theme>

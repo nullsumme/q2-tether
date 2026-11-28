@@ -1,6 +1,6 @@
 /* Scrobbling's UI side: the automatic upload and Upload Scrobbles, which start and report
  * scrobble.c's upload thread. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* [SCROBBLE] AUTO=1 (docs/internals.md#scrobbling): on Wi-Fi the log goes up by itself, silently,
  * once its oldest unsent listen is SA_MAX_MIN old, SA_STEP_MIN sooner per listen since, at least

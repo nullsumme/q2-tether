@@ -2,7 +2,7 @@
 """Carry Q2 Pod's stock addresses from one stock firmware ZIP to the next; see docs/rebasing.md.
 
   rebase.py report OLD.zip NEW.zip   what Shanling changed, and which of our addresses sit in it
-  rebase.py apply OLD.zip NEW.zip    rewrite the addresses, expected stock words and pins in patch/, tools/, test/ and docs/
+  rebase.py apply OLD.zip NEW.zip    rewrite the addresses, expected stock words and pins in src/, stock/, tools/, test/ and docs/
   rebase.py check OLD.zip NEW.zip    fail while an address is still on OLD's layout
   rebase.py refs ZIP BINARY WHAT...  where a binary's code forms an address, calls a function or loads a string
 
@@ -20,12 +20,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # our files pin those by SHA-256 and name offsets, which this tool leaves alone.
 BINARIES = {'demo': 'release/bin/demo', 'hciplayer': 'usr/bin/hciplayer', 'bluealsa': 'usr/bin/bluealsa'}
 # Our names for stock's unnamed functions and data: binary, address, size, name, what it does.
-STOCK_MAP = ROOT/'tools/stock_map.tsv'
+STOCK_MAP = ROOT/'stock/stock_map.tsv'
 # How to find each patch site again, in the same columns: binary, address, 4, the function it is in, where in it and
 # what uses it. docs/rebasing/sitenotes.py writes it; apply carries it, and a row it cannot carry is what to look for.
-STOCK_SITES = ROOT/'tools/stock_sites.tsv'
+STOCK_SITES = ROOT/'stock/stock_sites.tsv'
 TABLES = tuple(str(p.relative_to(ROOT)) for p in (STOCK_MAP, STOCK_SITES))
-SCANNED = ('patch', 'tools', 'test', 'docs')
+SCANNED = ('src', 'stock', 'tools', 'test', 'docs')
 # Never rewritten: history, and this tool's tests, whose addresses are a toy program's.
 SKIPPED = ('docs/changelog.md', 'test/unit/test_rebase.py')
 
@@ -522,9 +522,9 @@ def judge(text, lits, views, anchors=(), home=None, table=False, prose=False):
 
 DATA = ('.rodata', '.data', '.data.rel.ro', '.bss', '.sbss', '.got')
 # The binary a file is about, first match; in a table of patch sites every literal in the binary's range is its address.
-HOMES = ((r'tools/(peq|flac)\.py', 'hciplayer', True), (r'tools/(build|ipod)\.py|patch/ipod\.json', 'demo', True),
-         (r'patch/(peq_player|mp3_gapless|lavf_gapless|flac_\w+)\.c', 'hciplayer', False), (r'tools/bt_\w+\.S', 'bluealsa', False),
-         (r'patch/', 'demo', False))
+HOMES = ((r'tools/(peq|flac)\.py', 'hciplayer', True), (r'tools/(build|ipod)\.py|src/ui/theme/ipod\.json', 'demo', True),
+         (r'src/player/', 'hciplayer', False), (r'src/patches/bluealsa/', 'bluealsa', False),
+         (r'src/(?!patches/)|stock/demo/', 'demo', False))
 
 def about(rel):
     """judge's home, table and prose for the file rel."""

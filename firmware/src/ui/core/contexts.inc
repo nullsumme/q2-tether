@@ -17,28 +17,28 @@
 { "sortselect_dialog", CTX_DYNAMIC, CHOICE }, /* also the hold menu */
 { "folder_page", CTX_FOLDER, 0 },
 { "home_page", CTX_DYNAMIC, DRILL },
-{ "coverflow_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/coverflow.c) */
-{ "photos_page", CTX_DYNAMIC, 0 },    /* runtime window (patch/photos.c) */
-{ "games_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/games.c) */
-{ "cardapps_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/addon.c): Library's Apps */
-{ "mostplayed_page", CTX_FIXED, 0 }, /* runtime window (patch/library_lists.c); fixed: the hold menu */
-{ "shuffle_page", CTX_DYNAMIC, 0 },   /* runtime window (patch/library_lists.c) */
+{ "coverflow_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/coverflow/coverflow.c) */
+{ "photos_page", CTX_DYNAMIC, 0 },    /* runtime window (src/ui/media/photos.c) */
+{ "games_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/media/games.c) */
+{ "cardapps_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/apps/addon.c): Library's Apps */
+{ "mostplayed_page", CTX_FIXED, 0 }, /* runtime window (src/ui/library/library_lists.c); fixed: the hold menu */
+{ "shuffle_page", CTX_DYNAMIC, 0 },   /* runtime window (src/ui/library/library_lists.c) */
 { "playlistedit_page", CTX_DYNAMIC, 0 },
 { "chapters_page", CTX_DYNAMIC, 0 }, /* runtime chapter list */
-{ "upnext_page", CTX_DYNAMIC, 0 },   /* runtime window (patch/navigation.c) */
-{ "ratings_page", CTX_DYNAMIC, 0 },   /* runtime window (patch/ratings.c) */
-{ "era_page", CTX_DYNAMIC, 0 },       /* runtime window (patch/library_lists.c) */
-{ "era_albums_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/library_lists.c) */
-{ "rated_page", CTX_FIXED, 0 },      /* runtime window (patch/ratings.c); fixed: the hold menu */
-{ "longsongs_page", CTX_FIXED, 0 },  /* runtime window (patch/library_lists.c); fixed: the hold menu */
-{ "radio_page", CTX_DYNAMIC, 0 },     /* runtime window (patch/radio.c) */
-{ "spotbrowse_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/spotify.c) */
-{ "streamconf_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/navigation.c) */
-{ "apps_page", CTX_DYNAMIC, 0 },       /* runtime window (patch/netupdate.c) */
-{ "tidal_downloads", CTX_DYNAMIC, 0 }, /* runtime window (patch/library_lists.c) */
-{ "app_songs", CTX_DYNAMIC, 0 },       /* runtime window (patch/library_lists.c) */
-{ "addon_page", CTX_DYNAMIC, 0 },      /* runtime window (patch/addon.c) */
-{ "battery_page", CTX_DYNAMIC, 0 },    /* runtime window (patch/battery.c) */
+{ "upnext_page", CTX_DYNAMIC, 0 },   /* runtime window (src/ui/core/navigation.c) */
+{ "ratings_page", CTX_DYNAMIC, 0 },   /* runtime window (src/ui/library/ratings.c) */
+{ "era_page", CTX_DYNAMIC, 0 },       /* runtime window (src/ui/library/library_lists.c) */
+{ "era_albums_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/library/library_lists.c) */
+{ "rated_page", CTX_FIXED, 0 },      /* runtime window (src/ui/library/ratings.c); fixed: the hold menu */
+{ "longsongs_page", CTX_FIXED, 0 },  /* runtime window (src/ui/library/library_lists.c); fixed: the hold menu */
+{ "radio_page", CTX_DYNAMIC, 0 },     /* runtime window (src/ui/streaming/radio.c) */
+{ "spotbrowse_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/streaming/spotify.c) */
+{ "streamconf_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/core/navigation.c) */
+{ "apps_page", CTX_DYNAMIC, 0 },       /* runtime window (src/ui/system/netupdate.c) */
+{ "tidal_downloads", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/library/library_lists.c) */
+{ "app_songs", CTX_DYNAMIC, 0 },       /* runtime window (src/ui/library/library_lists.c) */
+{ "addon_page", CTX_DYNAMIC, 0 },      /* runtime window (src/ui/apps/addon.c) */
+{ "battery_page", CTX_DYNAMIC, 0 },    /* runtime window (src/ui/system/battery.c) */
 { "album_page", CTX_LOCAL, 0 },
 { "albuminfo_page", CTX_LOCAL, 0 },
 { "allmusic_page", CTX_LOCAL, 0 },

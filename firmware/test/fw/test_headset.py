@@ -633,7 +633,7 @@ def test_play_pause_is_a_manual_command_then_stock_s(fw, status):
 
 def peq_path(name):
     """A file demo shares with hciplayer, as peq.h names it (PEQ_ROOT is empty in this build)."""
-    found = re.search(rf'#define {name} PEQ_ROOT "([^"]+)"', (ROOT/'patch/peq.h').read_text())
+    found = re.search(rf'#define {name} PEQ_ROOT "([^"]+)"', (ROOT/'src/common/peq.h').read_text())
     assert found, name
     return found[1]
 

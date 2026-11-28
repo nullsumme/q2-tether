@@ -9,8 +9,8 @@
  * the files named (addon_m3u_dir), each once library_safe() lets it; an add's file only if no
  * playlist has its name yet. The answer, "<seq> ok" or "<seq> error <why>", then "exists <path>"
  * for each add left alone, goes to .library.done. One request at a time; a newer seq waits. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 
 #define LIB_DIR "/mnt/mmc/_explaylist_data/"

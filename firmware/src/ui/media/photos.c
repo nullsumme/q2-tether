@@ -3,8 +3,8 @@
  * moving between them. Stock's toolsThumbSpecCover makes a screen-size copy and a thumbnail of
  * each photo into PHOTO_DIR on one pthread, as Coverflow's art; the page draws them itself so the
  * EXIF orientation applies everywhere. Music plays on throughout. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 
 #define PHOTO_DIR PEQ_ROOT "/mnt/mmc/.photos"

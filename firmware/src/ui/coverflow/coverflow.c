@@ -3,7 +3,7 @@
  * queries, and the only thing Coverflow owns is a thumbnail cache, built on a modal screen by one
  * pthread that touches only files, the two stock art locks and the volatile counters below. */
 #include "coverflow.h"
-#include "playlist_art.h"
+#include "ui/library/playlist_art.h"
 
 #define LAST_ALBUM ART_DIR "/album"  /* the centre album's key, so a reboot opens on it */
 #define BUILDING ART_DIR "/building" /* the key and track of the album the worker is on */
@@ -517,7 +517,7 @@ int ringnav_album_cover(const char *track, const char *dst, int w, int h) {
  * same error, forever, each round a line on stderr, which is a file in RAM
  * (docs/internals.md#png-errors). Each jalr png_init_io after a _setjmp comes to a guard ($v0
  * still _setjmp's, $t9 png_init_io, the call's own return in $ra): 0 goes on to png_init_io,
- * anything else to one of stock's own endings in that routine (patch/offsets.inc), which frees
+ * anything else to one of stock's own endings in that routine (stock/demo/offsets.inc), which frees
  * what it took and returns without a picture. */
 #define PNG_GUARD(name, ending)                                                                    \
     __asm__(".globl " #name "\n.set push\n.set noreorder\n" #name ":\n"                            \

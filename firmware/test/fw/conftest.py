@@ -23,11 +23,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import host  # noqa: E402
 
 ROOT = host.ROOT
-O = {k: int(v, 0) for k, v in re.findall(r'^#define (\w+) +(0x[0-9a-f]+|\d+)\b', (ROOT/'patch/offsets.inc').read_text(), re.M)}
+O = {k: int(v, 0) for k, v in re.findall(r'^#define (\w+) +(0x[0-9a-f]+|\d+)\b', (ROOT/'stock/demo/offsets.inc').read_text(), re.M)}
 # navigation.c's source with peq.h (pod_rows' POD_ enum), navigation.h and the units split out of it (each
 # includes navigation.h), for tests that read a #define or enum the UI's code shares
-NAVIGATION_UNITS = sorted(p.stem for p in (ROOT/'patch').glob('*.c') if '#include "navigation.h"' in p.read_text())
-NAVIGATION_SOURCE = ''.join((ROOT/'patch'/n).read_text() for n in ['peq.h', 'navigation.h', *(f'{u}.c' for u in NAVIGATION_UNITS)])
+NAVIGATION_PATHS = sorted((p for p in (ROOT/'src').rglob('*.c') if re.search(r'#include "(ui/core/)?navigation\.h"', p.read_text())), key=lambda p: p.name)
+NAVIGATION_UNITS = [p.stem for p in NAVIGATION_PATHS]
+NAVIGATION_SOURCE = ''.join(p.read_text() for p in [ROOT/'src/common/peq.h', ROOT/'src/ui/core/navigation.h', *NAVIGATION_PATHS])
 
 
 def ui_name(lib, name):
@@ -197,7 +198,7 @@ def ask_cover(fw):
     """A card app's song asks for its cover, as get_onlineid3info does (build.py COVERINFO_CALL, tidal.c
     app_coverinfo): stock's player_set_coverinfo sets g_playcover_type to 0 for its cover thread, here before the
     call, as its stand-in at tidal.c's own define only returns. The stand-in outlives the test: call it in_fork."""
-    at = int(re.findall(r'#define player_set_coverinfo \(\(.*\)(0x[0-9a-f]+)u\)', (ROOT/'patch/tidal.c').read_text())[0], 16)
+    at = int(re.findall(r'#define player_set_coverinfo \(\(.*\)(0x[0-9a-f]+)u\)', (ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
     claim(at)
     C.memmove(at, b'\xc3', 1)  # ret
     fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))

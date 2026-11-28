@@ -1,4 +1,4 @@
-"""patch/lyrics.c: LRC text into lines and word stamps, the loader's .lrc and tags into stock's list, and the
+"""src/ui/nowplaying/lyrics.c: LRC text into lines and word stamps, the loader's .lrc and tags into stock's list, and the
 page's rows, wrap, clock, lit width and paint."""
 import ctypes as C
 import random

@@ -1,6 +1,6 @@
 #ifndef Q2_THEME_H
 #define Q2_THEME_H
-#include "stock_types.h"
+#include "stock/demo/stock_types.h"
 /* The built-in themes' shape (docs/internals.md#themes); the table is theme_engine.c's themes[]. */
 
 enum {

@@ -376,7 +376,7 @@ def free_stubbed(play):
     """play(), with toolsFreeStSongInfo, called at its stock address (tidal.c's own define), a ret meanwhile: each
     record's strings stay for the asserts; the byte is put back after, as conftest's map outlives a load."""
     free_rec = int(re.findall(r'toolsFreeStSongInfo \(\(void \(\*\)\(void \*\)\)(0x[0-9a-f]+)u\)',
-                              (host.ROOT/'patch/tidal.c').read_text())[0], 16)
+                              (host.ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
     claim(free_rec)
     saved = C.string_at(free_rec, 1)
     C.memmove(free_rec, b'\xc3', 1)
@@ -513,7 +513,7 @@ class Wake:
         fw.mock('time_now_ms', lambda *_: self.ms)
         fw.mock('networkGetConnectStatus', lambda *_: 1)
         self.log = (C.c_ulonglong * 3)()
-        stock_stub(int(re.findall(r'#define tidal_playurl \(\(.*\)(0x[0-9a-f]+)u\)', (host.ROOT/'patch/tidal.c').read_text())[0], 16),
+        stock_stub(int(re.findall(r'#define tidal_playurl \(\(.*\)(0x[0-9a-f]+)u\)', (host.ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16),
                    0, self.log)
         fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.jobs.append((fn, arg)) and 0)
         fw.mock('stock_tidal_trampoline', lambda url, *_: self.played.append(C.string_at(url)))
@@ -644,7 +644,7 @@ def test_a_url_queue_takes_web_urls_and_card_paths_alone(fw):
     # toolsFreeStSongInfo is called at its stock address (tidal.c's own define): a ret there for the test, so each
     # record's strings stay for the asserts; the byte is put back after, as conftest's map outlives a load
     free_rec = int(re.findall(r'toolsFreeStSongInfo \(\(void \(\*\)\(void \*\)\)(0x[0-9a-f]+)u\)',
-                              (host.ROOT/'patch/tidal.c').read_text())[0], 16)
+                              (host.ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
     claim(free_rec)
     saved = C.string_at(free_rec, 1)
     C.memmove(free_rec, b'\xc3', 1)
@@ -1161,7 +1161,7 @@ def test_a_card_app_s_song_starting_drops_download_all_s_fetch_too(fw, queue, mc
     queue.deques[queue.handle][:] = []
     queue.row('app:1:0')
     mcl.pos, a.net = 0, 0  # offline: app_track gives up once the fetch is dropped
-    stop = int(re.findall(r'curl_stop_httpget \(\(int \(\*\)\(void\)\)(0x[0-9a-f]+)u\)', (host.ROOT/'patch/tidal.c').read_text())[0], 16)
+    stop = int(re.findall(r'curl_stop_httpget \(\(int \(\*\)\(void\)\)(0x[0-9a-f]+)u\)', (host.ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
     claim(stop)
     saved = C.string_at(stop, 1)
     C.memmove(stop, b'\xc3', 1)

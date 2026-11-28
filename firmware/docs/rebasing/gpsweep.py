@@ -12,7 +12,7 @@ def slot(e, w):
     lo, size = e.sec['.got'][0], e.sec['.got'][2]
     if not lo <= a < lo + size: return None
     return e.got.get(a) or e.where(e.u32(a))
-files = subprocess.run(['git', '-C', repo, 'ls-files', 'tools', 'patch', 'test', 'docs'], capture_output=True, text=True).stdout.split()
+files = subprocess.run(['git', '-C', repo, 'ls-files', 'tools', 'src', 'stock', 'test', 'docs'], capture_output=True, text=True).stdout.split()
 for rel in files:
     if not rel.endswith(('.py', '.json', '.c', '.h', '.inc', '.S', '.md')): continue
     new = (pathlib.Path(repo)/rel).read_text(errors='replace').splitlines()

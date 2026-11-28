@@ -1,4 +1,4 @@
-"""patch/playback.c: the grouped queue's order, Play Next's list, the wheel's ticks and the queue snapshot."""
+"""src/ui/playback/playback.c: the grouped queue's order, Play Next's list, the wheel's ticks and the queue snapshot."""
 import ctypes as C
 import os
 import random

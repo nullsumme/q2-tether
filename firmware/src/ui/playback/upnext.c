@@ -1,7 +1,7 @@
 /* Up Next (docs/internals.md#queue-menu): View Queue's list while a shuffle is on, the tracks
  * after the playing one in play order. queue_menu.c's qm_run opens it (up_next), and
  * ringnav_keylong hands a Play/Pause hold on a row to un_hold. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Up Next's snapshot cap. ponytail: ringnav navigates at most MAX_ENTRIES (512) rows; a
  * table_client page for more */

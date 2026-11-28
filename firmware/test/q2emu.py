@@ -19,7 +19,7 @@ for name,key in (('demo','demo_sha256'),('stock-demo','stock_demo_sha256'),('pat
         raise SystemExit(f'{B/name} does not match manifest.json; rebuild into a fresh directory')
 assert manifest['version'] == (dev_tag(manifest['dev']) if manifest.get('dev') else TAG), 'Wrong version'
 assert manifest.get('compact_code')
-from ipod import INC, O  # patch/offsets.inc and its integer #defines
+from ipod import INC, O  # stock/demo/offsets.inc and its integer #defines
 from theme import MOTION_WIDGET, MOTION_WINDOW, SCHEME_MODE_OFF, THEME_GEOM_OFF, THEME_MOTION_OFF, builtins as theme_builtins, geometry_sets
 from theme import turn, GLOSS_TOP  # tools/theme.py: the derived accents' bands
 GEOMS=[g.name for g in geometry_sets(theme_builtins())]; GEOM_CLASSIC_LIGHT,GEOM_CLASSIC_LIGHT_TEXT=GEOMS.index('classic-light'),GEOMS.index('classic-light-text')
@@ -88,9 +88,9 @@ for a in ENTRIES: watch(a)
 
 def signed(x): return x if x<0x80000000 else x-0x100000000
 SCOPE_RULES='/mnt/data/q2-library-scope'  # library_scope.c's folder marker rules, written by a library update
-LIBRARY_SCOPE=re.search(r'#define LIBRARY_SCOPE_TOKEN "(.*)"',(ROOT/'patch/library_scope.h').read_text())[1]
+LIBRARY_SCOPE=re.search(r'#define LIBRARY_SCOPE_TOKEN "(.*)"',(ROOT/'src/ui/library/library_scope.h').read_text())[1]
 # peq.h's pod_rows rows, pod_value's argument, by name
-POD={n:i for i,n in enumerate(re.findall(r'^\s*(POD_\w+)',re.search(r'enum \{\s*(POD_CHARGE\b.*?)\}',re.sub(r'/\*.*?\*/','',(ROOT/'patch/peq.h').read_text(),flags=re.S),re.S)[1],re.M))}
+POD={n:i for i,n in enumerate(re.findall(r'^\s*(POD_\w+)',re.search(r'enum \{\s*(POD_CHARGE\b.*?)\}',re.sub(r'/\*.*?\*/','',(ROOT/'src/common/peq.h').read_text(),flags=re.S),re.S)[1],re.M))}
 MUSIC_WHERE=re.search(r'#define MUSIC_WHERE "(.*)" LIBRARY_SCOPE_TOKEN',INC)[1]+LIBRARY_SCOPE  # the Library's music
 
 # Q2_TRACE=FILE logs every draw and widget-property call, each hook's return and each passed case, by value.
@@ -3187,7 +3187,7 @@ def host_render(textures,cases,style=None,paper=None,windows=False,still=False):
     if len(textures)==7:  # the seven round the centre, the wide ring's ends left out
         textures=[textures[0]]*4+list(textures)+[textures[0]]*4; cases=[(c[0],c[1]<<4,*c[2:]) for c in cases]
     cf=', '.join(f'.{f[3:]} = {v}' for f,v in style.items()); rows=style['cf.view_h']
-    main=r"""#include "theme.h"
+    main=r"""#include "ui/theme/theme.h"
 static theme_t t = { .cf = { %s } };
 int client_h(void) { return 290; }
 const theme_t *theme(void) { return &t; }
@@ -3233,7 +3233,7 @@ int main(void) {
     with tempfile.TemporaryDirectory(prefix='q2-render-') as d:
         d=pathlib.Path(d); (d/'shim.h').write_text(SHIM_H); (d/'main.c').write_text(main); (d/'coverflow_all.c').write_text(CF_SOURCES)
         subprocess.run(['cc','-O1','-DPEQ_HOST','-DPEQ_ROOT=""','-D_GNU_SOURCE',
-                        '-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-I',str(ROOT/'patch'),'-include',str(d/'shim.h'),
+                        '-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-I',str(ROOT/'src'),'-I',str(ROOT),'-include',str(d/'shim.h'),
                         str(d/'coverflow_all.c'),str(d/'main.c'),'-o',str(d/'render')],check=True)
         feed=b''.join(textures)+''.join(' '.join('%.9g'%x if isinstance(x,float) else str(x) for x in (*c,0,0,0,0)[:max(6,len(c))])+'\n' for c in cases).encode()
         run=subprocess.run([str(d/'render')],input=feed,capture_output=True,check=True); out=run.stdout
@@ -3317,10 +3317,10 @@ def trest(m):
 def tindex(m): return m.get(m.slide+O['SLIDE_INDEX'])
 def toff(m): return signed(m.get(m.slide+O['SLIDE_OFFSET']))
 def tcaption(m): return m.texts()[0]
-CF_FIELDS=[f for l in re.findall(r'^\s*short ([^;]+);',re.search(r'typedef struct \{([^}]*)\} cf_style_t;',(ROOT/'patch/theme.h').read_text())[1],re.M) for f in re.split(r',\s*',l)]
+CF_FIELDS=[f for l in re.findall(r'^\s*short ([^;]+);',re.search(r'typedef struct \{([^}]*)\} cf_style_t;',(ROOT/'src/ui/theme/theme.h').read_text())[1],re.M) for f in re.split(r',\s*',l)]
 def no_letters(m): m.u.mem_write(ps['cfs']+2*CF_FIELDS.index('jump_ticks'),b'\0\0')  # the open page's cfs: jump_ticks 0, the cap alone
 
-TH_AT={f:4*i for i,f in enumerate(f for l in re.findall(r'^\s*\w+ ([^;]+);',re.sub(r'/\*.*?\*/','',re.search(r'typedef struct \{([^}]*)\} cf_thumb_t;',(ROOT/'patch/coverflow.h').read_text())[1],flags=re.S),re.M) for f in re.split(r',\s*',l))}  # every field 4 bytes
+TH_AT={f:4*i for i,f in enumerate(f for l in re.findall(r'^\s*\w+ ([^;]+);',re.sub(r'/\*.*?\*/','',re.search(r'typedef struct \{([^}]*)\} cf_thumb_t;',(ROOT/'src/ui/coverflow/coverflow.h').read_text())[1],flags=re.S),re.M) for f in re.split(r',\s*',l))}  # every field 4 bytes
 
 def to_other(m): m.top=m.node('window','home_page')
 def to_dialog(m): m.top=m.node('dialog','msginfo_dialog')
@@ -3354,8 +3354,8 @@ def cfs(m,f): return struct.unpack('<h',m.u.mem_read(ps['cfs']+2*CF_FIELDS.index
 
 def theme_offset(field):  # offsetof(theme_t, field) as the payload's own compiler lays it out for MIPS o32
     import subprocess
-    src=f'#include <stddef.h>\n#include "theme.h"\nint x = offsetof(theme_t, {field});\n'
-    ir=subprocess.run(['clang','--target=mipsel-linux-gnu','-mabi=32','-ffreestanding','-I',str(ROOT/'patch'),'-x','c','-','-S','-emit-llvm','-o','-'],
+    src=f'#include <stddef.h>\n#include "ui/theme/theme.h"\nint x = offsetof(theme_t, {field});\n'
+    ir=subprocess.run(['clang','--target=mipsel-linux-gnu','-mabi=32','-ffreestanding','-I',str(ROOT/'src'),'-I',str(ROOT),'-x','c','-','-S','-emit-llvm','-o','-'],
                       input=src,capture_output=True,text=True,check=True).stdout
     return int(re.search(r'^@x = .*global i32 (\d+)',ir,re.M)[1])
 
@@ -4184,7 +4184,7 @@ class CardMachine(DepthMachine):
 
 CHAR_PITCH=9
 
-# Spotify (patch/spotify.c, docs/internals.md#spotify): librespot from the card's .spotify folder, its
+# Spotify (src/ui/streaming/spotify.c, docs/internals.md#spotify): librespot from the card's .spotify folder, its
 # state from the q2-librespot fork's --status-file, its commands to --control-socket.
 STATE,SOCK='/tmp/q2-librespot.state','/tmp/q2-librespot.sock'
 class SpotMachine(CardMachine):
@@ -4498,7 +4498,7 @@ ME=OK+([('account','spotify:user:alice','Alice','Premium','','')],)
 
 MENU=['Spotify','Liked Songs','Playlists','Albums','Artists','Search','Account','Downloaded Tracks','Downloads']
 
-# Card apps (patch/addon.c): programs on the card Q2 Pod knows only by their folder, .<id> holding its
+# Card apps (src/ui/apps/addon.c): programs on the card Q2 Pod knows only by their folder, .<id> holding its
 # manifest q2app, its launcher run and its binary q2-<id>; Streaming lists them after Spotify, by name,
 # and a row's page is the app's list over Q2SPOT/1 on its own socket, each row's kind saying what a
 # press does.

@@ -33,7 +33,7 @@ Q2 Pod can share the device with [Rockbox](https://github.com/DiamondBond/q2-roc
 
 | What       | Where                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------ |
-| Key check  | `/usr/bin/q2boot` (`patch/boot.c`): exits 0 while Play/Pause (`md-gpio-keys`, 108) is held |
+| Key check  | `/usr/bin/q2boot` (`src/helpers/boot.c`): exits 0 while Play/Pause (`md-gpio-keys`, 108) is held |
 | Rockbox    | `/mnt/mmc/.rockbox/rockbox`, run from that folder, its output in `rockbox.log` there       |
 | Started by | `S90play`, in place of `/release/bin/demo &`                                               |
 

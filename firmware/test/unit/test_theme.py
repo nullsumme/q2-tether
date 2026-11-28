@@ -257,8 +257,8 @@ M = 'id="minimal" name="M" index="0"'
     ('<option/>', None, 'unknown setting '),
     ('<view/>', None, 'unknown view '),
     ('<view name="list"><element/></view>', None, 'unknown element list.'),
-    ('<view name="home"><element name="rows" top="8"/></view>', M, 'home.rows.top comes from patch/offsets.inc'),
-    ('<colorScheme name="graphite" fill="#eeeeec"/>', M, 'scheme.fill comes from patch/offsets.inc'),
+    ('<view name="home"><element name="rows" top="8"/></view>', M, 'home.rows.top comes from stock/demo/offsets.inc'),
+    ('<colorScheme name="graphite" fill="#eeeeec"/>', M, 'scheme.fill comes from stock/demo/offsets.inc'),
     ('<colorScheme name="graphite" sel.top="#000000"/>', None, 'scheme.sel.top: #000000 reads as unset; use #010101'),
     ('<colorScheme name="graphite" light.sel.text="#000000"/>', None, 'scheme.sel.text: #000000 reads as unset; use #010101'),
     ('<view name="bar"><element name="battery" line="#000000"/></view>', None, 'bar.battery.line: #000000 reads as unset; use #010101'),
@@ -1330,7 +1330,7 @@ def test_motion_today(tmp_path):  # Minimal: the asset hint kept (0), today's nu
     assert inc.count('.motion[MOTION_COVERFLOW].hint = 0,') == 1 and inc.count('.motion[MOTION_INPLACE].ms = 0,') == 1
     assert '.anim' not in inc
     # theme.h's order is the emitted kinds', which test/patch.py indexes by
-    motions = re.search(r'enum \{\s*MOTION_PAGE.*?\}', (theme.ROOT/'patch/theme.h').read_text(), re.S)
+    motions = re.search(r'enum \{\s*MOTION_PAGE.*?\}', (theme.ROOT/'src/ui/theme/theme.h').read_text(), re.S)
     assert motions
     assert re.findall(r'MOTION_\w+', motions[0]) \
         == [f'MOTION_{k.upper()}' for k in (*theme.MOTION_WINDOW, *theme.MOTION_WIDGET)] + ['MOTION_N']

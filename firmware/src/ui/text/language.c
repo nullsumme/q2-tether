@@ -9,7 +9,7 @@
  * through tr(), its key the English itself. A line counts only for the English it was written
  * for, with the same printf conversions and a text: a relabelled row, a changed sentence or a key
  * the pack hasn't caught up with shows English. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define LANG_DATA PEQ_ROOT "/mnt/data" /* the copy, q2-lang-<code>.tsv */
 #define LANG_CARD PEQ_ROOT "/mnt/mmc"

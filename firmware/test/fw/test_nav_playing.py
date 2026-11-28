@@ -1,4 +1,4 @@
-"""patch/navigation.c's status bar and Now Playing: the battery slot and its painters, the theme's faces, scrub, the
+"""src/ui/core/navigation.c's status bar and Now Playing: the battery slot and its painters, the theme's faces, scrub, the
 lyrics' wheel and touch, the full-screen art, the geometry sets' boot and Classic's slider pages; np_bar.c's bar
 title and Classic's times and bar; classic_pages.c's keyboard, Search's field and the slider pages' paint."""
 import ctypes as C
@@ -26,8 +26,8 @@ PCT_W, BODY_W, BODY_H, NUB_W, NUB_H, GAP = (O[k] for k in ('BATT_PCT_W', 'BATT_B
                                                            'BATT_NUB_H', 'BATT_GAP'))
 INSIDE_W, INSIDE_H, ROOM, STATUS_GAP, BT_REACH = (O[k] for k in ('BATT_INSIDE_W', 'BATT_INSIDE_H', 'BATT_ROOM',
                                                                  'STATUS_GAP', 'BT_REACH'))
-CODECS = re.findall(r'"(\w+)"', host.ROOT.joinpath('patch/offsets.inc').read_text().split('#define BT_CODECS', 1)[1].split('\n')[0])
-CODEC_REACH = [int(v) for v in re.findall(r'\d+', host.ROOT.joinpath('patch/offsets.inc').read_text()
+CODECS = re.findall(r'"(\w+)"', host.ROOT.joinpath('stock/demo/offsets.inc').read_text().split('#define BT_CODECS', 1)[1].split('\n')[0])
+CODEC_REACH = [int(v) for v in re.findall(r'\d+', host.ROOT.joinpath('stock/demo/offsets.inc').read_text()
                                           .split('#define BT_CODEC_REACH', 1)[1].split('\n')[0])]
 BT_GLYPH = b'bar_btcon'
 # the named periods of navigation.h and its units (NAVIGATION_SOURCE), as their comments state the behaviour by them

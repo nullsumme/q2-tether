@@ -1,4 +1,4 @@
-"""Scan Folders' ticks from folder to folder (patch/scan_folders.c), over a model of stock's page: its folders, the
+"""Scan Folders' ticks from folder to folder (src/ui/library/scan_folders.c), over a model of stock's page: its folders, the
 batch record's ticks, and what a scan is given."""
 import ctypes as C
 

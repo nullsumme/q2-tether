@@ -15,8 +15,8 @@
  * since the player reads only that file: at most once an ADDON_POLL_MS for each app, so a phone's
  * drag of a minute writes it 120 times. A RAM-only preview would need the player to read another
  * file. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 
 #define EQ_SEQ 24 /* a seq's bytes and its line end */
 /* The whole request as state_read keeps it: the seq's line, then enough for peq_parse to see a

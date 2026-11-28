@@ -1,4 +1,4 @@
-"""patch/navigation.c's UI loop and key path, with system.c's Standby limit and boot logo and ratings.c's card copy of
+"""src/ui/core/navigation.c's UI loop and key path, with system.c's Standby limit and boot logo and ratings.c's card copy of
 the ratings: Rockbox's hand-over, Bluetooth's absolute volume, the loop's pacing, the input gates, Key Tone, the
 setting editors and Classic's Set Time, and the key release's list navigation (ringnav)."""
 import calendar
@@ -2241,7 +2241,7 @@ def search_edit(fw, ui, name):
     return im, edit
 
 
-EDIT_NAME = host.tools_build.need(re.search(r'#define EDIT_NAME "([^"]+)"', (host.ROOT/'patch/peq.h').read_text()),
+EDIT_NAME = host.tools_build.need(re.search(r'#define EDIT_NAME "([^"]+)"', (host.ROOT/'src/common/peq.h').read_text()),
                                   'no EDIT_NAME in peq.h')[1]  # our own T9 edits
 
 

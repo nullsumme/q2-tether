@@ -3,7 +3,7 @@
  * script_upper). The build's half is tools/build.py's font block: the faces' ranges, and the
  * letters stock's font gains. Not here: sorting, letter groups, lyric search folding and the UI's
  * own language (docs/internals.md#themes, Scripts). */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define WEIGHT_PROP "_q2_bold_fallback"
 

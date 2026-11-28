@@ -1,6 +1,6 @@
 /* Now Playing's bar: Classic's times and bar fitted to the track, the bar's title, the theme's
  * progress bar and its fill. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 static int bar_bold __attribute__((section(".scratch"))); /* the bar's title set bold (bar_title) */
 

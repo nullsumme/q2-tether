@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hciplayer's futex waits (patch/peq_player.c): the built player under Unicorn.
+"""hciplayer's futex waits (src/player/peq_player.c): the built player under Unicorn.
 
 The command handler's wrapper wakes the stopped loop when a command set the play flag (set-songurl) and the
 paused loop when one changed its state (mcl-play's resume), and wakes nothing for a status query; the

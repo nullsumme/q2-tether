@@ -1,6 +1,6 @@
 /* Headset I/O stays on one bounded worker; only the UI loop controls players. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 
 extern int stock_pause_trampoline(void);

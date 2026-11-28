@@ -1,7 +1,7 @@
 /* Network Update (docs/internals.md#network-update): System Update's second row fetches the latest
  * Q2 Pod release from GitHub to the card's update.tar, then hands over to stock's TF card update.
  */
-#include "peq.h"
+#include "common/peq.h"
 
 /* The tag in a releases/latest redirect, ".../releases/tag/1.3.4": what follows the last '/'. */
 const char *netupdate_tag(const char *location) {
@@ -352,7 +352,7 @@ void shelf_remove(int i) {
 }
 
 #ifndef PEQ_HOST
-#include "offsets.inc"
+#include "stock/demo/offsets.inc"
 #include "stock.h"
 
 /* path's SHA-256 as 64 hex digits in hex (65 bytes) and its bytes in *size, read back in SHA_CHUNK

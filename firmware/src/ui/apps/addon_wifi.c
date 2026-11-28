@@ -17,8 +17,8 @@
  * is 0.0.0.0, else 1-3 by RSSI), 0 after networkStop or networkDisconnect. ponytail: whether the
  * address is cleared when the access point goes out of range is a device question; if it isn't, the
  * app runs on until Wi-Fi is turned off. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 
 #define ADDON_WIFI_DOWN_MS 10000

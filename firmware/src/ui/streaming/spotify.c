@@ -5,8 +5,8 @@
  * plays it holds the standby timers and the DAC, which it sets up as stock's AirPlay receiver does,
  * and it hands the DAC over with local music both ways. Streaming's Spotify row opens the browser,
  * whose Now Playing is the page for it. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif

@@ -1,7 +1,7 @@
 /* A card app's icon in the status bar (addon.c addon_bar_icon: a VPN's while connected), in the
  * icons' row left of Wi-Fi, made the first time one is asked for. bar_sync (navigation.c) says
  * whether it has room (BATT_ROOM): on 0 it hides. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 static void *bar_addon __attribute__((section(".scratch")));
 void bar_addon_sync(int room) {

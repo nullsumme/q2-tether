@@ -8,7 +8,7 @@ lone @staticmethod or @classmethod), one with nothing to mutate, such as `return
 as it runs only at import, before mutmut can switch a mutant on, and the others as they pin the SHA-256
 of a Shanling file or link against one, so no stock-free test can reach them: test/<name>.py runs them
 against the real thing, given a build.
-mutmut mutates Python only, so patch/*.c is out of scope here (docs/building.md#mutation-tests)."""
+mutmut mutates Python only, so src/'s C is out of scope here (docs/building.md#mutation-tests)."""
 import argparse
 import pathlib
 import subprocess

@@ -1,5 +1,5 @@
 /* Rockbox-style directory markers affect browsing, never indexing or playlist storage. */
-#include "peq.h"
+#include "common/peq.h"
 #include "library_scope.h"
 #ifdef PEQ_HOST
 #include <dirent.h>

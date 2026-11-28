@@ -1,4 +1,4 @@
-#include "peq.h"
+#include "common/peq.h"
 
 _Static_assert(sizeof(af_data) == 24, "audio ABI");
 _Static_assert(__builtin_offsetof(af_instance, setup) == 16, "setup ABI");
@@ -739,7 +739,7 @@ void ao_uninit(int immed) {
     ((void (*)(int))0x437f4cu)(immed);
 }
 /* Bluetooth's cold route keeps the PCM only with this much of the ring still to play. A kept PCM
- * gets no Drain, so bluealsa's silence fill (tools/bt_silence.S) doesn't start: a first write later
+ * gets no Drain, so bluealsa's silence fill (src/patches/bluealsa/bt_silence.S) doesn't start: a first write later
  * than the ring sends no packet for the whole stall and the headset's buffer can run dry. With less
  * left, stock's reopen and its Drain run.
  *

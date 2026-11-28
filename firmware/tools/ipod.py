@@ -14,15 +14,15 @@ import struct
 import types
 from build import CLASSIC_LIGHT_TTF, ROOT, check, fileoff, need, sha, jal
 
-AUDIT = json.loads((pathlib.Path(__file__).resolve().parents[1]/'patch/ipod.json').read_text())
+AUDIT = json.loads((pathlib.Path(__file__).resolve().parents[1]/'src/ui/theme/ipod.json').read_text())
 UI_ASSETS = AUDIT['assets'] | AUDIT['navbar_only'] | AUDIT['slide_only']
 STOCK_ROWS = AUDIT['stock_rows']  # pages left as stock made them until a set re-pitches them (Geometry.stock_row)
 # The named immediates' values (ipod.json): text rows' plain, art rows' art_.
 VALUE_NAMES = list(dict.fromkeys(g['value'] for g in AUDIT['immediates'] if isinstance(g['value'], str)))
-INC = (ROOT/'patch/offsets.inc').read_text()
+INC = (ROOT/'stock/demo/offsets.inc').read_text()
 
 
-# The integer #defines of patch/offsets.inc, which the payload compiles with.
+# The integer #defines of stock/demo/offsets.inc, which the payload compiles with.
 O = {m[1]: int(m[2], 0) for m in re.finditer(r'^#define\s+(\w+)\s+(0x[0-9A-Fa-f]+|\d+)\b', INC, re.M)}
 inc = O.__getitem__
 
@@ -307,7 +307,7 @@ def artist_tabs(root):
 
 # Home: Carousel's carousel: stock's cards, plus clones of Local Music for Coverflow at index 2 and
 # the Shortcut (rockbox) after Folder, each on its own icons; their
-# images (patch/coverflow.c binds them) are the click targets. Stock translates label_* by name and
+# images (src/ui/coverflow/coverflow.c binds them) are the click targets. Stock translates label_* by name and
 # ignores these, so their text is literal (the Shortcut's is set at runtime). Local Music's label is
 # literal too, "Library": stock would set label_localmusic's text to small_local ("Local Songs"), a key only
 # Home uses. Each also has its English as tr_text, after it, which a language pack translates (language.c).
@@ -573,7 +573,7 @@ def status_bar(root, g=SET0):
 # Stock finds every Now Playing widget by name, recursively, so they can move: title, artist
 # and a new album label join the art on the slide_view's first page, so a swipe still swaps all of it for
 # the lyrics or info page. The info page keeps its stock 225px column, centred; the lyrics page is the
-# payload's (patch/lyrics.c). The payload fills the label_ipod_* labels (ringnav_playing); label_playlen,
+# payload's (src/ui/nowplaying/lyrics.c). The payload fills the label_ipod_* labels (ringnav_playing); label_playlen,
 # the total, hides.
 PLAYING_PAGE = 'playing_page.bin'
 
@@ -682,7 +682,7 @@ def playing_page(root, g=SET0):
     named['label_lyricmsg'][1][0] += column
     named['label_lyricmsg'][1][1] += lift
     # The payload paints each lyric line over its stock row, a blank label LYRIC_SLOT high for a line of one
-    # row (patch/lyrics.c): the rows span the page, and the list layout (stock's list_view(m=0,s=0) otherwise,
+    # row (src/ui/nowplaying/lyrics.c): the rows span the page, and the list layout (stock's list_view(m=0,s=0) otherwise,
     # the payload's own once it opens) starts them a slot down, so the first line can sit in the middle.
     lrc = named['view_lrc'][3][0][2]
     check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,') and 'children_layout' not in lrc, 'Unexpected lyrics scroll view')
@@ -770,7 +770,7 @@ def playing_page(root, g=SET0):
 # Display's Centred Now Playing (IPOD NPCENTRED) opens stock's own page, its art centred over the
 # title and artist, as PLAYING_STOCK (navigation.c ringnav_ui_load); the payload binds it by the same names.
 # It keeps stock's layout; the title and artist hold at their start as every scrolling label does, and the lyrics
-# span their column, as the iPod page's span the screen (patch/lyrics.c wraps at the rows' width).
+# span their column, as the iPod page's span the screen (src/ui/nowplaying/lyrics.c wraps at the rows' width).
 PLAYING_STOCK = 'playing_page_stock.bin'
 # Stock V1.36 re-laid its page around the two buttons np_buttons takes out. Centred Now Playing stays the page it has
 # been, so what moved goes back where V1.32 had it: name: (V1.36's box, V1.32's). The play mode's is the heart's, mirrored.
@@ -941,7 +941,7 @@ def volume_dialog(root):
 
 
 # Settings and Streaming lose their navbar, as on the local pages, and their lists hold
-# SET_ROWS complete SET_ROW rows from SET_TOP; ipod_list_layout (patch/navigation.c) lays the native
+# SET_ROWS complete SET_ROW rows from SET_TOP; ipod_list_layout (src/ui/core/navigation.c) lays the native
 # rows out to match. Tidal keeps its navbars: most hold a search button with no hardware equivalent.
 NAVBAR_ONLY = AUDIT['navbar_only']
 SET_ROW, SET_TOP, SET_ROWS, SET_STOCK_ROW, SET_STOCK_BODY = (inc(n) for n in ('SET_ROW', 'SET_TOP', 'SET_ROWS', 'SET_STOCK_ROW', 'SET_STOCK_BODY'))
@@ -1183,7 +1183,7 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
     check(root[0] == 'window' and not any(k.endswith('anim_hint') for k in root[2]), f'{path}: unexpected window')
     if not stock:
         root[2]['anim_hint'] = SLIDE
-    if path in AUDIT['slide_only']:  # the PEQ editor builds its own children (patch/peq_ui.c)
+    if path in AUDIT['slide_only']:  # the PEQ editor builds its own children (src/ui/eq/peq_ui.c)
         return encode(root)
     nav = [n for n in root[3] if n[2].get('name') == 'view_navbar']
     check(len(nav) == 1 and nav[0][1] in ([0, 0, 375, 50], [0, 0, 370, 50]), f'{path}: unexpected toolbar')  # 370: stream_page

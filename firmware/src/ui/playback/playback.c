@@ -1,9 +1,9 @@
 /* Grouped queue traversal. Indices identify occurrences, including duplicate/CUE entries.
  * Stock still owns the queue, decoder and gapless handoff. */
 #include "playback.h"
-#include "chapters.h"
-#include "offsets.inc"
-#include "peq.h"
+#include "ui/library/chapters.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 #define M(a) (*(volatile int *)(a))
 #define QUEUE_FILE "/mnt/data/ringnav-queue"

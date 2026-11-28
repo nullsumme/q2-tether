@@ -1,6 +1,6 @@
 /* Clock and time: the time zone rows, the status bar's clock, and Classic's Set Date and Set Time
  * form with its clock face. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 extern int stock_timezone_trampoline(void);
 extern void stock_timezone_row_trampoline(widget_t *, int);
 

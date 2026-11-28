@@ -4,8 +4,8 @@
  * stream's tags to RADIO_STATE and takes keys on RADIO_SOCK. Like Spotify, while it plays it holds
  * the standby timers and the DAC, and it hands the output over with local music and Spotify both
  * ways. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif
@@ -169,7 +169,7 @@ void dac_take(void) {
     device_set_volume(g_volume, 1);
 }
 
-#define Q2VIDEO "/usr/bin/q2video" /* patch/video.c */
+#define Q2VIDEO "/usr/bin/q2video" /* src/helpers/video.c */
 /* A station's url in q2video -r on output_device, else on the headphone DAC's
  * plughw:0,0 (the only card), readied first: its pid, 0 when it did not start. */
 int radio_start(const char *url) {

@@ -1,4 +1,4 @@
-"""patch/onlinematch.c: URLs built from a song's tags, LRCLIB's lyrics and their credits, accent folding,
+"""src/ui/nowplaying/onlinematch.c: URLs built from a song's tags, LRCLIB's lyrics and their credits, accent folding,
 Download Album Lyrics' job, and the cover searches' replies."""
 import ctypes as C
 import json

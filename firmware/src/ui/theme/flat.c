@@ -1,7 +1,7 @@
 /* The flat look's shared parts (a theme's pages.own painter flat, flat_pages): its colours, what is
  * on, its bar, and a label on its paper. Each screen's flat painter sits beside Classic's in that
  * screen's file. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Final colours, [0] dark, [1] light: a control at rest, the ink, a quiet line */
 const unsigned flat_rest[2] = { 0x2c2c2e, 0xe9e9ec }, flat_ink[2] = { 0xffffff, 0x1c1c1e },

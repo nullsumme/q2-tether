@@ -67,9 +67,9 @@
  *
  * The card-app features this firmware has are words in /tmp/q2-addon.caps (ADDON_CAPS), written at
  * every Streaming scan. */
-#include "offsets.inc"
-#include "peq.h"
-#include "playback.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
+#include "ui/playback/playback.h"
 #include "stock.h"
 
 #define ADDON_POLL_MS 500

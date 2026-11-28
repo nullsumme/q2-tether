@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crossfade in the built player (patch/peq_player.c crossfade) under Unicorn: the MIPS build of
+"""Crossfade in the built player (src/player/peq_player.c crossfade) under Unicorn: the MIPS build of
 the filter, as test/peq.py's crossfade_check drives the host build.
 
 A track's last seconds are held back (half of each block put out once the hold window opens) and
@@ -384,7 +384,7 @@ for n in range(0, 10 * 48000, 1024):
     assert k == 1024 and got[0] == (float(n), 1.0)
 uninit(af)
 # The EQ: a 10-band PEQ's 1,024 stereo frames, its memory settled, run each channel's bands over the block
-# (patch/peq.c steady) rather than sample()'s tests at every sample and band.
+# (src/common/peq.c steady) rather than sample()'s tests at every sample and band.
 preset, eq = alloc(992), alloc(15720)  # a peq_preset, a peq_dsp
 u.mem_write(preset, struct.pack('<iid', 10, 0, -6.0))
 for i, (f, gain) in enumerate(zip((31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000), (3, 2.5, -1, -2, 1.5, -3, 2, 4, -2.5, 3.5))):

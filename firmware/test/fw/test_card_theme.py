@@ -1,4 +1,4 @@
-"""patch/card_theme.c: a card theme's whole-file check and its three lines (accent, page colour, battery), the
+"""src/ui/theme/card_theme.c: a card theme's whole-file check and its three lines (accent, page colour, battery), the
 card-to-flash copy at a mount, the failed-start guard, the accent's and the page's scheme row under the themes that take
 them and the battery style in all four, the flip on a page, and the Display rows it sets."""
 import ctypes as C

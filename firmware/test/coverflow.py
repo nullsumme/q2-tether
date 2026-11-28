@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch/coverflow.c's art cache on the host: the library query, the modal art build on a real
+"""Run src/ui/coverflow/coverflow.c's art cache on the host: the library query, the modal art build on a real
 pthread, the stock art calls and their locks. Built 32-bit (-m32, like test/peq.py's player) so the
 stSongInfo pointer offsets hold. The stock calls are stubbed; UI widgets are plain records."""
 import ast
@@ -22,9 +22,11 @@ SHELF_180 = {'cf.eye': 94, 'cf.tilt': 89, 'cf.x1': 116, 'cf.xs': 34, 'cf.z1': 77
 
 # coverflow.c, coverflow_thumb.c, coverflow_letters.c, coverflow_loader.c, coverflow_land.c and playlist_art.c as one unit, so the shim's
 # stubs are defined once
-CF_SOURCES = '#include "coverflow.c"\n#include "coverflow_thumb.c"\n#include "coverflow_letters.c"\n#include "coverflow_loader.c"\n#include "coverflow_land.c"\n#include "playlist_art.c"\n#include "coverflow_position.c"\n'
+CF_SOURCES = ''.join(f'#include "ui/{f}"\n' for f in ('coverflow/coverflow.c', 'coverflow/coverflow_thumb.c', 'coverflow/coverflow_letters.c',
+                                                        'coverflow/coverflow_loader.c', 'coverflow/coverflow_land.c', 'library/playlist_art.c',
+                                                        'coverflow/coverflow_position.c'))
 SHIM_H = r"""
-/* The shim's stock objects are records of its own behind void *: patch/stock_types.h's names are void here,
+/* The shim's stock objects are records of its own behind void *: stock/demo/stock_types.h's names are void here,
  * so every stub keeps the signature it was written with. tools/tidy.sh and the Q2's build hold the types. */
 #define Q2_STOCK_TYPES_H
 typedef void widget_t, event_t, canvas_t, vgcanvas_t, widget_animator_t, widget_factory_t, image_manager_t,
@@ -125,8 +127,8 @@ TEST = r"""
 #include <math.h>
 #include <stdarg.h>
 #include <sys/mman.h>
-#include "peq.h"
-#include "offsets.inc"
+#include "common/peq.h"
+#include "stock/demo/offsets.inc"
 #include <stdint.h>
 #undef pthread_mutex_lock /* the stubs below record, then take the real lock */
 #undef pthread_mutex_unlock
@@ -6490,7 +6492,7 @@ static void no_more_reset(void) {
 }
 
 /* ---- Playlist art (playlist_art.c): the playlist table's rows, as its own SQLite query reads them. ---- */
-#include "playlist_art.h"
+#include "ui/library/playlist_art.h"
 unsigned tags_key(const char *artist, const char *album);
 static struct { int cd, id; const char *url, *album, *artist, *aa; } pl_rows[160];
 static char pl_urls[160][600];
@@ -8737,7 +8739,7 @@ def main():
     cf_style.append('-DPINNED_FRAMES=0x055534d4u')
     # The built-in numbers the checks use, as coverflow.h and coverflow.c have them
     cf_style += [f'-D{k}={v}' for k, v in re.findall(r'^#define (CF_FOLD_MS|CF_ENTER_SPEED|FOLD_FROM|FOLD_TO|ENTER_RUN|LD_SLOTS|FX_ENTER_MS|FX_LETTERS_MS|FX_SLACK_MS|FX_LATE_MS|HALF_GAP_MS) (\d+)',
-                                                 ''.join((ROOT/'patch'/f).read_text() for f in ('coverflow.h', 'coverflow.c', 'coverflow_letters.c', 'coverflow_loader.c')), re.M)]
+                                                 ''.join((ROOT/'src/ui/coverflow'/f).read_text() for f in ('coverflow.h', 'coverflow.c', 'coverflow_letters.c', 'coverflow_loader.c')), re.M)]
     def accepts(t):
         try:
             validate(t, 't.xml')
@@ -8746,7 +8748,7 @@ def main():
         return True
     # edge_drawn's held row at the smallest row_out tools/theme.py takes, each built-in theme's
     cf_style.append('-DCF_ROW_OUT_MIN={ ' + ', '.join(str(next(r for r in range(101) if accepts({**t, 'cf.row_out': r}))) for t in builtins()[:3]) + ' }')  # Classic Modern's shelf is Classic's
-    source = ((ROOT/'patch/offsets.inc').read_text() + (ROOT/'patch/coverflow.c').read_text()).replace('\\\n', '')
+    source = ((ROOT/'stock/demo/offsets.inc').read_text() + (ROOT/'src/ui/coverflow/coverflow.c').read_text()).replace('\\\n', '')
     def macro(name):
         line = re.search(r'^#define ' + name + r' (.*)$', source, re.M)[1]
         return ''.join(ast.literal_eval(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"', line))
@@ -8810,7 +8812,7 @@ def main():
         def cc(name, src):  # each source on its own, so they compile at once
             return subprocess.Popen(['cc', '-m32', '-pthread', '-DPEQ_HOST', f'-DPEQ_ROOT="{tmp}/{name}-root"',
                         f'-DART_FFMPEG="{tmp}/ffmpeg"', '-D_GNU_SOURCE', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-Wno-unused-parameter', '-Wno-unused-function',
-                        *builds[name], *cf_style, '-I', str(ROOT/'patch'), '-include', str(tmp/'shim.h'), '-c', str(tmp/src), '-o', str(tmp/f'{name}-{src}.o')])
+                        *builds[name], *cf_style, '-I', str(ROOT/'src'), '-I', str(ROOT), '-include', str(tmp/'shim.h'), '-c', str(tmp/src), '-o', str(tmp/f'{name}-{src}.o')])
         objects = [cc(name, src) for name in builds for src in ('coverflow_all.c', 'test.c')]
         assert all(o.wait() == 0 for o in objects), 'the host tests did not build'
         for name in builds:

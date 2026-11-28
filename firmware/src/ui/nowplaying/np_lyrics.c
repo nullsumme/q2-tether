@@ -1,6 +1,6 @@
 /* Now Playing's lyrics: the follow, the wheel's glide and nudge, the hold, and full screen.
  * lyrics.c lays out and paints the lines. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* The lyrics (lyric_poll): lyric_raw while their page holds the wheel's raw travel; lyric_spun once
  * the wheel moved them since it was let go (2: only nudged them, still following); lyric_touch

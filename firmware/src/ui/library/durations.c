@@ -2,7 +2,7 @@
  * Update Library. The UI reads the library's paths and seeds each job from the cache; the
  * worker measures, builds the next cache from its jobs and saves it; the UI swaps it in after the
  * join. No TagLib or stat in a duration lookup. See docs/internals.md, "Song durations". */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define DUR_FILE "/mnt/data/ringnav-durations-v1"
 #define DUR_MAGIC "Q2DUR2\0" /* and its NUL: 8 bytes, then the records */

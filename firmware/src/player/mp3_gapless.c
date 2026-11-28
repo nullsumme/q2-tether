@@ -1,4 +1,4 @@
-#include "peq.h"
+#include "common/peq.h"
 
 /* The audio demuxer's original 16-byte private prefix stays at the same offsets. */
 typedef struct {

@@ -1,6 +1,6 @@
 /* The theme engine: Light Mode's flip, the themes table, the settings it reads, accent(), theme(),
  * scheme() and the accent's tones. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* A setting under section in the stock config.ini, a decimal 0 to n - 1 (write_int_config writes
  * them so), else def (a missing key too): toolsReadConfig(path, section, key, out, default) copies

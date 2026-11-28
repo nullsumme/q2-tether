@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='q2-alsa-') as directory:
     noop=tmp/'noop.c'
     noop.write_text('int test_setenv(const char *a,const char *b,int c) {return 0;}\n')
     compile(noop,tmp/'noop.o')
-    compile(ROOT/'patch/video.c',tmp/'baseline.o','-Dsetenv=test_setenv')
+    compile(ROOT/'src/helpers/video.c',tmp/'baseline.o','-Dsetenv=test_setenv')
     baseline=tmp/'baseline'
     subprocess.run(['ld.lld','-m','elf32ltsmip','-e','__start','--dynamic-linker','/lib/ld-linux-mipsn8.so.1',
                     str(tmp/'baseline.o'),str(tmp/'noop.o'),str(build/'start.o'),*map(str,libs),'-o',str(baseline)],check=True)

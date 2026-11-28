@@ -1,5 +1,5 @@
 /* The volume panel: stock's volume dialog, drawn over Now Playing's times or on its own. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* The dialog vol_paint last drew, its value and the redraw timer; the page dots it hid. */
 static struct {

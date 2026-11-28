@@ -19,8 +19,8 @@
  * it, at 480 KB and a compare a pixel. Off puts stock's end_frame back, so nothing runs per frame;
  * the lcd is found again on the next paint after On. The setting is read at boot (playback.c
  * ringnav_bootmode), so a paint reads none. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
 
 #define NS_DONE 0xf7u

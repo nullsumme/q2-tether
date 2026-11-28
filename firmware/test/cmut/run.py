@@ -112,7 +112,7 @@ class Worker:
     def compile(self, mutant):
         shutil.copyfile(mutant, self.source)
         # A relative path, the same for every worker, as -fsanitize=undefined writes it into the object.
-        result = subprocess.run(['cc', '-c', *self.args.cflags, '-I', str(Path(self.args.source).parent),
+        result = subprocess.run(['cc', '-c', *self.args.cflags, '-I', str(Path(self.args.source).parent), '-I', 'src', '-I', '.',
             self.args.source, '-o', 'm.o'], cwd=self.root, capture_output=True, text=True, errors='replace')
         if result.returncode: return None, rejected(result.stderr)
         return hashlib.sha256((self.root/'m.o').read_bytes()).hexdigest(), ''
@@ -184,7 +184,7 @@ class FwWorker(Worker):
         # The headers, the other objects and stubs.json as host.py left them, for a test that reads them.
         for path in BASE.iterdir():
             if path.name not in ('fw.so', 'sizes.json'): (self.lib/path.name).symlink_to(path)
-        self.serve()  # while the tree is the original: tools/ reads patch/ at import
+        self.serve()  # while the tree is the original: tools/ reads src/ at import
 
     def serve(self):
         env = {'PATH': os.environ['PATH'], 'HOME': str(self.root), 'LC_ALL': 'C.UTF-8', **self.environment()}
@@ -214,7 +214,7 @@ class FwWorker(Worker):
         out = OBJECTS/Path(mutant).stem
         out.mkdir(parents=True, exist_ok=True)
         obj = out/(self.stem + '.o')
-        result = subprocess.run(['cc', *host.FLAGS, '-I', str(BASE), '-I', 'patch', '-c', self.args.source,
+        result = subprocess.run(['cc', *host.FLAGS, '-I', str(BASE), '-I', 'src', '-I', '.', '-c', self.args.source,
             '-o', str(obj)], cwd=self.root, capture_output=True, text=True, errors='replace')
         if result.returncode:
             shutil.rmtree(out)
@@ -368,7 +368,7 @@ def coverage_build(worker):
     for path in BASE.iterdir():
         if path.name not in ('fw.so', 'sizes.json'): (COV/'lib'/path.name).symlink_to(path)
     obj = COV/(stem + '.o')
-    subprocess.run(['cc', *host.FLAGS, '--coverage', '-I', str(BASE), '-I', 'patch', '-c', worker.args.source, '-o',
+    subprocess.run(['cc', *host.FLAGS, '--coverage', '-I', str(BASE), '-I', 'src', '-I', '.', '-c', worker.args.source, '-o',
         str(obj)], cwd=worker.root, check=True)
     host.globalize(obj)
     (COV/'lib'/obj.name).unlink()

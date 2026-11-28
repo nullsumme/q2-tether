@@ -4,7 +4,7 @@
  * and Home's pictures (card_rules.c), under a theme that takes a card theme's colours, and its
  * battery style.
  * Nothing applies live and nothing is written to config.ini or the card: the file is the switch. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define CT_SRC "/mnt/mmc/Q2Pod/theme.txt"
 #define CT_DST "/mnt/data/q2pod-theme"

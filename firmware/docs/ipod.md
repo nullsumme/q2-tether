@@ -1,7 +1,7 @@
 # iPod UI
 
 The build carries the compact layout payload helpers and build-time edits in `tools/ipod.py`.
-`patch/ipod.json` records the original
+`src/ui/theme/ipod.json` records the original
 asset hashes and full MIPS instructions. The builder also pins the complete stock
 ZIP and executable, rejects mismatches, and records every changed asset/site.
 
@@ -76,7 +76,7 @@ it is visible on both row surfaces. Built-in library discs use the same mapping;
 streaming and control icons become monochrome while retaining their light/dark glyphs and active
 states. Alpha stays intact. Artwork, photos, external images and battery warning colours stay
 unchanged; Classic keeps the icons' colours.
-The pinned style edits in `patch/ipod.json` remove list fills and corners and make pressed
+The pinned style edits in `src/ui/theme/ipod.json` remove list fills and corners and make pressed
 feedback neutral grey. Playing titles keep the separate playing glyph.
 
 In Minimal, wheel selection under its own accent (**Accent: Ivory**) is off-white (`#EEEEEC`): a card, under **Rounded Corners** on inset
@@ -263,7 +263,7 @@ Settings, Playback and Streaming lists use 68-pixel controls
 list stays 272 pixels high, preserving scrolling and full-row tap targets; Classic's rows come
 from its set (below). The `navbar_only` assets set their
 `list_view`'s `default_item_height` from 78 to 68, which no stock asset uses, and nothing else.
-Constants are `SET_*` in `patch/offsets.inc`.
+Constants are `SET_*` in `stock/demo/offsets.inc`.
 Under a geometry set (Classic's: 32-pixel rows from the top, no icons) the row height, top, row
 count and icon size come from the set (`set_row`, `set_top`, `set_rows`, `set_icon`); the payload
 reads `set_row` and `set_icon` from the set `theme_boot` wrote, hides the icon at 0 and starts the
@@ -384,7 +384,7 @@ the artist under that in 20-pixel grey (`#AAAAAA`, stock secondary text), and bo
 track list's title and rows and the progress and empty messages, keep 36 pixels (`CF_EDGE`) from
 each side, where the lowest visible track row's text clears the bottom corners. The covers stand as an iPod's do in every theme, from the Cover Flow Parameter Lab in [#329](https://github.com/DiamondBond/q2-pod/issues/329); Classic's side covers have no darkening. Long names still
 scroll within that. A card (an artist's All albums, the rated albums' Sort) uses the album line.
-Values are `coverflow.shelf` in Minimal's `theme.xml` and `CF_*` in `patch/offsets.inc`.
+Values are `coverflow.shelf` in Minimal's `theme.xml` and `CF_*` in `stock/demo/offsets.inc`.
 
 In every theme the wheel holds the covers directly ([internals](internals.md#coverflow-thumb)): turned slowly, about 70 degrees moves one album at the default Wheel Sensitivity (50%; half that at 100%) and a cover stays part-way while your thumb does; let go, it settles on the nearest. Turned faster they speed up smoothly to at most 20 albums a second, and from about a turn and a half a second the covers bend into an arch: the ones near the middle drop back level with the side covers and lean in gradually, none swinging out towards you, and as you slow or stop they open out again onto the album the caption names. (With Fast Navigation on there is no arch: the side covers form a narrower row that slides along as the caption goes on ahead.) Turned at about a turn a second (at 50%) for 0.7 s, sorted by album or artist, they go by letters (with Fast Navigation on, at about two turns a second for a quarter of a second), and a thumb re-gripping on the way doesn't start the wait again. Sorted by recently added, most played or at random, and on an artist's or the rated albums, they never do. With Fast Navigation off (Display → Cover Flow; off unless you turn it on) the letters are as they were: the big letter shows and the covers keep flowing through the alphabet, about six letters a second however hard you spin, and a gentler turn steps through them more slowly. Slowing down or turning back carries straight on album by album from where you are. Letting go lands on the letter's first album, and picking the spin back up while the letter still shows goes on by letters. With Fast Navigation on, sorted by year they go by years too, newest or oldest first as Playback → Library & Folders' Year Order has them, each year shown big ("1994") and the albums with no year last, shown as "–", and letters and years go like this. Going in, you overtake the cover facing you: it leaves the screen the way you were turning as the first letter shows big, and the row carries your speed on into that letter's first album. Each further letter is about one tick of turn, at any speed and either way: the big letter changes at once and the row slides to that letter's first album, faster the farther it is, the caption naming each album it passes. Letters last until your thumb lifts: slowing down or resting your thumb keeps them, and turning back steps back a letter. Past the last letter it goes round to the first, and back, as the albums do. Lifting lets the row reach the letter's first album, then the covers fold out onto it in about half a second, none passing through another; turning meanwhile doesn't steer it. Centre, Return, a touch or the screen going dark land on the caption's album at once. To go by letters smoothly Fast Navigation keeps a half-size copy of each cover beside its cache (about 26 MB for 1000 albums, or up to 128 MB on a card formatted with 128 KB clusters), made while it sits idle, about ten a second, which Refresh Cover Flow removes with the rest. The numbers are `coverflow.shelf`'s.
 
@@ -408,7 +408,7 @@ and Now Playing's top and bottom rows take their insets from it; settings notes 
 hidden navbar end their text clear of the top-right corner. With the defaults: status bar 52
 pixels plus `STATUS_PAD` (2), the clock at least 57, Home dot 25 and text 39, "3 of 12" 16, Now Playing icons
 ending at 353, the bar 21 and the times 46 pixels from the edges. The runtime layouts' values
-(`SET_*`, `CF_*`, `HOME_FULL_ROW` in `patch/offsets.inc`) are checked against the
+(`SET_*`, `CF_*`, `HOME_FULL_ROW` in `stock/demo/offsets.inc`) are checked against the
 same calibration by the tests.
 
 `test/build.py` fails a build when any fixed text or icon in a changed asset reaches
@@ -500,7 +500,7 @@ selection jumps between rows with no glide or end bump, and a list shows its rem
 Stock draws `list_into` on Local Music's categories, the `localclass_page` rows (artists, genres,
 composers), the album list and folder rows that are not songs, hidden in multi-select. iPod adds
 it, aligned with those (see [internals.md](internals.md#drawing)), only on the `DRILL` windows in
-`patch/contexts.inc`: Home and the playlist list, whose rows open their tracks. Classic draws
+`src/ui/core/contexts.inc`: Home and the playlist list, whose rows open their tracks. Classic draws
 only the highlighted row's, white, on Home and every list, so it moves with the selection band
 (`chevron_sel`: stock's own are emptied); on Now Playing's More, only on rows that open a
 screen, not A-B Repeat, Speed or Delete, and on a playlist's More, on Rename and Edit Playlist, not
@@ -521,7 +521,7 @@ that opens another page or screen: Spotify's menu, its Downloads hub and Storage
 albums, playlists, artists, saved playlists and download jobs, and Download Controls; a card app's
 lists, folders and phone-remote rows; Internet Radio's lists, Games, Photos, Ratings, Era's decades and
 albums; and the equalizer's Balance, Preamp, Presets, band, Frequency, Gain and Q rows and the
-Presets menu, the value moved left of it (`patch/peq_ui.c` `INTO`). A 64 px row with an empty detail
+Presets menu, the value moved left of it (`src/ui/eq/peq_ui.c` `INTO`). A 64 px row with an empty detail
 centres its caption beside it. Rows that act in place (play, toggle, cycle a value) have none; on/off
 rows (EQ Enabled, a band's Band, Spotify's Shuffle, Streaming Configuration's services) carry stock's
 `switch_on`/`switch_off` (`list_toggle`), as Shanling's settings rows do.
@@ -539,7 +539,7 @@ capitals; leading spaces are skipped, as is a leading "The", "A" or "An" in libr
 Nor do these lists, which are in an order of their own, where a row's letter would say nothing of
 how far the spin has got: a playlist's songs in the order they were added (Sort: Time added, and
 always in Edit Playlist), Recent, Frequent and Recently Added, Songs sorted by Time added, View
-Queue while a shuffle is on (Up Next) and Chapters. Values are in `patch/offsets.inc` (`LETTER_*`); see
+Queue while a shuffle is on (Up Next) and Chapters. Values are in `stock/demo/offsets.inc` (`LETTER_*`); see
 [internals.md](internals.md#drawing).
 
 ## Now Playing
@@ -658,7 +658,7 @@ the screen off, as on every other page. With **Single Press Scrub** (below) the 
 press starts scrubbing, `DOUBLE_CLICK_MS` later as a row opens, and a double press turns the screen
 off, as on the lists. The presses work the same while the volume shows over the page; starting a scrub closes it. The jump is stock's key seek, which can pause the player briefly, but only once, when the
 scrub ends, instead of after each pause between ticks. Values are `SCRUB_*` in
-`patch/offsets.inc`; see [internals.md](internals.md#scrub-ipod).
+`stock/demo/offsets.inc`; see [internals.md](internals.md#scrub-ipod).
 
 The top row's text and icons, the bar's ends and the times keep clear of the corners
 ([Rounded corners](#rounded-corners)).
@@ -713,12 +713,12 @@ Everything is anti-aliased vector drawing (AWTK's vgcanvas) within the 375x186 p
 margins (`NP_MARGIN`), labels in the stock grey `#AAAAAA`. It animates at `VIS_FPS` only while the
 page shows with the screen on, and comes to rest when playback pauses; at rest the track's title
 and artist show at the bottom, in the style name's place. Tunables are `VIS_*` in
-`patch/offsets.inc`; `VIS_LATENCY_MS` sets how far the picture runs behind the decoder, to match
+`stock/demo/offsets.inc`; `VIS_LATENCY_MS` sets how far the picture runs behind the decoder, to match
 what you hear. See [internals.md](internals.md#visualizer-ipod).
 
 ## Pop-ups
 
-The confirm and choice dialogs in `patch/contexts.inc` (flag `BUTTONS`) have no list: their buttons
+The confirm and choice dialogs in `src/ui/core/contexts.inc` (flag `BUTTONS`) have no list: their buttons
 sit directly in the dialog. For those, the dialog itself is the navigation surface, a kind that
 never scrolls, and its clickable descendants are the rows in UI order. The wheel moves between
 them with hard ends, Centre clicks the selected one after the usual double-press window, and the
@@ -939,7 +939,7 @@ photo pages' own drawing) keeps Minimal's layout under this theme's colours and 
 neutral colour (channels within `LIGHT_SPREAD`) flips per channel, black to `LIGHT_PAPER` (`#F4F4F4`)
 and white to `LIGHT_INK` (`#161616`), or Classic's white paper and black ink, alpha kept; other hues are left as they are. Stock's colours
 flip in the style hooks (`accent_map`, after the accent), the payload's own in `ui_ink`, which
-`patch/peq.h` puts in front of every canvas and vgcanvas colour setter. A colour read back from the
+`src/common/peq.h` puts in front of every canvas and vgcanvas colour setter. A colour read back from the
 LCD to restore it goes through `stock_canvas_set_*`, since it has flipped already. Only the outermost
 style hook call maps: a mutable style (inline `style:*`) answers from its default style through
 `style_get_color` again, and the flip is not idempotent. A clear colour (`#00000000`) stays clear,

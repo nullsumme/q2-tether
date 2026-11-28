@@ -1,6 +1,6 @@
 /* Tag reads and tag text: toolsGetMusicInfo (the library scan and the player), a card app's song's
  * tags and a CUE track's, GBK or Latin-1 tag text, CUE sheet text and the folder scan's refresh. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 extern int stock_music_info_trampoline(int, char *, const char *);
 

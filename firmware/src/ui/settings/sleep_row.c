@@ -1,6 +1,6 @@
 /* System settings → Power → Sleep Timer: stock's row reads the time left while the timer runs, as
  * an iPod's Sleep Timer did, so it shows from the menu without opening the timer. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Stock's own count: g_sleep_time, the seconds left, which the Sleep Timer's OK sets from its
  * fields and its switch (g_sleepflag) and a power-off zero; check_to_poweroption counts it down on

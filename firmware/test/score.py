@@ -5,7 +5,7 @@ work is what a number stands on (tests passed, mutants tested, scenarios run, in
 moved because less ran shows as work that shrank. --check BASE.tsv exits 1 naming each metric that got worse,
 each error, each work count that shrank and each metric that went missing.
 
-  T1  C coverage of patch/, line and branch percent: test/fw and the host suites through test/coverage/cc    up
+  T1  C coverage of src/, line and branch percent: test/fw and the host suites through test/coverage/cc    up
       (worse only if the count not covered, _missed, rose as well: covered code taken out lowers the percent)
   T2  C mutation score of the wired files --t2 names (test/cmut, in a bubblewrap sandbox); T2.wired, how many up
   R1  known bugs: xfail marks in test/, however they are written                                              down
@@ -14,7 +14,7 @@ each error, each work count that shrank and each metric that went missing.
       as with test/patch.py and what a build is made from unchanged the counts can't have moved               down
   P2  peak bytes the firmware allocates opening a big library's screens (test/fw/peak.py)                     down
   P3  payload and rootfs bytes of --build; a gate: more than GATE over base is worse                          gate
-  S1  shell-outs in patch/ fed outside input, in a function no passing @pytest.mark.hostile test names        down
+  S1  shell-outs in src/ fed outside input, in a function no passing @pytest.mark.hostile test names        down
   S2  refusals of REFUSALS a passing @pytest.mark.refusal test names                                          up
 
 A number here is this machine's: the emulator's instructions and a 64-bit host's bytes, not the Q2's.
@@ -41,7 +41,7 @@ PARSERS = ('id3', 'mp4_chapters', 'lrc', 'cue', 'm3u', 'flac_frame', 'mp3_gaples
     'durations_cache', 'lyrics_response', 'scrobble_response', 'radio_response', 'release_list')
 FUZZ_SECONDS = 10
 SINKS = r'\b(?:system|popen|execl|execlp|execle|execv|execvp|execve|posix_spawn|posix_spawnp)\s*\('
-# patch/'s shell-outs by function, each read once (S1). These, and this many in each, take no outside value, so no
+# src/'s shell-outs by function, each read once (S1). These, and this many in each, take no outside value, so no
 # hostile one can be fed; remote.c's is q2remote's shell, a command by design once the card's key is given
 # (test/remote.py). Any other shell-out is fed a file name, tag, URL or response and wants its test: one more in
 # a function here, or one in a function this table doesn't name, counts as fed, so a new one can't arrive unread.
@@ -92,7 +92,7 @@ def t1():
     work = sum(count for *_, count in cases.values()) + suites.count(0)  # each case, so a list of them cut short shows
     errors = bool(code) + len(suites) - suites.count(0)
     summary = WORK/'t1.json'
-    errors += bool(run('t1-gcovr', [PY, '-m', 'gcovr', '--root', '.', '--filter', 'patch/',
+    errors += bool(run('t1-gcovr', [PY, '-m', 'gcovr', '--root', '.', '--filter', 'src/',
         '--gcov-ignore-errors=source_not_found', '--json-summary', str(summary), str(cov)]))
     s = json.loads(summary.read_text()) if summary.exists() else {}
     return [row for kind in ('line', 'branch') for row in (
@@ -112,10 +112,10 @@ def wired(source):
 
 
 def t2(names):
-    sources = sorted(p for p in (ROOT/'patch').glob('*.c') if wired(f'patch/{p.name}'))
+    sources = sorted((p for p in (ROOT/'src').rglob('*.c') if wired(str(p.relative_to(ROOT)))), key=lambda p: p.name)
     rows: list[tuple] = [('T2.wired', len(sources), len(sources), 0)]
     for name in ([p.stem for p in sources] if names == ['all'] else names):
-        source = f'patch/{name}.c'
+        source = str(next((ROOT/'src').rglob(f'{name}.c')).relative_to(ROOT))
         table = wired(source)
         if not table:
             rows.append((f'T2.{name}', 0, 0, 1))
@@ -174,9 +174,9 @@ def r2():
 
 
 def sites():
-    """Each shell-out in patch/*.c, as file:function, comments aside, and each of HOOKS still there."""
+    """Each shell-out in src/'s C, as file:function, comments aside, and each of HOOKS still there."""
     found = []
-    for path in sorted((ROOT/'patch').glob('*.c')):
+    for path in sorted((ROOT/'src').rglob('*.c'), key=lambda p: p.name):
         # one pass, so a /* inside a string opens no comment and a quote inside a comment no string
         text = re.sub(r'''"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|/\*.*?\*/|//[^\n]*''',
             lambda m: '""' if m[0][0] in '"\'' else '\n'*m[0].count('\n'), path.read_text(errors='replace'), flags=re.S)

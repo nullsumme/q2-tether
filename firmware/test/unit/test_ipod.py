@@ -332,11 +332,11 @@ def test_playing_page_moves_controls_beside_the_art(page):
 
 CARD_WIDGETS = [(m[1], m[2], set(m[3].split(' | ')), int(m[4]), [int(v) for v in m.groups()[4:]]) for m in re.finditer(
     r'^CARD_WIDGET\((CARD_\w+), "(\w+)", ([A-Z_ |]+), (\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+)\)$',
-    (ipod.ROOT/'patch/card_widgets.inc').read_text(), re.M)]
+    (ipod.ROOT/'src/ui/theme/card_widgets.inc').read_text(), re.M)]
 
 
 def test_card_widgets_match_the_layout(page):
-    """patch/card_widgets.inc, a card theme's rows (the Studio's catalogue on Q2 Pod): a Now Playing row is a widget
+    """src/ui/theme/card_widgets.inc, a card theme's rows (the Studio's catalogue on Q2 Pod): a Now Playing row is a widget
     of the set-0 page, its box its parent's laid-out size (view_album fills slide_view; the place ends at More) and
     holding the widget, its text size the built one (the album's Minimal's capitals); a lock row is a widget
     lockscreen.c looks up, its box the screen; Home's rows are the main list's, last and in its order (card_rules.c's
@@ -344,7 +344,7 @@ def test_card_widgets_match_the_layout(page):
     is taken."""
     root, n = page
     parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
-    lock = (ipod.ROOT/'patch/lockscreen.c').read_text()
+    lock = (ipod.ROOT/'src/ui/lockscreen/lockscreen.c').read_text()
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
     assert len(CARD_WIDGETS) == 27 and CARD_WIDGETS[0][1] == 'img_cover'  # card_rules.c's ART
     assert [name for page_id, name, *_ in CARD_WIDGETS[-7:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
@@ -846,7 +846,7 @@ def test_fallback_scale_matches_the_faces():  # theme_font's bold.ttf, at the Cl
     def cap(path):
         f = TTFont(path, lazy=True)
         return f['OS/2'].sCapHeight / (f['hhea'].ascent - f['hhea'].descent)
-    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (ipod.ROOT/'patch/script.c').read_text())
+    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (ipod.ROOT/'src/ui/text/script.c').read_text())
     assert pct
     assert int(pct[1]) == round(100*cap(ipod.ROOT/'assets/fonts/texgyreheros-bold.otf')/cap(ipod.ROOT/'assets/fonts/LiberationSans-Bold.ttf')) == 83
 

@@ -8,9 +8,9 @@
  * delay behind the Q2.
  *
  * Ported from group-a-study's fork (8f2aedf0, 4cc10246) without its Now Playing button. */
-#include "offsets.inc"
-#include "peq.h"
-#include "playback.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
+#include "ui/playback/playback.h"
 #include "stock.h"
 
 #define AIR_ID "airplay"

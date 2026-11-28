@@ -1,4 +1,4 @@
-"""patch/addon.c, addon_library.c and library_scope.c: card apps' manifests, stream sessions, playlists, sleep
+"""src/ui/apps/addon.c, addon_library.c and library_scope.c: card apps' manifests, stream sessions, playlists, sleep
 timers, card games, the page they draw over Q2SPOT/1, their QR codes, library requests, and the database.ignore
 markers."""
 import ctypes as C
@@ -5456,7 +5456,7 @@ def test_a_url_queue_marks_its_queue_the_apps(fw, mcl, songs):
     loads = s.loaded.value
     # toolsFreeStSongInfo at its stock address (tidal.c's define): a ret there for the test, put back after
     free_rec = int(re.findall(r'toolsFreeStSongInfo \(\(void \(\*\)\(void \*\)\)(0x[0-9a-f]+)u\)',
-                              (host.ROOT/'patch/tidal.c').read_text())[0], 16)
+                              (host.ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
     claim(free_rec)
     saved = C.string_at(free_rec, 1)
     C.memmove(free_rec, b'\xc3', 1)

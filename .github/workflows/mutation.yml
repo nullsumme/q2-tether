@@ -1,4 +1,4 @@
-# Mutation tests of tools/ and of patch/*.c; see docs/building.md#mutation-tests. Needs no stock
+# Mutation tests of tools/ and of src/'s C; see docs/building.md#mutation-tests. Needs no stock
 # firmware: only synthetic fixtures run here, and the survivors hold repo source alone.
 # - A pull request mutates only the functions it adds or changes, and reports without failing.
 # - Each night mutates only what changed since the last run: mutmut keeps each function's hash and
@@ -12,7 +12,7 @@ name: Mutation tests
 
 on:
   pull_request:
-    paths: ['tools/**', 'test/unit/**', 'pyproject.toml', 'requirements.txt', '.github/workflows/mutation.yml']
+    paths: ['firmware/tools/**', 'firmware/test/unit/**', 'firmware/pyproject.toml', 'firmware/requirements.txt', '.github/workflows/mutation.yml']
   schedule:
     - cron: '23 3 * * 1-6'  # from the cache
     - cron: '23 3 * * 0'  # from scratch
@@ -25,6 +25,7 @@ permissions:
 defaults:
   run:
     shell: bash
+    working-directory: firmware
 
 jobs:
   mutmut:
@@ -42,7 +43,7 @@ jobs:
       - name: Cache key
         id: key
         # mutmut regenerates the .py files of a restored mutants/ but keeps its old copies of these, which tests read.
-        run: echo "prefix=mutmut-${{ hashFiles('test/unit/*.py', 'test/release.py', 'test/mips.py', 'test/unit/requirements.txt', 'pyproject.toml', 'requirements.txt', 'tools/*.S') }}-" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=mutmut-${{ hashFiles('firmware/test/unit/*.py', 'firmware/test/release.py', 'firmware/test/mips.py', 'firmware/test/unit/requirements.txt', 'firmware/pyproject.toml', 'firmware/requirements.txt', 'firmware/src/patches/**/*.S') }}-" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
@@ -52,7 +53,7 @@ jobs:
         if: github.event.schedule == '23 3 * * 1-6'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: mutants
+          path: firmware/mutants
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}
           restore-keys: ${{ steps.key.outputs.prefix }}
       - name: Mutate
@@ -63,7 +64,7 @@ jobs:
             # and copies of files since deleted would linger. Results stay in mutants/*.meta.
             if [ -d mutants ]; then
               rm -f mutants/mutmut-stats.json
-              rm -rf mutants/assets mutants/docs mutants/patch mutants/test
+              rm -rf mutants/assets mutants/docs mutants/src mutants/stock mutants/test
             fi
             mutmut run 2>&1 | tee mutmut.log | tail -n 3
           else
@@ -82,19 +83,19 @@ jobs:
         if: always() && github.event_name != 'pull_request' && steps.mutate.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: mutants
+          path: firmware/mutants
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: surviving-mutants
           path: |
-            survivors.txt
-            mutmut.log
+            firmware/survivors.txt
+            firmware/mutmut.log
           if-no-files-found: ignore
 
   cmut:
-    # patch/*.c, a file at a time against its own tests, in test/cmut's sandbox (docs/building.md#c).
+    # src/'s C, a file at a time against its own tests, in test/cmut's sandbox (docs/building.md#c).
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 * * 0'
     runs-on: ubuntu-24.04
     # A runner a file: all eight in turn took 38 to 45 minutes on four desktop threads on two cores,
@@ -107,16 +108,17 @@ jobs:
         # Each file sandbox.sh wires up, and its floor: a little under its measured score, so the job
         # catches a collapse, not each survivor.
         include:
-          - {file: library_scope, floor: 87}
-          - {file: chapters, floor: 90}
-          - {file: mp3_gapless, floor: 79}
-          - {file: lockscreen, floor: 77}
-          - {file: photos, floor: 86}
-          - {file: headset, floor: 92}
-          - {file: radio, floor: 87}
-          - {file: visualizer, floor: 89}
+          - {file: library_scope, dir: ui/library, floor: 87}
+          - {file: chapters, dir: ui/library, floor: 90}
+          - {file: mp3_gapless, dir: player, floor: 79}
+          - {file: lockscreen, dir: ui/lockscreen, floor: 77}
+          - {file: photos, dir: ui/media, floor: 86}
+          - {file: headset, dir: ui/playback, floor: 92}
+          - {file: radio, dir: ui/streaming, floor: 87}
+          - {file: visualizer, dir: ui/nowplaying, floor: 89}
     env:
       FILE: ${{ matrix.file }}
+      SRC: src/${{ matrix.dir }}/${{ matrix.file }}.c
       FLOOR: ${{ matrix.floor }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -129,15 +131,15 @@ jobs:
       - run: docker build -t q2-cmut test/cmut
       - name: Mutate
         run: |
-          python3 test/cmut/mutate.py "patch/$FILE.c" "cmut/$FILE"
-          CMUT_PYTHON="$pythonLocation" test/cmut/sandbox.sh "patch/$FILE.c" "cmut/$FILE" "cmut/$FILE.jsonl" --workers 4
+          python3 test/cmut/mutate.py "$SRC" "cmut/$FILE"
+          CMUT_PYTHON="$pythonLocation" test/cmut/sandbox.sh "$SRC" "cmut/$FILE" "cmut/$FILE.jsonl" --workers 4
       - name: Report
         if: ${{ !cancelled() }}
         run: |
           failed=0
           mkdir -p survivors
-          printf '### patch/%s.c, floor %s%%\n\n```\n' "$FILE" "$FLOOR" >> "$GITHUB_STEP_SUMMARY"
-          python3 test/cmut/report.py "patch/$FILE.c" "cmut/$FILE" "cmut/$FILE.jsonl" --floor "$FLOOR" \
+          printf '### %s, floor %s%%\n\n```\n' "$SRC" "$FLOOR" >> "$GITHUB_STEP_SUMMARY"
+          python3 test/cmut/report.py "$SRC" "cmut/$FILE" "cmut/$FILE.jsonl" --floor "$FLOOR" \
             --survivors "survivors/$FILE.txt" | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
           printf '```\n' >> "$GITHUB_STEP_SUMMARY"
           exit $failed
@@ -146,6 +148,6 @@ jobs:
         with:
           name: c-surviving-mutants-${{ matrix.file }}
           path: |
-            survivors/
-            cmut/*.jsonl
+            firmware/survivors/
+            firmware/cmut/*.jsonl
           if-no-files-found: ignore

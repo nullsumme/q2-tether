@@ -4093,7 +4093,7 @@ for end in ('tap','return'):
 # Centred Now Playing switched on meanwhile (from a window over the page) changes only the next Now Playing:
 # they leave full screen as the iPod layout they came in.
 NPC=m.get(payload_syms['setting_values']+4*re.findall(r'&st\.(\w+)',re.search(r'setting_values\[\] = \{([^}]*)\}',
-          (pathlib.Path(__file__).parent.parent/'patch/theme_engine.c').read_text()).group(1)).index('np_centred'))
+          (pathlib.Path(__file__).parent.parent/'src/ui/theme/theme_engine.c').read_text()).group(1)).index('np_centred'))
 m,view=ipod_full(); m.tap(); m.word(NPC,1); m.tap(); m.word(NPC,0)
 assert where(m,view)==((1,0,375,375,186,'#00000000'),[40,192],('0','182','100%','10'),('0','0','100%','178')),where(m,view); passed()
 # A tap goes full screen however long the finger stayed down, and another, wherever it lands, brings the column back
@@ -5047,7 +5047,7 @@ paint(m); assert not m.draws; passed()
 # The covers held by the thumb, every theme's (docs/internals.md#coverflow-thumb): each UI pass reads the wheel raw,
 # and nothing it did with ticks is lost. test/coverflow.py has the follower's numbers on the host; here, on the
 # real payload, who owns the wheel and what guards it.
-CF_DEFINES={k:int(v) for k,v in re.findall(r'^#define (\w+) (\d+)',(ROOT/'patch/coverflow.h').read_text(),re.M)}  # LD_SLOTS, CF_FOLD_MS ...
+CF_DEFINES={k:int(v) for k,v in re.findall(r'^#define (\w+) (\d+)',(ROOT/'src/ui/coverflow/coverflow.h').read_text(),re.M)}  # LD_SLOTS, CF_FOLD_MS ...
 def tpaint(m): m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.slide,m.canvas,0,0),gap=0,clear=False,count=50_000_000,debounce=True)
 # Raw on the covers, each pass, in every theme; a turn writes the offset itself and no tick or animator is about.
 # The shelf's texture pool is allocated at the open: going by letters adds the rest (below).
@@ -7024,7 +7024,7 @@ def label_room(m,c,text=None):  # px its text needs beyond its box
     f=FACES.get(face) or FACES.setdefault(face,TTFont(B/f'{face}.ttf',lazy=True)); cmap=f.getBestCmap(); scale=px/(f['hhea'].ascent-f['hhea'].descent)
     return sum(int(f['hmtx'][cmap[ord(ch)]][0]*scale+0.5) for ch in text or n['text'])+4-geometry(m,c)[2]
 stock_page=lambda name: lambda k: k.handlers.__setitem__(int(manifest['patch_symbols'][f'stock_{name}_trampoline'],16),'stock_'+name)
-SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'patch/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
+SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'src/ui/coverflow/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
 playset=HOOKS['playset_playset_page_init'][0]
 for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.config.update(THEME='2'),SET['ROW']),(classic_light_boot,32)):
     for builder,sub,more,rows in [('display',s,None,0) for s in range(4)]+[(HOOKS['systemset_sysset_page_init'][0],0,None,0),(playset,0,None,0),
@@ -8784,7 +8784,7 @@ for fail_size in (5, 20):
     m.close(); assert m.freed==8
 passed()
 
-# Games (patch/games.c, iPod): the Library's Games row, always there, opens a chooser of Sudoku,
+# Games (src/ui/media/games.c, iPod): the Library's Games row, always there, opens a chooser of Sudoku,
 # Bricks, Solitaire and Snake. A game's keys never reach stock's filter or the media keys; Return goes game -> chooser ->
 # Library. Bricks' frame timer and raw wheel run only while it plays: Play/Pause, the screen going
 # off and leaving each stop them, and closing frees the state.
@@ -9168,7 +9168,7 @@ m.close(); m.page=m.browser; m.close(); m.top=m.node('window','home_page')
 m.poll(149000); assert len(m.systems)==1
 m.poll(1000); assert 'killall -9 librespot aplay' in m.systems[-1]; passed()
 
-# Internet Radio (patch/radio.c, docs/internals.md#internet-radio): favourites on the card and
+# Internet Radio (src/ui/streaming/radio.c, docs/internals.md#internet-radio): favourites on the card and
 # radio-browser.info's directory, a station played by q2video -r, its tags from RADIO_STATE.
 RSTATE,RSOCK,RDIR='/tmp/q2radio.state','/tmp/q2radio.sock','/mnt/mmc/Radio'
 # The row follows Spotify's. The first open makes the card's Radio folder but leaves Favourites
@@ -9438,7 +9438,7 @@ assert m.get(LOCK_DARK_CALL[0])==jal(payload_syms['lockscreen_dark']); passed() 
 cmd=m.alloc(0x61b); m.call(address=payload_syms['ringnav_folder_rm'],args=(cmd,0x61b,0x782ff8,m.string("/mnt/mmc/$NOT/Guns N' Roses")),gap=0)
 assert m.text(cmd)=="rm -rf '/mnt/mmc/$NOT/Guns N'\\'' Roses'"; passed()
 
-# Spotify's browser (patch/spotify.c, docs/librespot.md's Q2SPOT/1): the row opens spotbrowse_page,
+# Spotify's browser (src/ui/streaming/spotify.c, docs/librespot.md's Q2SPOT/1): the row opens spotbrowse_page,
 # each level a request on the fork's --browse-socket, sent and read on a pthread.
 def track(uri,title,ctx='',pos=''): return ('track',uri,title,'An Artist',ctx,pos)
 # The row opens the browser and asks for the account, written, shut for writing and read on the worker;

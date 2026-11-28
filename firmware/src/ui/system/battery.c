@@ -1,6 +1,6 @@
 /* Battery History: the level's falls since the charger was last unplugged, kept on the flash, and
  * Power's page that graphs and lists them and exports them to the card. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Battery History (docs/internals.md#battery-history): charge_poll hands battery_tick the level it
  * reads every CHARGE_POLL_MS. With the cable out, a level under the last row's is a row, the time

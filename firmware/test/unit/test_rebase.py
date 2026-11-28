@@ -867,25 +867,26 @@ def test_judge_refuses_what_is_no_address(views):
 
 def test_about():
     A = lambda rel: tuple(rebase.about(rel).values())
-    assert A('tools/build.py') == ('demo', True, False) and A('tools/ipod.py') == ('demo', True, False) and A('patch/ipod.json') == ('demo', True, False)
+    assert A('tools/build.py') == ('demo', True, False) and A('tools/ipod.py') == ('demo', True, False) and A('src/ui/theme/ipod.json') == ('demo', True, False)
     assert A('tools/peq.py') == ('hciplayer', True, False) and A('tools/flac.py') == ('hciplayer', True, False)
-    assert A('patch/peq_player.c') == ('hciplayer', False, False) and A('patch/flac_frame.c') == ('hciplayer', False, False)
-    assert A('patch/mp3_gapless.c') == ('hciplayer', False, False) and A('patch/lavf_gapless.c') == ('hciplayer', False, False)
-    assert A('tools/bt_resample.S') == ('bluealsa', False, False) and A('patch/navigation.c') == ('demo', False, False)
+    assert A('src/player/peq_player.c') == ('hciplayer', False, False) and A('src/player/flac_frame.c') == ('hciplayer', False, False)
+    assert A('src/player/mp3_gapless.c') == ('hciplayer', False, False) and A('src/player/lavf_gapless.c') == ('hciplayer', False, False)
+    assert A('src/patches/bluealsa/bt_resample.S') == ('bluealsa', False, False) and A('src/ui/core/navigation.c') == ('demo', False, False)
     assert A('docs/internals.md') == (None, False, True) and A('test/patch.py') == (None, False, False) and A('tools/buildx.py') == (None, False, False)
-    assert A('xtools/build.py') == (None, False, False) and A('tools/flacs.py') == (None, False, False) and A('patch/flac_.c') == ('demo', False, False)
+    assert A('xtools/build.py') == (None, False, False) and A('tools/flacs.py') == (None, False, False) and A('src/ui/flac_.c') == ('demo', False, False) and A('stock/demo/offsets.inc') == ('demo', False, False)
+    assert A('src/patches/taglib/m4b_cover.S') == (None, False, False)
     assert list(rebase.about('x')) == ['home', 'table', 'prose']
 
 
 def test_judge_tree(views):
     texts = {'tools/build.py': 'SITES = [0x401010]\n# 0x401100\n', 'test/a.py': 'f(0x401010)\ng(0x401100)\nh(0x401150)\n',
-             'patch/x.c': '// 0x401010\n// 0x401150\n', 'test/b.py': '0x401048 0x401064 0x401090\n# 0x4011a0\n', 'test/c.py': 'k(0x4011a0)\n',
+             'src/ui/x.c': '// 0x401010\n// 0x401150\n', 'test/b.py': '0x401048 0x401064 0x401090\n# 0x4011a0\n', 'test/c.py': 'k(0x4011a0)\n',
              'docs/d.md': 'See 0x4011a0 and 0x401010.\n'}
     tree = rebase.judge_tree(texts, views)
     assert {rel: [(lits[n].value, *v) for n, v in sorted(verdict.items())] for rel, (lits, verdict) in tree.items()} == {
         'tools/build.py': [(0x401010, 'demo', 'table'), (0x401100, 'demo', 'table')],
         'test/a.py': [(0x401010, 'demo', 'same'), (0x401100, 'demo', 'same'), (0x401150, 'demo', 'told')],   # by build.py, and by x.c's comment
-        'patch/x.c': [(0x401010, 'demo', 'note'), (0x401150, 'demo', 'note')],                               # its own evidence stays
+        'src/ui/x.c': [(0x401010, 'demo', 'note'), (0x401150, 'demo', 'note')],                               # its own evidence stays
         'test/b.py': [(0x401048, 'demo', 'start'), (0x401064, 'demo', 'start'), (0x401090, 'demo', 'start'), (0x4011a0, 'demo', 'note')],
         'test/c.py': [],                                                                                     # b.py is not a file about demo
         'docs/d.md': [(0x401010, 'demo', 'same')]}

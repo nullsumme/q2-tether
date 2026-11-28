@@ -23,7 +23,7 @@ def main():
         def build(*extra):
             subprocess.run(['cc', '-shared', '-fPIC', '-pthread', '-DPEQ_HOST',
                 f'-DPEQ_ROOT="{tmp}"', '-O1', '-Wall', '-Wextra', '-Werror', *extra,
-                '-I', str(ROOT/'patch'), str(ROOT/'patch/library_scope.c'),
+                '-I', str(ROOT/'src'), '-I', str(ROOT), str(ROOT/'src/ui/library/library_scope.c'),
                 '-o', str(so)], check=True)
         build()
         libc = ctypes.CDLL(None)

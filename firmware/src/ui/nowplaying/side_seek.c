@@ -3,7 +3,7 @@
  * SIDE_SEEK_S, and the release seeks there once instead of skipping. Lit, Now Playing's own key
  * seek has the hold as stock's; stock's key-up ignores it dark (0x53da5c tests
  * g_backlight_status) and skips, leaving its long byte set, so a dark hold is taken everywhere. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define SIDE_SEEK_S 5        /* stock's key seek step, one per repeat (0x53e000) */
 #define NP_KEY_LONG 0xa4e880 /* stock: Now Playing's side-button long press (0x53b4d0) */

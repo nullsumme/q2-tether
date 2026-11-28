@@ -21,7 +21,7 @@ def run(*args):
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
     src = tmp/'check.c'
-    src.write_text('#define PEQ_HOST\n#include "' + str(ROOT/'patch/mp3_gapless.c') + '"\n' + r'''
+    src.write_text('#define PEQ_HOST\n#include "' + str(ROOT/'src/player/mp3_gapless.c') + '"\n' + r'''
 void *create(const unsigned char *h, unsigned n) {
     mp3_private *p = calloc(1, sizeof(*p));
     if (!mp3_gapless(h, n, &p->start, &p->padding, &p->rate, &p->channels)) { free(p); return 0; }

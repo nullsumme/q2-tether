@@ -1,4 +1,4 @@
-"""patch/chapters.c: ffmpeg's ffmetadata into chapters, its pipe, and an MP4's sample count before a play."""
+"""src/ui/library/chapters.c: ffmpeg's ffmetadata into chapters, its pipe, and an MP4's sample count before a play."""
 import ctypes as C
 import struct
 

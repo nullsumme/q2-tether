@@ -5,7 +5,7 @@ Generated pairs play through a real preload (set-songurl, set-gapless, as demo s
 kept. A stretch of each source, found by correlation, gives where that track's first sample came out, so priming and
 padding are counted, not guessed. ld.so, libc and the player are stock's; ALSA is a model whose ring drains on a virtual
 clock, threads are green. Files come from ffmpeg and lame, HE-AAC from test/fixtures (libfdk-aac 2.0.4: 1 s of pink noise
-at AOT 5, 48 kbps, and AOT 29, 32 kbps); patch/lavf_gapless.c's numbers are what's under test. Stock's player, from the
+at AOT 5, 48 kbps, and AOT 29, 32 kbps); src/player/lavf_gapless.c's numbers are what's under test. Stock's player, from the
 same squashfs, is what a file with numbers of no use must come out as.
 Usage: test/player_seam.py BUILD_DIR [HCIPLAYER]   (a stock HCIPLAYER shows what each case measured before the fix)"""
 import array, math, pathlib, shutil, struct, subprocess, sys, tempfile

@@ -25,12 +25,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import build as tools_build  # noqa: E402
 import peq as tools_peq  # noqa: E402
+import layout as tools_layout  # noqa: E402
 import theme as tools_theme  # noqa: E402
 
 PURE = set('memset memcpy memcmp memmove strcmp strncmp strlen strcasecmp strncasecmp strrchr strstr strcasestr strdup '
            'calloc realloc free snprintf __isoc99_sscanf qsort pow cos sin cosf sinf log sqrt atoi strtol '
            '__ctype_tolower_loc'.split())
-SOURCES = [ROOT/'patch'/name for name in [*tools_build.NAVIGATION, *tools_peq.UI_SOURCES]]
+SOURCES = [tools_layout.source(name) for name in [*tools_build.NAVIGATION, *tools_peq.UI_SOURCES]]
 # GCC 14 makes these two errors anyway; the rest is the 64-bit build's noise (pointer <-> int casts of
 # stock's 32-bit addresses) or style the Q2's clang build already checks.
 FLAGS = ['-O0', '-g', '-fno-builtin', '-ffreestanding', '-fPIC', '-fkeep-static-functions', '-fno-omit-frame-pointer',
@@ -115,7 +116,7 @@ def stubs_source(names, data):
 
 def compile_one(source, out, extra):
     obj = out/(source.stem + '.o')
-    subprocess.run(['cc', *FLAGS, *extra, '-I', str(out), '-I', str(ROOT/'patch'), '-c', str(source), '-o', str(obj)], check=True)
+    subprocess.run(['cc', *FLAGS, *extra, '-I', str(out), '-I', str(ROOT/'src'), '-I', str(ROOT), '-c', str(source), '-o', str(obj)], check=True)
     return obj
 
 

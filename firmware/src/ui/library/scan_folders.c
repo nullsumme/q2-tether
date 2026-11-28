@@ -1,5 +1,5 @@
 /* Scan Folders (stock's specfolder_page; docs/internals.md, "Scan Folders' rows"). */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 extern int stock_specfolder_click_trampoline(void *, event_t *);
 extern int stock_specfolder_enter_trampoline(int, int);

@@ -1,6 +1,6 @@
 /* The Library's own list pages: Shuffle, Most Played, the card's songs (Tidal Downloads and a card
  * app's local rows), Era and Long Songs. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Tidal Downloads' (or a card app's) songs page and its songs, its timer, and whether it shows
  * Clear All Downloads' confirmation; Tidal Downloads' first row's caption while its list shows;

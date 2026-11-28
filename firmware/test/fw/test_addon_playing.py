@@ -1,4 +1,4 @@
-"""patch/addon_playing.c: /tmp/q2-playing holds the card path of the song the player plays or pauses, for card apps
+"""src/ui/apps/addon_playing.c: /tmp/q2-playing holds the card path of the song the player plays or pauses, for card apps
 ("playing" in /tmp/q2-addon.caps), and is gone otherwise."""
 import ctypes as C
 

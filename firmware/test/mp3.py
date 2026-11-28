@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-source = (Path(__file__).resolve().parents[1] / 'patch/peq_player.c').read_text()
+source = (Path(__file__).resolve().parents[1] / 'src/player/peq_player.c').read_text()
 def cut(*names): return ''.join(source[(s := source.index(n)):source.index('\n}\n', s) + 2] for n in names)
 parser = cut('int mp3_toc(', 'unsigned id3_txxx(')
 # id3_gain's world: the stream's fd reads tag[], and the stock calls (the vendor's walker, av_dict_set,

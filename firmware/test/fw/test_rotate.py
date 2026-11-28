@@ -1,4 +1,4 @@
-"""The screen's flush (patch/rotate.c): ringnav_rotate, with stand-ins for stock's bitmap calls. For the Q2's turn,
+"""The screen's flush (src/ui/core/rotate.c): ringnav_rotate, with stand-ins for stock's bitmap calls. For the Q2's turn,
 270, each pixel of the rectangle goes where stock's rotate_bgra8888_image puts it, image pixel (x, y) at framebuffer
 pixel (image height - 1 - y, x), and nothing else on the page changes, the bytes either side of it included; every
 other case goes to stock's body with its own arguments. Like stock's, the hook checks no bounds: AWTK's flushes stay

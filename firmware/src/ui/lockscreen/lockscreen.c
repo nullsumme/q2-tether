@@ -1,7 +1,7 @@
 /* Lock screen (docs/internals.md#lock-screen): six built-in wallpapers, drawn here since the rootfs
  * has no room for image files, and the Large clock. wall_render is plain C, so test/patch.py also
  * builds it on the host (PEQ_HOST) to check it and write previews. */
-#include "peq.h"
+#include "common/peq.h"
 
 #define WALLS 6
 #define WALL_GRID 5 /* the colour field is evaluated every 5 pixels and interpolated */
@@ -135,10 +135,10 @@ int wall_render(unsigned *dst, int stride, int w, int h, int id) {
 }
 
 #ifndef PEQ_HOST
-#include "offsets.inc"
-#include "playback.h"
+#include "stock/demo/offsets.inc"
+#include "ui/playback/playback.h"
 #include "stock.h"
-#include "theme.h"
+#include "ui/theme/theme.h"
 
 extern int stock_saver_trampoline(widget_t *, void *), stock_saverrows_trampoline(widget_t *),
     stock_saverlist_trampoline(void), stock_savercover_trampoline(widget_t *);

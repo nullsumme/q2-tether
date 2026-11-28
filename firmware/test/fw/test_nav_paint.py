@@ -1,4 +1,4 @@
-"""patch/navigation.c's paint hooks and Classic's own screens: the image hook (accent, Light Mode, Minimal's grey
+"""src/ui/core/navigation.c's paint hooks and Classic's own screens: the image hook (accent, Light Mode, Minimal's grey
 icons, Classic's marks and tiles, art corners), the style colour and gradient hooks, the background hook, the
 bar title and Quick Settings, with volume.c's volume overlay and classic_pages.c's Search, playlist box, sliders
 and message screens."""
@@ -18,7 +18,7 @@ CANVAS_LCD, LCD_FILL_COLOR = O['CANVAS_LCD'], O['LCD_FILL_COLOR']
 EVT_DESTROY = O['EVT_DESTROY']
 STOCK_RED, PAPER, INK = O['STOCK_RED'], O['LIGHT_PAPER'], O['LIGHT_INK']
 RET_OK, RET_REMOVE, RET_REPEAT = 0, 7, 8
-OFFSETS = (host.ROOT/'patch/offsets.inc').read_text()
+OFFSETS = (host.ROOT/'stock/demo/offsets.inc').read_text()
 STRINGS = dict(re.findall(r'^#define (\w+) +"([^"]*)"', OFFSETS, re.M))
 ACCENTS = [[int(v, 16) for v in re.findall(r'0x[0-9a-f]+', row)] for row in re.findall(r'\{ (0x[^}]*)\}', OFFSETS)][:9]
 GRAPHITE, CRIMSON, TIDAL, IVORY = 0, 1, 2, 7
@@ -29,7 +29,7 @@ CLASSIC_BLUE = 9  # Classic's own scheme, after the nine accents
 AT = {1: (0, 1, 2, 3), 2: (3, 2, 1, 0), 3: (2, 1, 0, 3), 4: (1, 2, 3, 0)}
 OPAQUE, PREMULTI = 1, O['BITMAP_PREMULTI']
 # theme_t.font_px[]'s roles, in theme.h's order
-_roles = re.search(r'enum \{ (ROLE_\w+(?:, ROLE_\w+)*) \}', (host.ROOT/'patch/theme.h').read_text())
+_roles = re.search(r'enum \{ (ROLE_\w+(?:, ROLE_\w+)*) \}', (host.ROOT/'src/ui/theme/theme.h').read_text())
 assert _roles
 ROLE_BAR = _roles[1].split(', ').index('ROLE_BAR')
 # Classic's own geometry set (its theme.xml), which tools/ipod.py bakes into stock's rows

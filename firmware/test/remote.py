@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
     exe = root / "q2remote"
     subprocess.run(["cc", "-DREMOTE_HOST", f'-DKEY_FILE="{keyfile}"', f'-DCARD="{root}"', f'-DMOUNTS="{mounts}"',
                     f'-DCACHE_FILE="{cache}"', f"-DPORT={port}",
-                    str(pathlib.Path(__file__).resolve().parents[1] / "patch/remote.c"), "-o", str(exe)], check=True)
+                    str(pathlib.Path(__file__).resolve().parents[1] / "src/helpers/remote.c"), "-o", str(exe)], check=True)
     shim = root / "shim.so"; (root / "shim.c").write_text(SHIM)
     subprocess.run(["cc", "-shared", "-fPIC", str(root / "shim.c"), "-o", str(shim), "-ldl"], check=True)
 

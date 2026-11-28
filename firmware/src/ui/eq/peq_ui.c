@@ -1,5 +1,5 @@
-#include "peq.h"
-#include "offsets.inc"
+#include "common/peq.h"
+#include "stock/demo/offsets.inc"
 
 extern int stock_eq_trampoline(int mode);
 int peq_chained __attribute__((

@@ -2,7 +2,7 @@
  * The logic comes first (test/fw/test_games.py); the page below draws both on a bare
  * sheet (games_paint) and takes a game's keys in ringnav() before stock does (games_key). The state
  * is on the heap only while the page is open; the scratch holds its pointer. */
-#include "navigation.h" /* the theme, its scheme and the final-colour rows */
+#include "ui/core/navigation.h" /* the theme, its scheme and the final-colour rows */
 
 /* A save's first word is its magic and its last the FNV-1a of the rest; anything else reads as
  * no save, so a fresh game. */

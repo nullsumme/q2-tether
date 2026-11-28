@@ -1,6 +1,6 @@
 /* Stock's delete of a folder (Folder view's multi-select Delete; docs/internals.md, "Folder
  * delete"). */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* remove_file (0x4ffff0) removes a file with remove() but a folder with rm -rf "<path>" for
  * system(), where the shell still expands $ and backticks: a folder named $NOT removed its parent,

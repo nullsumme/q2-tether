@@ -1,4 +1,4 @@
-"""patch/spotify.c, tidal.c and radio.c: Q2SPOT/1, librespot's state file, the Spotify browser's replies,
+"""src/ui/streaming/spotify.c, tidal.c and radio.c: Q2SPOT/1, librespot's state file, the Spotify browser's replies,
 Tidal's cached names, and Internet Radio's lists and fetch."""
 import ctypes as C
 import random

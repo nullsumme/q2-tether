@@ -6,7 +6,7 @@
  * it builds the animation from the window's hint through its animator factory, paints both windows
  * into snapshots first (window_animator_prepare), times and eases it, drops input while it runs and
  * paints the status bar over each frame. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* lcd_draw_image's rectangles */
 typedef struct {

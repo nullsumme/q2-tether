@@ -1,4 +1,4 @@
-"""patch/navigation.c's list engine: the wheel's pane, its rows, position memory and reveal, Centre's
+"""src/ui/core/navigation.c's list engine: the wheel's pane, its rows, position memory and reveal, Centre's
 confirm, the edge bump and wrap, the carousel's step, pull to search, the time zone rows, and what is
 painted over a list (the chevrons, the fast-scroll letter, the art's corners, Minimal's capitals)."""
 import ctypes as C

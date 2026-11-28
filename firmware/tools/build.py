@@ -5,7 +5,7 @@
 """
 import argparse, hashlib, io, json, pathlib, re, shlex, struct, subprocess, tarfile, zipfile
 from typing import TypeVar
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+from layout import ROOT, includes, source
 ZIP_SHA = '4e298cab6c12d86cfc55565645f7e3ae11d3fb44677a93ca13991e7184ecec4e'
 DEMO_SHA = 'e65d638d6e70332b4c3193af8ac2044941ec0157d20e41e40233aac5b0c2c59f'
 VERSION = '1.9.5'  # major.minor.patch, single digits, shown as is (About and release tag)
@@ -83,10 +83,10 @@ HOOKS = {
     'mclSetOutputWay': (0x5bd544, 'ringnav_output', 'output'),
     'write_int_config': (0x4fe67c, 'ringnav_write_config', 'write_config'),
     'main_loop_sleep_default': (0x65c470, 'ringnav_sleep', 'sleep'),
-    # The screen's flush (patch/rotate.c): each changed rectangle turned into the framebuffer a word a pixel
+    # The screen's flush (src/ui/core/rotate.c): each changed rectangle turned into the framebuffer a word a pixel
     'rotate_bgra8888_image': (0x6e11a0, 'ringnav_rotate', 'rotate'),
     'systemset_about_page_init': (0x4c1390, 'ringnav_about', 'about'),
-    # Network Update (patch/netupdate.c): the latest GitHub release to the card's update.tar
+    # Network Update (src/ui/system/netupdate.c): the latest GitHub release to the card's update.tar
     'systemset_fwupdate_page_init': (0x4c88d0, 'ringnav_fwupdate', 'fwupdate'),
     # Podcasts and Audiobooks: folder_page opened at their folder, and Back there leaving it
     'folder_page_init': (0x533ed0, 'ringnav_folder', 'folder'),
@@ -115,7 +115,7 @@ HOOKS = {
     'systemset_display_page_init': (0x4c7168, 'ringnav_display', 'display'),
     # Network: card apps whose q2app says row=network (a VPN) after stock's rows (addon.c)
     'systemset_netservice_page_init': (0x4cd50c, 'ringnav_netservice', 'netservice'),
-    # Lock screen (patch/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
+    # Lock screen (src/ui/lockscreen/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
     # page's Clock row and the built-ins' thumbnails, and the lock window's wallpaper and Large clock
     'get_screensaver_image': (0x505698, 'lockscreen_images', 'saverlist'),
     'screensaver_rows': (0x4cff00, 'lockscreen_rows', 'saverrows'),
@@ -133,7 +133,7 @@ HOOKS = {
     'mclLoadExLyric': (0x5bd384, 'ringnav_lyric', 'lyric'),
     # its .lrc's UTF-8 test, which read 6 bytes and no 4-byte character (lyrics.c ringnav_lrc_utf8)
     'mclIsUtf8WithoutBOM': (0x5bbc4c, 'ringnav_lrc_utf8', None),
-    # Now Playing's lyrics match (patch/onlinematch.c): LRCLIB alone, in place of stock's Kugou search
+    # Now Playing's lyrics match (src/ui/nowplaying/onlinematch.c): LRCLIB alone, in place of stock's Kugou search
     'kugou_obtainlyric': (0x51b3f4, 'ringnav_lyric_search', None),
     # its ⋯ page: Download Album Lyrics under stock's Download Cover & Lyrics (onlinematch.c)
     'playermore_page_init': (0x539f60, 'ringnav_playermore', 'playermore'),
@@ -167,16 +167,16 @@ HOOKS = {
     'playset_playset_page_init': (0x4bd4d0, 'ringnav_audioset', 'audioset'),
     # Bluetooth's list, rebuilt on every search and link change, gains Resume on connect
     'btmenu_rows': (0x4c3ef8, 'ringnav_btrows', 'btrows'),
-    # Spotify (patch/spotify.c): Streaming's row, and local music letting librespot go first
+    # Spotify (src/ui/streaming/spotify.c): Streaming's row, and local music letting librespot go first
     'stream_page_init': (0x5410cc, 'ringnav_stream', 'stream'),
     'mclStartPlayer': (0x5c0118, 'ringnav_start_player', 'start_player'),
     # View Queue's row and Up Next's (navigation.c): a picked queue index, kept in advanced play's order
     'player_start_queue': (0x520df0, 'ringnav_start_queue', 'start_queue'),
     # A list pick of the playing file only asks (playback.c)
     'player_start': (0x520b4c, 'ringnav_player_start', 'player_start'),
-    # Card apps (patch/addon.c): USB mode's page, before it unmounts the card, ends them first
+    # Card apps (src/ui/apps/addon.c): USB mode's page, before it unmounts the card, ends them first
     'usbmode_page_init': (0x542e68, 'ringnav_usbmode', 'usbmode'),
-    # Tidal cache (patch/tidal.c): the stream URL thread's player start, with its song id in $s2
+    # Tidal cache (src/ui/streaming/tidal.c): the stream URL thread's player start, with its song id in $s2
     'mcl_tidalStartPlayer': (0x5bf948, 'tidal_start', 'tidal'),
     # Tidal's playlist, album and favourite-tracks threads: every page, not stock's first 50 (tidal.c)
     'tidalPlaylistDetailThd': (0x48c178, 'ringnav_tidal_playlist', 'tidalplaylist'),
@@ -242,12 +242,12 @@ FONT_GLYPH_LEAF = ('font_get_glyph', 0x6548e0, 'ringnav_font_glyph', (0x10800008
 # has one (font_quotes checks default.ttf), so a language pack's font draws them.
 GLYPH_FALLBACK = ((0x0590, 0x08ff), (0x200b, 0x200f), (0x2066, 0x2069), (0xfb1d, 0xfdff), (0xfe70, 0xfeff))
 GLYPH_FALLBACK_MACRO = '#define GLYPH_FALLBACK_RANGES {' + ','.join(f'0x{u:x}' for r in GLYPH_FALLBACK for u in r) + '}'
-# Internet Radio's player and Spotify's sink (patch/video.c): a separate executable against the
+# Internet Radio's player and Spotify's sink (src/helpers/video.c): a separate executable against the
 # rootfs's own libraries, with display_logo's inode metadata.
 HELPER, HELPER_LIKE = 'usr/bin/q2video', 'usr/bin/display_logo'
 HELPER_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libasound.so.2.0.0']
 # Rockbox dual boot (docs/boot.md#rockbox): S90play starts Rockbox when boot-target says rockbox (Power's Boot to)
-# and the card has it. Play/Pause held at power-on (patch/boot.c reads the key) or Rockbox's
+# and the card has it. Play/Pause held at power-on (src/helpers/boot.c reads the key) or Rockbox's
 # exit 0x51 (Boot stock OS) starts Q2 Pod for that session only. ponytail: the card's mount is awaited (up to 3 s
 # without a card) once Rockbox was asked for, as the card probe can't tell "no card" from "not yet". Rockbox runs
 # with the launcher contract in its tools/shanlingq2/README; demo starts when it exits, or when the
@@ -413,7 +413,7 @@ BLUETOOTHD = 'usr/bin/bluetoothd'
 BT_GRACE = tuple(bytes.fromhex(f'5c0403ae {li} 25300002 180002ae 25202002 0c82998f d4393927 b2fe1104 580403ae')
                  for li in ('1e000324', '01000324'))
 SCROBBLE_CA = 'etc/scrobble-ca.pem'
-# Card apps without root (patch/app_user.c, docs/internals.md#card-apps): APP_UID runs them, and the card is mounted for
+# Card apps without root (src/ui/apps/app_user.c, docs/internals.md#card-apps): APP_UID runs them, and the card is mounted for
 # it so they can still write it. q2mount mounts it for the mdev script (boot, a card put in, Standby's resume) and for USB
 # storage's end; a mount that refuses the option is done as stock does it, ntfs-3g then mount, without one.
 APP_UID = 1000
@@ -456,7 +456,7 @@ BT_DROP_PAYLOAD = 0x450000
 BT_PCM_CALLERS = ((0x40649c, 0x74), (0x4150dc, 0x34), (0x41746c, 0x98),
                   (0x418114, 0x34), (0x418c84, 0x60), (0x41a6ec, None))
 # A skip left the encoder without PCM for ~400 ms and stock sent no packets, so the headset's buffer
-# ran dry: tools/bt_silence.S, linked at BT_SILENCE, returns silence from Drain's timeout instead,
+# ran dry: src/patches/bluealsa/bt_silence.S, linked at BT_SILENCE, returns silence from Drain's timeout instead,
 # for up to BT_SILENCE_SAMPLES (interleaved: 2 s at 48 kHz stereo, 1 s at 96 kHz) after real PCM.
 BT_SILENCE, BT_SILENCE_SAMPLES = 0x450400, 192000
 # (address, stock word, patched with: j or jal to a bt_silence.S symbol, or a word):
@@ -515,7 +515,7 @@ HOLD_RETURN = (0x4f29cc, 0x0411117c)
 # Hold Play/Pause and Return: input_device_status' long press is 1000 ms for every key but 232 (unused on the
 # Q2). The key-down's lw $t9 timer_add becomes move $a3, $s3 (the key) and its jalr jal ringnav_hold_timer; the
 # timer's bal input_device_status_find_key_long_press_info becomes jal ringnav_hold_info. Both give KEY_HOLD_MS
-# to those two keys (patch/navigation.c, docs/internals.md#queue-menu).
+# to those two keys (src/ui/core/navigation.c, docs/internals.md#queue-menu).
 HOLD_KEYS = ((0x6b3658, 0x8f99b228, 0x02603825, None), (0x6b3668, 0x0320f809, None, 'ringnav_hold_timer'),
              (0x6b39b8, 0x0411ffa4, None, 'ringnav_hold_info'))
 # V1.36's input_device_status takes a key-down for a press it has ended (should_abort: the window in front changed
@@ -646,7 +646,7 @@ GRID_COVER = ((0x4f863c, 0x4f8638, 'coverflow_album_cover'), (0x4f9738, 0x4f9728
 # again, forever (coverflow.c, PNG_GUARD): the reader for an embedded PNG (0x5c91bc), and toolsGrayPngConvRgbPng's
 # read and write of a PNG cover file. Each row: the jalr png_init_io after the _setjmp, which becomes jal its
 # guard; the words from the _setjmp's lw $t9 up to that jalr (nothing between them writes $v0); the guard; and the
-# stock ending it sends an error to (patch/offsets.inc), with the words there.
+# stock ending it sends an error to (stock/demo/offsets.inc), with the words there.
 PNG_GUARDS = (
     (0x5c92ec, (0x8f99f950, 0x0320f809, 0xafa20020, 0x8fbc0010, 0x8fa40024, 0x8f99f8a4, 0x0320f809), 'png_read_guard',
      'PNG_READ_FAIL', (0xafa00028, 0x8f99fb08, 0x00003025, 0x27a50020, 0x0320f809, 0x27a40024, 0x8fbc0010, 0x8f99fa88,
@@ -712,7 +712,7 @@ TIDAL_PAGE_DONE = ((0x48c31c, 0xa0430000, 0), (0x48c4ac, 0xa0430000, 0), (0x4891
 # The stream-URL thread calls mcl_tidalStartPlayer, so tidal.c's tidal_start, even with no URL (beqz $2 past the
 # call -> nop): Download All's song (tidal.c tidal_poll) has its answer either way. tidal_play starts nothing then.
 TIDAL_NO_URL = (0x487b20, 0x10400006, 0)
-# The words at TIDAL_ALL_RET (patch/offsets.inc), where tidal_start sends the thread after a song Download All asked
+# The words at TIDAL_ALL_RET (stock/demo/offsets.inc), where tidal_start sends the thread after a song Download All asked
 # for: its id's free and its loop (lw $t9, free's slot; jalr; move $a0, $s2; b the poll; lw $gp), past the ending
 # for a song started.
 TIDAL_ALL_RET_WORDS = (0x8f99f790, 0x0320f809, 0x02402025, 0x1000fd83, 0x8fbc0020)
@@ -734,7 +734,7 @@ LDAC_HQ = ((0x4faa5c, 0x00042080, 0x00041880),   # sll $3,$4,2
 # writes 3 to it or wakes each second. lui/addiu $gp -> jr $ra; move $v0,$zero.
 DROP_CACHES = ((0x51cd00, 0x3c1c0052, 0x03e00008), (0x51cd04, 0x279cdde0, 0x00001025))
 # Stock V1.36's main loop starts a thread of its own on /dev/input/event4, BlueZ's AVRCP keys, and posts Play and Pause
-# alike as the Play button, Next and Previous as the skip buttons. patch/headset.c's worker reads that device already,
+# alike as the Play button, Next and Previous as the skip buttons. src/ui/playback/headset.c's worker reads that device already,
 # and tells Play from Pause, holds a connecting headset's Play for Resume on Connect and sends the keys to the player
 # that has the sound, so each press would act twice. btinput_thread_run returns NULL on entry, as DROP_CACHES' thread
 # does, which its caller (0x6357b0) takes as no such device: the thread never starts.
@@ -779,7 +779,7 @@ FOLDER_RM_CALL, FOLDER_RM_FMT = 0x5000f0, (0x5000f4, 0x24c62ff8)
 # ticks from the samples (playback.c wheel_sample).
 WHEEL_TS_READ = (0x638a4c, 0x0320f809)
 # Smart Wi-Fi (smart_wifi.c smart_ready): networkStart and networkStop act only when initNetworkModule's
-# type, the unnamed word NET_TYPE (patch/offsets.inc), is 2: lw $v1,-0x53c($v0) off GOT page 0xa50000;
+# type, the unnamed word NET_TYPE (stock/demo/offsets.inc), is 2: lw $v1,-0x53c($v0) off GOT page 0xa50000;
 # li $v0,2.
 NET_TYPE_READS = ((0x5c1d6c, 0x8c4300d4), (0x5c1d70, 0x24020002), (0x5c2078, 0x8c4300d4), (0x5c207c, 0x24020002))
 # English labels renamed, as an iPod words them: Now Playing More's queue, which stock calls "Playlists"
@@ -1015,7 +1015,7 @@ def english_ui(rel, data):
     check(not any(CJK.search(n[2].get('text', '')) for n in walk(root)), f'Chinese left in {rel}')
     return encode(root)
 
-# Fonts, the build's half of patch/script.c (docs/internals.md#themes, Scripts), down to classic_light_font:
+# Fonts, the build's half of src/ui/text/script.c (docs/internals.md#themes, Scripts), down to classic_light_font:
 # what the bundled faces keep of each script (FACE_RANGES), what stock's font gains (font_quotes,
 # font_letters), and the faces' cuts and notices.
 
@@ -1246,8 +1246,8 @@ def source_sha256():
     """Hash every build input, so a test run cannot silently use a stale output directory."""
     h = hashlib.sha256()
     manual = [ROOT/'docs/manual'/f for f in ('build.py', 'guide.html')]
-    for path in sorted([*(p for p in ROOT.glob('assets/**/*') if p.is_file()), *ROOT.glob('patch/*'),
-                        *ROOT.glob('tools/*.py'), *ROOT.glob('tools/*.S'), *manual]):
+    for path in sorted([*(p for p in ROOT.glob('assets/**/*') if p.is_file()), *(p for d in ('src', 'stock') for p in (ROOT/d).rglob('*') if p.is_file()),
+                        *ROOT.glob('tools/*.py'), *manual]):
         h.update(str(path.relative_to(ROOT)).encode() + b'\0')
         h.update(path.read_bytes())
     return h.hexdigest()
@@ -1867,7 +1867,7 @@ STOCK_EQ = ['release/assets/default/raw/ui/playset/preseteq_page.bin'] + [
 # Stock V1.36's Album Wall, spectrum and VU pages, and the images only they and the buttons that open them show.
 # Q2 Pod offers none: tools/ipod.py takes their Home card and their two Now Playing buttons out of the assets, and
 # only those widgets' click handlers name the pages (on_home_coverflow_onclick, and Now Playing's two in
-# tools/stock_map.tsv, playing_page_vu_on_click and playing_page_spectrum_on_click), so nothing can load them.
+# stock/stock_map.tsv, playing_page_vu_on_click and playing_page_spectrum_on_click), so nothing can load them.
 STOCK_PAGES = [f'release/assets/default/raw/ui/{n}_page.bin' for n in ('coverflow', 'spectrum', 'vu')] + [
     f'release/assets/default/raw/images/xx/{n}.png' for n in
     ['default_album_coverflow', 'play_spectrum', 'play_spectrumdown', 'play_vu', 'play_vudown', 'spectrum_back', 'spectrum_bar',
@@ -1890,7 +1890,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          # -Wsign-conversion, -Wcomma, -Wmissing-prototypes (the hooks are entry points stock's code calls).
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
-# navigation.c and the files split out of it (patch/navigation.h), each its own object, linked in this order.
+# navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
 NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'name_sort.c', 'window_split.c']
 
 def compile_payload(out):  # pragma: no mutate block
@@ -1899,7 +1899,7 @@ def compile_payload(out):  # pragma: no mutate block
     extra = compile_common(out, out/'stock-demo')  # also writes the libc/libcstl imports navigation.c uses
     nav = [out/f'{name[:-2]}.o' for name in NAVIGATION]
     for name, o in zip(NAVIGATION, nav):
-        run('clang',*FLAGS,'-I',out,'-c',ROOT/'patch'/name,'-o',o)
+        run('clang',*FLAGS,'-I',out,*includes(),'-c',source(name),'-o',o)
     # A stock function used as a value takes its stub's address, not stock's, unless peq.py's STOCK_BY_ADDRESS names it.
     for o in [*nav, *extra]:
         for line in run('readelf','-rW',o).splitlines():
@@ -1911,7 +1911,7 @@ def compile_payload(out):  # pragma: no mutate block
                 f'ori $gp, $gp, {GP & 65535}', f'j 0x{address + 12:x}', 'nop']
     (out/'trampoline.S').write_text('\n'.join(asm)+'\n')
     run('clang',*FLAGS,'-c',out/'trampoline.S','-o',out/'trampoline.o')
-    run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
+    run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'src/ui/core/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=addon_m3u_dir', f'--undefined={COVERINFO_CALL[2]}',
@@ -1935,7 +1935,7 @@ def check_rootfs_size(size, stock_size):
                                    f'{ROOTFS_FREE_MIN - free:,} short of ROOTFS_FREE_MIN ({ROOTFS_FREE_MIN:,})')
 
 def compile_helper(out, cat, src, name, rels):
-    """Link patch/{src}.c and start.c as name against the stock rootfs's libraries rels."""
+    """Link src/helpers/{src}.c and start.c as name against the stock rootfs's libraries rels."""
     libs = []
     for rel in rels:
         libs.append(out/rel.rsplit('/', 1)[-1])
@@ -1943,7 +1943,7 @@ def compile_helper(out, cat, src, name, rels):
     objs = [out/f'{s}.o' for s in (src, 'start')]
     for o in objs:
         run('clang', *[f for f in FLAGS if f not in ('-mno-abicalls', '-G0')], '-mnan=2008', '-mabs=2008',
-            '-mabicalls', '-c', ROOT/'patch'/f'{o.stem}.c', '-o', o)
+            '-mabicalls', *includes(), '-c', source(f'{o.stem}.c'), '-o', o)
     run('ld.lld', '-m', 'elf32ltsmip', '-e', '__start', '--dynamic-linker', '/lib/ld-linux-mipsn8.so.1',
         '--image-base=0x400000', '-z', 'noexecstack', '--gc-sections', '-s', '--hash-style=sysv', '--build-id=none',
         *objs, *libs, '-o', out/name)
@@ -1964,7 +1964,7 @@ TAG_C = 'usr/lib/libtag_c.so.2.0.1'
 TAG_C_SHA = 'b00f06c20b33b1238d095fcbcd9e9e04594e715b44e8a9e1a0aa9e3962e8b2b1'
 
 def patch_m4b_cover(raw):
-    """Extend the pinned TagLib cover dispatcher with its existing MP4 extractor: tools/m4b_cover.S."""
+    """Extend the pinned TagLib cover dispatcher with its existing MP4 extractor: src/patches/taglib/m4b_cover.S."""
     from ipod import branch, patch_word
     check(sha(raw) == TAG_C_SHA, 'Unexpected TagLib cover library')
     image = bytearray(raw)
@@ -1976,18 +1976,18 @@ def patch_m4b_cover(raw):
     return bytes(image)
 
 def assemble(src, base, *defines):
-    """tools/{src}.S linked at base, with clang's defines (-DNAME=value): its bytes and symbols."""
+    """src/patches/…/{src}.S linked at base, with clang's defines (-DNAME=value): its bytes and symbols."""
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         run('clang', '--target=mipsel-linux-gnu', '-march=mips32r2', '-mno-abicalls', '-fno-pic',
-            *defines, '-c', ROOT/f'tools/{src}.S', '-o', d/'s.o')
+            *defines, '-c', source(f'{src}.S'), '-o', d/'s.o')
         run('ld.lld', '-m', 'elf32ltsmip', f'-Ttext={base:#x}', '-e', f'{base:#x}', d/'s.o', '-o', d/'s.elf')
         run('llvm-objcopy', '-O', 'binary', '-j', '.text', d/'s.elf', d/'s.bin')
         return (d/'s.bin').read_bytes(), symbols(d/'s.elf')
 
 def bt_silence():
-    """tools/bt_silence.S linked at BT_SILENCE: its bytes and symbols."""
+    """src/patches/bluealsa/bt_silence.S linked at BT_SILENCE: its bytes and symbols."""
     return assemble('bt_silence', BT_SILENCE, f'-DBUDGET={BT_SILENCE_SAMPLES}')
 
 def patch_bluealsa(raw):
@@ -1998,7 +1998,7 @@ def patch_bluealsa(raw):
     image[AAC_44K1] = 0
     address, old, new = BT_SINK_DEFAULT
     patch_word(image, address, old, new, 'Bluetooth profile default')
-    # tools/bt_drop.S: DROP's flush in the control thread, and the rewind for each audited caller.
+    # src/patches/bluealsa/bt_drop.S: DROP's flush in the control thread, and the rewind for each audited caller.
     for caller, _ in BT_PCM_CALLERS:
         check(word(raw, caller-8) == 0x0c105174,
               'Bluetooth PCM caller mismatch')
@@ -2087,7 +2087,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       QUIET_ICONS, quiet_icon, imagemagick, patch_code, CLOSE_LOAD, DUMMY_LOAD, patch_style, patch_word, branch, settings_icon,
                       STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_PAGE, playing_stock,
                       set_assets)
-    contexts = re.findall(r'"([^"]+)"', (ROOT/'patch/contexts.inc').read_text())
+    contexts = re.findall(r'"([^"]+)"', (ROOT/'src/ui/core/contexts.inc').read_text())
     check(contexts, 'No navigation contexts audited')
     windows, chinese = set(), set()  # chinese: the UI assets english_ui rewrites
     for line in run('unsquashfs', '-l', sq).splitlines():
@@ -2489,7 +2489,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         for n, d in theme_images(t).items():
             check(drawn.setdefault(xx+n+'.png', (xx+'list_tidal.png', d))[1] == d, f'{t["id"]}: {n} is another theme\'s, drawn otherwise')
     for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn,
-                               'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'patch/usb_charge.sh').read_bytes()),
+                               'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'src/rootfs/usb_charge.sh').read_bytes()),
                                HELPER: (HELPER_LIKE, compile_helper(out, cat, 'video', 'q2video', HELPER_LIBS)),
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)

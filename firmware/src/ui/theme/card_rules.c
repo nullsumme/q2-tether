@@ -4,7 +4,7 @@
  * (its iPod layout) and the lock screen open, and at each layout of Home, under a theme that takes
  * a card theme's look (card_theme_load drops them under any other). And its homeart line, Home's
  * pictures in Split. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 enum { CR_HIDE = 1, CR_MOVE = 2, CR_SIZE = 4, CR_FONT = 8, CR_SQUARE = 16, CR_TEXT = 32 };
 #define CARD_WIDGET(page, name, acts, font, x0, y0, x1, y1)                                        \

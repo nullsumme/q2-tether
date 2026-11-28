@@ -4,10 +4,10 @@
  * word as it is sung. Stock's rows stay, one blank label a line as high as it, so its scroll view,
  * the wheel and the follow move them as before (np_lyrics.c); each row's line is painted over it
  * here. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #include "stock.h"
-#include "xiph.h"
+#include "ui/library/xiph.h"
 
 /* Lyrics from tags: stock reads a local track's lyrics only from a .lrc beside it. Without one,
  * the track's LYRICS tag (else UNSYNCEDLYRICS) fills stock's list. A tag in LRC form, a
@@ -304,7 +304,7 @@ typedef struct {
 /* The rows' table, their scroll view, their count and ly_sum; the position the last pass saw and
  * its line (the first of those starting then, -1 before the first); that line's lit width at its
  * last repaint, at lit_at; and the clock (lyrics_now). next: the loader's latest table, until
- * rows that match it take it. Zero filled, as all the payload's state (patch/link.ld). */
+ * rows that match it take it. Zero filled, as all the payload's state (src/ui/core/link.ld). */
 static struct {
     ly_tab *tab, *next;
     widget_t *lrc;

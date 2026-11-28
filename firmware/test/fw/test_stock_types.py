@@ -38,8 +38,8 @@ REFUSED = {
 def compiled(library, tmp_path, case):
     body, helper = case if isinstance(case, tuple) else (case, '')
     source = tmp_path/'case.c'
-    source.write_text(f'#include "navigation.h"\n{helper}\nint check({ARGS});\nint check({ARGS}) {{\n    {body}\n    return 0;\n}}\n')
-    return subprocess.run(['cc', *FLAGS, '-fsyntax-only', '-I', str(library.parent), '-I', str(host.ROOT/'patch'), str(source)],
+    source.write_text(f'#include "ui/core/navigation.h"\n{helper}\nint check({ARGS});\nint check({ARGS}) {{\n    {body}\n    return 0;\n}}\n')
+    return subprocess.run(['cc', *FLAGS, '-fsyntax-only', '-I', str(library.parent), '-I', str(host.ROOT/'src'), '-I', str(host.ROOT), str(source)],
                           capture_output=True, text=True)
 
 

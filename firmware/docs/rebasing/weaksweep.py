@@ -12,7 +12,7 @@ maps = rebase.open_maps(Tree(old, 'old'), Tree(new, 'new'))
 views = {b: rebase.view(mp.a) for b, mp in maps.items()}
 git = lambda *a: subprocess.run(['git', '-C', str(repo), *a], capture_output=True, text=True, check=True).stdout
 files = [f for f in git('ls-tree', '-r', '--name-only', commit, *rebase.SCANNED).split('\n')
-         if f and f not in rebase.SKIPPED and f != 'tools/stock_map.tsv' and not f.endswith(('.png', '.bin', '.ttf', '.zip', '.jpg', '.gif', '.wav', '.mp3', '.flac', '.ogg'))]
+         if f and f not in rebase.SKIPPED and f != 'stock/stock_map.tsv' and not f.endswith(('.png', '.bin', '.ttf', '.zip', '.jpg', '.gif', '.wav', '.mp3', '.flac', '.ogg'))]
 texts = {}
 for f in files:
     try: texts[f] = git('show', f'{commit}:{f}')

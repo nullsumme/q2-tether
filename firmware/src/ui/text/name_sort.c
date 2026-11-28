@@ -7,7 +7,7 @@
  * language pack the comparators leave every pair to stock's order, pinyin and all. The pack's flag
  * is read as it stands, 0 (the rule on) before the first text is asked for; the first is asked for
  * when Home is built, and lists open from Home. A language pick reboots, so it holds for a boot. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* What stock's toolsTrimLeft trims: tab, LF, CR and space. */
 static const char *trimmed(const char *s) {

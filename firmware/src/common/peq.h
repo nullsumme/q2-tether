@@ -3,7 +3,7 @@
 
 #define STR_(x) #x
 #define STR(x) STR_(x) /* a macro's value as a string literal */
-#include "stock_types.h"
+#include "stock/demo/stock_types.h"
 
 #ifdef PEQ_HOST
 #ifndef _GNU_SOURCE
@@ -104,7 +104,7 @@ static inline int ink_vgcanvas_set_fill_linear_gradient(vgcanvas_t *vg, float sx
 #define vgcanvas_set_fill_linear_gradient ink_vgcanvas_set_fill_linear_gradient
 #endif
 #endif
-#include "theme.h"
+#include "ui/theme/theme.h"
 
 #define PEQ_BANDS 30 /* 10 per side plus 10 shared, as L/R APO files use */
 #define PEQ_CHANNELS 8

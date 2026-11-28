@@ -1,4 +1,4 @@
-/* Stock V1.36 layout and ABI constants shared by patch/navigation.c and test/patch.py.
+/* Stock V1.36 layout and ABI constants shared by src/ui/core/navigation.c and test/patch.py.
  * The test harness parses this file, so a field change cannot leave the mocks behind.
  * Fields marked "same slot" are class-specific views of one offset. */
 #define I(p, o) (*(int *)((char *)(p) + (o)))
@@ -547,7 +547,7 @@ static inline int arc_out(int r, int y) {
 #define RATE_HOLD_MS 500
 /* Long Songs (docs/internals.md#long-songs): songs longer than this. */
 #define LONG_SONG_S 600
-/* End bump and wrap, audited row lists only (see ring_list in patch/navigation.c). A detent past an
+/* End bump and wrap, audited row lists only (see ring_list in src/ui/core/navigation.c). A detent past an
  * end nudges the outline; further detents stop there while the wheel keeps turning, and the first
  * same-direction detent after a pause of EDGE_PAUSE_MS moves to the other end of the same list. */
 #define BUMP_PX 6
@@ -688,7 +688,7 @@ static inline int arc_out(int r, int y) {
  * whether every row is now marked (0x4b4950). */
 #define G_ALLSELECT_FLAG 0xa4ca30
 /* Marked folders stay indexed for playlists; the wrappers expand this before grouping. */
-#include "library_scope.h"
+#include "ui/library/library_scope.h"
 #define MUSIC_WHERE "fileurl not like '/mnt/mmc/audiobooks/%' and fileurl not like '/mnt/mmc/podcasts/%' and fileurl not like '%.m4b' and " LIBRARY_SCOPE_TOKEN
 /* Tags may store a full date (20220510 or 2022-05-10); compare the year before aggregating. */
 #define SONG_YEAR "case when cast(year as text) glob '[1-9][0-9][0-9][0-9]*' then cast(substr(year,1,4) as integer) else 0 end"
@@ -812,7 +812,7 @@ static inline int arc_out(int r, int y) {
 #define CF_GLIDE_MAX 1400  /* ms, the longest glide */
 #define CF_SETTLE_MS 280   /* a release with no flick settles on the nearest cover */
 #define CF_TAP_MS 320      /* a tapped side cover's glide to the centre */
-/* Photos (patch/photos.c, docs/internals.md#photos): under a 48px title, PH_COLS columns of
+/* Photos (src/ui/media/photos.c, docs/internals.md#photos): under a 48px title, PH_COLS columns of
  * PH_TILE_W x PH_TILE_H tiles from x PH_GRID_X, three whole rows in the 240px below it (with the
  * title in the bar, the view runs to the page's foot), each a
  * thumbnail of at most PH_THUMB_W x PH_THUMB_H centred in its tile, so the selection shows round
@@ -828,7 +828,7 @@ static inline int arc_out(int r, int y) {
 #define PH_SHOT_H 290
 #define PH_GREY 0xff333333 /* color_t #333333 */
 #define PHOTOS_MAX 500 /* ponytail: ringnav navigates at most MAX_ENTRIES (512) rows; page beyond */
-/* PEQ editor (patch/peq_ui.c): on the main and band screens a PEQ_GRAPH_H view heads the Advanced
+/* PEQ editor (src/ui/eq/peq_ui.c): on the main and band screens a PEQ_GRAPH_H view heads the Advanced
  * list and holds the response from PEQ_GRAPH_X to 375 - PEQ_GRAPH_X (20 Hz to 20 kHz, log),
  * +-PEQ_GRAPH_DB at its plot's top and bottom (rows PEQ_PLOT_TOP to PEQ_PLOT_BOTTOM), frequency
  * labels under it. */
@@ -837,7 +837,7 @@ static inline int arc_out(int r, int y) {
 #define PEQ_GRAPH_DB 15
 #define PEQ_PLOT_TOP 6
 #define PEQ_PLOT_BOTTOM 78
-/* iPod visualizer (patch/visualizer.c, docs/ipod.md#visualizer), Now Playing's fourth page. The
+/* iPod visualizer (src/ui/nowplaying/visualizer.c, docs/ipod.md#visualizer), Now Playing's fourth page. The
  * page shows the audio VIS_LATENCY_MS behind what hciplayer last handed the filter: its ao_alsa asks
  * for a 500 ms buffer in 16 periods (0x4382ec: buffer_time 500000 us) and refills it a period at a
  * time, so a block waits about 500 ms less half a period to a period; Bluetooth adds its own, so this

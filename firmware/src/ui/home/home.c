@@ -1,5 +1,5 @@
 /* Home's Library and Streaming: their pages and the lists Home's Split shows. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* A Library row titled text; into: one that opens another list, with stock's own list_into
  * trailing image as the stock Local Music categories place it. Returns the row's list_item. */

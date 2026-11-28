@@ -376,7 +376,7 @@ def validate_assets(directory):
         assert demo[off:off+4] == zones[off:off+4]
     assert manifest['version'].encode()+b'\0' in demo
     # A widget's style, as stock's widget_update_style passes it to the style's notify: lw $4, W_ASTYLE($16).
-    astyle = int(re.search(r'#define W_ASTYLE (0x[0-9a-f]+)', (ROOT/'patch/offsets.inc').read_text())[1], 16)
+    astyle = int(re.search(r'#define W_ASTYLE (0x[0-9a-f]+)', (ROOT/'stock/demo/offsets.inc').read_text())[1], 16)
     off = fileoff(stock, 0x6717d8)
     assert int.from_bytes(stock[off:off+4], 'little') == 0x8e040000 | astyle
     # .pdr (build.py PDR), past every LOAD segment, ships zeroed.
@@ -455,7 +455,7 @@ def validate_assets(directory):
     assert read('rootfs.squashfs', xx+'local_store.png') == read('stock.squashfs', xx+'system_update.png')
     # Now Playing's heart: the rating fill (ratings.c) cuts play_fav's rows FAV_HEART_TOP for FAV_HEART_ROWS
     heart = imagemagick('png:-', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'play_fav.png'))
-    rows = {k: int(re.search(rf'#define {k} (\d+)', (ROOT/'patch/ratings.c').read_text())[1]) for k in ('FAV_HEART_TOP', 'FAV_HEART_ROWS')}
+    rows = {k: int(re.search(rf'#define {k} (\d+)', (ROOT/'src/ui/library/ratings.c').read_text())[1]) for k in ('FAV_HEART_TOP', 'FAV_HEART_ROWS')}
     assert re.fullmatch(rb'\d+x(\d+)\+\d+\+(\d+)', heart).groups() == (b'%d' % rows['FAV_HEART_ROWS'], b'%d' % rows['FAV_HEART_TOP']), heart
     flow = read('rootfs.squashfs', xx+'default_album_flow.png')
     assert flow == sized_art(master, 160) and png_header(flow) == (160, 160, 8, 6)
@@ -977,7 +977,7 @@ def validate_assets(directory):
             anchor = named['slide_indicator1'][2]
             assert anchor['anchor_x'] == f'{375 // 2 - dots[0]}px' and anchor['anchor_y'] == '0px' and 0 < dots[3] // 2
             assert named['slide_view'][1] == [0, 0, 375, 186]
-            # The lyrics page (patch/lyrics.c): its rows span the page, a LYRIC_SLOT each after a blank one,
+            # The lyrics page (src/ui/nowplaying/lyrics.c): its rows span the page, a LYRIC_SLOT each after a blank one,
             # three to its 178px; the text, LYRIC_X in, clears the glass's corners, as the art does.
             lrc, slot = named['view_lrc'][3][0][2], inc('LYRIC_SLOT')
             assert named['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=375,h=178)' and 3 * slot <= 178 < 4 * slot

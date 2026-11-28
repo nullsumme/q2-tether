@@ -1,7 +1,7 @@
 /* Scrobble upload (docs/internals.md#scrobbling): the card's .scrobbler.log goes to ListenBrainz
  * and Last.fm, with the accounts in /mnt/mmc/.scrobble.ini, on one pthread through demo's libcurl.
  * A batch leaves the log only once every configured service took it. */
-#include "peq.h"
+#include "common/peq.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif

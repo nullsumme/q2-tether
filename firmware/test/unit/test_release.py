@@ -172,7 +172,7 @@ def test_package(repo, monkeypatch, tmp_path, capsys):
     p = Packaging(monkeypatch)
     out = tmp_path/'nested/release'
     release.package(pathlib.Path('stock.zip'), out)
-    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'patch', 'tools', 'assets', 'docs', 'test', 'requirements.txt')
+    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'docs', 'test', 'requirements.txt')
     assert p.calls[1] == p.calls[2] == ('git', '-C', repo, 'rev-parse', 'HEAD')
     logo = repo/'assets/boot-logo.jpg'
     assert p.builds == [(pathlib.Path('stock.zip'), out/'build', logo), (pathlib.Path('stock.zip'), out/'build-repeat', logo)]

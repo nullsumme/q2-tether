@@ -1,4 +1,4 @@
-"""q2video (patch/video.c) for this machine, beside host.py's fw.so: on the Q2 it is a program of its own
+"""q2video (src/helpers/video.c) for this machine, beside host.py's fw.so: on the Q2 it is a program of its own
 (tools/build.py compile_helper), so here it is a library of its own, built as host.py builds fw.so.
 
 video.c compiles as it does for the Q2, without PEQ_HOST: it declares what it calls itself, glibc's
@@ -26,7 +26,7 @@ import subprocess
 
 import host
 
-SOURCE = host.ROOT/'patch'/'video.c'
+SOURCE = host.ROOT/'src/helpers/video.c'
 PURE = host.PURE
 # The calls the harness answers first: each goes on to its stub, fw_<name>.
 HARNESS = {'_exit': 'fw_video_exit', 'poll': 'fw_video_poll', 'usleep': 'fw_video_usleep', 'fork': 'fw_video_fork'}

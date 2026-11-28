@@ -3,9 +3,9 @@
  * "192k", "DSD64". The parsing and the text are plain C, which test/unit/test_samplerate.py
  * builds on the host (-DPEQ_HOST). */
 #ifdef PEQ_HOST
-#include "peq.h"
+#include "common/peq.h"
 #else
-#include "navigation.h"
+#include "ui/core/navigation.h"
 #endif
 
 typedef struct {

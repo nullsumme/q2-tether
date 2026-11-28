@@ -1,4 +1,4 @@
-"""patch/card_rules.c: a card theme's widget rules, read as Q2 Theme Studio's reader reads them (patch/card_widgets.inc
+"""src/ui/theme/card_rules.c: a card theme's widget rules, read as Q2 Theme Studio's reader reads them (src/ui/theme/card_widgets.inc
 standing in for its catalogue), dropped wherever they don't apply, and applied to Now Playing (its iPod layout) and the
 lock screen as they open and to Home's rows at each layout, and homeart's pictures on Home in Split, under Minimal and
 Modern."""
@@ -23,7 +23,7 @@ HIDE, MOVE, SIZE, TEXT = 1, 2, 4, 32  # card_rules.c's CR_*
 PAGES = {'CARD_PLAYING': (0, 'playing_page'), 'CARD_LOCK': (1, 'saverscreen_page'), 'CARD_HOME': (2, 'home_page')}
 ROWS = [(PAGES[m[1]], m[2], set(m[3].split(' | ')), int(m[4]), tuple(int(v) for v in m.groups()[4:])) for m in re.finditer(
     r'^CARD_WIDGET\((CARD_\w+), "(\w+)", ([A-Z_ |]+), (\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+)\)$',
-    host.ROOT.joinpath('patch/card_widgets.inc').read_text(), re.M)]
+    host.ROOT.joinpath('src/ui/theme/card_widgets.inc').read_text(), re.M)]
 HOME = next(i for i, (pg, *_) in enumerate(ROWS) if pg[1] == 'home_page')  # card_rules.c's: Home's rows, the last
 VERBS = {'hide': (1, 'CR_HIDE'), 'move': (3, 'CR_MOVE'), 'size': (3, 'CR_SIZE'), 'font': (2, 'CR_FONT')}
 JS_SPACE = '\t\n\v\f\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'  # JS's \s, all trim() strips

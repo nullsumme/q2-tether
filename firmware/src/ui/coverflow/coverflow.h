@@ -4,15 +4,15 @@
  * coverflow_land.c: the page's state, the depth renderer's and the flip's, which the thumb reads,
  * the thumb's follower, which the renderer reads, the poses and columns the letters draw with, the
  * texture pool the loader fills, and the flip's geometry, buffers and pixels the landing turns. */
-#include "offsets.inc"
-#include "peq.h"
+#include "stock/demo/offsets.inc"
+#include "common/peq.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif
-#include "chapters.h"
-#include "library_scope.h"
-#include "playback.h"
-#include "xiph.h"
+#include "ui/library/chapters.h"
+#include "ui/library/library_scope.h"
+#include "ui/playback/playback.h"
+#include "ui/library/xiph.h"
 
 enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS }; /* cf.scoped */
 /* after the albums: an artist's All albums (two or more), the rated albums' Sort; none after the

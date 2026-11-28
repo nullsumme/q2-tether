@@ -1,4 +1,4 @@
-"""patch/samplerate.c on the host: Show Sample Rate's reading of an ALSA playback PCM's hw_params, its DoP and
+"""src/ui/playback/samplerate.c on the host: Show Sample Rate's reading of an ALSA playback PCM's hw_params, its DoP and
 native DSD rules, and the status bar's text. Built under ~/.cache (tmpfs /tmp is RAM) and removed after."""
 import ctypes as C
 import os
@@ -26,7 +26,7 @@ def lib():
     with tempfile.TemporaryDirectory(prefix='q2-rate-', dir=cache) as tmp:
         d = pathlib.Path(tmp)
         subprocess.run(['clang', '-shared', '-fPIC', '-DPEQ_HOST', f'-DPEQ_ROOT="{d}/root"', '-Wall', '-Wextra',
-                        '-Werror', str(ROOT/'patch/samplerate.c'), '-o', str(d/'rate.so')], check=True)
+                        '-Werror', '-I', str(ROOT/'src'), '-I', str(ROOT), str(ROOT/'src/ui/playback/samplerate.c'), '-o', str(d/'rate.so')], check=True)
         so = Lib(str(d/'rate.so'))
         so.sr_now.argtypes = [C.c_int, C.c_char_p, C.c_uint]
         so.sr_forget.argtypes = []

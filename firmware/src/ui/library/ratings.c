@@ -1,6 +1,6 @@
 /* Ratings: a song's or album's hearts, Now Playing's heart and its picker, the Library's Ratings
  * lists, and the card's copy of the ratings. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Ratings: the songs' 1-4 and albums' 1-5 heart tables (calloc'd on first use); Now Playing's
  * heart and the heart's stock click context, the 1-4 fill, the hearts picked, the heart's hold

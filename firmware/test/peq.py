@@ -18,11 +18,11 @@ PROTOTYPES = {**FUNCTIONS, **LIBC}  # the stock calls the host shims stand in fo
 def compile_host(tmp, name, *sources):
     path = tmp/name
     subprocess.run(['cc', '-DPEQ_HOST', f'-DPEQ_ROOT="{tmp}/root"', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
-                    '-Wno-unused-result', '-shared', '-fPIC', *map(str, sources), '-lm', '-o', str(path)], check=True)  # glibc's fortified system()
+                    '-Wno-unused-result', '-shared', '-fPIC', '-I', str(ROOT/'src'), '-I', str(ROOT), *map(str, sources), '-lm', '-o', str(path)], check=True)  # glibc's fortified system()
     return C.CDLL(str(path))
 
 def library(tmp):
-    lib = compile_host(tmp, 'peq.so', ROOT/'patch/peq.c')
+    lib = compile_host(tmp, 'peq.so', ROOT/'src/common/peq.c')
     signatures = {
         'peq_default': [C.POINTER(Preset)], 'peq_valid': [C.POINTER(Preset)],
         'peq_number': [C.c_char_p, C.POINTER(C.c_double)],
@@ -383,7 +383,7 @@ def headroom_check(lib, ui):
 
 # Host stand-ins for the stock services peq_platform.h maps on the device.
 SHIM_H = r"""
-/* The shim's stock objects are records of its own behind void *: patch/stock_types.h's names are void here,
+/* The shim's stock objects are records of its own behind void *: stock/demo/stock_types.h's names are void here,
  * so every stub keeps the signature it was written with. tools/tidy.sh and the Q2's build hold the types. */
 #define Q2_STOCK_TYPES_H
 typedef void widget_t, event_t, canvas_t, vgcanvas_t, widget_animator_t, widget_factory_t, image_manager_t,
@@ -427,7 +427,7 @@ static void *make(void *parent, int h) {
 static int edit_widget, edit_parent, edit_bottom, focused, keyboard_owner, select_none;
 static unsigned selected[2];
 static char at_focus[sizeof w->text]; /* the edit's text when it took focus */
-#include "offsets.inc"
+#include "stock/demo/offsets.inc"
 /* The input method's editing target (IM_WIDGET) and open keyboard (IM_KEYBOARD, stock's window 4000). */
 static unsigned char im[32];
 static char edit_name[16];
@@ -764,15 +764,15 @@ unsigned shim_list_bg(void) { return (unsigned)w[2].bg; }
 def editor_check(lib, tmp):
     """The editor's promises, driven through its real click and render paths."""
     (tmp/'shim.h').write_text(SHIM_H)
-    (tmp/'shim.c').write_text('#include "peq.h"\n' + SHIM)
+    (tmp/'shim.c').write_text('#include "common/peq.h"\n' + SHIM)
     (tmp/'peq_ui_checks.c').write_text('#include <stdlib.h>\nstatic int calloc_fails;\n'  # the preset list's calloc, refused on demand
                                        'static void *check_calloc(size_t n, size_t size) { return calloc_fails ? 0 : calloc(n, size); }\n'
-                                       '#define calloc check_calloc\n#include "peq_ui.c"\n#undef calloc\n'
+                                       '#define calloc check_calloc\n#include "ui/eq/peq_ui.c"\n#undef calloc\n'
                                        'void check_calloc_fails(int on) { calloc_fails = on; }\n'
                                        'double check_headroom(const peq_preset *p) { return headroom(p); }\n'
                                        'int check_view(void) { return (int)(long)ui.view; }\nint check_graph(void) { return (int)(long)ui.graph; }\n')
-    ui = compile_host(tmp, 'peq_ui.so', tmp/'peq_ui_checks.c', ROOT/'patch/peq.c', tmp/'shim.c',
-                      '-I', ROOT/'patch', '-include', tmp/'shim.h')
+    ui = compile_host(tmp, 'peq_ui.so', tmp/'peq_ui_checks.c', ROOT/'src/common/peq.c', tmp/'shim.c',
+                      '-I', ROOT/'src', '-I', ROOT, '-include', tmp/'shim.h')
     headroom_check(lib, ui)
     ui.shim_title.restype = C.c_char_p
     data, saved = tmp/'root/mnt/data', tmp/'root/mnt/data/peq-presets'
@@ -1114,16 +1114,16 @@ def output_check(tmp):
     """EQ per Output (peq_ui.c): each output keeps the EQ set on it, through the real file paths."""
     tmp = tmp/'outputs'; tmp.mkdir()
     (tmp/'shim.h').write_text(SHIM_H)
-    (tmp/'shim.c').write_text('#include "peq.h"\n' + SHIM)
-    (tmp/'checks.c').write_text('#include "peq_ui.c"\nvoid check_page(long p) { ui.page = (void *)p; }\n'
+    (tmp/'shim.c').write_text('#include "common/peq.h"\n' + SHIM)
+    (tmp/'checks.c').write_text('#include "ui/eq/peq_ui.c"\nvoid check_page(long p) { ui.page = (void *)p; }\n'
                                 'void check_boot(void) { eq_owner[0] = 0; }\n'
                                 'void check_edit(long p) { ui.edit = (void *)p; }\n'
                                 'void check_slider(double g) { e3_set(0, g); }\n'
                                 'double check_gain(void) { return e3.gain[0]; }\n'
                                 'void check_draft(double b) { ui.dirty = 1; ui.draft.balance = b; }\n'
                                 'double check_balance(void) { return ui.draft.balance; }\n')
-    ui = compile_host(tmp, 'outputs.so', tmp/'checks.c', ROOT/'patch/peq.c', tmp/'shim.c',
-                      '-I', ROOT/'patch', '-include', tmp/'shim.h')
+    ui = compile_host(tmp, 'outputs.so', tmp/'checks.c', ROOT/'src/common/peq.c', tmp/'shim.c',
+                      '-I', ROOT/'src', '-I', ROOT, '-include', tmp/'shim.h')
     ui.eq_output.argtypes = [C.c_char_p]
     ui.eq_load.argtypes = ui.eq_save.argtypes = [C.POINTER(State)]
     ui.eq_load_from.argtypes = [C.c_char_p, C.POINTER(State)]
@@ -1287,9 +1287,9 @@ def eq3_captures(tmp, out, font):
     stock font at their sizes, centred in their boxes): illustrations for review, not AWTK captures."""
     from ipod import imagemagick
     (tmp/'shim.h').write_text(SHIM_H)
-    (tmp/'shim.c').write_text('#include "peq.h"\n' + SHIM)
-    ui = compile_host(tmp, 'peq_ui_ipod.so', ROOT/'patch/peq_ui.c', ROOT/'patch/peq.c', tmp/'shim.c',
-                      '-I', ROOT/'patch', '-include', tmp/'shim.h')
+    (tmp/'shim.c').write_text('#include "common/peq.h"\n' + SHIM)
+    ui = compile_host(tmp, 'peq_ui_ipod.so', ROOT/'src/ui/eq/peq_ui.c', ROOT/'src/common/peq.c', tmp/'shim.c',
+                      '-I', ROOT/'src', '-I', ROOT, '-include', tmp/'shim.h')
     ui.shim_e3_paint.restype = C.POINTER(C.c_uint32 * (290 * 375))
     ui.shim_text.restype = C.c_char_p
     (tmp/'root/mnt/data').mkdir(parents=True)
@@ -1466,11 +1466,11 @@ def eq3_editor_check(lib, ui, tmp):
     assert label(0) == 'Kopfhörerb'; ui.shim_e3_close()
     print('EQ Simple tab: entry without change, tabs, wheel and touch adjustment, coalesced saves, switch, held Off, reset, failed save and indicator passed.')
 
-# Drives patch/peq_player.c the way hciplayer's af chain does. Built 32-bit like the device,
+# Drives src/player/peq_player.c the way hciplayer's af chain does. Built 32-bit like the device,
 # so the file's ABI asserts hold; checked against the shared DSP driven directly.
 PLAYER = r"""
 #include <assert.h>
-#include "peq.h"
+#include "common/peq.h"
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
 int peq_open(af_instance *af);
@@ -2268,16 +2268,16 @@ def player_check(tmp):
     (root/'tmp').mkdir()
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', tmp/'player_test.c']
+    sources = [ROOT/'src/player/peq_player.c', ROOT/'src/common/peq.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
-                    '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
+                    '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'src'), '-I', str(ROOT),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
     print('PEQ player: negotiation, pass-through, the visualizer tap and its wait, live updates, track changes, carried filter memory, cleanup, crossfade and its mid-mix stop, wait and rate change, mono, the Xing seek table and TXXX bodies passed.')
 
 def visualizer_check(tmp):
-    """The visualizer's analysis (patch/visualizer.c vis_bands): a sine lands in its band at full scale."""
-    lib = compile_host(tmp, 'visualizer.so', ROOT/'patch/visualizer.c', ROOT/'patch/peq.c', '-I', ROOT/'patch')
+    """The visualizer's analysis (src/ui/nowplaying/visualizer.c vis_bands): a sine lands in its band at full scale."""
+    lib = compile_host(tmp, 'visualizer.so', ROOT/'src/ui/nowplaying/visualizer.c', ROOT/'src/common/peq.c', '-I', ROOT/'src', '-I', ROOT)
     rate, n, bands = 44100, 1024, 64
     def levels(pcm):
         out = (C.c_float * bands)()
@@ -2294,7 +2294,7 @@ def visualizer_check(tmp):
     harness = tmp/'visualizer_checks.c'
     harness.write_text(r"""
 #include <assert.h>
-#include "visualizer.c"
+#include "ui/nowplaying/visualizer.c"
 void check_styles(void) {
     for (int style = 0; style < STYLES; ++style) {
         memset(&vz, 0, sizeof vz);
@@ -2335,7 +2335,7 @@ void check_styles(void) {
     }
 }
 """)
-    checked = compile_host(tmp, 'visualizer_checks.so', harness, ROOT/'patch/peq.c', '-I', ROOT/'patch')
+    checked = compile_host(tmp, 'visualizer_checks.so', harness, ROOT/'src/common/peq.c', '-I', ROOT/'src', '-I', ROOT)
     checked.check_styles()
     print('Visualizer: FFT bands, selected-style work, stereo scope/VU and pause decay passed.')
 
@@ -2345,7 +2345,7 @@ SCROBBLE = r"""
 #include <stdarg.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
-#include "peq.h"
+#include "common/peq.h"
 int scrobble_ready(void), scrobble_start(void), scrobble_poll(int *), scrobble_flag(const char *);
 int scrobble_append(const char *, unsigned);
 
@@ -2533,8 +2533,8 @@ def scrobble_check(tmp):
     (tmp/'scrobble_test.c').write_text(SCROBBLE)
     binary = tmp/'scrobble_test'
     subprocess.run(['cc', '-pthread', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', f'-DROOT="{root}"', '-D_GNU_SOURCE',
-                    '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'), '-include', str(tmp/'scrobble_shim.h'),
-                    str(ROOT/'patch/scrobble.c'), str(ROOT/'patch/xiph.c'), str(tmp/'scrobble_test.c'), '-lcrypto', '-o', str(binary)],
+                    '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'src'), '-I', str(ROOT), '-include', str(tmp/'scrobble_shim.h'),
+                    str(ROOT/'src/ui/scrobble/scrobble.c'), str(ROOT/'src/ui/library/xiph.c'), str(tmp/'scrobble_test.c'), '-lcrypto', '-o', str(binary)],
                    check=True)  # xiph.c: utf8_mend, which parse() makes each name UTF-8 with
     subprocess.run([str(binary)], check=True)
     requests = [line.split('\t', 3) for line in (root/'requests').read_text().splitlines()]
@@ -2574,7 +2574,7 @@ def scrobble_check(tmp):
 
 def video_check(tmp):
     """q2video (video.c): the Bluetooth volume, Mono Audio and the swap on its samples, and radio's tags."""
-    lib = compile_host(tmp, 'q2video.so', ROOT/'patch/video.c')
+    lib = compile_host(tmp, 'q2video.so', ROOT/'src/helpers/video.c')
     # Bluetooth: hciplayer's soft volume curve in 1/65536, clamped to 0-100, and the samples scaled by it.
     assert [lib.bt_gain(v) for v in (-5, 0, 1, 25, 49, 50, 75, 99, 100, 120)] == \
         [0, 0, 131, 3276, 6422, 6553, 36044, 64356, 65536, 65536]
@@ -2617,7 +2617,7 @@ def audio_writer_check(tmp):
 #define snd_pcm_delay mock_delay
 #define snd_pcm_avail mock_avail
 #define usleep mock_sleep
-#include "video.c"
+#include "helpers/video.c"
 #undef main
 extern void abort(void);
 #define CHECK(x) do { if (!(x)) abort(); } while (0)
@@ -2669,13 +2669,13 @@ int main(void) {
 ''')
     binary=tmp/'writer_test'
     subprocess.run(['cc','-m32','-fno-builtin','-ffunction-sections','-fdata-sections',
-                    '-I',str(ROOT/'patch'),str(source),'-Wl,--gc-sections','-o',str(binary)],check=True)
+                    '-I',str(ROOT/'src'),'-I',str(ROOT),str(source),'-Wl,--gc-sections','-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
     print('Audio writer: partial frames retained, underrun retry, zero progress, output failures and end delay passed.')
 
 def radio_check(tmp):
     """Internet Radio (radio.c): .m3u and .pls favourites, radio-browser's m3u and CSV, URL escaping."""
-    lib = compile_host(tmp, 'radio.so', ROOT/'patch/radio.c')
+    lib = compile_host(tmp, 'radio.so', ROOT/'src/ui/streaming/radio.c')
     def parse(fn, text, *extra):
         buf, a, b = C.create_string_buffer(text), (C.c_uint * 8)(), (C.c_uint * 8)()
         n = fn(buf, a, b, *extra)
@@ -2705,7 +2705,7 @@ def radio_check(tmp):
 
 def spotify_check(tmp):
     """Spotify's browser (spotify.c): Q2SPOT/1 replies cut in place and fields escaped."""
-    lib = compile_host(tmp, 'spotify.so', ROOT/'patch/spotify.c')
+    lib = compile_host(tmp, 'spotify.so', ROOT/'src/ui/streaming/spotify.c')
     def reply(text, max=50):
         buf, f = C.create_string_buffer(text), (C.c_char_p * (4 + 6 * max))()
         n = lib.spot_reply(buf, len(text), f, max)
@@ -2932,7 +2932,7 @@ void *read_all(const char *path, unsigned max, unsigned *size) { /* scrobble.c's
 def netupdate_check(tmp):
     """Network Update (netupdate.c): the latest tag from GitHub's releases/latest redirect."""
     (tmp/'shelf_shim.c').write_text(SHELF_SHIM)
-    lib = compile_host(tmp, 'netupdate.so', ROOT/'patch/netupdate.c', tmp/'shelf_shim.c')
+    lib = compile_host(tmp, 'netupdate.so', ROOT/'src/ui/system/netupdate.c', tmp/'shelf_shim.c')
     lib.netupdate_tag.restype = C.c_char_p
     tag = lib.netupdate_tag
     assert tag(b'https://github.com/DiamondBond/q2-pod/releases/tag/1.3.5') == b'1.3.5'
@@ -3011,7 +3011,7 @@ def shelf_check(tmp, lib):
     assert [a[2] for a in sources('a/q2-x\nb/q2-x\nc/x\n', scratch)] == ['x']  # a repeated id: the first
     assert len(sources(''.join(f'me/q2-a{i}\n' for i in range(20)), scratch)) == 16
     assert [a[2] for a in sources('a/q2\nb/q2-tidal\nc/downpic\nd/q2-tidal2\n', scratch)] == ['tidal2']  # never the firmware's folders
-    own = {m for f in (ROOT/'patch').glob('*.[ch]')
+    own = {m for f in (ROOT/'src').rglob('*.[ch]')
            for m in re.findall(r'(?:mmc/|CARD "/)\.([a-z0-9-]+)["/]', f.read_text())} - {'rockbox', 'spotify'}  # card apps the firmware knows by path
     assert own and not [x for x in own if sources(f'a/q2-{x}\n', scratch)], own  # every card folder of the firmware's
     C.c_int.in_dll(lib, 'shelf_n').value = len(sources((ROOT/'sources.list').read_text()))
@@ -3056,7 +3056,7 @@ def shelf_check(tmp, lib):
     assert install(0, evil) == 5 and not (tmp/'escaped').exists() and not (card.parent/'escaped').exists()  # SH_BAD, nothing unpacked
     assert install(1, zip_of(tmp/'empty.zip', [('INSTALL.txt', b'readme')])) == 5  # nothing for the app's folder
 
-    # The card apps (patch/addon.c), zipped as their releases are: the app, its launcher and manifest.
+    # The card apps (src/ui/apps/addon.c), zipped as their releases are: the app, its launcher and manifest.
     # What each saved (Deezer's sign-in, settings and queue; Soulseek's settings, transfers and
     # share index; File Browser's settings), never in a release, survives an install over it and an
     # update; a remove takes the whole folder, and nothing outside it.
@@ -3084,7 +3084,7 @@ def shelf_check(tmp, lib):
 def online_check(tmp):
     """Lyrics and cover search (onlinematch.c): LRCLIB's, MusicBrainz's and iTunes's search URLs,
     percent-encoded, iTunes artwork's 600 px size, and LRCLIB lyrics less their opening credits."""
-    lib = compile_host(tmp, 'onlinematch.so', ROOT/'patch/onlinematch.c')
+    lib = compile_host(tmp, 'onlinematch.so', ROOT/'src/ui/nowplaying/onlinematch.c')
     def call(f, t, a, n=256):
         out = C.create_string_buffer(n)
         return out.value if f(out, n, t, a) else None
@@ -3143,7 +3143,7 @@ def album_check(tmp):
     album on its own (gone, already with a .lrc, not found), LRCLIB's busy replies asked again, the
     retry once LRCLIB has answered, offline, busy and card-full ends, a cancel, no .part left behind,
     and the summary toast."""
-    lib = compile_host(tmp, 'onlinematch.so', ROOT/'patch/onlinematch.c')
+    lib = compile_host(tmp, 'onlinematch.so', ROOT/'src/ui/nowplaying/onlinematch.c')
     def lrc(path, ext=b'.lrc', n=256):
         out = C.create_string_buffer(n)
         return out.value if lib.lrc_path(out, n, path, ext) else None
@@ -3237,7 +3237,7 @@ def album_check(tmp):
 
 def tidal_check(tmp):
     """Tidal cache (tidal.c): the cached file's extension comes from the stream URL's path."""
-    lib = compile_host(tmp, 'tidal.so', ROOT/'patch/tidal.c')
+    lib = compile_host(tmp, 'tidal.so', ROOT/'src/ui/streaming/tidal.c')
     lib.tidal_ext.restype = C.c_char_p
     ext = lambda url, n=8: lib.tidal_ext(url, C.create_string_buffer(n), n)
     assert ext(b'https://sp-pr-fa.audio.tidal.com/mediatracks/AbC/0.flac?token=1.2') == b'.flac'
@@ -3252,7 +3252,7 @@ def tidal_check(tmp):
     assert name(16, b'', '\u00e9\u00e9\u00e9'.encode()) == '42-3 \u00e9\u00e9.flac'.encode()  # never mid-character
     assert name(9, b'A', b'T') is None
     # Run the actual eviction loop with a synthetic directory, including a failed unlink.
-    trim = (ROOT/'patch/tidal.c').read_text().split('static void trim(void) {', 1)[1].split('/* Stops the transfer once', 1)[0]
+    trim = (ROOT/'src/ui/streaming/tidal.c').read_text().split('static void trim(void) {', 1)[1].split('/* Stops the transfer once', 1)[0]
     source = tmp/'tidal_trim.c'
     source.write_text(r'''#include <assert.h>
 #include <stdio.h>
@@ -3289,7 +3289,7 @@ int main(void) {
     import re
     # The download worker on a real pthread, curl scripted: perform runs the progress callback while
     # gate is open, then hands over a body (unless cancelled) and the worker renames or unlinks.
-    body = re.sub(r'^(#include|#ifndef PEQ_HOST|#endif|__asm__).*$', '', (ROOT/'patch/tidal.c').read_text(), flags=re.M)
+    body = re.sub(r'^(#include|#ifndef PEQ_HOST|#endif|__asm__).*$', '', (ROOT/'src/ui/streaming/tidal.c').read_text(), flags=re.M)
     (tmp/'tidal_dl.c').write_text(TIDAL_DL.replace('TIDAL_SOURCE', body))
     binary = tmp/'tidal_dl'
     subprocess.run(['cc', '-pthread', '-D_GNU_SOURCE', f'-DTIDAL_DIR="{tmp}/tidal"', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',

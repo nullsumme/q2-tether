@@ -1,4 +1,4 @@
-"""patch/crossfade.c: what the next track change asks of hciplayer's fade (xfade_poll, from playback_poll),
+"""src/ui/playback/crossfade.c: what the next track change asks of hciplayer's fade (xfade_poll, from playback_poll),
 Crossfade's page and the pages and rows that share it, and the words demo leaves the player: Swap L/R and
 the wired start's stamps. What each should do is docs/internals.md's (Crossfade, Wired start) and the code's comments."""
 import ctypes as C

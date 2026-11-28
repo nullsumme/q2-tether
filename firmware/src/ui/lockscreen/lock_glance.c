@@ -7,8 +7,8 @@
  * plain ground; and slide to unlock, the one thing a finger moves. With a queue the clock held
  * turns the song's view to the picture's and back. lockscreen.c hands the window over (glance_init)
  * and calls the rest; lockscreen_input hands it the touches (lockscreen_touch). */
-#include "navigation.h"
-#include "theme.h"
+#include "ui/core/navigation.h"
+#include "ui/theme/theme.h"
 
 enum { GL_SONG, GL_CLOCK, GL_PICTURE };           /* what the screen shows: gl.mode */
 enum { GROUND_COVER, GROUND_PLAIN, GROUND_BLUR }; /* Background: POD_LOCKGROUND */

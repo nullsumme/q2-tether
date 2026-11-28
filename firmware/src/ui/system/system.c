@@ -1,6 +1,6 @@
 /* The background polls that keep the Q2 itself well: charge limit, Wi-Fi signal, watchdog and
  * the stall and state records, the standby limit and the boot logo. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* What the polls keep between passes. */
 static struct {

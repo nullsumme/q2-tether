@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write tools/stock_sites.tsv: a line for every stock code address patch/ and tools/ name that is no function's
+"""Write stock/stock_sites.tsv: a line for every stock code address src/, stock/ and tools/ name that is no function's
 start, saying how to find it again once Shanling recompile: the function it is in, what the instruction is (a call
 by its callee and which of the function's calls to it; anything else by its text and which of its kind), the last
 string loaded before it, the next call after it, and what of ours uses it (where the reason for the patch is).
@@ -129,7 +129,7 @@ def table(stock, work):
     _, names, _ = rebase.read_stock_map(rebase.STOCK_MAP.read_text())
     bins = {b: Binary(b, stock.cat(path), names.get(b, ()), work) for b, path in rebase.BINARIES.items()}
     texts = {rel: (ROOT/rel).read_text() for rel in rebase.tracked()
-             if rel.startswith(('patch/', 'tools/')) and rel not in (*rebase.TABLES, 'tools/rebase.py')}
+             if rel.startswith(('src/', 'stock/', 'tools/')) and rel not in (*rebase.TABLES, 'tools/rebase.py')}
     judged = rebase.judge_tree(texts, {b: x.v for b, x in bins.items()})
     users = {}
     for rel, (lits, verdict) in judged.items():
@@ -161,7 +161,7 @@ def main():
     if len(args) != 1: sys.exit(__doc__)
     with tempfile.TemporaryDirectory(prefix='q2-sites-') as work:
         text, loose = table(rebase.Stock(args[0], work), work)
-    for line in loose: print(f'in no named function (name it in tools/stock_map.tsv, or the literal is another binary\'s): {line}', file=sys.stderr)
+    for line in loose: print(f'in no named function (name it in stock/stock_map.tsv, or the literal is another binary\'s): {line}', file=sys.stderr)
     if '--check' in sys.argv:
         if not SITES.exists() or SITES.read_text() != text: sys.exit(f'{SITES.relative_to(ROOT)} is not current: run docs/rebasing/sitenotes.py')
     else: SITES.write_text(text)

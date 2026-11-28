@@ -138,7 +138,7 @@ def test_a_cancel_stops_the_read(fw):
     assert row(C.byref(s), 6, other, None) == 0 and s.songs == 1  # another playlist's row: dropped
 
 
-SOURCE = (pathlib.Path(__file__).parents[2] / 'patch/playlist_art.c').read_text()
+SOURCE = (pathlib.Path(__file__).parents[2] / 'src/ui/library/playlist_art.c').read_text()
 PL_HASHES = host.tools_build.need(re.search(r'#define PL_HASHES (".*")', SOURCE), 'No PL_HASHES')[1][1:-1]
 PL_PAGE = int(host.tools_build.need(re.search(r'#define PL_PAGE (\d+)', SOURCE), 'No PL_PAGE')[1])
 

@@ -1,4 +1,4 @@
-"""Instruction-word literals in tools/ and patch/ipod.json whose value also exists in main's copy of the file and that are
+"""Instruction-word literals in tools/ and src/ui/theme/ipod.json whose value also exists in main's copy of the file and that are
 position-dependent: addiu off a non-stack base, branches, bal, j/jal. For hand review: wordsweep.py REPO"""
 import sys, re, pathlib, subprocess
 repo = sys.argv[1]
@@ -12,7 +12,7 @@ def kind(w):
     if op in (2, 3): return f'{"j" if op == 2 else "jal"} {(w & 0x3ffffff) << 2:#x}'
     if op == 0xf: return f'lui ${R[rt]},{imm:#x}'
     return None
-for rel in subprocess.run(['git', '-C', repo, 'ls-files', 'tools', 'patch/ipod.json'], capture_output=True, text=True).stdout.split():
+for rel in subprocess.run(['git', '-C', repo, 'ls-files', 'tools', 'src/ui/theme/ipod.json'], capture_output=True, text=True).stdout.split():
     if not rel.endswith(('.py', '.json')) or rel.endswith('rebase.py'): continue
     new = (pathlib.Path(repo)/rel).read_text().splitlines()
     old = subprocess.run(['git', '-C', repo, 'show', 'main:' + rel], capture_output=True, text=True).stdout.lower()

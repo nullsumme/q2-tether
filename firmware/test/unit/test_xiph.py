@@ -1,4 +1,4 @@
-"""patch/xiph.c on the host: the Ogg page walk's measure of an Opus or Vorbis comment header, and the
+"""src/ui/library/xiph.c on the host: the Ogg page walk's measure of an Opus or Vorbis comment header, and the
 fields its streaming reader takes from one over OGG_TAGS_MAX, as stock's TagLib XiphComment would.
 Fixtures are written under ~/.cache (tmpfs /tmp is RAM) and removed after."""
 import base64
@@ -31,8 +31,8 @@ def lib():
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='q2-xiph-', dir=cache) as tmp:
         d = pathlib.Path(tmp)
-        subprocess.run(['clang', '-shared', '-fPIC', '-DPEQ_HOST', '-Wall', '-Wextra', '-Werror',
-                        str(ROOT/'patch/xiph.c'), '-o', str(d/'xiph.so')], check=True)
+        subprocess.run(['clang', '-shared', '-fPIC', '-DPEQ_HOST', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(ROOT),
+                        str(ROOT/'src/ui/library/xiph.c'), '-o', str(d/'xiph.so')], check=True)
         so = Lib(str(d/'xiph.so'))
         so.ogg_tags.argtypes = [C.c_char_p, C.POINTER(Tags)]
         so.utf8_latin1.argtypes = [C.c_char_p, C.c_char_p]

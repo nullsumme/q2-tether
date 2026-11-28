@@ -6,7 +6,7 @@
  * open half in its text colour (Minimal: "N UPDATES" at the strip's end). netupdate.c builds the
  * page and keeps its state; this file draws it, in ringnav_paint after stock (store_paint), and
  * takes the tabs' taps. */
-#include "navigation.h" /* st: the selected row; theme(), scheme() */
+#include "ui/core/navigation.h" /* st: the selected row; theme(), scheme() */
 
 #define STRIP_H 44 /* Classic's strip, its bar holding the title */
 /* The state's room at a row's end: the row's labels end 8 px before it. */

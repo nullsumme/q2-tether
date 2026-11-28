@@ -1,6 +1,6 @@
 /* Tidal cache (docs/internals.md#tidal-cache): each stream stock's Tidal thread plays is also
  * downloaded to the card, and a track already there plays from the card instead. */
-#include "peq.h"
+#include "common/peq.h"
 
 /* The file's extension from the URL's path, without the query: ".flac", ".mp4"; 0 without one. */
 const char *tidal_ext(const char *url, char *out, unsigned n) {
@@ -34,9 +34,9 @@ char *tidal_name(char *out, unsigned n, const char *key, const char *artist, con
 }
 
 #ifndef PEQ_HOST
-#include "offsets.inc"
+#include "stock/demo/offsets.inc"
 #include "stock.h"
-#include "playback.h"
+#include "ui/playback/playback.h"
 
 extern int stock_tidal_trampoline(const char *url);
 

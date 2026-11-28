@@ -3,6 +3,7 @@ import re
 import struct
 from build import ROOT, FLAGS, GP, FUNCTIONS, GLOBALS, PRIVATE_FUNCTIONS, append_payload, check, fileoff, run, sha, symbols, jal, j, zero_pdr
 from ipod import patch_word
+from layout import includes, source
 
 PLAYER_SHA = 'f02ccc4579f0447ee5472dbfa13aab1929704ab154b4e6192e26a7082c780a3e'
 PLAYER_BASE = 0xe20000  # stock final LOAD ends at 0xe14af8
@@ -20,7 +21,7 @@ IDLE_WAIT = (0x42da28, 0x0c2b6e04)  # jal usleep
 SEEK_SLOT, STOCK_SEEK = 0x8a038c, 0x48cf2c
 # demux_audio_open's calls to the ID3v2 frame walker (0x48e430) that feeds ReplayGain; see docs/internals.md.
 ID3_CALLS, STOCK_ID3 = (0x48f484, 0x492158), 0x48e430
-# lavf_check_file's calloc of lavf_priv_t (0xc38): room for patch/lavf_gapless.c's window, freed with it.
+# lavf_check_file's calloc of lavf_priv_t (0xc38): room for src/player/lavf_gapless.c's window, freed with it.
 LAVF_PRIV = (0x4aef6c, 0x24040c38, 0x24040c58)
 # mov_read_trak's av_freep(&sc->elst_data): its window reads the edit's duration. mov_read_close frees it instead.
 MOV_EDITS = (0x516e18, jal(0x6f4638), 0)
@@ -269,7 +270,7 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     from flac import SOURCES as FLAC_SOURCES
     for name in (['peq.c', 'peq_player.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES:
         obj = out/(name+'.o')
-        run('clang', *flags, '-I', out, '-c', ROOT/'patch'/name, '-o', obj)
+        run('clang', *flags, '-I', out, *includes(), '-c', source(name), '-o', obj)
         objects.append(obj)
     obj = out/'peq_imports.o'
     run('clang', *flags, '-c', out/'peq_imports.S', '-o', obj)

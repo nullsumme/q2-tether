@@ -1,5 +1,5 @@
 /* System settings → Network's card apps (row=network, addon.c): a VPN's row after stock's rows. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Stock's DLNA, AirPlay and Wi-Fi File Transfer, then card apps whose q2app says row=network, by
  * name, such as a VPN. A Q2 without one shows stock's page as is. Hooked on stock's

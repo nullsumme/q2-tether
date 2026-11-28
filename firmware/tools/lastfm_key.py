@@ -48,7 +48,7 @@ def fields(lines):
 
 
 def form(params, secret):
-    """A signed call's body, as patch/scrobble.c's lastfm() sends it: the parameters by name, then api_sig, the MD5
+    """A signed call's body, as src/ui/scrobble/scrobble.c's lastfm() sends it: the parameters by name, then api_sig, the MD5
     of those names and values run together and the secret, then format, which isn't signed."""
     signed = sorted(params.items())
     digest = hashlib.md5((''.join(k + v for k, v in signed) + secret).encode(ENC, ERR), usedforsecurity=False)

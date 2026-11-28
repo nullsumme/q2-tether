@@ -1,4 +1,4 @@
-"""patch/addon_wifi.c: card apps whose q2app says wifi=1 start with the Wi-Fi link and stop once it has been
+"""src/ui/apps/addon_wifi.c: card apps whose q2app says wifi=1 start with the Wi-Fi link and stop once it has been
 gone ADDON_WIFI_DOWN_MS; a user's Stop holds until Wi-Fi is back after being gone
 ADDON_WIFI_DOWN_MS or more."""
 import ctypes as C

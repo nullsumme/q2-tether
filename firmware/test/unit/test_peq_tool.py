@@ -13,7 +13,7 @@ def test_function_macros_call_each_stock_function_at_its_address():
 
 
 def test_stock_functions_take_stock_types():
-    # patch/stock_types.h: a FUNCTIONS entry added the old way, or put back to void * by a merge, fails here
+    # stock/demo/stock_types.h: a FUNCTIONS entry added the old way, or put back to void * by a merge, fails here
     objects = ('widget_', 'canvas_', 'vgcanvas_', 'window_', 'dialog_', 'slider_', 'slide_menu_', 'scroll_',
                'table_client_', 'text_selector_', 'hscroll_label_', 'label_', 'list_view_', 'list_item_', 'image_',
                'button_', 'edit_', 'pages_', 'input_method_')

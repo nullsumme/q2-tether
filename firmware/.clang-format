@@ -1,7 +1,7 @@
-# C style for the firmware patch, tuned to the existing patch/navigation.c layout:
+# C style for the firmware patch, tuned to the existing src/ui/core/navigation.c layout:
 # 4-space indent, 100 columns, right-aligned pointers, one-line guards.
 #
-# Do not run clang-format on patch/trampoline.S, patch/link.ld or patch/contexts.inc:
+# Do not run clang-format on the build's trampoline.S, src/ui/core/link.ld or src/ui/core/contexts.inc:
 # it cannot parse GAS or linker scripts, and it packs contexts.inc onto few lines.
 ---
 Language: Cpp

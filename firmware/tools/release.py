@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 from build import ROOT, REPO, VERSION, BETA, TAG, ZIP_SHA, DEMO_SHA, build, check, need, run, sha, source_sha256, version_ok
 
-# Network Update (patch/netupdate.c) finds the asset of this name in the release, for its size and
+# Network Update (src/ui/system/netupdate.c) finds the asset of this name in the release, for its size and
 # digest, and fetches releases/download/<tag>/<ASSET>, so the name can't carry the version.
 ASSET = 'update.tar'
 # Rebuilt from docs/manual every release, for a release of their own, tagged GUIDE_TAG, which the README links.
@@ -81,7 +81,7 @@ def package(stock, out):
     check(version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
     check(not out.exists(), 'Release output must be a fresh directory')
     text = notes()  # its changelog entry is the newest, before anything is built
-    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'patch', 'tools', 'assets', 'docs', 'test', 'requirements.txt').strip(),
+    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'docs', 'test', 'requirements.txt').strip(),
           'Commit the build inputs before packaging')
     out.mkdir(parents=True)
     source = source_sha256()

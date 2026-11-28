@@ -1,4 +1,4 @@
-"""The library's name order (patch/name_sort.c): name_less, which the two hooked comparators (0x5cc870, the default
+"""The library's name order (src/ui/text/name_sort.c): name_less, which the two hooked comparators (0x5cc870, the default
 order, and 0x5cd188, the Japanese one) call for every pair their CJK rule leaves to stock, against stock's own bodies
 through their trampolines, on the same records, each pair both ways round in both orders: test/fw/test_name_sort.py's
 cases (stock's recorded answers checked too where name_less answers), numbers past 2^31 - 1, which the Q2's atoi

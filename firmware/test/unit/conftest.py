@@ -30,8 +30,8 @@ if 'MUTANT_UNDER_TEST' in os.environ:
     resource.setrlimit(resource.RLIMIT_DATA, (4 << 30 if HARD == resource.RLIM_INFINITY else min(4 << 30, HARD), HARD))
     threading.stack_size(1 << 20)
 sys.path.insert(0, str(ROOT))
-# build first: the others import it, or each other in this order, while they load.
-for name in ('build', 'ipod', 'theme', 'art', 'peq', 'flac', 'q2remote', 'release', 'rebase', 'lastfm_key',
+# layout, then build: the others import them, or each other in this order, while they load.
+for name in ('layout', 'build', 'ipod', 'theme', 'art', 'peq', 'flac', 'q2remote', 'release', 'rebase', 'lastfm_key',
              'langpack'):
     sys.modules[name] = importlib.import_module('tools.' + name)
 

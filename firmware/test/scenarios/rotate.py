@@ -1,4 +1,4 @@
-"""The screen's flush (patch/rotate.c): ringnav_rotate, entered where soft_rotate_image calls
+"""The screen's flush (src/ui/core/rotate.c): ringnav_rotate, entered where soft_rotate_image calls
 rotate_bgra8888_image, against stock's own body through its trampoline, byte for byte over the whole page
 and the bytes either side of it. The Q2's own pair (a 320 x 375 page of 1280-byte lines, the 375 x 320
 canvas of 1500), its whole frame, Cover Flow's band, every corner, edge and line and random rectangles;

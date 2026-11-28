@@ -5,7 +5,7 @@
  * OOM-killed in the library scan. Here only the page headers and the wanted fields are read;
  * everything else is skipped with fseek. */
 #include "xiph.h"
-#include "peq.h"
+#include "common/peq.h"
 
 static unsigned le32(const unsigned char *p) {
     return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24;

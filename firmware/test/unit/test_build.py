@@ -531,7 +531,7 @@ def test_both_faces_are_given_a_play_mark_on_the_middle_of_their_capitals(face):
     # at a Classic row's title px, bold standing in at FACE_FALLBACK_PCT of it (script.c),
     # the upright edge lies on a pixel's, so it is drawn sharp
     px = next(t for t in theme.builtins() if t['id'] == 'classic-light')['font_px[ROLE_TITLE]']
-    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (build.ROOT/'patch/script.c').read_text())
+    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (build.ROOT/'src/ui/text/script.c').read_text())
     assert pct
     pixel = (font['hhea'].ascent - font['hhea'].descent) / (px if face == 'classic_light_font' else (px * int(pct[1]) + 50) // 100)
     assert abs(xs[0] / pixel - 1) < .02
@@ -882,12 +882,12 @@ def test_jpeg_size_refuses(data, message):
 
 def test_source_sha256_hashes_every_input_by_path(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'ROOT', tmp_path)
-    files = ['assets/icons/a.png', 'assets/b.jpg', 'patch/c.c', 'tools/d.py', 'tools/g.S',
+    files = ['assets/icons/a.png', 'assets/b.jpg', 'src/ui/c.c', 'src/patches/g.S', 'stock/demo/s.inc', 'tools/d.py',
              'docs/manual/build.py', 'docs/manual/guide.html']
     for name in files:
         (tmp_path/name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/name).write_text(name)
-    for name in ('tools/note.txt', 'docs/other.md', 'test/x.py', 'tools/sub/deep.py'):
+    for name in ('tools/g.S', 'tools/note.txt', 'docs/other.md', 'test/x.py', 'tools/sub/deep.py'):
         (tmp_path/name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/name).write_text(name)
     expected = hashlib.sha256()
@@ -905,12 +905,13 @@ def test_compile_helper(tmp_path, monkeypatch):
             (tmp_path/'helper').write_bytes(b'linked')
     monkeypatch.setattr(build, 'run', run)
     monkeypatch.setattr(build, 'FLAGS', ['-a', '-mno-abicalls', '-b', '-G0'])
+    monkeypatch.setattr(build, 'source', lambda name: build.ROOT/'src/helpers'/name)
     cat = {'lib/libc.so': b'libc', 'usr/lib/libz.so': b'libz'}.__getitem__
     assert build.compile_helper(tmp_path, cat, 'tool', 'helper', ['lib/libc.so', 'usr/lib/libz.so']) == b'linked'
     assert (tmp_path/'libc.so').read_bytes() == b'libc' and (tmp_path/'libz.so').read_bytes() == b'libz'
     objs = [tmp_path/'tool.o', tmp_path/'start.o']
-    flags = ('clang', '-a', '-b', '-mnan=2008', '-mabs=2008', '-mabicalls', '-c')
-    assert commands[:2] == [(*flags, build.ROOT/'patch/tool.c', '-o', objs[0]), (*flags, build.ROOT/'patch/start.c', '-o', objs[1])]
+    flags = ('clang', '-a', '-b', '-mnan=2008', '-mabs=2008', '-mabicalls', *build.includes(), '-c')
+    assert commands[:2] == [(*flags, build.ROOT/'src/helpers/tool.c', '-o', objs[0]), (*flags, build.ROOT/'src/helpers/start.c', '-o', objs[1])]
     assert commands[2] == ('ld.lld', '-m', 'elf32ltsmip', '-e', '__start', '--dynamic-linker', '/lib/ld-linux-mipsn8.so.1',
                            '--image-base=0x400000', '-z', 'noexecstack', '--gc-sections', '-s', '--hash-style=sysv', '--build-id=none',
                            *objs, tmp_path/'libc.so', tmp_path/'libz.so', '-o', tmp_path/'helper')
@@ -930,7 +931,7 @@ def test_assemble_commands(monkeypatch):
     obj, elf, binary = cc[-1], ld[-1], objcopy[-1]
     assert (obj.name, elf.name, binary.name) == ('s.o', 's.elf', 's.bin') and obj.parent == elf.parent == binary.parent
     assert cc == ('clang', '--target=mipsel-linux-gnu', '-march=mips32r2', '-mno-abicalls', '-fno-pic', '-DBUDGET=192000', '-c',
-                  build.ROOT/'tools/bt_silence.S', '-o', obj)
+                  build.ROOT/'src/patches/bluealsa/bt_silence.S', '-o', obj)
     assert ld == ('ld.lld', '-m', 'elf32ltsmip', '-Ttext=0x450400', '-e', '0x450400', obj, '-o', elf)
     assert objcopy == ('llvm-objcopy', '-O', 'binary', '-j', '.text', elf, binary)
 
@@ -980,7 +981,7 @@ def test_patch_bluealsa_payload(silence):
     data, header = payload(out)
     assert header[3] == build.BT_DROP_PAYLOAD and header[6] == 7
     assert len(data) == build.BT_SILENCE - build.BT_DROP_PAYLOAD + 24 and data[-24:] == b'\x11' * 24
-    # tools/bt_drop.S, zero-padded to BT_SILENCE: the words patch_bluealsa listed before it
+    # src/patches/bluealsa/bt_drop.S, zero-padded to BT_SILENCE: the words patch_bluealsa listed before it
     assert build.sha(data[:-24]) == 'daf76a14bcb97be5515fb0e93d947536428e6e6791eb4060fdff8c1f7a523d7d'
 
 
@@ -1119,7 +1120,7 @@ def test_patch_m4b_cover_segment(tag_c):
     assert header == (1, offset, 0x30000, 0x30000, 48, 48, 5, 0x10000)  # read and execute: nothing in it changes
     assert offset % 0x10000 == 0 and offset >= len(tag_c) and len(out) == offset + 48
     assert out[len(tag_c):offset] == bytes(offset - len(tag_c)) and isinstance(out, bytes)
-    assert build.sha(out[offset:]) == 'a9f3205b7b2a2d884d56614bb7f293cc25259b4b138eba82d27740d73d61d457'  # tools/m4b_cover.S
+    assert build.sha(out[offset:]) == 'a9f3205b7b2a2d884d56614bb7f293cc25259b4b138eba82d27740d73d61d457'  # src/patches/taglib/m4b_cover.S
     # in the library itself, only the M4A branch and the PT_NULL slot change
     site = build.fileoff(tag_c, SITE)
     rest = bytearray(out[:len(tag_c)])

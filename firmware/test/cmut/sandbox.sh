@@ -19,24 +19,24 @@ shift 3
 # A test/fw file is the one named for the source, against the library test/fw/host.py builds from the tree.
 fw=
 case $source in
-patch/library_scope.c)
+src/ui/library/library_scope.c)
     test=test/library_scope.py
     cflags='-fPIC -pthread -DPEQ_HOST -DPEQ_ROOT=\"/tmp/q2\" -O1 -Wall -Wextra -Werror'
-    mounts=patch ;;
-patch/chapters.c)
+    mounts='src stock' ;;
+src/ui/library/chapters.c)
     test=test/chapters.py
     cflags='-fPIC -DPEQ_HOST -Wall -Wextra -Werror'
-    mounts=patch ;;
-patch/mp3_gapless.c)
+    mounts='src stock' ;;
+src/player/mp3_gapless.c)
     test=test/mp3_gapless.py
     cflags='-fPIC -DPEQ_HOST -fsanitize=undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror
         -Wno-unused-function'
-    mounts=patch ;;
-patch/lockscreen.c|patch/photos.c|patch/headset.c|patch/radio.c|patch/visualizer.c)
-    name=${source#patch/}
+    mounts='src stock' ;;
+src/ui/lockscreen/lockscreen.c|src/ui/media/photos.c|src/ui/playback/headset.c|src/ui/streaming/radio.c|src/ui/nowplaying/visualizer.c)
+    name=${source##*/}
     test=test/fw/test_${name%.c}.py
     fw=1
-    mounts='patch tools assets test/fw pyproject.toml' ;;
+    mounts='src stock tools assets test/fw pyproject.toml' ;;
 *)
     echo "$0: no test wired up for $source" >&2
     exit 2 ;;

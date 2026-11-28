@@ -7,10 +7,10 @@ translation has to pass.
 
 en.tsv is every text the firmware asks for: each pair of BUILD's strings/en_US.bin (the table `relabel` in
 build.py writes: a u16 0 and a u16 pair count, a u32 offset to each key and each value in file order, then the
-strings), then Q2 Pod's own English, each its own key: the literals patch/*.c hands to tr() or marks with N_(),
+strings), then Q2 Pod's own English, each its own key: the literals src/'s C hands to tr() or marks with N_(),
 and the English the build gives assets as tr_text. A line is `key<TAB>English<TAB>where` (`stock`, `assets`, or
 the first file that says it), with \\n, \\t and \\\\ escaped
-as the Q2 reads them (patch/language.c).
+as the Q2 reads them (src/ui/text/language.c).
 
 A translation is `key<TAB>English<TAB>text` lines under a first line `# ` and the language's own name. check
 names each line whose key and English en.tsv lacks (the English changed since: the Q2 shows English), whose
@@ -81,9 +81,9 @@ def c_literal(pieces):
 
 
 def own_strings(root=ROOT):
-    """Q2 Pod's own English, each once: (text, the first patch/ file that says it)."""
+    """Q2 Pod's own English, each once: (text, the first src/ file that says it)."""
     seen = {}
-    for path in sorted((root/'patch').glob('*.c')):
+    for path in sorted((root/'src').rglob('*.c'), key=lambda p: p.name):
         source = re.sub(r'/\*.*?\*/', '', path.read_text(encoding='utf-8'), flags=re.S)
         for m in MARKED.finditer(source):
             seen.setdefault(c_literal(PIECE.findall(m[1])), path.name)
@@ -108,7 +108,7 @@ def asset_strings():
 
 
 def template(build, root=ROOT):
-    """en.tsv's lines: the build's table, then Q2 Pod's own English, patch/'s and then the assets'."""
+    """en.tsv's lines: the build's table, then Q2 Pod's own English, src/'s and then the assets'."""
     rows = [(key, value, 'stock') for key, value in read_table((pathlib.Path(build)/'strings/en_US.bin').read_bytes())]
     own = own_strings(root)
     rows += [(text, text, where) for text, where in own]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bluetooth's resampler across a gapless change (patch/peq_player.c rs_open): the built player's
+"""Bluetooth's resampler across a gapless change (src/player/peq_player.c rs_open): the built player's
 lavcresample and libswresample under Unicorn.
 
 A tone split across two files comes out of two instances exactly as one instance plays it whole
@@ -160,7 +160,7 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     print(f'Bluetooth resampler {rate}->{output_rate}: continuous samples across a change '
           f'(stock loses {lost} frames); skip, pause and input-rate change start fresh.')
 
-# A USB DAC's init across a change (patch/peq_player.c ao_init, on ao_alsa's init slot). The stub is
+# A USB DAC's init across a change (src/player/peq_player.c ao_init, on ao_alsa's init slot). The stub is
 # stock's init as a DAC: it keeps the PCM open when the request equals the saved triple (the last
 # request, its rate and format as negotiated), else opens and negotiates, and ao_data holds the result.
 assert struct.unpack_from('<I', raw, fileoff(raw, AO_INIT_SLOT))[0] == ps['ao_init']
@@ -211,7 +211,7 @@ assert queue((44100, S16), (44100, S16)) == ([(44100, S16), (48000, S16)], 1)
 assert init(44100, S24, way=0) == (44100, S24)
 print('USB DAC init: an album on a 48 kHz DAC opens the PCM once; other requests, DACs and the jack are stock\'s.')
 
-# The wired outputs' start (patch/peq_player.c dac_*), through stock's own sites around the patched calls.
+# The wired outputs' start (src/player/peq_player.c dac_*), through stock's own sites around the patched calls.
 for address, _, name in DAC_RELEASE:
     assert struct.unpack_from('<I', raw, fileoff(raw, address))[0] == jal(ps[name])
 FLAG, FD, CAN_PAUSE, MPCTX, OFFSET = 0xb12514, 0xb22524, 0xb2252c, 0xafae30, 0xafab78
@@ -909,7 +909,7 @@ PCM_H = 0x1000
 OPENED = ['drop', 'prepare', UNMUTE, 'wait']
 
 # The tunables, from the source, so tuning one doesn't fail these.
-source = (pathlib.Path(__file__).resolve().parents[1]/'patch'/'peq_player.c').read_text()
+source = (pathlib.Path(__file__).resolve().parents[1]/'src/player/peq_player.c').read_text()
 FADE_MS, TRIM_MS = (int(re.search(rf'#define {n} \(?(-?\d+)', source)[1]) for n in ('PS_FADE_MS', 'PS_TRIM_MS'))
 def faded(rate): return rate // 1000 * FADE_MS
 def went_back(ms, rate): return max(ms + TRIM_MS, 0) * rate // 1000

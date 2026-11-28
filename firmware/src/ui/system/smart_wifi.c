@@ -1,5 +1,5 @@
 /* Smart Wi-Fi: the radio off while nothing uses the network, back for what needs it. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Smart Wi-Fi (docs/internals.md#smart-wi-fi): with Power's row on and the user's Wi-Fi switch on,
  * the radio goes off once nothing has needed the network for SMART_IDLE_MS, and comes back as soon

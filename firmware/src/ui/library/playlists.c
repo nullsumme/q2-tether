@@ -1,6 +1,6 @@
 /* Playlists: the editor, New, Delete and More, the hold menu's Add to Playlist picker and Classic's
  * page. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 #include "playlist_art.h"
 
 /* Entry IDs are stock's order. Keep our records separate from browsing and the live queue. */

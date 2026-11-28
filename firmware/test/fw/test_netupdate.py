@@ -1,4 +1,4 @@
-"""patch/netupdate.c: GitHub's redirects and release JSON, sources.list, unzip's listing, and installing,
+"""src/ui/system/netupdate.c: GitHub's redirects and release JSON, sources.list, unzip's listing, and installing,
 removing and checking apps, with the card and the network stubbed; then System Update's online row and the App
 Store's jobs end to end, a press to the toast, on a card whose busybox runs on its files."""
 import ctypes as C

@@ -1,6 +1,6 @@
 /* Classic's own pages: the T9 keyboard, Search, the playlist name box, the slider pages and the
  * message screens. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 /* Classic's message screens (msg_open; st has their windows): stock's label_msg in the scan's
  * dialog, our line, btn_no, the songs before the scan, the bar's part in px, stock's text as last

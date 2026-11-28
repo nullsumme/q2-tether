@@ -3,7 +3,7 @@
  * name (addon_sorted), the chosen one checked. A press saves it (shortcut_set), lays Home out
  * again, writes the Shortcut row's label and goes back. A row's ctx: a fixed value, or
  * PICK_SLOT + an app's slot, which stays its app's. */
-#include "navigation.h"
+#include "ui/core/navigation.h"
 
 #define PICK_SLOT 16
 void coverflow_home_layout(void); /* coverflow.c */

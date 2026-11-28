@@ -1,4 +1,4 @@
-"""patch/navigation.c's painters and settings rows, with the scheme and Light Mode (now theme_engine.c's)
+"""src/ui/core/navigation.c's painters and settings rows, with the scheme and Light Mode (now theme_engine.c's)
 and a row action's confirm (now playlists.c's): the marquee's lull, Classic's dialogs and toast, the
 selection, separators, marks and scrollbar, ringnav_paint, the settings pages' rows, the tag and scan
 hooks, the lyrics' follow and the status bar's play state.
@@ -18,7 +18,7 @@ import pytest
 import host
 from conftest import NAVIGATION_SOURCE, O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, libc, rgba, ui_name, opus
 
-STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'patch/offsets.inc').read_text(), re.M))
+STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'stock/demo/offsets.inc').read_text(), re.M))
 LIST_INTO_WHITE, BT_GLYPH = STRINGS['LIST_INTO_WHITE'], STRINGS['BT_GLYPH']
 
 W_X, W_Y, W_W, W_H, W_PARENT, W_EMITTER = O['W_X'], O['W_Y'], O['W_W'], O['W_H'], O['W_PARENT'], O['W_EMITTER']

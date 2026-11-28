@@ -1,4 +1,4 @@
-#include "peq.h"
+#include "common/peq.h"
 
 /* Gapless for what libavformat demuxes (docs/internals.md#lossy-gapless-playback): M4A's AAC, Ogg's
  * Vorbis and Opus. mp3_filter calls this on every decoded block, before any filter. A window of
