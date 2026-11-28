@@ -300,7 +300,14 @@ async fn place<T: Target>(
     let mut rehashed = false;
     loop {
         let result = {
-            let req = UploadRequest { local: &local, path: &path, size, sha256: &sha, kind: add.kind };
+            let req = UploadRequest {
+                local: &local,
+                path: &path,
+                size,
+                sha256: &sha,
+                kind: add.kind,
+                progress: Some((index + 1, total)),
+            };
             let mut last = 0u64;
             let mut progress = |done: u64| {
                 if done == size || done >= last + 2 * 1024 * 1024 || done < last {

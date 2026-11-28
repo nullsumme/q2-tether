@@ -104,6 +104,7 @@ async fn upload_in_chunks() {
         size,
         sha256: &sha,
         kind: Kind::Music,
+        progress: None,
     };
     let mut seen = vec![];
     let done = r.client.upload(&req, &mut |n| seen.push(n), None).await.unwrap();
@@ -123,7 +124,14 @@ async fn interrupted_upload_resumes() {
     let local = write_file(r.card.parent().unwrap(), "b.m4a", CHUNK as usize + 1000);
     let sha = sha256_file(&local).unwrap();
     let size = std::fs::metadata(&local).unwrap().len();
-    let req = UploadRequest { local: &local, path: "Music/A/B/01 B.m4a", size, sha256: &sha, kind: Kind::Music };
+    let req = UploadRequest {
+        local: &local,
+        path: "Music/A/B/01 B.m4a",
+        size,
+        sha256: &sha,
+        kind: Kind::Music,
+        progress: None,
+    };
     r.q2.interrupt_next_upload_after(3_000_000);
     let mut seen = vec![];
     r.client.upload(&req, &mut |n| seen.push(n), None).await.unwrap();
@@ -134,12 +142,41 @@ async fn interrupted_upload_resumes() {
 }
 
 #[tokio::test]
+async fn complete_part_is_finished_with_an_empty_put() {
+    let r = paired().await;
+    let local = write_file(r.card.parent().unwrap(), "g.flac", 5000);
+    let sha = sha256_file(&local).unwrap();
+    let req = UploadRequest {
+        local: &local,
+        path: "Music/A/G/01 G.flac",
+        size: 5000,
+        sha256: &sha,
+        kind: Kind::Music,
+        progress: Some((3, 12)),
+    };
+    // All bytes arrive, then the link drops before the answer: the part is whole but not placed.
+    r.q2.interrupt_next_upload_after(u64::MAX);
+    let mut seen = vec![];
+    r.client.upload(&req, &mut |n| seen.push(n), None).await.unwrap();
+    assert_eq!(seen, vec![0, 5000, 5000]);
+    assert_eq!(sha256_file(&r.card.join(req.path)).unwrap(), sha);
+    assert_eq!(r.q2.sync_progress(), (Some(3), Some(12)));
+}
+
+#[tokio::test]
 async fn cancelled_upload_resumes_later() {
     let r = paired().await;
     let local = write_file(r.card.parent().unwrap(), "c.flac", 2 * CHUNK as usize + 5);
     let sha = sha256_file(&local).unwrap();
     let size = std::fs::metadata(&local).unwrap().len();
-    let req = UploadRequest { local: &local, path: "Music/A/C/01 C.flac", size, sha256: &sha, kind: Kind::Music };
+    let req = UploadRequest {
+        local: &local,
+        path: "Music/A/C/01 C.flac",
+        size,
+        sha256: &sha,
+        kind: Kind::Music,
+        progress: None,
+    };
     let cancel = AtomicBool::new(false);
     let err = r
         .client
@@ -169,8 +206,14 @@ async fn hash_mismatch_is_refused() {
     let local = write_file(r.card.parent().unwrap(), "d.mp3", 1000);
     let size = std::fs::metadata(&local).unwrap().len();
     let wrong = "0".repeat(64);
-    let req =
-        UploadRequest { local: &local, path: "Podcasts/Show/001 E.mp3", size, sha256: &wrong, kind: Kind::Podcast };
+    let req = UploadRequest {
+        local: &local,
+        path: "Podcasts/Show/001 E.mp3",
+        size,
+        sha256: &wrong,
+        kind: Kind::Podcast,
+        progress: None,
+    };
     let err = r.client.upload(&req, &mut |_| {}, None).await.unwrap_err();
     assert_eq!(err.code(), Some(&ErrorCode::HashMismatch));
     assert!(!r.card.join(req.path).exists());
@@ -189,7 +232,14 @@ async fn unmanaged_files_are_left_alone() {
 
     let local = write_file(r.card.parent().unwrap(), "e.flac", 10);
     let sha = sha256_file(&local).unwrap();
-    let req = UploadRequest { local: &local, path: "Music/Mine/x.flac", size: 10, sha256: &sha, kind: Kind::Music };
+    let req = UploadRequest {
+        local: &local,
+        path: "Music/Mine/x.flac",
+        size: 10,
+        sha256: &sha,
+        kind: Kind::Music,
+        progress: None,
+    };
     assert_eq!(r.client.upload(&req, &mut |_| {}, None).await.unwrap_err().code(), Some(&ErrorCode::Conflict));
     let bad = UploadRequest { path: "Music/A:B/x.flac", ..req.clone() };
     assert_eq!(r.client.upload(&bad, &mut |_| {}, None).await.unwrap_err().code(), Some(&ErrorCode::BadPath));
@@ -201,7 +251,7 @@ async fn delete_and_commit() {
     let local = write_file(r.card.parent().unwrap(), "f.flac", 100);
     let sha = sha256_file(&local).unwrap();
     let path = "Music/Artist/Album/01 F.flac";
-    let req = UploadRequest { local: &local, path, size: 100, sha256: &sha, kind: Kind::Music };
+    let req = UploadRequest { local: &local, path, size: 100, sha256: &sha, kind: Kind::Music, progress: None };
     let up = r.client.upload(&req, &mut |_| {}, None).await.unwrap();
     let generation = r.client.delete_file(path).await.unwrap();
     assert_eq!(generation, up.generation + 1);

@@ -117,6 +117,7 @@ impl FakeQ2 {
             commits: vec![],
             busy_until: None,
             interrupt_after: None,
+            progress: (None, None),
         };
         let shared = Arc::new(Shared {
             card: opts.card.clone(),
@@ -191,6 +192,11 @@ impl FakeQ2 {
     /// The next upload chunk keeps only its first `bytes` bytes, then the connection breaks, as when Wi-Fi drops.
     pub fn interrupt_next_upload_after(&self, bytes: u64) {
         self.shared.lock().interrupt_after = Some(bytes);
+    }
+
+    /// The sync progress from the last upload announcement: (item, of).
+    pub fn sync_progress(&self) -> (Option<u64>, Option<u64>) {
+        self.shared.lock().progress
     }
 
     /// The commits received so far, oldest first.
@@ -288,6 +294,8 @@ struct State {
     commits: Vec<Value>,
     busy_until: Option<Instant>,
     interrupt_after: Option<u64>,
+    /// The sync's progress the desktop last announced ("Syncing · 3 of 12").
+    progress: (Option<u64>, Option<u64>),
 }
 
 impl State {
@@ -456,7 +464,8 @@ fn verify(
         return Err(api(401, "unpaired", "unknown client"));
     };
     let seq: u64 = seq.parse().map_err(|_| api(401, "bad_signature", "bad seq header"))?;
-    let key = hex::decode(&st.clients[i].token).unwrap_or_default();
+    // The key is the token as text (its 64 hex characters).
+    let key = st.clients[i].token.as_bytes().to_vec();
     let msg = format!("{}\n{}\n{}\n{}", method.as_str(), uri, seq, hex::encode(Sha256::digest(body)));
     let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("any key length");
     mac.update(msg.as_bytes());
@@ -656,6 +665,9 @@ async fn upload_start(AxState(sh): S, method: Method, uri: OriginalUri, headers:
     if size.saturating_sub(offset) > free.saturating_sub(RESERVE) {
         return Err(api(507, "no_space", "not enough space on the card"));
     }
+    if let Some(p) = v.get("progress") {
+        st.progress = (p["item"].as_u64(), p["of"].as_u64());
+    }
     st.uploads.insert(sha.clone(), Upload { path, size, kind });
     ok(200, json!({"upload": sha, "offset": offset}))
 }
@@ -687,10 +699,20 @@ async fn upload_put(
     let part = part_path(&sh, &sha);
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let bad_range = |why: &str| api(400, "bad_range", why.to_string()).with("offset", json!(have));
-    let range = headers.get("Content-Range").and_then(|v| v.to_str().ok()).and_then(parse_range);
-    let Some((start, end, total)) = range else { return Err(bad_range("missing or bad Content-Range")) };
-    if total != size || start != have || end < start || end >= size || end - start + 1 != body.len() as u64 {
-        return Err(bad_range("range does not continue the part"));
+    let range_header = headers.get("Content-Range").and_then(|v| v.to_str().ok()).unwrap_or("");
+    // `bytes */<size>` with no body: the part is complete, check and place it.
+    let finish =
+        body.is_empty() && range_header.strip_prefix("bytes */").and_then(|s| s.parse::<u64>().ok()) == Some(size);
+    if finish && have != size {
+        return Err(bad_range("the part is not complete"));
+    }
+    if !finish {
+        let Some((start, end, total)) = parse_range(range_header) else {
+            return Err(bad_range("missing or bad Content-Range"));
+        };
+        if total != size || start != have || end < start || end >= size || end - start + 1 != body.len() as u64 {
+            return Err(bad_range("range does not continue the part"));
+        }
     }
     let interrupt = st.interrupt_after.take();
     let keep = interrupt.map_or(body.len(), |n| (n as usize).min(body.len()));
@@ -705,7 +727,7 @@ async fn upload_put(
     }
     let have = have + keep as u64;
     if have < size {
-        return ok(200, json!({"upload": sha, "offset": have}));
+        return ok(200, json!({"offset": have}));
     }
 
     let bytes = std::fs::read(&part).map_err(io_err)?;

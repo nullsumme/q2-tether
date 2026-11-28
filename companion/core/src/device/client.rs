@@ -160,6 +160,8 @@ pub struct UploadRequest<'a> {
     pub size: u64,
     pub sha256: &'a str,
     pub kind: Kind,
+    /// This file's place in the sync (item, of), for the Q2's "Syncing · 3 of 12".
+    pub progress: Option<(usize, usize)>,
 }
 
 /// A finished upload.
@@ -291,13 +293,18 @@ impl DeviceClient {
         struct Started {
             offset: u64,
         }
-        let body = json!({"path": req.path, "size": req.size, "sha256": req.sha256, "kind": req.kind});
+        let mut body = json!({"path": req.path, "size": req.size, "sha256": req.sha256, "kind": req.kind});
+        if let Some((item, of)) = req.progress {
+            body["progress"] = json!({"item": item, "of": of});
+        }
         Ok(self.post_json::<Started>("/v1/uploads", &body).await?.offset)
     }
 
+    /// One chunk at `offset`; an empty chunk asks the Q2 to check and place a part that is already complete.
     async fn upload_put(&self, sha: &str, offset: u64, size: u64, bytes: Vec<u8>) -> Result<Put> {
-        let end = offset + bytes.len() as u64 - 1;
-        let range = format!("bytes {offset}-{end}/{size}");
+        let end = offset + bytes.len() as u64;
+        let range =
+            if bytes.is_empty() { format!("bytes */{size}") } else { format!("bytes {offset}-{}/{size}", end - 1) };
         let res = self
             .signed(
                 Method::PUT,
@@ -310,7 +317,7 @@ impl DeviceClient {
             return Ok(Put::Done(json_body(res).await?));
         }
         let v: Value = json_body(res).await?;
-        Ok(Put::Partial(v["offset"].as_u64().unwrap_or(end + 1)))
+        Ok(Put::Partial(v["offset"].as_u64().unwrap_or(end)))
     }
 
     /// `DELETE /v1/uploads/<sha256>`: drops a part.
@@ -351,10 +358,13 @@ impl DeviceClient {
                 if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                     return Err(DeviceError::Cancelled);
                 }
+                // Nothing left to send (the part is complete from an earlier try): an empty PUT finishes it.
                 let n = CHUNK.min(req.size - offset);
-                file.seek(std::io::SeekFrom::Start(offset)).await?;
                 let mut buf = vec![0u8; n as usize];
-                file.read_exact(&mut buf).await?;
+                if n > 0 {
+                    file.seek(std::io::SeekFrom::Start(offset)).await?;
+                    file.read_exact(&mut buf).await?;
+                }
                 match self.upload_put(req.sha256, offset, req.size, buf).await {
                     Ok(Put::Done(done)) => {
                         progress(req.size);
