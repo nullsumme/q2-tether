@@ -1180,6 +1180,7 @@ def test_stock_header_versions(dev, beta, repo, version, tag, flag, monkeypatch)
     assert len(macros) == len(lines) and [f'#define {name} {macros[name]}' for name in ('BOLD_RANGES', 'CLASSIC_LIGHT_RANGES')] == RANGES
     assert macros['Q2POD_VERSION'] == f'"{version}"' and macros['Q2POD_DEV'] == flag
     assert macros['Q2POD_TAG'] == f'"{tag}"'  # a dev build has none, and takes any release
+    assert macros['Q2POD_ID'] == f'"{build.dev_tag(dev) if dev else build.TAG}"'  # what build() writes in firmware_v20.info
     assert macros['Q2POD_REPO'] == f'"{repo}"'
     assert macros['Q2POD_UA'] == f'"Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)"'  # the app's contact, not the fork's
     assert macros['bt_showcoding'] == '((const unsigned char *)0x700000u)'
