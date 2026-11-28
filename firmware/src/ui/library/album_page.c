@@ -180,7 +180,7 @@ static void *album_songs(void) {
 static int playing(void *r) {
     unsigned at, n;
     void *now = r ? queue_now(&at, &n) : 0;
-    const char *a = now ? P(now, REC_PATH) : 0, *b = P(r, REC_PATH);
+    const char *a = now ? P(now, REC_PATH) : 0, *b = now ? P(r, REC_PATH) : 0;
     return a && b && !tk_strcmp(a, b) && I(now, REC_CUE_START) == I(r, REC_CUE_START);
 }
 
