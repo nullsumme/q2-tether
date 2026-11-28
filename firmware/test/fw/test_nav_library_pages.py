@@ -12,7 +12,7 @@ import struct
 import pytest
 
 import host
-from conftest import FNV_PRIME, O, Deques, Files, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name, stock_stub
+from conftest import FNV_PRIME, O, Deques, Files, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, rgba, ui_name, stock_stub
 from conftest import Rows as HeldRows  # Rows here is Folder view's list
 from test_addon import Pg  # test_addon.py keeps the mirror
 from test_coverflow import SONGTABLE
@@ -3217,6 +3217,194 @@ def test_an_episode_gone_from_the_card_does_not_play(fw, ui, song):
     del card.files['/mnt/mmc/Podcasts/Show B/002 Second.m4a']
     ui.click(ui.top(), 2)
     assert ui.toasts == ["It isn't on the card any more"] and not ui.played
+
+
+
+# Tether's Podcasts painted: the shows' covers, the show's card, an episode's ring and progress line; the lengths their
+# CUE ranges here (the duration cache's on the Q2), the places Resume's.
+TIMED = {PODS + b'/Show A/Intro.m4a': 300, PODS + b'/Show A/Outro.m4a': 400, PODS + b'/Show B/001 First.m4a': 100,
+         PODS + b'/Show B/002 Second.m4a': 200, PODS + b'/Show B/010 Tenth.m4a': 150, PODS + b'/.trash/old.m4a': 1}
+TAGS: dict[bytes, dict] = {PODS + b'/Show B/001 First.m4a': dict(end=600), PODS + b'/Show B/002 Second.m4a': dict(title=b'(null)', end=45),
+        PODS + b'/Show B/010 Tenth.m4a': dict(title=b'The Tenth One', artist=b'Host', end=5400)}
+SHOW_B = PODS + b'/Show B'
+
+
+def timed_podcasts(fw, ui, song, places=(), files=None):
+    """The shows of TIMED with Scan Song Durations on, Resume's places saved: the card and the shows' page."""
+    fw.mock('toolsTimeItoa', lambda out, sec, *_: C.memmove(out, b'%d:%02d\0' % (sec // 60, sec % 60), 8) and 0)
+    card = PodCard(fw, ui, song, TIMED)
+    for path, tags in TAGS.items():
+        card.records[path] = song(path, **tags)
+    card.files[RESUME_FILE] = spots(*((fnv1a(p) * FNV_PRIME & 0xffffffff, sec) for p, sec in places))  # fnv's key
+    card.files.update(files or {})
+    Config(fw, THEME=b'4', SCANDURATIONS=b'1')
+    call(fw, 'media_click', 1)
+    return card, ui.top()
+
+
+def show_b(fw, ui, song, **kw):
+    card, shows = timed_podcasts(fw, ui, song, **kw)
+    ui.click(shows, 1)
+    return card, shows, ui.top()
+
+
+def pod_paint(fw, w, canvas=None):
+    from test_nav_playing import Canvas
+    canvas = canvas or Canvas(fw)
+    fw.fn('podcasts_paint', None, C.c_void_p, C.c_void_p)(w, canvas.p)
+    return canvas
+
+
+def test_tether_s_episodes_say_their_number_length_and_time_left(fw, ui, song):
+    """Newest first: the higher number, then the newer file; the title the tag (not "(null)"), else the file's name less
+    its number; "#10 · 1 h 0 min left" once started, a length under 90 s a minute; a show with neither, the title alone.
+    A hidden folder holds no show."""
+    _, shows, page = show_b(fw, ui, song, places=[(PODS + b'/Show B/010 Tenth.m4a', 1800), (PODS + b'/Show B/001 First.m4a', 700)])
+    assert ui.rows(shows) == [('Show A', '2 episodes'), ('Show B', '3 episodes')]
+    assert ui.rows(page) == [(None, None), ('The Tenth One', f'#10 {DOT} 1 h 0 min left'), ('Second', f'#2 {DOT} 1 min'),
+                             ('First', f'#1 {DOT} 10 min')]  # First's place is past its end: its length
+    ui.close(page)
+    ui.click(shows, 0)
+    page = ui.top()
+    assert ui.rows(page) == [(None, None), ('Outro', ''), ('Intro', '')]
+    labels = [k for k in ui.kids[ui.kids[ui.view(page)][1]] if ui.kind[k] == 'hscroll_label_create']
+    assert labels[1] in ui.hidden and ui.blocks[labels[0]][4:8] == struct.pack('<i', 0)  # the title alone, in the middle
+
+
+def test_tether_s_show_card_paints_its_cover_name_host_and_total(fw, ui, song):
+    """No folder image: the newest episode's embedded art, read once into /tmp; none read, a placeholder tile with the
+    podcast mark. The card: the name, the episodes' artist, "3 episodes · 1 h 41 min"."""
+    covers: list = []
+    fw.mock('toolsGetAlbumCover', lambda track, out, w, h, *_: covers.append((C.string_at(track), C.string_at(out), w, h)) and 0)
+    card, _, page = show_b(fw, ui, song)
+    head = ui.kids[ui.view(page)][0]
+    canvas = pod_paint(fw, head)
+    tmp = f'/tmp/q2pod-show-{fnv1a(SHOW_B) * FNV_PRIME & 0xffffffff:08x}.jpg'
+    assert covers == [(SHOW_B + b'/010 Tenth.m4a', tmp.encode(), 144, 144)] and card.files[tmp] == b''  # none: kept empty
+    texts = [t for t, *_ in canvas.texts]
+    assert 'Show B' in texts and 'Host' in texts and f'3 episodes {DOT} 1 h 41 min' in texts
+    assert [n for n, _ in canvas.images] == [b'flat_card_podcasts'] and canvas.fill == 0xff123456
+    pod_paint(fw, head)
+    assert len(covers) == 1  # tried once a page
+
+
+@pytest.mark.parametrize('files, asks', [({'/mnt/mmc/Podcasts/Show B/folder.png': b'png'}, 0),
+                                         ({f'/tmp/q2pod-show-{fnv1a(SHOW_B) * FNV_PRIME & 0xffffffff:08x}.jpg': b'jpeg'}, 0),
+                                         ({f'/tmp/q2pod-show-{fnv1a(SHOW_B) * FNV_PRIME & 0xffffffff:08x}.jpg': b''}, 0), ({}, 1)])
+def test_a_shows_cover_is_its_folder_image_else_its_episode_art_read_once(fw, ui, song, files, asks):
+    """A folder image, or the art read on an earlier visit, makes the tile (stock's decoder, none here: the placeholder);
+    an empty file there is none, never read again."""
+    covers: list = []
+    fw.mock('toolsGetAlbumCover', lambda *_: covers.append(1) and 0)
+    _, shows = timed_podcasts(fw, ui, song, files=files)
+    canvas = pod_paint(fw, ui.kids[ui.view(shows)][1])
+    tiles = len(fw.calls('bitmap_create_ex'))
+    assert len(covers) == asks and tiles == (1 if files and next(iter(files.values())) else 0)
+    assert canvas.images == [(b'flat_card_podcasts', (26, 18, 20, 20))]  # 40 px from 16, in the 56 px row
+
+
+def test_a_shows_embedded_art_makes_its_tile(fw, ui, song):
+    fw.mock('toolsGetAlbumCover', lambda *_: 1)
+    _, shows = timed_podcasts(fw, ui, song)
+    pod_paint(fw, ui.kids[ui.view(shows)][0])
+    assert len(fw.calls('bitmap_create_ex')) == 1
+
+
+class Ring:
+    """stock's bitmap for the started mark: 8 x 8, its pixels kept."""
+    def __init__(self, fw):
+        self.block, self.pixels = C.create_string_buffer(0x40), (C.c_uint * 64)()
+        fw.mock('bitmap_create_ex', lambda w, h, *_: C.addressof(self.block) if (w, h) == (8, 8) else 0)
+        fw.mock('bitmap_lock_buffer_for_write', lambda b, *_: C.addressof(self.pixels))
+        fw.mock('bitmap_get_line_length', lambda b, *_: 32)
+
+    def alpha(self, x, y):
+        return self.pixels[8 * y + x] >> 24
+
+
+def episode_canvas(fw, ring):
+    from test_nav_playing import Canvas
+    canvas = Canvas(fw)
+    drawn = []
+    fw.mock('canvas_draw_image', lambda c, b, s, d, *_: drawn.append((b, struct.unpack_from('<4i', C.string_at(d, 16)))))
+    return canvas, drawn
+
+
+def test_a_started_episode_has_an_accent_ring_and_its_progress_line(fw, ui, song):
+    places = [(PODS + b'/Show B/010 Tenth.m4a', 1800), (PODS + b'/Show B/001 First.m4a', 700)]
+    ring = Ring(fw)
+    _, _, page = show_b(fw, ui, song, places=places)
+    rows = ui.kids[ui.view(page)]
+    canvas, drawn = episode_canvas(fw, ring)
+    pod_paint(fw, rows[1], canvas)
+    assert drawn == [(C.addressof(ring.block), (18, 24, 8, 8))]  # its 12 px column's middle, the row's
+    assert ring.alpha(4, 4) == 0 and ring.alpha(0, 4) > 0 and ring.alpha(4, 0) > 0  # a ring, its middle clear
+    accent = fw.fn('accent_tone', C.c_uint, C.c_int)(3)
+    assert {p & 0xffffff for p in ring.pixels} == {rgba(accent) & 0xffffff}
+    track = [r for r in canvas.rects if r[4] == rgba(0x36363b)]
+    fill = [r for r in canvas.rects if r[4] == rgba(accent)]
+    assert {r[1] for r in track} == {r[1] for r in fill} == {47, 48}  # 2 px, 5 over the box's foot
+    assert max(r[0] + r[2] for r in track) == 355 and max(r[0] + r[2] for r in fill) == 38 + 317 * 1800 // 5400
+    canvas, drawn = episode_canvas(fw, ring)
+    pod_paint(fw, rows[3], canvas)  # First: past its end, the line full
+    assert len(drawn) == 1 and max(r[0] + r[2] for r in canvas.rects if r[4] == rgba(accent)) == 355
+    canvas, drawn = episode_canvas(fw, ring)
+    pod_paint(fw, rows[2], canvas)  # Second: never started
+    assert drawn == [] and canvas.rects == []
+
+
+def test_a_started_episode_with_no_length_has_its_ring_alone(fw, ui, song):
+    ring = Ring(fw)
+    _, shows = timed_podcasts(fw, ui, song, places=[(PODS + b'/Show A/Intro.m4a', 100)])
+    ui.click(shows, 0)
+    canvas, drawn = episode_canvas(fw, ring)
+    pod_paint(fw, ui.kids[ui.view(ui.top())][2], canvas)
+    assert len(drawn) == 1 and canvas.rects == []
+
+
+def test_an_episode_row_writes_its_line_again_and_paints_its_list_once(fw, ui, song):
+    """A place saved since the page opened: the row's second line is read again as it paints, the list drawn again
+    from a timer."""
+    _, _, page = show_b(fw, ui, song)
+    row = ui.kids[ui.view(page)][2]
+    line = [k for k in ui.kids[row] if ui.kind[k] == 'hscroll_label_create'][1]
+    ui.text[line] = 'stale'
+    pod_paint(fw, row)
+    pod_paint(fw, ui.kids[ui.view(page)][1])
+    assert ui.text[line] == f'#2 {DOT} 1 min' and len(ui.pending('pod_due')) == 1
+    ui.fire('pod_due')
+    assert [a[0] for _, a in fw.calls('widget_invalidate_force')][-1] == ui.view(page)
+
+
+def test_podcasts_paint_only_their_own_rows(fw, ui, song):
+    from test_nav_playing import Canvas
+    _, shows, page = show_b(fw, ui, song)
+    assert pod_paint(fw, page).images == [] and pod_paint(fw, 0).images == []
+    canvas = Canvas(fw)
+    struct.pack_into('<Q', canvas.raw, O['CANVAS_LCD'], 0)
+    assert pod_paint(fw, ui.kids[ui.view(shows)][0], canvas).images == []
+    ui.click(shows, 0)  # a show's page open already: no second
+    assert ui.top() == page
+
+
+def test_closed_podcasts_pages_let_go_of_their_shows_and_episodes(fw, ui, song):
+    _, shows, page = show_b(fw, ui, song)
+    tracks = fw.fn('podcasts_tracks', C.c_void_p, C.c_void_p)
+    rows = list(ui.kids[ui.view(page)])
+    ui.close(page)
+    assert tracks(page) is None and pod_paint(fw, rows[1]).rects == []
+    show_rows = list(ui.kids[ui.view(shows)])
+    ui.close(shows)
+    assert pod_paint(fw, show_rows[0]).images == []
+    call(fw, 'media_click', 1)
+    assert ui.rows(ui.top())[1] == ('Show B', '3 episodes')  # opened anew
+
+
+def test_no_shows_says_no_podcasts(fw, ui, song):
+    PodCard(fw, ui, song, {PODS + b'/Empty/notes.txt': 1})
+    Config(fw, THEME=b'4')
+    call(fw, 'media_click', 1)
+    assert 'No podcasts' in ui.shown(ui.top()) and ui.rows(ui.top()) == []
 
 
 class Folder:
