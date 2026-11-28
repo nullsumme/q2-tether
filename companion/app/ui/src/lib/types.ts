@@ -154,6 +154,10 @@ export type Hello = {
   name: string;
   model: string;
   firmware: string;
+  /** The installed firmware's updater identity ("V044i"); missing on an older Q2. */
+  version?: string | null;
+  /** Optional calls: "firmware" when it installs firmware from here. */
+  features?: string[];
   paired: boolean;
 };
 export type PairingStarted = {
@@ -243,3 +247,17 @@ export type SyncEvent =
   | { type: "committing" }
   | { type: "done"; report: SyncReport };
 export type SyncProgress = { device_id: string; event: SyncEvent };
+
+// ---- Firmware
+export type Flavor = "tether" | "stock" | "other";
+export type FirmwareFile = { path: string; size: number; sha256: string; version: string; flavor: Flavor };
+export type Outcome = "updated" | "declined" | "not_updated" | "no_link";
+export type InstallReport = { outcome: Outcome; version: string | null; hello: Hello | null };
+export type FirmwareEvent =
+  | { type: "checked"; version: string; size: number; flavor: Flavor; installed: string | null }
+  | { type: "uploading"; done: number; size: number }
+  | { type: "confirm" }
+  | { type: "installing" }
+  | { type: "copying"; done: number; size: number }
+  | { type: "done"; report: InstallReport };
+export type FirmwareProgress = { device_id: string; event: FirmwareEvent };

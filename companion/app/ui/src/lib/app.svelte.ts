@@ -5,6 +5,7 @@ import { api, events, errorText } from "./api";
 import { nav } from "./nav.svelte";
 import type * as T from "./types";
 import { SyncRun } from "./sync.svelte";
+import { FirmwareRun } from "./firmware.svelte";
 
 const NEW_DAYS = 7;
 
@@ -53,6 +54,8 @@ class AppStore {
   usbCards = $state<T.UsbCard[]>([]);
   /** The current or last sync per device. */
   syncs = $state<Record<string, SyncRun>>({});
+  /** The current or last firmware install (or card copy) per device. */
+  firmware = $state<Record<string, FirmwareRun>>({});
 
   /** A message for the bottom-of-window toast. */
   toast = $state<{ text: string; error: boolean } | null>(null);
@@ -85,6 +88,7 @@ class AppStore {
         events.scan((p) => this.onScan(p)),
         events.sync((p) => this.syncFor(p.device_id).onEvent(p.event)),
         events.deviceStatus((p) => this.onDeviceSeen(p)),
+        events.firmware((p) => this.firmwareFor(p.device_id).onEvent(p.event)),
         events.download((p) => (this.downloads = { ...this.downloads, [p.episode_id]: p })),
       ]);
       const [info, settings, folders] = await Promise.all([api.appInfo(), api.settingsGet(), api.folders()]);
@@ -351,6 +355,53 @@ class AppStore {
     if (d) d.syncing = false;
     await Promise.all([this.loadDevices(), this.loadLibrary(), this.loadPodcasts()]).catch(() => {});
     this.schedulePlan(0);
+  }
+
+  // ---- Firmware
+
+  firmwareFor(id: string): FirmwareRun {
+    let r = this.firmware[id];
+    if (!r) {
+      this.firmware[id] = new FirmwareRun(id);
+      r = this.firmware[id];
+    }
+    return r;
+  }
+
+  /** Installs a checked firmware over Wi-Fi; follows it until the Q2 is back (or declined, or it failed). */
+  async installFirmware(id: string, file: T.FirmwareFile) {
+    const run = this.firmwareFor(id);
+    if (run.running) return;
+    run.begin("wifi", file, this.hellos[id]?.version ?? null);
+    try {
+      const report = await api.firmwareInstall(id, file.path);
+      if (report.hello) this.hellos = { ...this.hellos, [id]: report.hello };
+      run.finish(report);
+    } catch (e) {
+      run.fail(errorText(e));
+    }
+    await this.loadDevices().catch(() => {});
+    if (run.report?.outcome === "updated") void this.lookForDevices();
+  }
+
+  /** Puts a checked firmware on the card mounted at `root`. */
+  async copyFirmware(id: string, root: string, file: T.FirmwareFile) {
+    const run = this.firmwareFor(id);
+    if (run.running) return;
+    run.begin("usb", file, this.hellos[id]?.version ?? null);
+    try {
+      await api.firmwareCopyToCard(root, file.path);
+      run.finish(null);
+    } catch (e) {
+      run.fail(errorText(e));
+    }
+  }
+
+  async stopFirmware(id: string) {
+    const run = this.firmware[id];
+    if (!run?.running) return;
+    run.stopping = true;
+    await this.run(api.firmwareInstallCancel(id));
   }
 
   async pauseSync(id: string) {

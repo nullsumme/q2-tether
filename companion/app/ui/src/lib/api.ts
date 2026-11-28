@@ -68,6 +68,13 @@ export const api = {
   sync: (target: T.TargetRef, options?: T.SyncOptions) => invoke<T.SyncReport>("devices_sync", { target, options }),
   syncCancel: (device_id: string) => invoke<boolean>("devices_sync_cancel", { device_id }),
 
+  // Firmware
+  firmwareCheck: (path: string) => invoke<T.FirmwareFile>("firmware_check", { path }),
+  firmwareInstall: (device_id: string, path: string) =>
+    invoke<T.InstallReport>("firmware_install", { device_id, path }),
+  firmwareInstallCancel: (device_id: string) => invoke<boolean>("firmware_install_cancel", { device_id }),
+  firmwareCopyToCard: (root: string, path: string) => invoke<T.FirmwareFile>("firmware_copy_to_card", { root, path }),
+
   // Native pickers (app/src-tauri/src/dialogs.rs)
   pickFolder: (title: string) => invoke<string | null>("dialog_open", { directory: true, title }),
   pickFile: (title: string, filters: { name: string; extensions: string[] }[]) =>
@@ -81,4 +88,6 @@ export const events = {
   sync: (f: (p: T.SyncProgress) => void): Promise<UnlistenFn> => listen<T.SyncProgress>("sync:progress", (e) => f(e.payload)),
   deviceStatus: (f: (p: T.DeviceSeen) => void): Promise<UnlistenFn> =>
     listen<T.DeviceSeen>("devices:status", (e) => f(e.payload)),
+  firmware: (f: (p: T.FirmwareProgress) => void): Promise<UnlistenFn> =>
+    listen<T.FirmwareProgress>("firmware:progress", (e) => f(e.payload)),
 };

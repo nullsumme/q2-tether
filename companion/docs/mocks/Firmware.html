@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: firmware</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<!-- The Device page's Firmware card (below "Next sync" / "From Pocket") and its states, then the confirmation sheet.
+     The card sits under the two panels of Device.html; only the card is drawn here. -->
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; min-height: 100vh; font-size: 13px; padding: 28px; display: flex; flex-direction: column; gap: 22px; max-width: 900px">
+
+  <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">FIRMWARE CARD · IDLE</div>
+  <section aria-label="Firmware" style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between"><span style="font-weight: 600; font-size: 15px">Firmware</span><span style="color: #a1a1a6">V044i</span></div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 36px; height: 36px; border-radius: 9px; background: #26262a; display: grid; place-items: center; color: #ff8a3d; font-size: 18px">⌁</span>
+      <span style="flex: 1"><span style="display: block; font-weight: 600">Tether 1.9.5 dev 44</span><span style="color: #a1a1a6; font-size: 12px">Version V044i · on Pocket</span></span>
+      <button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600">Install firmware…</button>
+    </div>
+  </section>
+
+  <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">WHILE IT INSTALLS: UPLOADING 47% → CONFIRM ON YOUR Q2 → INSTALLING ON THE Q2… → BACK</div>
+  <section aria-label="Firmware" style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between"><span style="font-weight: 600; font-size: 15px">Firmware</span><span style="color: #a1a1a6">V044i</span></div>
+    <div style="border-top: 1px solid #2c2c30; padding-top: 12px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; gap: 18px; font-size: 12px; color: #6e6e73">
+        <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #3ccf7c"></span> <span style="color: #a1a1a6">Upload</span></span>
+        <span style="color: #f5f5f7; font-weight: 600"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #ff8a3d; box-shadow: 0 0 0 3px rgba(255,138,61,.1)"></span> Confirm on the Q2</span>
+        <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #36363b"></span> Install</span>
+        <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #36363b"></span> Back on Wi-Fi</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 28px; height: 28px; border-radius: 14px; background: rgba(255,138,61,.1); color: #ff8a3d; display: grid; place-items: center; font-weight: 700">?</span>
+        <span style="flex: 1"><span style="display: block; font-weight: 600">Confirm on your Q2</span><span style="color: #a1a1a6; font-size: 12px">Pocket shows System Update: press OK there to install V045i, or Cancel.</span></span>
+      </div>
+      <div style="display: flex; justify-content: flex-end"><button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600">Stop waiting</button></div>
+    </div>
+  </section>
+
+  <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">HOW IT ENDED</div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="padding: 12px 14px; border-radius: 12px; background: rgba(60,207,124,.08); border: 1px solid rgba(60,207,124,.35)"><b>Updated to V045i</b><br><span style="font-size: 12px">Pocket is back and runs V045i.</span></div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: #26262a; border: 1px solid #48484d"><b>Cancelled on the Q2</b><br><span style="font-size: 12px">Pocket still runs V044i. Its update screen also says no when the battery is low.</span></div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: rgba(255,138,61,.08); border: 1px solid rgba(255,138,61,.4)"><b>Installing V1.36 on the Q2</b><br><span style="font-size: 12px">Pocket is flashing Shanling's firmware and won't connect to this app again. Leave it alone until it restarts; put Tether back on from its card to use it here.</span></div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: rgba(255,107,97,.08); border: 1px solid rgba(255,107,97,.45)"><b>Not installed</b><br><span style="font-size: 12px">The Q2's battery is low (9%). Put it on the charger, then try again.</span></div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: rgba(60,207,124,.08); border: 1px solid rgba(60,207,124,.35)"><b>V045i is on the card</b> (over USB)<br><span style="font-size: 12px">Eject Pocket, then on the Q2 pick System Update → TF card update.</span></div>
+  </div>
+
+  <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">AN OLDER Q2 (HELLO WITHOUT "FIRMWARE")</div>
+  <section style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-weight: 600; font-size: 15px">Firmware</span>
+    <span><span style="display: block; font-weight: 600">Tether 1.9.4</span><span style="color: #a1a1a6; font-size: 12px">On Pocket</span></span>
+    <span style="color: #a1a1a6; font-size: 12px">Update the Q2's firmware from its card once to install from here.</span>
+  </section>
+
+  <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">THE CONFIRMATION SHEET (AFTER PICKING update.tar; SHANLING'S FIRMWARE SHOWN)</div>
+  <div role="dialog" aria-label="Install firmware on Pocket" style="width: 520px; padding: 22px; border-radius: 16px; background: #1c1c1f; box-shadow: 0 0 0 1px #2c2c30, 0 30px 80px -20px rgba(0,0,0,.8); display: flex; flex-direction: column; gap: 14px">
+    <div style="font-size: 16px; font-weight: 700">Install firmware on Pocket</div>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div style="flex: 1; padding: 12px 14px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">ON POCKET NOW</span>
+        <span style="font-size: 22px; font-weight: 700">V044i</span><span style="color: #a1a1a6; font-size: 12px">Tether 1.9.5 dev 44</span>
+      </div>
+      <span style="color: #6e6e73; font-size: 18px">→</span>
+      <div style="flex: 1; padding: 12px 14px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">THIS UPDATE</span>
+        <span style="font-size: 22px; font-weight: 700; color: #ff8a3d">V1.36</span><span style="color: #a1a1a6; font-size: 12px">Shanling firmware · 56 MB</span>
+      </div>
+    </div>
+    <div style="color: #6e6e73; font-size: 12px; margin-top: -6px">/Users/sl/Downloads/Q2 Firmware V1.36/update.tar</div>
+    <div style="padding: 10px 12px; border-radius: 10px; background: rgba(255,107,97,.08); border: 1px solid rgba(255,107,97,.45); line-height: 1.4"><b style="color: #ff6b61">!</b>&nbsp; This is Shanling's own firmware. After it, Pocket has no Tether link: syncing and this app stop working with it until you put Tether back on from its card.</div>
+    <div style="line-height: 1.4">·&nbsp; Keep Pocket charged or on the charger: it won't install under 16% battery.</div>
+    <div style="line-height: 1.4">·&nbsp; Don't turn Pocket off while it flashes. That takes a few minutes, then it restarts by itself.</div>
+    <div style="color: #6e6e73; font-size: 12px">Battery now 58% · charging</div>
+    <div style="color: #a1a1a6; font-size: 12px">The update goes over Wi-Fi, then Pocket asks on its screen before it installs anything.</div>
+    <div style="display: flex; justify-content: flex-end; gap: 10px">
+      <button style="height: 36px; padding: 0 18px; border-radius: 18px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600">Cancel</button>
+      <button style="height: 36px; padding: 0 18px; border-radius: 18px; border: 0; background: #ff6b61; color: #2a0705; font-weight: 700">Install Shanling's firmware</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

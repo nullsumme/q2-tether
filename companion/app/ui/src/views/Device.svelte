@@ -7,6 +7,7 @@
   import { cardSegments, freeAfter, linkLabel, storageLabel } from "../lib/storage";
   import type { DeviceView, LogEntry, Plan } from "../lib/types";
   import DeviceGlyph from "../components/DeviceGlyph.svelte";
+  import FirmwareSection from "../components/FirmwareSection.svelte";
   import Page from "../components/Page.svelte";
   import PlanList from "../components/PlanList.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -122,7 +123,7 @@
       <div class="who">
         <h1>{d.name}</h1>
         <div class="muted sub">
-          {[hello?.model ?? "Shanling Q2", hello ? `Tether ${hello.firmware}` : null, status?.card.present ? `${bytes(status.card.total)} card` : null, d.host]
+          {[hello?.model ?? "Shanling Q2", hello ? (/^tether\b/i.test(hello.firmware) ? hello.firmware : `Tether ${hello.firmware}`) : null, status?.card.present ? `${bytes(status.card.total)} card` : null, d.host]
             .filter(Boolean)
             .join(" · ")}
         </div>
@@ -251,6 +252,8 @@
           <p class="faint small">Played episodes and positions land in Podcasts; hearts land in Favourites.</p>
         </section>
       </div>
+
+      <FirmwareSection device={d} {hello} {usb} busy={!!run?.running} />
 
       <section class="settings" aria-label="Sync settings">
         <label class="set">
