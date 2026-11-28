@@ -54,6 +54,77 @@ static void library_look(widget_t *view) {
     }
 }
 
+/* A tile theme's Library (list.library.tiles): each row the list's width, its icon a TILE_ px tile
+ * (tools/art.py TILES, flat_tile_ and stock's name after local_) LIB_TILE_X in, its name
+ * LIB_GAP after it, its `>` where every list's flat one is; Artists', Albums' and Songs' counts
+ * before that (library_count_paint). */
+#define LIB_TILE_X 16
+#define LIB_TILE 32
+#define LIB_GAP 12
+#define LIB_COUNT_PX 13
+static widget_t *lib_counted[3]; /* Artists', Albums', Songs' buttons while the Library shows */
+static int lib_gone(void *win, event_t *event) {
+    lib_counted[0] = lib_counted[1] = lib_counted[2] = (void *)0;
+    return 0;
+}
+static widget_t *row_button(widget_t *row) {
+    return widget_count_children(row) ? widget_get_child(row, 0) : (void *)0;
+}
+static void library_tiles(widget_t *win, widget_t *view, widget_t *const *stock) {
+    unsigned bitmap[64]; /* bitmap_t */
+    int into_x = 375 - FLAT_CHEVRON_END - 25, text_end = 375 - FLAT_CHEVRON_END - 4 - LIB_GAP;
+    for (unsigned i = 0, n = widget_count_children(view); i < n; ++i) {
+        widget_t *button = row_button(widget_get_child(view, i));
+        if (!button) continue;
+        int h = I(button, W_H);
+        widget_move_resize(button, 0, I(button, W_Y), 375, h);
+        for (unsigned j = 0, k = widget_count_children(button); j < k; ++j) {
+            widget_t *c = widget_get_child(button, j);
+            const char *type = widget_get_type(c);
+            if (!tk_strcmp(type, "hscroll_label")) {
+                int x = LIB_TILE_X + LIB_TILE + LIB_GAP;
+                widget_move_resize(c, x, I(c, W_Y), text_end - x, I(c, W_H));
+                continue;
+            }
+            if (tk_strcmp(type, "image")) continue;
+            const char *image = widget_get_prop_str(c, "image", "");
+            char tile[48];
+            if (!tk_strcmp(image, "list_into"))
+                widget_move_resize(c, into_x, 0, 50, h); /* its `>` in its middle */
+            else if (tk_str_start_with(image, "local_") &&
+                     tk_snprintf(tile, sizeof tile, FLAT_ART "tile_%s", image + 6) <
+                         (int)sizeof tile &&
+                     !widget_load_image(c, tile, bitmap)) {
+                image_base_set_image(c, tile);
+                image_set_draw_type(c, IMAGE_DRAW_CENTER);
+                widget_move_resize(c, LIB_TILE_X, 0, LIB_TILE, h);
+            }
+        }
+    }
+    static const unsigned char counted[] = { L_ARTISTS, L_ALBUMS, L_SONGS };
+    for (unsigned k = 0; k < 3; ++k) lib_counted[k] = row_button(stock[counted[k]]);
+    widget_off_by_func(win, EVT_DESTROY, lib_gone, win);
+    widget_on(win, EVT_DESTROY, lib_gone, win);
+}
+
+/* A counted Library row's count (library_tiles), from its button's ground: right-aligned before
+ * the `>`, 13 px, in the second lines' grey. Nothing until Home's pane has counted. */
+void library_count_paint(widget_t *w, canvas_t *canvas) {
+    int k = 0;
+    while (k < 3 && (!w || lib_counted[k] != w)) ++k;
+    int n = k < 3 ? library_total(k) : 0;
+    if (n <= 0 || !P(canvas, CANVAS_LCD)) return;
+    char t[16];
+    unsigned s[16], len = wide_text(s, 16, (tk_snprintf(t, sizeof t, "%d", n), t));
+    canvas_set_font(canvas, (const char *)0, LIB_COUNT_PX);
+    int cw = (int)(canvas_measure_text(canvas, s, len) + 1.5f),
+        end = 375 - FLAT_CHEVRON_END - 4 - LIB_GAP;
+    int r[4] = { end - cw, 0, cw, I(w, W_H) }; /* rect_t */
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    final_text(canvas, (const char *)0, s, r, LIB_COUNT_PX, 0xff000000u | flat_quiet[ipod_light()]);
+    stock_canvas_set_fill_color(canvas, fill);
+}
+
 /* 1 when the Library leads with Search, in a set without Library icons (Classic): the pull-down's
  * own stock search (0x5350d4, which ignores its arguments) shown, as Home's Split list hides the
  * pull. Home's pane counts Shuffle's row from it (coverflow.c coverflow_home_row). */
@@ -120,6 +191,7 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
             library_row(view, "local_scrobble", upload_scrobbles, 0, tr("Upload Scrobbles"), 0),
             n++);
     library_look(view);
+    if (theme()->lib_tiles) library_tiles(win, view, stock);
     return result;
 }
 

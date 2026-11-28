@@ -5510,6 +5510,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     else if (!pressed_pill(w, canvas))
         result = stock_paint_bg_trampoline(w, canvas);
     list_head(w, canvas);
+    library_count_paint(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {

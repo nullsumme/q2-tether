@@ -927,15 +927,52 @@ CARD_ICONS = {
     'games': (rounded_path(3, 7, 18, 11, 5.5), 'M8 10.5v4M6 12.5h4', circle(15.5, 11.5, .4), circle(17.5, 13.5, .4)),
     'apps': tuple(rounded_path(x, y, 7, 7, 1.5) for y in (4, 13) for x in (4, 13)),
 }
-def card_icon(name, rgb):
-    """One card icon, a PNG on clear."""
-    k, polys = CARD_ICON / 24, []
-    for d in CARD_ICONS[name]:
+def line_icon(ds, size, at=0):
+    """A line drawing on a 24 px box (ds, CARD_ICONS' shape) stroked at size px from at, at, as polygons."""
+    k, polys = size / 24, []
+    for d in ds:
         for sub in re.split(r'(?=M)', d):
             if sub.strip():
-                shape = [[(x * k, y * k) for x, y in poly] for poly in path(sub)]
+                shape = [[(at + x * k, at + y * k) for x, y in poly] for poly in path(sub)]
                 polys += stroke(shape, CARD_STROKE * k, closed=sub.rstrip()[-1] in 'zZ')
-    return png(CARD_ICON, CARD_ICON, compose((0, 0, CARD_ICON, CARD_ICON), [(polys, lambda x, y: (rgb, 1))]))
+    return polys
+def card_icon(name, rgb):
+    """One card icon, a PNG on clear."""
+    return png(CARD_ICON, CARD_ICON, compose((0, 0, CARD_ICON, CARD_ICON), [(line_icon(CARD_ICONS[name], CARD_ICON), lambda x, y: (rgb, 1))]))
+# The Library's rows' tiles (home.c library_look, list.library.tiles): TILE px square, TILE_R round, in a colour per row,
+# a TILE_ICON px white line drawing on each; by stock's image name after local_. The design's eight rows take its colours
+# and drawings (Shuffle, Artists, Albums, Songs, Podcasts, Recently Added, Playlists); the rest a colour and drawing of
+# their own. The header's back mark (navigation.c list_head) is HEAD_BACK's line in t2.
+TILE, TILE_R, TILE_ICON = 32, 9, 19
+TILE_DRAWINGS = {
+    'recent': (circle(11, 12, 7.5), 'M11 8v4l2.5 2M18 16v6M15 19h6'),
+    'clock': (circle(12, 12, 8.5), 'M12 7.5V12l3 2'),
+    'tag': ('M4 4h7l9 9-7 7-9-9z', circle(8, 8, 1.2)),
+    'calendar': (rounded_path(4, 5.5, 16, 14.5, 2), 'M4 10h16M8.5 3.5v4M15.5 3.5v4'),
+    'gain': ('M5 19v-3M10 19v-7M15 19V9M20 19V5',),
+    'hires': ('M3 12h2M7 8v8M11 4.5v15M15 8v8M19 10.5v3',),
+    'long': ('M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',),
+    'photo': (rounded_path(3.5, 5, 17, 14, 2), circle(9, 10, 1.8), 'M4 17l5-5 4 4 2.5-2.5L20 17'),
+    'store': ('M5 8h14l-1.2 12H6.2z', 'M9 8V6.5a3 3 0 0 1 6 0V8'),
+    'sync': ('M19.5 10A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5M4.5 14a8 8 0 0 0 14.2 2.8L20 15M20 19.5V15h-4.5',),
+    'upload': ('M12 15V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14',),
+}
+TILES = {'shuffle': ('shuffle', 0x3d63c9), 'songer': ('artist', 0xc0455b), 'album': ('albums', 0xc9762a),
+         'allmusic': ('songs', 0xbf4a85), 'allsongs': ('songs', 0xbf4a85), 'podcasts': ('podcasts', 0x8a4fc4),
+         'recentadd': ('recent', 0x2e9467), 'playlist': ('playlist', 0x2f86ad), 'genre': ('tag', 0xb0503c),
+         'era': ('calendar', 0x8c6d2f), 'fav': ('heart', 0xd24d6c), 'frequentplay': ('gain', 0xc38a1e),
+         'recentplay': ('clock', 0x2e7f9a), 'hr': ('hires', 0x4a62c0), 'longsongs': ('long', 0x6b55c4),
+         'audiobooks': ('book', 0x9a6b3f), 'photos': ('photo', 0x3a8f87), 'apps': ('apps', 0x4f6bd8),
+         'games': ('games', 0xa04fb0), 'store': ('store', 0xd14b3d), 'upmusic': ('sync', 0x5d6470),
+         'scrobble': ('upload', 0x5d6470)}
+HEAD_BACK, HEAD_BACK_BOX, HEAD_INK = 'M7 1 1 7l6 6', (0, 0, 8, 14), 0xa1a1a6
+def lib_tile(name):
+    """One Library tile, a PNG."""
+    drawing, rgb = TILES[name]
+    box = (0, 0, TILE, TILE)
+    return png(TILE, TILE, compose(box, [(path(rounded_path(0, 0, TILE, TILE, TILE_R)), lambda x, y: (rgb, 1)),
+                                         (line_icon({**CARD_ICONS, **TILE_DRAWINGS}[drawing], TILE_ICON, (TILE - TILE_ICON) / 2),
+                                          lambda x, y: (0xffffff, 1))]))
 def flat_images():
     """The flat look's images, {name: PNG bytes}, under FLAT_ART."""
     out = {f'drop_{name}{k}': flat_mark(glyph, opacity, rgb) for name, (glyph, opacity) in FLAT_BUTTONS.items() for k, rgb in FLAT_INK.items()}
@@ -1000,6 +1037,10 @@ def images(t):
                     for name, d in PANE_ICONS.items() if name != 'note' for k, rgb in FLAT_INK.items()}
         if t['pane_card']:
             out |= {f'{FLAT_ART}card_{name}{k}': card_icon(name, rgb) for name in CARD_ICONS for k, rgb in CARD_INK.items()}
+        if t['lib_tiles']:
+            out |= {f'{FLAT_ART}tile_{name}': lib_tile(name) for name in TILES}
+            out[f'{FLAT_ART}head_back'] = png(*HEAD_BACK_BOX[2:], compose(HEAD_BACK_BOX, [
+                (stroke(path(HEAD_BACK), 2, closed=False), lambda x, y: (HEAD_INK, 1))]))
     if t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('classic-light'):
         out |= {f'{prefix}_sun_{name}': sun(*a) for name, a in SUNS.items()}
         out |= {f'{prefix}_orb_note': png(116, 116, orb(100, False)), f'{prefix}_orb_usb': png(130, 130, orb(114, True))}

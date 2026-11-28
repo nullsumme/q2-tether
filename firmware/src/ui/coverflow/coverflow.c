@@ -4312,6 +4312,8 @@ static struct {
     void *card_now, *card_lib;
     unsigned now_key, lib_key, now_ground;
     char card_url[520];
+    /* the Library's count of artists (list.library.tiles: library_total), as songs and albums */
+    int artists, got_artists, want_artists;
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_lib_on(void), row_preview_on(void),
@@ -5296,6 +5298,11 @@ static void *count_worker(void *unused) {
         home.got_new = era_sql(NEWEST_SQL, newest_row, 0) ? 1 : -1;
     }
     home.got_songs = library_count("select count(*) from songtable where " MUSIC_WHERE);
+    /* the Artists list's rows: a song's album artist, else its artist (navigation.c) */
+    home.got_artists = home.want_artists ? library_count("select count(distinct ifnull(nullif("
+                                                         "albumsonger,''),ifnull(songer,''))) from "
+                                                         "songtable where " MUSIC_WHERE)
+                                         : -1;
     /* Coverflow's rows: a row per album, and one for all the songs with no album */
     if (home.got_albums < 0)
         home.got_albums = library_count("select sum(e=0)+max(e) from (select ifnull(album,'')='' e "
@@ -5317,6 +5324,7 @@ static int home_counts(const void *unused) {
         home.counting = 0;
         home.counted = home.got_songs >= 0 && home.got_albums >= 0;
         if (home.counted) home.songs = home.got_songs, home.albums = home.got_albums;
+        home.artists = home.counted && home.got_artists > 0 ? home.got_artists : 0;
         if (home.got_new > 0) memcpy(home.newest, home.got_newest, sizeof home.newest);
         pane_invalidate();
     }
@@ -5325,7 +5333,7 @@ static int home_counts(const void *unused) {
     unsigned gen = library_gen;
     if (library_scanning()) {
         if (home.songs || home.albums) pane_invalidate();
-        home.songs = home.albums = home.counted = 0;
+        home.songs = home.albums = home.artists = home.counted = 0;
         return 8;
     }
     int pane = !ipod_home() && row_preview_on(); /* the counts' only reader */
@@ -5337,6 +5345,7 @@ static int home_counts(const void *unused) {
                               : -1;
         home.counting = 1;
         home.got_new = theme()->pane_card; /* the worker reads no theme */
+        home.want_artists = theme()->lib_tiles;
         if (!pthread_create(&home.count_thread, 0, count_worker, 0)) return 8;
         home.counting = 0;
     }
@@ -5743,6 +5752,12 @@ int coverflow_home(widget_t *win, void *ctx) {
         rearm(&home.count_timer, home_counts, PANE_BOOT_MS);
     }
     return result;
+}
+
+/* The Library's counts as Home's pane last read them (home_counts): 0 artists, 1 albums, 2 songs;
+ * 0 unknown. */
+int library_total(int what) {
+    return what == 0 ? home.artists : what == 1 ? home.albums : home.songs;
 }
 
 /* A library scan is running: its thread has started and not finished. Card apps (addon.c) wait for

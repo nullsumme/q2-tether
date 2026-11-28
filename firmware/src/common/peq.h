@@ -467,6 +467,7 @@ int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsign
 void ringnav_select(widget_t *w, int id, int rows), ringnav_light(widget_t *list, int index);
 int qm_blinking(void);              /* queue_menu.c: the hold menu's blink owns the keys */
 int library_scanning(void);         /* coverflow.c: a library scan's thread runs */
+int library_total(int what);        /* coverflow.c: Home's artists (0), albums (1), songs (2) */
 int library_count(const char *sql); /* library_lists.c: sql's one number, -1 when it can't be had */
 int library_counting(void);         /* coverflow.c: a song count reads songtable */
 /* coverflow.c: the library's generation, one up each rewrite (Most Played's too); an album row's
@@ -543,6 +544,7 @@ int addon_libs(void), addon_lib_open(void *ctx, event_t *event);
 const char *addon_lib_name(int k);
 int addon_apps(void *ctx, event_t *event), addon_apps_sync(void *win, event_t *event);
 void list_row_show(widget_t *row, int on); /* home.c: the Library's Apps row, Home's Now Playing */
+void library_count_paint(widget_t *w, canvas_t *canvas); /* home.c: a Library row's count */
 /* addon.c: System settings → Network's rows for apps whose q2app says row=network, as the Library's
  * above: addon_network (how many, a scan), addon_network_name, addon_network_icon,
  * addon_network_open (ctx: its place by name). */

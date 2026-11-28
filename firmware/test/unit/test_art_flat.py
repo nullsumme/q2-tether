@@ -117,3 +117,47 @@ def test_set_times_face_is_a_disc_with_quiet_numerals():
         w, h, at = pixels(flat()[f'flat_clock_face_{half}'])
         assert at(55, 55) == (*rest.to_bytes(3, 'big'), 255) and at(0, 0)[3] == 0
         assert (*quiet.to_bytes(3, 'big'), 255) in {at(x, y) for x in range(w) for y in range(h)}
+
+
+@functools.cache
+def tether():
+    """Tether's images: the flat look's, its card pane's row icons, the Library's tiles and the header's back mark."""
+    return art.images(next(t for t in theme.builtins() if t['id'] == 'tether'))
+
+
+def test_tether_draws_card_icons_tiles_and_the_back_mark():
+    got = tether()
+    cards = {f'flat_card_{n}{k}' for n in art.CARD_ICONS for k in art.CARD_INK}
+    tiles = {f'flat_tile_{n}' for n in art.TILES}
+    pane = {f'flat_pane_icon_{n}{k}' for n in art.PANE_ICONS for k in ('', '_l')}
+    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | {'flat_head_back'}
+    for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
+        for k, rgb in art.CARD_INK.items():
+            w, h, at = pixels(got[f'flat_card_{n}{k}'])
+            seen = {at(x, y) for x in range(w) for y in range(h)}
+            assert (w, h) == (art.CARD_ICON,) * 2 and {c[:3] for c in seen if c[3]} == {tuple(rgb.to_bytes(3, 'big'))}
+            assert any(c[3] == 255 for c in seen) and at(0, 0)[3] == 0
+    w, h, at = pixels(got['flat_head_back'])
+    assert (w, h) == art.HEAD_BACK_BOX[2:] and {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {(0xa1, 0xa1, 0xa6)}
+    assert at(1, 7)[3] == 255 and at(7, 7)[3] == 0  # the point at the left, open to the right
+
+
+@pytest.mark.parametrize('name', sorted(art.TILES))
+def test_a_library_tile_is_its_colour_round_a_white_drawing(name):
+    drawing, rgb = art.TILES[name]
+    assert drawing in art.CARD_ICONS or drawing in art.TILE_DRAWINGS
+    w, h, at = pixels(tether()[f'flat_tile_{name}'])
+    assert (w, h) == (art.TILE, art.TILE)
+    assert at(0, 0)[3] == 0 and at(art.TILE // 2, 1) == (*rgb.to_bytes(3, 'big'), 255)  # a round corner, a solid edge
+    assert (255, 255, 255, 255) in {at(x, y) for x in range(w) for y in range(h)}  # the drawing, white on it
+    inner = [at(x, y) for x in range(3) for y in range(art.TILE // 2 - 2, art.TILE // 2 + 2)]  # the margin round it
+    assert all(p == (*rgb.to_bytes(3, 'big'), 255) for p in inner)
+
+
+def test_the_card_icon_is_its_line_drawing():
+    """card_icon draws line_icon's polygons, the 24 px drawing at CARD_ICON px from the corner."""
+    ds = art.CARD_ICONS['songs']
+    assert art.card_icon('songs', 0xffffff) == art.png(art.CARD_ICON, art.CARD_ICON, art.compose(
+        (0, 0, art.CARD_ICON, art.CARD_ICON), [(art.line_icon(ds, art.CARD_ICON), lambda x, y: (0xffffff, 1))]))
+    xs = [x for p in art.line_icon(('M0 0h24',), 12, 3) for x, _ in p]  # half size, 3 px in, its round ends past
+    assert (min(xs), max(xs)) == pytest.approx((3 - art.CARD_STROKE / 4, 15 + art.CARD_STROKE / 4))
