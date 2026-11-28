@@ -7,13 +7,15 @@ A desktop music manager and player for a Shanling Q2 running the Tether firmware
 - **On the Q2:** switch albums, playlists and podcasts on or off for the Q2; a sync shows its plan, then copies the
   original files over Wi-Fi (or USB for big loads) and removes what you switched off.
 - **Podcasts:** subscribe to feeds, with per-show rules for what goes to the Q2 and what leaves once played.
-- **Player:** plays the library on the desktop (not built yet: `core/src/player.rs` has the intended API).
+- **Player:** plays the library and downloaded episodes on the desktop: FLAC, ALAC, AAC, MP3, Vorbis, Opus, WAV and
+  AIFF, gapless within an album, on the output device of your choice; plays count the same as plays on the Q2.
 
 ## Layout
 
 - `core/` (`tether-core`): the Rust core, no UI code. `device` (the Q2 link: discovery, pairing, signed calls,
   resumable uploads), `library` (folders, scanning, SQLite, selections, M3U), `podcasts` (feeds, downloads, rules),
-  `sync` (card paths, planner, Wi-Fi and USB targets, executor, journal import), `player` (stub).
+  `sync` (card paths, planner, Wi-Fi and USB targets, executor, journal import), `player` (symphonia decoding,
+  queue, resampling, cpal output on its own thread).
 - `fake-q2/`: a fake Q2 written from `docs/protocol.md` alone, over a folder as its card. The core's integration
   tests run against it; run it standalone to work on the app without a device.
 - `app/`: the Tauri 2 app: `app/src-tauri` (Rust shell around `core`) and `app/ui` (Vite + Svelte 5 + TypeScript).
@@ -28,7 +30,10 @@ Needs Rust 1.92+ and Node 20+.
 cd app && npm install && npm run tauri dev
 ```
 
-Tests: `cargo test --workspace` (they start fake Q2s and local feed servers on 127.0.0.1).
+Tests: `cargo test --workspace` (they start fake Q2s and local feed servers on 127.0.0.1; the player's run on a null
+output, so no sound card is needed). On Linux, cpal needs the ALSA headers (`libasound2-dev`).
+
+Try the player on this computer's output: `cargo run -p tether-core --example play -- [--from S] [--secs N] <file>...`.
 
 ## Without a Q2
 
