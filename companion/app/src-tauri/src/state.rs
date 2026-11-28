@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tether_core::db::Db;
 use tether_core::device::{DeviceClient, DeviceStore, PendingPairing, Status, discover};
 use tether_core::library::Library;
+use tether_core::player::{Player, PlayerState};
 use tether_core::podcasts::Podcasts;
 use tether_core::sync::{self, Context, PlanOptions, SyncEvent, SyncOptions, SyncReport, WifiTarget};
 use tether_core::{Error, Result};
@@ -48,15 +49,21 @@ pub struct AppState {
     pub syncs: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Devices that answered on the last look (id → status).
     pub online: Mutex<HashMap<String, Status>>,
+    /// The desktop player.
+    pub player: Player,
 }
 
 impl AppState {
-    pub fn open(data_dir: PathBuf) -> Result<AppState> {
+    /// `on_player_state` gets the player's state on every change and four times a second while playing.
+    pub fn open(data_dir: PathBuf, on_player_state: impl Fn(&PlayerState) + Send + 'static) -> Result<AppState> {
         std::fs::create_dir_all(&data_dir)?;
         let db = Arc::new(Db::open(data_dir.join("library.sqlite"))?);
+        let lib = Library::new(db.clone(), data_dir.join("art"));
+        let pods = Podcasts::new(db.clone(), data_dir.join("podcasts"));
         Ok(AppState {
-            lib: Library::new(db.clone(), data_dir.join("art")),
-            pods: Podcasts::new(db.clone(), data_dir.join("podcasts")),
+            player: Player::new(lib.clone(), pods.clone(), on_player_state),
+            lib,
+            pods,
             store: Arc::new(DeviceStore::open(data_dir.join("devices.json"))?),
             scratch: data_dir.join("scratch"),
             db,

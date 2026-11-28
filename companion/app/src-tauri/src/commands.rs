@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tether_core::device::{self, Found, Hello, PairedDevice, Status};
 use tether_core::library::{Album, Artist, Folder, Item, Playlist, ScanProgress, ScanReport, Track, TrackFilter};
+use tether_core::player::{OutputDevice, Playable, PlayerState, QueueView, Repeat};
 use tether_core::podcasts::{Episode, Housekeeping, Rules, Show};
 use tether_core::sync::{
     self, Context, ItemKind, LogEntry, Plan, PlanOptions, SyncEvent, SyncOptions, SyncReport, UsbCard, UsbTarget,
@@ -508,4 +509,113 @@ pub async fn devices_sync(
 #[tauri::command(rename_all = "snake_case")]
 pub fn devices_sync_cancel(st: S<'_>, device_id: String) -> bool {
     st.cancel_sync(&device_id)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Player
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_state(st: S<'_>) -> PlayerState {
+    st.player.state()
+}
+
+/// Plays an album in track order from its `start`th track (default: the first, or a random one when shuffling).
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_play_album(st: S<'_>, album_id: i64, start: Option<usize>) -> Result<()> {
+    st.player.play_album(album_id, start)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_play_playlist(st: S<'_>, playlist_id: i64, start: Option<usize>) -> Result<()> {
+    st.player.play_playlist(playlist_id, start)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_play_tracks(st: S<'_>, track_ids: Vec<i64>, start: Option<usize>) -> Result<()> {
+    if track_ids.is_empty() {
+        return Err(Error::Invalid("nothing to play".into()));
+    }
+    st.player.play_tracks(&track_ids, start)
+}
+
+/// Plays a downloaded episode, from where it was left.
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_play_episode(st: S<'_>, episode_id: i64) -> Result<()> {
+    let e = st.pods.episode(episode_id)?;
+    if e.local_path.is_none() {
+        return Err(Error::Invalid(format!("“{}” isn't downloaded yet", e.title)));
+    }
+    st.player.play(vec![Playable::Episode(episode_id)], None)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_toggle(st: S<'_>) -> Result<()> {
+    st.player.toggle()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_pause(st: S<'_>) -> Result<()> {
+    st.player.pause()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_resume(st: S<'_>) -> Result<()> {
+    st.player.resume()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_stop(st: S<'_>) -> Result<()> {
+    st.player.stop()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_next(st: S<'_>) -> Result<()> {
+    st.player.next()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_previous(st: S<'_>) -> Result<()> {
+    st.player.previous()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_seek(st: S<'_>, seconds: f64) -> Result<()> {
+    st.player.seek(seconds)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_set_volume(st: S<'_>, level: f32) -> Result<()> {
+    st.player.set_volume(level)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_set_shuffle(st: S<'_>, on: bool) -> Result<()> {
+    st.player.set_shuffle(on)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_set_repeat(st: S<'_>, mode: Repeat) -> Result<()> {
+    st.player.set_repeat(mode)
+}
+
+/// Plays the queue entry at `index` (in the order `player_queue` lists).
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_jump(st: S<'_>, index: usize) -> Result<()> {
+    st.player.jump(index)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_queue(st: S<'_>) -> Result<QueueView> {
+    st.player.queue()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn player_devices(st: S<'_>) -> Result<Vec<OutputDevice>> {
+    st.player.devices()
+}
+
+/// `device_id` from `player_devices`; `null` follows the system default.
+#[tauri::command(rename_all = "snake_case")]
+pub fn player_set_device(st: S<'_>, device_id: Option<String>) -> Result<()> {
+    st.player.set_device(device_id)
 }

@@ -1,10 +1,11 @@
 //! The Tauri shell: opens the core in the app data folder, exposes it to the web UI as commands and events
-//! (`docs/app-api.md`), and runs the background loop that watches paired Q2s.
+//! (`docs/app-api.md`), runs the desktop player (emitting `player:state`), and runs the background loop that watches
+//! paired Q2s.
 
 mod commands;
 mod state;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -14,7 +15,10 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
-            let st = state::AppState::open(dir.clone())?;
+            let handle = app.handle().clone();
+            let st = state::AppState::open(dir.clone(), move |s| {
+                let _ = handle.emit("player:state", s);
+            })?;
             // Cover art: the cache, and folder art next to the music.
             let scope = app.asset_protocol_scope();
             scope.allow_directory(dir.join("art"), true)?;
@@ -67,6 +71,25 @@ pub fn run() {
             commands::devices_plan,
             commands::devices_sync,
             commands::devices_sync_cancel,
+            commands::player_state,
+            commands::player_play_album,
+            commands::player_play_playlist,
+            commands::player_play_tracks,
+            commands::player_play_episode,
+            commands::player_toggle,
+            commands::player_pause,
+            commands::player_resume,
+            commands::player_stop,
+            commands::player_next,
+            commands::player_previous,
+            commands::player_seek,
+            commands::player_set_volume,
+            commands::player_set_shuffle,
+            commands::player_set_repeat,
+            commands::player_jump,
+            commands::player_queue,
+            commands::player_devices,
+            commands::player_set_device,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tether Companion");

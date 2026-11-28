@@ -83,6 +83,36 @@ paired Q2.
 | `devices_sync` | `target: TargetRef, options?: SyncOptions` | `SyncReport`; emits `sync:progress`. Without `options` removes happen unless `ask_before_removing` |
 | `devices_sync_cancel` | `device_id` | `boolean` (false: no sync running) |
 
+### Player
+
+The desktop player plays library tracks and downloaded episodes on this computer. Commands return at once; what
+happens shows in `player:state`. Queue positions (`PlayerState.index`, `player_jump`'s `index`) are places in the
+play order, the order `player_queue` lists (shuffled when shuffling); `start` of the `play_*` commands is an index
+into the album, playlist or `track_ids` as given.
+
+| Command | Args | Returns |
+|---|---|---|
+| `player_state` | | `PlayerState` (the latest, e.g. when a window opens) |
+| `player_play_album` | `album_id, start?` | `null`; plays the album in track order from its `start`th track (default the first, a random one when shuffling) |
+| `player_play_playlist` | `playlist_id, start?` | `null` |
+| `player_play_tracks` | `track_ids: number[], start?` | `null` |
+| `player_play_episode` | `episode_id` | `null`; a downloaded episode, from where it was left |
+| `player_toggle` | | `null`; plays or pauses (stopped: plays the current entry) |
+| `player_pause` / `player_resume` / `player_stop` | | `null` |
+| `player_next` | | `null`; after the last entry: the first with repeat on, else stops |
+| `player_previous` | | `null`; restarts the entry after 3 s, else the previous one (the last with repeat on) |
+| `player_seek` | `seconds` | `null` |
+| `player_set_volume` | `level` (0–1) | `null` (remembered) |
+| `player_set_shuffle` | `on: boolean` | `null` (remembered; the current entry moves to the front) |
+| `player_set_repeat` | `mode: Repeat` | `null` (remembered) |
+| `player_jump` | `index` | `null`; plays that queue entry |
+| `player_queue` | | `QueueView` (refetch when `queue_version` changes) |
+| `player_devices` | | `OutputDevice[]` |
+| `player_set_device` | `device_id: string \| null` | `null` (remembered; `null` follows the system default) |
+
+Plays count where the Q2's do: a track counts once half of it (at most four minutes) has played, raising
+`play_count` and `last_played`; an episode is marked played at its end and keeps its position when stopped.
+
 A typical device page: `devices_list` → `devices_status(id)` → `devices_plan({via: "wifi", device_id})` shows the
 plan → the user confirms → `devices_sync({target, options: {apply_removes: true}})`.
 
@@ -94,6 +124,7 @@ plan → the user confirms → `devices_sync({target, options: {apply_removes: t
 | `podcasts:download` | `{episode_id: number, done: number, total: number \| null}` | during `podcasts_download` |
 | `sync:progress` | `SyncProgress` | during any sync (also automatic ones) |
 | `devices:status` | `{device_id: string, online: boolean, status: Status \| null}` | the background check, once a minute per paired Q2 |
+| `player:state` | `PlayerState` | on every change, and four times a second while playing |
 
 The background loop also syncs a paired Q2 that answers while charging when `sync_while_charging` is on (removes
 held back when `ask_before_removing`), and refreshes podcasts every `podcast_refresh_hours`.
@@ -237,6 +268,42 @@ type SyncEvent =
   | { type: "failed"; path: string; error: string }
   | { type: "committing" }
   | { type: "done"; report: SyncReport };
+```
+
+```ts
+// ---- Player
+type Playable = { kind: "track" | "episode"; id: number };
+type Repeat = "off" | "all" | "one";   // one: the entry repeats by itself; next/previous still move
+type QueueEntry = {
+  item: Playable; title: string;
+  artist: string;               // the show for an episode
+  album: string | null;
+  art: string | null;           // file path (tracks), use convertFileSrc
+  duration: number | null;      // seconds, from the library
+  format: string;               // file extension: "flac", "m4a", ...
+};
+type NowPlaying = QueueEntry & {
+  sample_rate: number | null;   // the file's, as decoded (null until it plays)
+  channels: number | null;
+};
+type QueueView = { entries: QueueEntry[]; index: number | null };   // play order
+type OutputDevice = { id: string; name: string; default: boolean };  // id: stable, "host:device"
+type OutputInfo = { device: string; rate: number; channels: number }; // the open stream (files at other rates
+                                                                      // are resampled to `rate`)
+type PlayerState = {
+  status: "stopped" | "playing" | "paused";
+  index: number | null;         // the current entry in the queue (play order)
+  now: NowPlaying | null;
+  position: number;             // seconds into the current entry
+  duration: number | null;
+  volume: number;               // 0–1
+  shuffle: boolean; repeat: Repeat;
+  queue_len: number;
+  queue_version: number;        // changes with the queue or its order
+  device: string | null;        // the chosen output; null follows the system default
+  output: OutputInfo | null;
+  error: string | null;         // the last problem (a file that won't play, a lost device) until the next play
+};
 ```
 
 ## Developing without a Q2
