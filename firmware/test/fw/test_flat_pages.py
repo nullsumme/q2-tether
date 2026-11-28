@@ -128,8 +128,8 @@ def test_a_flat_quick_label_wraps_at_the_last_space_that_fits(fw, world, text, l
     label = world.add(win, 'label_wifi', 'label', text=text)
     canvas = Canvas(fw)
     x, y = 100, 200  # its first line's box
-    draw = fw.fn('quick_settings__quick_label_flat', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)
-    draw(canvas.p, label, x, y)
+    draw = fw.fn('quick_settings__quick_label_flat', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    draw(canvas.p, label, x, y, 86)  # QS_FLAT_W, the four-button page's
     assert [t for t, *_ in canvas.texts] == lines
     boxes = [r for _, r, *_ in canvas.texts]
     box = world.at(label)
@@ -139,7 +139,7 @@ def test_a_flat_quick_label_wraps_at_the_last_space_that_fits(fw, world, text, l
     assert {c for _, _, c, _ in canvas.texts} == {rgba(0x6e6e73)}  # the light half's quiet ink, final
     assert world[label].props['style:normal:text_color'] == 0  # its own ink clear
     sets = len(fw.calls('widget_set_prop_int'))
-    draw(canvas.p, label, x, y)
+    draw(canvas.p, label, x, y, 86)
     assert len(fw.calls('widget_set_prop_int')) == sets  # the box once
 
 
@@ -147,7 +147,7 @@ def test_an_empty_flat_quick_label_draws_nothing(fw, world):
     theme(fw, MODERN)
     label = world.add(world.window('statusbar_dialog', 'dialog'), 'label_wifi', 'label', text='')
     canvas = Canvas(fw)
-    fw.fn('quick_settings__quick_label_flat', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(canvas.p, label, 100, 200)
+    fw.fn('quick_settings__quick_label_flat', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int)(canvas.p, label, 100, 200, 86)
     assert canvas.texts == [] and fw.calls('widget_move_resize') == []
 
 

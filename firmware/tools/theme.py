@@ -163,7 +163,8 @@ SCHEMA = {k.path: k for k in (
     key('playing.count.format', 'np_format', 'bool'),
     key('dialog.toast.y', 'toast_y', 'int', 280),  # the toast's box top; 0: 138, mid-screen
     key('dialog.toast.px', 'toast_px', 'int', 40),  # its text's px; 0: 22
-    key('dialog.hold.sheet', 'hold_sheet', 'bool'),  # the flat hold menu a sheet from the bottom (queue_menu.c hold_open)  # the count carries the file's type and the rate (np_bar.c np_format)
+    key('dialog.hold.sheet', 'hold_sheet', 'bool'),  # the flat hold menu a sheet from the bottom (queue_menu.c hold_open)
+    key('pages.quick.tiles', 'qs_tiles', 'bool'),  # the flat Quick Settings' Wi-Fi and Bluetooth as tiles (quick_settings.c qs_spot)  # the count carries the file's type and the rate (np_bar.c np_format)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
