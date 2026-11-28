@@ -181,6 +181,19 @@ void home_pane_read(int *services, int *games, int *free_tenths) {
                        : 0;
 }
 
+/* A card theme's Podcasts pane (coverflow.c card_info), read as home_pane_read is: the Podcasts
+ * folder's shows, the folders in it; -1 when the card has no Podcasts folder. */
+int home_podcast_shows(void) {
+    char root[sizeof st.media_root];
+    if (!media_find(PODCASTS, root)) return -1;
+    void *dir = opendir(root);
+    int n = 0;
+    for (struct dirent *e; dir && (e = readdir(dir));)
+        n += (e->d_type == 4 || !e->d_type) && e->d_name[0] != '.';
+    if (dir) closedir(dir);
+    return n;
+}
+
 /* A Streaming row tagged as service i (svc), hidden when STREAMHIDE holds it. */
 static void svc_row(widget_t *row, int i, char *hide) {
     prop(row, SVC_PROP, i + 1);

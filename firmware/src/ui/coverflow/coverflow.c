@@ -4301,6 +4301,17 @@ static struct {
     int clip[4]; /* the canvas clip while the art paints, restored after */
     int clipped;
     int playing; /* Now Playing's row shown, as last laid out (queue_loaded) */
+    /* A card theme's pane (home_card): the four newest albums' Cover Flow keys, newest first, 0
+     * none (count_worker reads them into got_newest, got_new 1 once it has), which have their
+     * cover file (bit i); shows: the Podcasts folder's, -1 no folder; its two pictures, CARD_W
+     * square (Now Playing's cover, the Library's covers), and what each holds; now_ground: the
+     * cover's colour, 0 none; bar: Now Playing's progress as last painted, px; card_url: the
+     * playing song's cover, "" none */
+    unsigned newest[4], got_newest[4], have;
+    int got_new, shows, bar;
+    void *card_now, *card_lib;
+    unsigned now_key, lib_key, now_ground;
+    char card_url[520];
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_lib_on(void), row_preview_on(void),
@@ -4309,6 +4320,9 @@ extern void library_rows(widget_t *list), stream_rows(widget_t *list);
 extern void home_pane_read(int *services, int *games, int *free_tenths);
 extern int library_count(const char *sql), msg_counting(void);
 extern const char *ipod_home_shortcut(void);
+extern int shortcut(void), home_podcast_shows(void),
+    era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
+extern void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
 /* Split's menu width; the art fills the rest. */
 
 /* player_parsecover_thd writes the playing track's cover and then sets g_playcover_type, as Now
@@ -4380,14 +4394,17 @@ enum {
     PANE_ROCKBOX,
     PANE_STREAM,
     PANE_SETTINGS,
-    PANE_SERVICE /* Streaming's list: home.row's icon and name */
+    PANE_SERVICE, /* Streaming's list: home.row's icon and name */
+    PANE_SHORTCUT /* a card theme's Shortcut row (home_card): what the Shortcut opens */
 };
 static const char *const pane_icons[] = { "classic_light_note",        "classic_light_note",
                                           "classic_light_icon_note",   "classic_light_icon_stack",
                                           "classic_light_icon_folder", "classic_light_icon_game",
                                           "classic_light_icon_game",   "classic_light_icon_wave",
                                           "classic_light_icon_gear" };
-static int pane_covers(void) { return home.kind <= PANE_LIBRARY && !home.pane; }
+static int pane_covers(void) {
+    return home.kind <= PANE_LIBRARY && !home.pane && !theme()->pane_card;
+}
 /* A row's image: the theme's, or in the flat look the flat family's (tools/art.py flat_pane_*), the
  * ink's (_l) on the light half's pane; a flat pane that doesn't follow the rows shows the note. */
 static const char *pane_art(unsigned kind, char *to, unsigned size) {
@@ -4867,6 +4884,276 @@ static void pane_service(canvas_t *canvas, int x, int y) {
         draw_centred(canvas, s, n, box, (unsigned)px, RGBA(ipod_light() ? 0u : 0xffffffu));
 }
 
+/* A card theme's pane (theme pane_card, Tether's Home): a card inset in the panel, CARD_R corners,
+ * in the half's pane colour, showing what the selected row holds. Now Playing: the cover across
+ * its top on the cover's colour, the title, artist and progress under it; the Library: the four
+ * newest albums' Cover Flow covers two by two and the counts; the other rows an icon on a tile,
+ * the row's name and a line under it. Final colours. */
+#define CARD_TOP 6 /* the card's top in the panel */
+#define CARD_END 8 /* its right and bottom margins */
+#define CARD_R 14  /* its corners */
+#define CARD_W (HOME_PW - CARD_END)
+#define CARD_TILE ((CARD_W - 1) / 2) /* a Library cover: two across, a pixel apart */
+#define CARD_PAD 12                  /* the text's left, right and bottom margins */
+#define CARD_BOX 60                  /* another row's tile, from CARD_BOX_Y, CARD_BOX_R corners */
+#define CARD_BOX_R 17
+#define CARD_BOX_Y 70
+#define CARD_ICON 30 /* its icon (tools/art.py CARD_ICONS) */
+/* [0] dark, [1] light: the text, the second lines, the tile, a missing cover */
+static const unsigned card_t1[2] = { 0xf5f5f7, 0x1c1c1e }, card_t2[2] = { 0xa1a1a6, 0x6e6e73 },
+                      card_s3[2] = { 0x36363b, 0xdcdce1 }, card_none[2] = { 0x1d1d20, 0xe3e3e8 };
+
+/* The cover at url, its middle square, box filtered into d (pitch texels a row), side texels
+ * square; its colour (cover_ground) into *ground when asked. 0 when it doesn't load. Decoded once,
+ * and let go after: the frame keeps it. */
+static int card_cover(unsigned *d, int pitch, const char *url, int side, unsigned *ground) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned bitmap[64]; /* bitmap_t: w @0, h @4, format @14 */
+    if (!url || !*url || widget_load_image(home.art, url, bitmap)) return 0;
+    unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+    const unsigned char *data =
+        format < 4 && w && h && w <= 8192 && h <= 8192 ? bitmap_lock_buffer_for_read(bitmap) : 0;
+    if (data) {
+        unsigned s = w < h ? w : h, stride = bitmap_get_line_length(bitmap);
+        box_filter(data + (h - s) / 2 * stride + (w - s) / 2 * 4, stride, at[format], s, s, d,
+                   pitch, side, side, 0);
+        if (ground) *ground = cover_ground(data, at[format], w, h, stride);
+        bitmap_unlock_buffer(bitmap);
+    }
+    widget_unload_image(home.art, bitmap);
+    return data != 0;
+}
+
+/* side x n texels of d (pitch a row) in rgb */
+static void card_fill(unsigned *d, int pitch, int side, int n, unsigned rgb) {
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < side; ++x) d[y * pitch + x] = RGBA(rgb);
+}
+
+/* The picture's top corners rounded as the card's, onto the panel's ground: each corner texel
+ * toward ground by the share of it outside the arc, sampled 4 x 4. */
+static void card_corners(unsigned *d, int pitch, unsigned ground) {
+    for (int y = 0; y < CARD_R; ++y)
+        for (int x = 0; x < CARD_R; ++x) {
+            unsigned in = 0;
+            for (int j = 0; j < 4; ++j)
+                for (int i = 0; i < 4; ++i) {
+                    float dx = CARD_R - x - (i + .5f) / 4, dy = CARD_R - y - (j + .5f) / 4;
+                    in += dx * dx + dy * dy <= CARD_R * CARD_R;
+                }
+            unsigned *l = d + y * pitch + x, *r = d + y * pitch + CARD_W - 1 - x;
+            *l = lerp(RGBA(ground), *l, in * 16), *r = lerp(RGBA(ground), *r, in * 16);
+        }
+}
+
+/* frame (made CARD_W square once) drawn again when key changes: 1 while it holds a picture */
+static int card_frame(void **frame, unsigned *at, unsigned key, unsigned **d, int *pitch) {
+    if (!*frame) *frame = opaque_frame(CARD_W, CARD_W, 1);
+    if (!*frame || key == *at) return *frame != 0;
+    *d = (unsigned *)bitmap_lock_buffer_for_write(*frame);
+    *pitch = *d ? (int)(bitmap_get_line_length(*frame) / 4) : 0;
+    if (*d) *at = key;
+    return *d != 0;
+}
+
+/* Now Playing's picture: the cover, or a missing cover's tile; now_ground the cover's colour */
+static void card_now_frame(unsigned ground, int light) {
+    unsigned *d = 0, g = 0;
+    int pitch = 0;
+    if (!card_frame(&home.card_now, &home.now_key, home.key ^ (unsigned)light, &d, &pitch) || !d)
+        return;
+    home.now_ground = card_cover(d, pitch, home.card_url, CARD_W, &g) ? g | 0xff000000u : 0;
+    if (!home.now_ground) card_fill(d, pitch, CARD_W, CARD_W, card_none[light]);
+    card_corners(d, pitch, ground);
+    bitmap_unlock_buffer(home.card_now);
+}
+
+/* The Library's picture: the newest albums' covers, two by two, the ground between them */
+static void card_lib_frame(unsigned ground, int light) {
+    unsigned *d = 0,
+             key = hash_bytes(FNV_SEED, (const unsigned char *)home.newest, sizeof home.newest) ^
+                   home.have << 1 ^ (unsigned)light;
+    int pitch = 0;
+    if (!card_frame(&home.card_lib, &home.lib_key, key, &d, &pitch) || !d) return;
+    card_fill(d, pitch, CARD_W, CARD_W, ground);
+    for (int i = 0; i < 4; ++i) {
+        unsigned *at = d + i / 2 * (CARD_TILE + 1) * pitch + i % 2 * (CARD_W - CARD_TILE);
+        char url[600] = "file://";
+        art_path(url + 7, home.newest[i], "");
+        if (!(home.have >> i & 1) || !card_cover(at, pitch, url, CARD_TILE, 0))
+            card_fill(at, pitch, CARD_TILE, CARD_TILE, card_none[light]);
+    }
+    card_corners(d, pitch, ground);
+    bitmap_unlock_buffer(home.card_lib);
+}
+
+/* text (UTF-8) in face at px in rgb, its line box x, y, w, h: from its left, or centred; cut with
+ * an ellipsis to fit w */
+static void card_text(canvas_t *canvas, const char *face, const char *text, const int *box,
+                      unsigned px, unsigned rgb, int centred) {
+    unsigned s[96], n = wide_text(s, sizeof s / sizeof *s, text ? text : "");
+    if (!n) return;
+    canvas_set_font(canvas, face, px);
+    while (n > 1 && canvas_measure_text(canvas, s, n) > box[2]) s[--n - 1] = 0x2026;
+    s[n] = 0;
+    int w = (int)(canvas_measure_text(canvas, s, n) + 1.5f);
+    int r[4] = { centred ? box[0] + (box[2] - w) / 2 : box[0], box[1], w, box[3] }; /* rect_t */
+    final_text(canvas, face, s, r, px, 0xff000000u | rgb);
+}
+
+/* Lines up from the card's foot at CARD_PAD: a title 15 px bold, then 13 px lines in t2 (an
+ * empty one left out), a 3 px gap before each; bar more px under them (Now Playing's progress). */
+static void card_lines(canvas_t *canvas, const rect_t *card, const char *const *lines, int n,
+                       int bar, int light) {
+    int h = 18, y;
+    for (int i = 1; i < n; ++i) h += lines[i] && *lines[i] ? 19 : 0;
+    y = card->y + card->h - CARD_PAD - bar - h;
+    int box[4] = { card->x + CARD_PAD, y, card->w - 2 * CARD_PAD, 18 };
+    card_text(canvas, "bold", lines[0], box, 15, card_t1[light], 0);
+    for (int i = 1; i < n; ++i)
+        if (lines[i] && *lines[i]) {
+            box[1] += box[3] + 3, box[3] = 16;
+            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2[light], 0);
+        }
+}
+
+/* "1 album" or "12 albums" into t, "" for 0 (unknown) */
+static const char *card_count(char *t, unsigned size, int n, const char *one, const char *many) {
+    *t = 0;
+    if (n > 0) tk_snprintf(t, size, n == 1 ? one : many, (unsigned)n);
+    return t;
+}
+
+/* A card icon (tools/art.py CARD_ICONS) in the half's ink, centred on cx, cy */
+static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int light) {
+    unsigned bitmap[64]; /* bitmap_t */
+    char art[40];
+    tk_snprintf(art, sizeof art, FLAT_ART "card_%s%s", icon, light ? "_l" : "");
+    if (widget_load_image(home.art, art, bitmap)) return;
+    int src[4] = { 0, 0, (int)bitmap[0], (int)bitmap[1] },
+        dst[4] = { cx - src[2] / 2, cy - src[3] / 2, src[2], src[3] };
+    canvas_draw_image(canvas, bitmap, src, dst);
+}
+
+/* Now Playing's progress, px of CARD_W - 2 x CARD_PAD */
+static int card_bar(void) {
+    int sec = 0, total = 0;
+    mclGetPlayTime(&sec, &total);
+    return total > 0 && sec > 0 ? (sec < total ? sec : total) * (CARD_W - 2 * CARD_PAD) / total : 0;
+}
+
+static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
+    unsigned at, n;
+    void *r = queue_now(&at, &n);
+    const char *title = now_tag(r, REC_TITLE), *artist = now_tag(r, REC_ARTIST);
+    card_now_frame(ground, light);
+    if (home.now_ground) round_fill(canvas, card, home.now_ground & 0xffffff, CARD_R);
+    int src[4] = { 0, 0, CARD_W, CARD_W }, dst[4] = { card->x, card->y, CARD_W, CARD_W };
+    if (home.card_now && home.now_key == (home.key ^ (unsigned)light))
+        canvas_draw_image(canvas, home.card_now, src, dst);
+    if (!home.now_ground) /* no cover: the note on a missing cover's tile */
+        card_icon(canvas, "songs", card->x + CARD_W / 2, card->y + CARD_W / 2, light);
+    const char *lines[2] = { title && tk_strcmp(title, "(null)") ? title : "",
+                             artist && tk_strcmp(artist, "(null)") ? artist : "" };
+    card_lines(canvas, card, lines, 2, 13, light);
+    int y = card->y + card->h - CARD_PAD - 3, w = card->w - 2 * CARD_PAD, x = card->x + CARD_PAD;
+    home.bar = card_bar();
+    stock_canvas_set_fill_color(canvas, (RGBA(card_t1[light]) & 0xffffffu) | 0x33000000u);
+    canvas_fill_rect(canvas, x, y, w, 3);
+    stock_canvas_set_fill_color(canvas, RGBA(card_t1[light]));
+    if (home.bar) canvas_fill_rect(canvas, x, y, home.bar, 3);
+}
+
+static void card_lib(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
+    char albums[48], songs[48];
+    card_lib_frame(ground, light);
+    int src[4] = { 0, 0, CARD_W, CARD_W }, dst[4] = { card->x, card->y, CARD_W, CARD_W };
+    if (home.card_lib) canvas_draw_image(canvas, home.card_lib, src, dst);
+    const char *lines[2] = {
+        *card_count(albums, sizeof albums, home.albums, tr("%u album"), tr("%u albums"))
+            ? albums
+            : tr("Library"),
+        card_count(songs, sizeof songs, home.songs, tr("%u song"), tr("%u songs"))
+    };
+    card_lines(canvas, card, lines, 2, 0, light);
+}
+
+/* Another row's icon (tools/art.py CARD_ICONS), name and line, into *icon, name and line */
+static const char *card_info(int kind, const char **icon, char *line, unsigned size) {
+    /* the Shortcut's values' icons, by its stored value (theme_engine.c shortcut_names) */
+    static const char *const shortcuts[] = { "apps",     "artist",  "albums", "heart",
+                                             "heart",    "shuffle", "games",  "playlist",
+                                             "podcasts", "book",    "apps",   "apps" };
+    *line = 0;
+    switch (kind) {
+    case PANE_COVERFLOW:
+        *icon = "coverflow";
+        card_count(line, size, home.albums, tr("%u album, cover by cover"),
+                   tr("%u albums, cover by cover"));
+        return tr("Cover Flow");
+    case PANE_STREAM:
+        *icon = "stream";
+        card_count(line, size, home.services, tr("%u service"), tr("%u services"));
+        return tr("Streaming");
+    case PANE_SETTINGS:
+        *icon = "gear";
+        tk_snprintf(line, size, "%s", tr("Sound, display, Wi-Fi"));
+        return tr("Settings");
+    case PANE_FOLDER:
+        *icon = "folder";
+        tk_snprintf(line, size, "%s", tr("Every file on the card"));
+        return tr("Folder");
+    case PANE_SHUFFLE:
+        *icon = "shuffle";
+        card_count(line, size, home.songs, tr("%u song"), tr("%u songs"));
+        return tr("Shuffle");
+    default:
+        break;
+    }
+    int s = shortcut_is_app() ? SHORTCUT_APP : shortcut();
+    *icon = shortcuts[(unsigned)s < sizeof shortcuts / sizeof *shortcuts ? s : 0];
+    if (s == 8 && home.shows < 0) /* Podcasts */
+        tk_snprintf(line, size, "%s", tr("No Podcasts folder"));
+    else if (s == 8)
+        card_count(line, size, home.shows, tr("%u show"), tr("%u shows"));
+    else if (s == 6) /* Games */
+        card_count(line, size, home.games, tr("%u game"), tr("%u games"));
+    else if (s == 5) /* Shuffle */
+        card_count(line, size, home.songs, tr("%u song"), tr("%u songs"));
+    else if (s == 2) /* Albums */
+        card_count(line, size, home.albums, tr("%u album"), tr("%u albums"));
+    return tr(ipod_home_shortcut());
+}
+
+static void card_other(canvas_t *canvas, const rect_t *card, int light) {
+    char line[80];
+    const char *icon = "apps", *name = card_info(home.kind, &icon, line, sizeof line);
+    rect_t tile = { card->x + (card->w - CARD_BOX) / 2, card->y + CARD_BOX_Y, CARD_BOX, CARD_BOX };
+    round_fill(canvas, &tile, card_s3[light], CARD_BOX_R);
+    card_icon(canvas, icon, tile.x + CARD_BOX / 2, tile.y + CARD_BOX / 2, light);
+    int box[4] = { card->x + CARD_PAD, tile.y + CARD_BOX + 14, card->w - 2 * CARD_PAD, 18 };
+    card_text(canvas, "bold", name, box, 15, card_t1[light], 1);
+    box[1] += 18 + 3, box[3] = 16;
+    card_text(canvas, (const char *)0, line, box, 13, card_t2[light], 1);
+}
+
+static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
+    int light = ipod_light();
+    unsigned ground = flat_page();
+    rect_t card = { x, y + CARD_TOP, w - CARD_END, h - CARD_TOP - CARD_END };
+    stock_canvas_set_fill_color(canvas, RGBA(ground));
+    canvas_fill_rect(canvas, x, y, w, h);
+    round_fill(canvas, &card, theme()->home_pane[light].rgb[0], CARD_R);
+    if (home.kind == PANE_NOW)
+        card_now(canvas, &card, ground, light);
+    else if (home.kind == PANE_LIBRARY)
+        card_lib(canvas, &card, ground, light);
+    else if (home.kind == PANE_SERVICE)
+        pane_service(canvas, x, y);
+    else
+        card_other(canvas, &card, light);
+}
+
 /* Split's panel in the theme's home_pane, the half's: the stops, its light, a shadow down its left
  * edge, the row's image from the theme (tools/art.py) and its caption. Raw colours, but the
  * caption's: ui_ink flips black to the light half's white paper, and the dark half draws white as
@@ -4875,6 +5162,11 @@ static void pane_service(canvas_t *canvas, int x, int y) {
 void home_pane_paint(canvas_t *canvas, int x, int y, int w, int h) {
     const theme_t *T = theme();
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), bitmap[64]; /* bitmap_t */
+    if (T->pane_card) {
+        home_card(canvas, x, y, w, h);
+        stock_canvas_set_fill_color(canvas, fill);
+        return;
+    }
     paint_stops(canvas, x, y, w, h, &T->home_pane[ipod_light()]);
     /* the light: a band per alpha, as eight bits can tell no finer */
     for (int a = T->pane_light_a, n = a; a > 0; --a) {
@@ -4946,9 +5238,11 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
         /* a set without home_lib: stock's name */
         if (!tk_strcmp(name, "img_stream")) kind = PANE_STREAM;
         if (kind == PANE_ROCKBOX) { /* the Shortcut row: the Games icon, its count only for Games;
-                                     * the Podcasts and Audiobooks folders, Folder's icon */
+                                     * the Podcasts and Audiobooks folders, Folder's icon; a card
+                                     * theme's, what the Shortcut opens */
             const char *s = ipod_home_shortcut();
-            kind = shortcut_is_app()                                          ? PANE_ROCKBOX
+            kind = theme()->pane_card                                         ? PANE_SHORTCUT
+                   : shortcut_is_app()                                        ? PANE_ROCKBOX
                    : !tk_strcmp(s, "Games")                                   ? PANE_GAMES
                    : !tk_strcmp(s, "Shuffle")                                 ? PANE_SHUFFLE
                    : !tk_strcmp(s, "Podcasts") || !tk_strcmp(s, "Audiobooks") ? PANE_FOLDER
@@ -4966,9 +5260,41 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
 #define PANE_COUNT_MS 400  /* once Home has slid back */
 #define PANE_BOOT_MS 1500  /* once boot's first paints are over */
 #define PANE_READ_MS 60000 /* the card's I/O, at most this often */
+/* A card theme's four newest albums (home_card): each album's art track (ALBUM_TRACK, as Cover Flow
+ * lists it) by its newest song, then that track's row for the artist Cover Flow keys its cover by
+ * (album_key). A file two rows share (a CUE image's) answers twice: the key once. */
+#define NEWEST_SQL                                                                                 \
+    "select s.songer,s.album from (select " ALBUM_TRACK " u,max(time_create) t from songtable "    \
+    "where " MUSIC_WHERE " and ifnull(album,'')<>''" ALBUM_GROUP " order by t desc limit 8) n "    \
+    "join songtable s on s.fileurl=n.u order by n.t desc"
+static int newest_row(void *ctx, int n, char **v, char **c) {
+    unsigned key = n == 2 && v[1] ? tags_key(v[0], v[1]) : 0;
+    for (unsigned i = 0; key && i < 4; ++i)
+        if (home.got_newest[i] == key || !home.got_newest[i]) {
+            home.got_newest[i] = key;
+            break;
+        }
+    return 0;
+}
+
+/* Which newest albums have their Cover Flow cover by now (Cover Flow's open makes them): their
+ * picture is drawn again when that changes. */
+static void card_have(void) {
+    unsigned have = 0;
+    char path[512];
+    for (unsigned i = 0; i < 4; ++i)
+        have |= (unsigned)(home.newest[i] && !access(art_path(path, home.newest[i], ""), 0)) << i;
+    if (have != home.have) home.have = have, pane_invalidate();
+}
+
 /* The two counts, a whole library's grouping among them, take seconds on a large one: off the UI
- * thread, and home_counts publishes them. -1: no answer. */
+ * thread, and home_counts publishes them. -1: no answer. A card theme's newest albums too (got_new
+ * 1 once read; home_counts asks only then). */
 static void *count_worker(void *unused) {
+    if (home.got_new) {
+        memset(home.got_newest, 0, sizeof home.got_newest);
+        home.got_new = era_sql(NEWEST_SQL, newest_row, 0) ? 1 : -1;
+    }
     home.got_songs = library_count("select count(*) from songtable where " MUSIC_WHERE);
     /* Coverflow's rows: a row per album, and one for all the songs with no album */
     if (home.got_albums < 0)
@@ -4991,9 +5317,11 @@ static int home_counts(const void *unused) {
         home.counting = 0;
         home.counted = home.got_songs >= 0 && home.got_albums >= 0;
         if (home.counted) home.songs = home.got_songs, home.albums = home.got_albums;
+        if (home.got_new > 0) memcpy(home.newest, home.got_newest, sizeof home.newest);
         pane_invalidate();
     }
     if (home.counting) return 8; /* RET_REPEAT */
+    card_have();
     unsigned gen = library_gen;
     if (library_scanning()) {
         if (home.songs || home.albums) pane_invalidate();
@@ -5008,6 +5336,7 @@ static int home_counts(const void *unused) {
                               ? (int)deque_size(cf.stock)
                               : -1;
         home.counting = 1;
+        home.got_new = theme()->pane_card; /* the worker reads no theme */
         if (!pthread_create(&home.count_thread, 0, count_worker, 0)) return 8;
         home.counting = 0;
     }
@@ -5017,6 +5346,7 @@ static int home_counts(const void *unused) {
     if (!home.pane_read || now - home.pane_read >= PANE_READ_MS) {
         home.pane_read = now | 1;
         home_pane_read(&home.services, &home.games, &home.free_tenths);
+        if (theme()->pane_card) home.shows = home_podcast_shows();
         unsigned bitmap[64]; /* bitmap_t: decoded once, so no row's first show reads it */
         char name[40];
         for (unsigned i = 0; i < sizeof pane_icons / sizeof *pane_icons; ++i)
@@ -5054,6 +5384,9 @@ void coverflow_home_art(widget_t *top) {
                               (const unsigned char *)&album, sizeof(album)) ^
                    now_cover_written(cover);
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
+    /* a card's progress: the pane again, the frame after, once the bar has moved a pixel */
+    if (theme()->pane_card && home.kind == PANE_NOW && card_bar() != home.bar)
+        rearm(&home.pane_timer, pane_after, 0);
     if (key == home.key) return;
     home.key = key;
     home.pane = 0;
@@ -5066,6 +5399,17 @@ void coverflow_home_art(widget_t *top) {
     /* the player writes every track's cover to the same file: drop AWTK's cached bitmap of the
      * last track's, or the new track shows it (Enlarged Art does the same) */
     if (cover) image_manager_unload_bitmap_by_name(image_manager(), cover);
+    if (theme()->pane_card) { /* home_card draws the cover on its card, the whole panel */
+        tk_snprintf(home.card_url, sizeof home.card_url, "%s",
+                    cover                      ? cover
+                    : r && !access(url + 7, 0) ? url
+                                               : "");
+        image_base_set_image(home.art, "");
+        home.pane = 1;
+        widget_move_resize(home.art, HOME_SPLIT_W, 0, HOME_PW, ch);
+        rearm(&home.repaint, home_repaint, 0);
+        return;
+    }
     int pans = cover ? home_tex(cover) : -1;
     if (pans < 0 && r) pans = home_tex(url), src = url;
     if (pans > 0) {
@@ -5169,8 +5513,10 @@ void coverflow_home_layout(void) {
      * cards, as it keeps the Shortcut's (below); Now Playing's card with nothing loaded opens
      * nothing (ringnav_playing). Building the carousel's cards again would take it out. */
     static const char *const rows[] = { "btn_playing", "btn_folder", "btn_rockbox", "btn_stream" };
-    static const unsigned char at[] = { 0, 3, 4, 5 };
-    int shown[] = { home.playing = queue_loaded(), !pod_value(POD_HIDE_FOLDER), ipod_home_shown(),
+    /* a theme's Shortcut after the Library, before Cover Flow */
+    const unsigned char at[] = { 0, 3, T->home_shortcut_up ? 2 : 4, 5 };
+    int shown[] = { home.playing = queue_loaded(),
+                    !pod_value(POD_HIDE_FOLDER) && !T->home_no_folder, ipod_home_shown(),
                     !pod_value(POD_HIDE_STREAM) };
     for (int pass = 0; pass < 2; ++pass)
         for (int i = 0; i < 4; ++i) {

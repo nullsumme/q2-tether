@@ -168,6 +168,9 @@ SCHEMA = {k.path: k for k in (
     key('playing.art.ground', 'np_ground', 'bool'),  # Now Playing's ground the cover's colour (np_bar.c np_ground)
     key('pages.quick.tiles', 'qs_tiles', 'bool'),  # the flat Quick Settings' Wi-Fi and Bluetooth as tiles (quick_settings.c qs_spot)
     key('bar.battery.lead', 'batt_lead', 'bool'),  # Icon + Percent's number before the icon (navigation.c paint_battery)
+    key('home.pane.card', 'pane_card', 'bool'),  # Split's pane a card that previews the selected row (coverflow.c home_card)
+    key('home.shortcut.after_library', 'home_shortcut_up', 'bool'),  # the Shortcut's row after the Library's (coverflow_home_layout)
+    key('home.folder.hidden', 'home_no_folder', 'bool'),  # Folder's row off Home
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),

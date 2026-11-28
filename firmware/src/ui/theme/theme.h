@@ -237,6 +237,9 @@ typedef struct {
     unsigned char batt_lead; /* Icon + Percent: the number before the icon */
     unsigned char np_upnext; /* Now Playing: "Up next" and the next track's title under the album */
     unsigned char np_ground; /* Now Playing's ground in the cover's colour, toned behind its text */
+    unsigned char pane_card; /* Split's pane a card previewing the row (coverflow.c home_card) */
+    unsigned char home_shortcut_up; /* the Shortcut's row right after the Library's */
+    unsigned char home_no_folder;   /* Folder's row off Home */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

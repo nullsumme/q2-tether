@@ -2687,7 +2687,8 @@ THEMES = host.tools_theme.builtins()
 MINIMAL, CLASSIC, MODERN = range(3)
 EVT_CLICK, EVT_WINDOW_FOREGROUND = O['EVT_CLICK'], O['EVT_WINDOW_FOREGROUND']
 PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_ROCKBOX, PANE_STREAM, PANE_SETTINGS, \
-    PANE_SERVICE = range(10)
+    PANE_SERVICE, PANE_SHORTCUT = range(11)
+TETHER = 4
 SPLIT_W, BACK_W = 187, 294
 
 
@@ -3077,6 +3078,23 @@ def test_the_shortcut_row_sits_after_folder_unless_rockbox_is_missing_or_none(fw
     assert [r for r in rows if r != rockbox] == [h.rows[n] for n in h.ROWS if n != 'img_rockbox']  # the others keep their order
     assert ui[rockbox].visible == shown and ui[rockbox].sensitive == shown
     assert ui[ui.named('label_rockbox')].text == label and ui[ui.lookup(h.carousel[0], 'label_rockbox')].text == label
+
+
+@pytest.mark.parametrize('shortcut, shown', (('8', 1), ('11', 0)))
+def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw, shortcut, shown):
+    """home.shortcut.after_library and home.folder.hidden: Podcasts (the Shortcut) second, before Cover Flow; Folder
+    last and taking no taps, whatever Hide Folder says."""
+    themed(fw, TETHER, SHORTCUT=shortcut, HOME='0')
+    ui = Ui(fw)
+    h = Homes(ui, rockbox=True)
+    ui[h.rows['img_folder']].name, ui[h.rows['img_services']].name = 'btn_folder', 'btn_stream'
+    h.open(fw)
+    rockbox, folder = h.rows['img_rockbox'], h.rows['img_folder']
+    order = ['img_playing', 'img_library', 'img_rockbox', 'img_cover_flow', 'img_services', 'img_settings']
+    want = [h.rows[n] for n in order if shown or n != 'img_rockbox'] + [folder] + ([] if shown else [rockbox])
+    assert ui[h.view].kids == want
+    assert not ui[folder].visible and not ui[folder].sensitive and ui[rockbox].visible == shown
+    assert home_row(fw, h.view, rockbox) == PANE_SHORTCUT  # the card shows what the Shortcut opens
 
 
 # Appearance → Hide's Hide Streaming / Hide Folder: the row goes last, as Rockbox's does, and takes no taps; the

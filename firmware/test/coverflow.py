@@ -87,7 +87,7 @@ canvas_draw_image slide_menu_set_spacer window_manager window_manager_get_top_wi
 widget_to_local widget_animator_pause window_manager_get_pointer_pressed image_manager image_manager_unload_bitmap_by_name image_manager_unload_all
 on_home_music_onclick on_home_stream_onclick widget_layout widget_destroy widget_paint canvas_translate widget_set_prop_str
 canvas_offline_create canvas_offline_begin_draw canvas_offline_end_draw canvas_offline_destroy
-sqlite3_open sqlite3_exec sqlite3_close reset_poweroptions_timer getMusicByPlayList getAllPlayList
+sqlite3_open sqlite3_exec sqlite3_close reset_poweroptions_timer getMusicByPlayList getAllPlayList mclGetPlayTime
 """.split() for r, a in [PROTOTYPES[n]]) + r"""
 int stock_canvas_set_fill_color(void *, unsigned);
 void *shim_calloc(size_t, size_t);
@@ -478,6 +478,13 @@ int card_home; /* card_rules.c's: no card theme here */
 void card_rules_home(void *list) {}
 unsigned card_rules_art(const char **cover, unsigned key) { return key; }
 const char *ipod_home_shortcut(void) { return "Rockbox"; }
+/* a card theme's pane (home_card): no theme here takes it */
+void round_fill(canvas_t *c, const rect_t *r, unsigned rgb, int R) {}
+unsigned cover_ground(const unsigned char *d, const unsigned char *o, unsigned ww, unsigned h, unsigned stride) { return 0; }
+int shortcut(void) { return 0; }
+int home_podcast_shows(void) { return -1; }
+int era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx) { return 0; }
+int mclGetPlayTime(int *sec, int *total) { *sec = *total = 0; return 0; }
 int home_shortcut_open(void *x, void *e) { return 0; }
 int widget_move_resize(void *x, int left, int top, int ww, int h) {
     int *r = (int *)W(x)->raw; /* W_X, W_Y, W_W, W_H */

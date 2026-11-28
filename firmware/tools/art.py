@@ -703,7 +703,7 @@ def band_rim():
 
 # A coverage table per radius of the round boxes the painter draws a row at a time (navigation.c paint_round_rows): their
 # corners' pixels take the row's colour at this alpha, so they stay the scheme's.
-CORNERS = (2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 18, 26, 27)
+CORNERS = (2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 26, 27)
 def corner_cover(r):
     """A radius r corner's coverage out of 255, r rows of r pixels, the outermost first."""
     n = 16
@@ -906,6 +906,36 @@ def np_heart(on, rgb):
     """Now Playing's heart: the rating panel's, NP_HEART of its size, in the middle of an NP_BOX square."""
     shape = [[(NP_BOX / 2 + (x - 16) * NP_HEART, NP_BOX / 2 + (y - 14.5) * NP_HEART) for x, y in poly] for poly in path(RATE_HEART)]
     return png(NP_BOX, NP_BOX, compose((0, 0, NP_BOX, NP_BOX), [((shape if on else []) + stroke(shape, 2.4 * NP_HEART), lambda x, y: (rgb, 1))]))
+# A card pane's row icons (coverflow.c home_card, home.pane.card): line drawings on a 24 px box, stroked 1.8 with round
+# ends, drawn CARD_ICON px square in the half's ink; each string's subpaths (one per M) stroked open, or closed with z.
+CARD_ICON, CARD_STROKE, CARD_INK = 30, 1.8, {'': 0xf5f5f7, '_l': 0x1c1c1e}
+CARD_ICONS = {
+    'songs': ('M9 18V5l10-2v13', circle(6.5, 18, 2.5), circle(16.5, 16, 2.5)),
+    'albums': (circle(12, 12, 8.5), circle(12, 12, 2.5), 'M12 5.5a6.5 6.5 0 0 1 6.5 6.5'),
+    'artist': (circle(12, 8, 4), 'M5 20C6 16 9 14 12 14C15 14 18 16 19 20'),
+    'podcasts': (rounded_path(9, 3, 6, 11, 3), 'M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6'),
+    'book': ('M5 18.5V5.5A1.5 1.5 0 0 1 6.5 4H19v13H6.5A1.5 1.5 0 0 0 5 18.5z', 'M5 18.5A1.5 1.5 0 0 0 6.5 20H19'),
+    'playlist': ('M4 6h11M4 11h11M4 16h6M18 8v9', circle(16, 17, 2)),
+    'heart': ('M12 20C12 20 5 15.6 5 10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',),
+    'shuffle': ('M4 7h3c4 0 6 10 10 10h3M4 17h3c1.6 0 2.8-1.6 3.8-3.4M13.2 10.4C14.2 8.6 15.4 7 17 7h3'
+                'M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5',),
+    'folder': ('M3.5 7V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5A1.5 1.5 0 0 0 3.5 6.5z',),
+    'coverflow': (rounded_path(8, 5, 8, 14, 1.5), 'M5 7v10M2.5 8.5v7M19 7v10M21.5 8.5v7'),
+    'stream': (circle(12, 12, 2), 'M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8'),
+    'gear': (circle(12, 12, 3), 'M12 3.5l1.6 2.3 2.7-.6.6 2.7 2.3 1.6-1.4 2.5 1.4 2.5-2.3 1.6-.6 2.7-2.7-.6L12 20.5l-1.6-2.3-2.7.6'
+                                '-.6-2.7-2.3-1.6L6.2 12 4.8 9.5l2.3-1.6.6-2.7 2.7.6z'),
+    'games': (rounded_path(3, 7, 18, 11, 5.5), 'M8 10.5v4M6 12.5h4', circle(15.5, 11.5, .4), circle(17.5, 13.5, .4)),
+    'apps': tuple(rounded_path(x, y, 7, 7, 1.5) for y in (4, 13) for x in (4, 13)),
+}
+def card_icon(name, rgb):
+    """One card icon, a PNG on clear."""
+    k, polys = CARD_ICON / 24, []
+    for d in CARD_ICONS[name]:
+        for sub in re.split(r'(?=M)', d):
+            if sub.strip():
+                shape = [[(x * k, y * k) for x, y in poly] for poly in path(sub)]
+                polys += stroke(shape, CARD_STROKE * k, closed=sub.rstrip()[-1] in 'zZ')
+    return png(CARD_ICON, CARD_ICON, compose((0, 0, CARD_ICON, CARD_ICON), [(polys, lambda x, y: (rgb, 1))]))
 def flat_images():
     """The flat look's images, {name: PNG bytes}, under FLAT_ART."""
     out = {f'drop_{name}{k}': flat_mark(glyph, opacity, rgb) for name, (glyph, opacity) in FLAT_BUTTONS.items() for k, rgb in FLAT_INK.items()}
@@ -968,6 +998,8 @@ def images(t):
         if t['pane_icon_x']:  # a flat pane that follows the rows: each row's icon flat, white or the ink (coverflow.c pane_art)
             out |= {f'{FLAT_ART}pane_icon_{name}{k}': png(*ICON_BOX[2:], icon(d, True, rgb))  # the note's is pane_note
                     for name, d in PANE_ICONS.items() if name != 'note' for k, rgb in FLAT_INK.items()}
+        if t['pane_card']:
+            out |= {f'{FLAT_ART}card_{name}{k}': card_icon(name, rgb) for name in CARD_ICONS for k, rgb in CARD_INK.items()}
     if t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('classic-light'):
         out |= {f'{prefix}_sun_{name}': sun(*a) for name, a in SUNS.items()}
         out |= {f'{prefix}_orb_note': png(116, 116, orb(100, False)), f'{prefix}_orb_usb': png(130, 130, orb(114, True))}

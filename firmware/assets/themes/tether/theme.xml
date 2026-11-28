@@ -28,7 +28,7 @@
   <option setting="accent" key="TETHER_ACCENT" default="tangerine" preset="tangerine"/>
   <option setting="corners" preset="round"/>
   <option setting="home" preset="split"/>
-  <option setting="shortcut"/>
+  <option setting="shortcut" preset="podcasts"/>  <!-- Home's PODCASTS row, after LIBRARY (home.shortcut) -->
   <option setting="battery" preset="both"/>  <!-- the level as a number before the icon (bar.battery.lead) -->
   <option setting="np_layout"/>
   <!-- Classic's own option, the same key: Split's pane shows what the selected row holds -->
@@ -37,11 +37,14 @@
   <view name="card"><element name="theme" colors="0"/></view>
   <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
   <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/></view>
-  <!-- Split's pane follows the selected row, as Classic Modern's: its flat icon and caption on #161618 (or the
-       pale grey on paper), Now Playing and the Library keep the cover -->
+  <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper) inset from the panel's edges, the
+       Library's four newest covers, Now Playing's cover and song, the other rows an icon tile, name and line.
+       The Shortcut's row (Podcasts) follows the Library's; Folder's is off Home -->
   <view name="home">
     <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
-             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"/>
+             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"
+             card="1"/>
+    <element name="shortcut" after_library="1"/><element name="folder" hidden="1"/>
   </view>
   <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k"; under the album,
        what plays next; the page's ground the cover's colour, toned dark behind the white text -->
