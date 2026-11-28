@@ -137,11 +137,7 @@ pub fn import(
             Event::Plays { count, .. } => {
                 for &(_, k, id) in &items {
                     if k == ItemKind::Track {
-                        db.conn().execute(
-                            "UPDATE tracks SET play_count = play_count + ?1, last_played = MAX(COALESCE(last_played, 0), ?2)
-                             WHERE id = ?3",
-                            params![count, ev.at, id],
-                        )?;
+                        lib.add_plays(id, i64::from(*count), ev.at)?;
                     }
                 }
             }

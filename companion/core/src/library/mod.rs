@@ -475,6 +475,17 @@ impl Library {
         Ok(sha)
     }
 
+    /// Adds plays to a track's count and moves its last-played time forward: the Q2's journal and the desktop
+    /// player both count here.
+    pub fn add_plays(&self, track_id: i64, count: i64, at: i64) -> Result<()> {
+        self.db.conn().execute(
+            "UPDATE tracks SET play_count = play_count + ?1, last_played = MAX(COALESCE(last_played, 0), ?2)
+             WHERE id = ?3",
+            params![count, at, track_id],
+        )?;
+        Ok(())
+    }
+
     /// A track by its file path.
     pub fn track_by_path(&self, path: &str) -> Result<Option<i64>> {
         Ok(self.db.conn().query_row("SELECT id FROM tracks WHERE path = ?1", [path], |r| r.get(0)).optional()?)
