@@ -51,10 +51,15 @@ is NFC), and must:
   in a segment. The desktop replaces them with `_` when it builds a path; the Q2 refuses a path that still has them
   (`400 bad_path`).
 
-The desktop builds music paths as `Music/<album artist or artist>/<album>/<NN title>.<ext>` (`NN` = track number,
-two digits, `disc-NN` for multi-disc albums), podcast paths as `Podcasts/<show>/<NNN title>.<ext>` (`NNN` = the
-episode number, else the publication date `YYYY-MM-DD`). Two items that map to one path get ` (2)`, ` (3)` before the
-extension.
+The desktop builds music paths as `Music/<album artist or artist>/<album>/<NN title>.<ext>` (`NN` = the track
+number, two digits; on a multi-disc album `<disc>-<NN>`, e.g. `2-03 Title`; no number prefix when the track has none),
+podcast paths as `Podcasts/<show>/<NNN title>.<ext>` (`NNN` = the episode number, zero-padded to three digits, else
+the publication date `YYYY-MM-DD` in UTC). Each segment is trimmed of surrounding whitespace and a leading `.` becomes
+`_`. Two items that map to one path get ` (2)`, ` (3)` before the extension; paths are compared without ASCII case, as
+FAT does.
+
+A playlist is an M3U file at `_explaylist_data/<Name>.m3u`: `#EXTM3U`, then for each song `#EXTINF:<seconds>,<artist> -
+<title>` and the song's absolute path on the Q2 (`/mnt/mmc/<path>`). Only songs the playlist sends to the Q2 are in it.
 
 ## Finding the Q2
 
@@ -71,7 +76,7 @@ Port 7474 is the default; the answer carries the real one.
 HTTP/1.1 over TCP, plain (LAN only, see Security), JSON bodies (`Content-Type: application/json`), UTF-8. Every
 response that is not a file has a JSON body; errors are `{"error": "<code>", "message": "<human text>"}` with these
 status codes: `400 bad_request|bad_path|bad_range`, `401 unpaired|bad_signature|stale`, `403 not_managed`,
-`404 not_found`, `409 conflict|busy`, `413 too_large`, `422 hash_mismatch`, `423 pairing_locked`,
+`401 bad_code`, `404 not_found`, `409 conflict|busy`, `413 too_large`, `422 hash_mismatch`, `423 pairing_locked`,
 `507 no_space`, `503 card_missing|shutting_down`. `Connection: keep-alive` is supported; the Q2 serves one request at
 a time (all connections share one) and keeps at most 4 connections: a fifth takes the place of the one used longest
 ago, so a client reopens a kept-alive connection the Q2 closed. Limits: a request head 8 KB, a JSON body 1 MB, an
@@ -113,6 +118,9 @@ Headers on every other request:
   `SEQ` is the header's decimal text; the hex is lowercase (the Q2 takes either case).
 - `GET /v1/hello` may carry these headers: `paired` is then true for a valid signature (the seq isn't required to be
   new there).
+
+A client sends its signed requests one at a time, each after the last one's answer: seqs that rise but arrive out of
+order over two connections would be refused as `stale`.
 
 ## Calls
 
@@ -231,7 +239,9 @@ While a sync runs, the Q2 shows its progress in the status bar and on the Tether
 ## USB
 
 When the Q2 is plugged in as a USB drive, the desktop does the same sync on the mounted card itself, following the
-same rules:
+same rules. A card is a Q2's when it holds `.tether/manifest.json`: the Q2 writes one (no files, its `device_id`) at
+start-up on a card that has none, and rewrites its `device_id` when it no longer matches. A mounted card without one
+is refused ("Connect Pocket over Wi-Fi once, or update its firmware").
 
 - it reads and writes `.tether/manifest.json` (raising `generation`), writes files under their paths (to a temp name
   then renamed), and deletes only managed files;
