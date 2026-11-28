@@ -7,7 +7,9 @@ test/link.py. It signs every request as the protocol says and keeps its pairing 
       hello | status | manifest   GET those calls
       pair [NAME]                 pair/start, then asks for the code the Q2 shows
       forget                      DELETE /v1/pair
-      upload FILE PATH [KIND]     the whole upload, 8 MB a request (KIND: music, podcast, playlist)
+      upload FILE PATH [KIND]     the whole upload, 8 MB a request (KIND: music, podcast, playlist; firmware
+                                  with PATH update.tar)
+      firmware | install TAR      GET /v1/firmware; POST /v1/firmware/install for that update.tar's hash
       delete PATH                 DELETE /v1/files
       commit [+ADDED|-REMOVED ...]
       journal [AFTER] | ack UPTO
@@ -158,6 +160,9 @@ def main(argv=None):
     elif c == 'commit':
         result = link.call('POST', '/v1/commit', {'added': [x[1:] for x in args if x[0] == '+'],
                                                   'removed': [x[1:] for x in args if x[0] == '-']})
+    elif c == 'firmware': result = link.call('GET', '/v1/firmware')
+    elif c == 'install':
+        result = link.call('POST', '/v1/firmware/install', {'sha256': hashlib.sha256(pathlib.Path(args[0]).read_bytes()).hexdigest()})
     elif c == 'journal': result = link.call('GET', '/v1/journal' + (f'?after={args[0]}' if args else ''))
     elif c == 'ack': result = link.call('POST', '/v1/journal/ack', {'upto': int(args[0])})
     elif c == 'raw': result = link.call(args[0], args[1], json.loads(args[2]) if len(args) > 2 else b'')

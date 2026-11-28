@@ -159,4 +159,9 @@ unsigned link_managed(const char *const *paths, unsigned n, unsigned *h);
  * none, into out (cap bytes): its length, -1 for no default route */
 int link_network(const char *route, const char *arp, char *out, unsigned cap);
 
+/* An update.tar's first n bytes (n at least its first member's end): 1 when its first member is
+ * firmware_v20.info for a Shanling Q2 (protocol.md's Firmware), with the version (its second line,
+ * 5 characters) into version */
+int link_fw_info(const char *tar, unsigned n, char version[8]);
+
 #endif

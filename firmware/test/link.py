@@ -5,6 +5,7 @@ helper itself on 127.0.0.1 over a card and data folder of its own, driven by tes
 import ctypes
 import hashlib
 import hmac
+import io
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -22,6 +24,22 @@ import link_client  # noqa: E402
 CORE = [ROOT/'src/helpers/link_core.c', ROOT/'src/common/sha256.c']
 FLAGS = ['-DLINK_HOST', '-O1', '-Wall', '-Wextra', '-Werror', '-Wshadow', '-Wno-unused-parameter', '-I', str(ROOT/'src'), '-I', str(ROOT)]
 IDLE_S, PAIR_S, AUTO_S = 6, 2, 3
+INSTALLED = 'V001i'  # q2link's --version here
+
+
+def update_tar(version='V002i', model='Shanling Q2', first='firmware_v20.info', info=None):
+    """An update.tar as tools/build.py packs one: firmware_v20.info (model, version, the images' MD5s), then the
+    recovery-update/ folder and its two images"""
+    if info is None: info = f'{model}\n{version}\n{"0" * 32}  recovery-update/xImage\n{"0" * 32}  recovery-update/rootfs.squashfs\n'.encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w', format=tarfile.GNU_FORMAT) as t:
+        for name, data in [(first, info), ('recovery-update', None), ('recovery-update/xImage', os.urandom(3000)),
+                           ('recovery-update/rootfs.squashfs', os.urandom(150000))]:
+            m = tarfile.TarInfo(name)
+            if data is None: m.type = tarfile.DIRTYPE
+            else: m.size = len(data)
+            t.addfile(m, io.BytesIO(data) if data is not None else None)
+    return out.getvalue()
 
 
 def core_checks(tmp):
@@ -236,6 +254,28 @@ def core_checks(tmp):
     assert lib.link_network(route.encode(), None, net, 64) == 11 and lib.link_network(route.encode(), b'', net, 8) == -1
     for bad in ['Iface\n', 'Iface\nwlan0\t00000000\t00000000\t0001\n', 'Iface\nwlan0\t00000000\t0102XYC0\t0003\n', '']:
         assert lib.link_network(bad.encode(), arp.encode(), net, 64) == -1, bad
+    # an update.tar's first member: firmware_v20.info for a Shanling Q2, its version 5 characters
+    lib.link_fw_info.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_char_p]
+    version = ctypes.create_string_buffer(8)
+    def fw_info(tar, n=1024):
+        version.value = b''
+        return lib.link_fw_info(tar, min(n, len(tar)), version) and version.value.decode()
+    assert fw_info(update_tar()) == 'V002i' and fw_info(update_tar('V1.36')) == 'V1.36'
+    assert fw_info(update_tar(info=b'Shanling Q2\nV003i\n')) == 'V003i'  # the version line is all it needs
+    v = update_tar()
+    assert fw_info(v[:-1000]) == 'V002i' and not fw_info(v, 600) and not fw_info(v, 511)  # its first member whole
+    head = bytearray(v[:512])
+    head[124:136] = b'7777777777 \0'  # a size past what was read
+    assert not fw_info(bytes(head) + v[512:])
+    head[124:136] = b'00000000x22\0'
+    assert not fw_info(bytes(head) + v[512:])
+    for bad in [update_tar(model='Shanling Q3'), update_tar(first='readme.txt'), update_tar(first='firmware_v20.info.bak'),
+                update_tar('V02i'), update_tar('V0002i'), update_tar('V0 2i'), update_tar(info=b'Shanling Q2\nV003i'),
+                update_tar(info=b'Shanling Q2\n'), update_tar(info=b'Shanling Q2'), b'x' * 2048]:
+        assert not fw_info(bad), bad[:600]
+    d = bytearray(v)
+    d[156] = ord('5')  # a folder of that name
+    assert not fw_info(bytes(d))
 
 
 def link_hash(path):
@@ -284,8 +324,8 @@ class Server:
         self.mounts.write_text(f'/dev/mmcblk0p1 {self.card if present else "/elsewhere"} vfat rw 0 0\n')
 
     def start(self, *extra):
-        self.proc = subprocess.Popen([str(self.exe), *extra, '--name', 'Pocket', '--firmware', 'Tether test', '--port', str(self.port),
-                                      '--discovery', str(self.disc)])
+        self.proc = subprocess.Popen([str(self.exe), *extra, '--name', 'Pocket', '--firmware', 'Tether test', '--version', INSTALLED,
+                                      '--port', str(self.port), '--discovery', str(self.disc)])
         for _ in range(100):
             try:
                 socket.create_connection(('127.0.0.1', self.port), timeout=1).close()
@@ -343,6 +383,7 @@ def link_checks(tmp):
     link = link_client.Link('127.0.0.1', port)
     status, hello = link.call('GET', '/v1/hello', signed=False)
     assert status == 200 and hello['tether'] == 1 and hello['name'] == 'Pocket' and hello['firmware'] == 'Tether test'
+    assert hello['version'] == INSTALLED and hello['features'] == ['firmware']
     assert hello['paired'] is False and hello['model'] == 'Shanling Q2' and hello['device_id'].startswith('q2-')
     device = hello['device_id']
     assert (srv.data/'device_id').read_text() == device
@@ -544,6 +585,8 @@ def link_checks(tmp):
     assert link.delete('Podcasts/Show/001 Ep.mp3')[0] == 200 and (srv.card/'Podcasts').exists() and not (srv.card/'Podcasts/Show').exists()
     assert link.delete('_explaylist_data/Empty.m3u')[0] == 200 and (srv.card/'_explaylist_data').exists()
 
+    firmware_checks(srv, link)
+
     # the card in USB mode, then back with a manifest a USB sync wrote
     srv.mount(False)
     assert link.call('GET', '/v1/manifest')[1]['error'] == 'card_missing'
@@ -664,11 +707,19 @@ def link_checks(tmp):
     page = link.call('GET', '/v1/journal')[1]
     assert len(page['events']) == 1000 and page['events'][0]['seq'] == 7 and page['last'] == 1499
 
-    # forget, then the idle-off
+    # forget, then the idle-off: not while stock's confirm of an install may be up, until demo says it was declined
+    srv.done.write_text(srv.commit.read_text().split('\n')[0])  # the USB sync's commit applied
+    srv.ui.write_text('battery=50\n')
+    tar = (srv.card/'update.tar').read_bytes()
+    assert link.call('POST', '/v1/firmware/install', {'sha256': hashlib.sha256(tar).hexdigest()})[0] == 202
+    seq = wait_state(srv, lambda s: 'install' in s)['install']
     assert link.call('DELETE', '/v1/pair') == (200, {})
     assert link.call('GET', '/v1/status')[1]['error'] == 'unpaired'
     assert json.loads((srv.data/'clients.json').read_text()) == []
-    assert srv.proc.wait(timeout=IDLE_S + 3) == 0
+    time.sleep(IDLE_S + 1.5)
+    assert srv.proc.poll() is None
+    srv.ui.write_text(f'battery=50\ndeclined={seq}\n')
+    assert srv.proc.wait(timeout=3) == 0
     assert not srv.state.exists()
     srv.start()
     assert link_client.Link('127.0.0.1', port).call('GET', '/v1/hello', signed=False)[1]['device_id'] == device
@@ -704,6 +755,87 @@ def link_checks(tmp):
     assert other.call('GET', '/v1/status')[0] == 200 and other.call('GET', '/v1/status')[0] == 200
     srv.stop()
     assert (srv.data/'networks').read_text() == ''.join(f'aa:bb:cc:dd:ee:{i:02x}\n' for i in range(11, 18)) + 'aa:bb:cc:dd:ee:01\n'
+
+
+def firmware_checks(srv, link):
+    """protocol.md's Firmware: update.tar uploaded (that path for that kind only, room for it twice), put at the card's
+    root without the manifest, read back by the install call, handed to demo, and the answer demo gives"""
+    tar = update_tar()
+    sha = hashlib.sha256(tar).hexdigest()
+    start = {'path': 'update.tar', 'size': len(tar), 'sha256': sha, 'kind': 'firmware'}
+    for bad in [{**start, 'path': 'Music/update.tar'}, {**start, 'path': '/update.tar'}, {**start, 'kind': 'music'},
+                {**start, 'path': 'update.tar.part'}, {k: v for k, v in start.items() if k != 'kind'}]:
+        assert link.call('POST', '/v1/uploads', bad)[1]['error'] == 'bad_path', bad
+    assert link.call('POST', '/v1/uploads', {**start, 'path': 'Music/X/a.mp3'})[1]['error'] == 'bad_path'  # firmware: update.tar only
+    assert link.call('POST', '/v1/uploads', {**start, 'kind': 'firmwares'})[1]['error'] == 'bad_path'
+    assert link.call('POST', '/v1/uploads', {**start, 'sha256': 'x'})[1]['error'] == 'bad_request'
+    free = link.call('GET', '/v1/status')[1]['card']['free']
+    half = (free - (64 << 20)) * 3 // 4  # room for it once, not twice
+    assert link.call('POST', '/v1/uploads', {**start, 'size': half, 'sha256': 'c' * 64}) == (507, {'error': 'no_space', 'message': "The card hasn't room for it."})
+    assert link.call('POST', '/v1/uploads', {**start, 'path': 'Music/X/big.mp3', 'kind': 'music', 'size': half, 'sha256': 'c' * 64})[0] == 200
+    assert link.call('DELETE', '/v1/uploads/' + 'c' * 64)[0] == 200
+    status, fw = link.call('GET', '/v1/firmware')
+    assert (status, fw) == (200, {'version': INSTALLED, 'card': None, 'install': 'none'})
+    (srv.card/'update.tar').write_bytes(b'one copied by hand')  # whatever was there: replaced, managed or not
+    manifest = (srv.card/'.tether/manifest.json').read_bytes()
+    generation = json.loads(manifest)['generation']
+    assert link.upload(tar, 'update.tar', 'firmware', chunk=64 << 10) == (201, {'path': 'update.tar', 'generation': generation})
+    assert (srv.card/'update.tar').read_bytes() == tar and not (srv.card/f'.tether/incoming/{sha}.part').exists()
+    assert (srv.card/'.tether/manifest.json').read_bytes() == manifest
+    card = {'size': len(tar), 'sha256': sha, 'version': 'V002i'}
+    assert link.call('GET', '/v1/firmware')[1] == {'version': INSTALLED, 'card': card, 'install': 'none'}
+    # the install's refusals
+    install = lambda h=sha: link.call('POST', '/v1/firmware/install', {'sha256': h})
+    assert link.call('POST', '/v1/firmware/install', {})[1]['error'] == 'bad_request' and install('x')[1]['error'] == 'bad_request'
+    assert install('d' * 64)[1]['error'] == 'not_found'
+    srv.ui.write_text('battery=50\ncharging=0\nbusy=1\n')
+    status, headers, data = link.request('POST', '/v1/firmware/install', {'sha256': sha})
+    assert status == 409 and json.loads(data)['error'] == 'busy' and headers['Retry-After'] == '30'
+    srv.ui.write_text('battery=50\nbusy=0\n')
+    srv.commit.write_text(f'17\n+{srv.card}/Music/A/a.mp3\n')  # a commit demo hasn't applied yet
+    assert install()[1]['error'] == 'busy'
+    srv.done.write_text('16')
+    assert install()[1]['error'] == 'busy'
+    srv.done.write_text('17')
+    srv.ui.write_text('battery=15\ncharging=0\n')
+    assert install() == (409, {'error': 'battery_low', 'message': "The Q2's battery is low: charge it first."})
+    srv.mount(False)
+    assert install()[1]['error'] == 'card_missing'
+    assert link.call('GET', '/v1/firmware')[1]['card'] is None  # the card is out
+    srv.mount(True)
+    srv.ui.write_text('battery=16\ncharging=0\n')
+    for bad, error in [(update_tar(model='Shanling M0'), 'bad_firmware'), (update_tar(first='other.info'), 'bad_firmware'),
+                       (update_tar(INSTALLED), 'same_version')]:
+        (srv.card/'update.tar').write_bytes(bad)
+        status, answer = install(hashlib.sha256(bad).hexdigest())
+        assert (status, answer['error']) == (409 if error == 'same_version' else 422, error)
+    assert link.call('GET', '/v1/firmware')[1]['card'] == {'size': len(bad), 'sha256': hashlib.sha256(bad).hexdigest(), 'version': INSTALLED}
+    (srv.card/'update.tar').write_bytes(update_tar(first='other.info'))
+    assert install('e' * 64)[1]['error'] == 'not_found'  # read back: found to be another, not a Q2's
+    assert link.call('GET', '/v1/firmware')[1]['card']['version'] is None
+    (srv.card/'update.tar').unlink()
+    assert install()[1]['error'] == 'not_found' and link.call('GET', '/v1/firmware')[1]['card'] is None
+    # one on the charger: asked, with an install= line for demo; demo's declined= its answer
+    (srv.card/'update.tar').write_bytes(tar)
+    assert link.call('GET', '/v1/firmware')[1]['card'] is None  # not known until an upload or install call reads it
+    srv.ui.write_text('battery=15\ncharging=1\n')
+    assert install() == (202, {'install': 'asked'})
+    assert wait_state(srv, lambda s: 'install' in s)['install'] == '1'
+    assert link.call('GET', '/v1/firmware')[1] == {'version': INSTALLED, 'card': card, 'install': 'asked'}
+    srv.ui.write_text('battery=15\ncharging=1\ndeclined=\n')
+    assert link.call('GET', '/v1/firmware')[1]['install'] == 'asked'
+    srv.ui.write_text('battery=15\ncharging=1\ndeclined=1\n')
+    assert link.call('GET', '/v1/firmware')[1]['install'] == 'declined'
+    assert 'install' not in wait_state(srv, lambda s: 'install' not in s)
+    assert install() == (202, {'install': 'asked'}) and wait_state(srv, lambda s: 'install' in s)['install'] == '2'
+    assert link.call('GET', '/v1/firmware')[1]['install'] == 'asked'  # the last answer was the first's
+    srv.ui.write_text('battery=15\ncharging=1\ndeclined=2\n')
+    assert wait_state(srv, lambda s: 'install' not in s) and link.call('GET', '/v1/firmware')[1]['install'] == 'declined'
+    (srv.card/'update.tar').write_bytes(b'x' * 10)
+    assert link.call('GET', '/v1/firmware')[1]['card'] is None  # changed since: not the one found
+    (srv.card/'update.tar').write_bytes(tar)
+    srv.commit.unlink()
+    srv.done.unlink()
 
 
 def main():

@@ -8,7 +8,10 @@
  * looked at, from at most CONNS connections. --auto (demo's auto sync on the charger) runs only on
  * a network a desktop talked to the Q2 on (NETWORKS), with a paired desktop, and ends AUTO_S after
  * the last request; on any other it exits at once with 3, and with 4 on none (no default route).
- * usage: q2link [--name NAME] [--firmware TEXT] [--port N] [--discovery N] [--auto]
+ * A firmware install (protocol.md's Firmware) puts the uploaded update.tar at the card's root and
+ * asks demo (an install= line in STATE_FILE) to start stock's TF card update; demo's declined= in
+ * UI_FILE is the answer when it didn't flash. --version is the installed updater identity.
+ * usage: q2link [--name NAME] [--firmware TEXT] [--version ID] [--port N] [--discovery N] [--auto]
  *        q2link --card (the card back, or at boot: the card's manifest written for this Q2, its USB
  *        sync's commit and journal ack taken, link_ui.c) */
 #ifndef CARD
@@ -62,6 +65,7 @@
 #define CONN_IDLE_S 120 /* a kept-alive connection with nothing asked */
 #define SEQ_SAVE_S 30   /* accepted sequence numbers reach clients.json this often */
 #define SYNC_HOLD_S 30  /* "Syncing" after the last upload or delete, short of a commit */
+#define FW_BATTERY 16   /* an install's least battery off the charger, as stock's updater's */
 #define PART_AGE_S (7 * 86400)
 #define UPLOADS 8
 #define CODE_TRIES 5
@@ -200,6 +204,7 @@ static long long mono(void) {
 #define CLIENTS DATA "/clients.json"
 #define DEVICE_ID DATA "/device_id"
 #define USB_COMMIT TETHER "/commit.json"
+#define FW_TAR CARD "/update.tar"          /* the one name stock's TF card update unpacks */
 #define USB_ACK TETHER "/journal-ack.json" /* a USB sync's journal ack */
 #define MANAGED DATA "/managed"            /* the manifest's link_hash()es, sorted, for demo */
 #define REMOVING DATA "/removing"       /* demo's remove requests (link_journal.c): link_hash()es */
@@ -225,9 +230,11 @@ typedef struct {
     int has_length, close, expect, has_auth;
 } req_t;
 
+enum { FW_NONE, FW_ASKED, FW_DECLINED };
+
 typedef struct {
-    char sha[65], path[PATH_MAX_BYTES + 1], kind;
-    u64 size, hashed; /* hashed: bytes of the part in ctx */
+    char sha[65], path[PATH_MAX_BYTES + 1], kind; /* kind: mf_kind's, or 'f' a firmware */
+    u64 size, hashed;                             /* hashed: bytes of the part in ctx */
     long long used;
     sha256_t ctx;
 } upload_t;
@@ -239,7 +246,14 @@ static struct {
     clients_t cl;
     int cl_dirty;
     long long cl_saved;
-    char device_id[40], name[CLIENT_NAME_MAX + 1], firmware[CLIENT_NAME_MAX + 1];
+    char device_id[40], name[CLIENT_NAME_MAX + 1], firmware[CLIENT_NAME_MAX + 1], version[8];
+    struct { /* the card's update.tar, as the last upload or install call found it */
+        int known;
+        u64 size;
+        char sha[65], version[8]; /* version: "" when it isn't a Q2 update */
+    } fw;
+    int install; /* FW_NONE, FW_ASKED (demo has install_seq to show), FW_DECLINED */
+    u64 install_seq;
     struct {
         int on, tries, locked;
         long long until;
@@ -611,6 +625,8 @@ static void state_write(void) {
     if (L.pair.on)
         n += snprintf(s + n, sizeof s - (unsigned)n, "code=%s\nclient=%s\n", L.pair.code,
                       L.pair.name);
+    if (L.install == FW_ASKED)
+        n += snprintf(s + n, sizeof s - (unsigned)n, "install=%llu\n", L.install_seq);
     if (syncing())
         snprintf(s + n, sizeof s - (unsigned)n, "item=%llu\nof=%llu\n", L.of ? L.item : L.received,
                  L.of);
@@ -646,6 +662,8 @@ static const char *reason(int status) {
         return "OK";
     case 201:
         return "Created";
+    case 202:
+        return "Accepted";
     case 304:
         return "Not Modified";
     case 400:
@@ -876,6 +894,11 @@ static void call_hello(conn_t *c, req_t *r) {
     jw_str(&w, L.name);
     jw_raw(&w, ", \"model\": \"Shanling Q2\", \"firmware\": ");
     jw_str(&w, L.firmware);
+    if (L.version[0]) {
+        jw_raw(&w, ", \"version\": ");
+        jw_str(&w, L.version);
+    }
+    jw_raw(&w, ", \"features\": [\"firmware\"]");
     jw_raw(&w, paired ? ", \"paired\": true}" : ", \"paired\": false}");
     reply(c, r, 200, buf);
 }
@@ -1044,19 +1067,21 @@ static void call_upload_start(conn_t *c, req_t *r, unsigned n) {
     char path[PATH_MAX_BYTES + 1], sha_in[72], sha[65], kind[16], part[160];
     const char *v, *ve;
     u64 size;
-    int pn = body_text("path", path, sizeof path, n);
-    if (pn < 0 || !link_path_ok(path, (unsigned)pn, 0)) {
+    int pn = body_text("path", path, sizeof path, n), kn = body_text("kind", kind, sizeof kind, n),
+        fw = kn >= 0 && !strcmp(kind, "firmware");
+    /* a firmware goes only to update.tar, and nothing else does */
+    if (pn < 0 || (fw ? strcmp(path, "update.tar") : !link_path_ok(path, (unsigned)pn, 0))) {
         fail(c, r, 400, "bad_path", "The path is not one the Q2 takes.");
         return;
     }
-    if (body_text("sha256", sha_in, sizeof sha_in, n) < 0 || !lower_sha(sha_in, sha) ||
-        body_text("kind", kind, sizeof kind, n) < 0 || !mf_kind(kind) ||
-        !json_get(body, body + n, "size", &v, &ve) || !json_u64(v, ve, &size)) {
+    if (body_text("sha256", sha_in, sizeof sha_in, n) < 0 || !lower_sha(sha_in, sha) || kn < 0 ||
+        (!fw && !mf_kind(kind)) || !json_get(body, body + n, "size", &v, &ve) ||
+        !json_u64(v, ve, &size)) {
         fail(c, r, 400, "bad_request", "size, sha256 and kind are needed.");
         return;
     }
     if (!need_card(c, r)) return;
-    if (unmanaged(path)) {
+    if (!fw && unmanaged(path)) {
         fail(c, r, 409, "conflict", "A file the desktop didn't place is at that path.");
         return;
     }
@@ -1067,8 +1092,8 @@ static void call_upload_start(conn_t *c, req_t *r, unsigned n) {
         have = -1;
     }
     have = have < 0 ? 0 : have;
-    u64 total, avail;
-    if (space_of(CARD, &total, &avail) || avail < RESERVE || size - (u64)have > avail - RESERVE) {
+    u64 total, avail, need = (fw ? 2 * size : size) - (u64)have; /* stock unpacks a tar beside it */
+    if (space_of(CARD, &total, &avail) || avail < RESERVE || need > avail - RESERVE) {
         fail(c, r, 507, "no_space", "The card hasn't room for it.");
         return;
     }
@@ -1082,7 +1107,7 @@ static void call_upload_start(conn_t *c, req_t *r, unsigned n) {
         u->hashed = ~0ull;
     }
     copy_to(u->path, sizeof u->path, path);
-    u->size = size, u->kind = mf_kind(kind), u->used = mono();
+    u->size = size, u->kind = fw ? 'f' : mf_kind(kind), u->used = mono();
     if (json_get(body, body + n, "progress", &v, &ve)) {
         const char *a, *ae;
         if (json_get(v, ve, "item", &a, &ae)) json_u64(a, ae, &L.item);
@@ -1110,6 +1135,39 @@ static int hash_prefix(upload_t *u, int fd, u64 n) {
     return 0;
 }
 
+/* The card's root folder's entries on the card (a rename into it, before stock reads it) */
+static void card_sync(void) {
+    int fd = open64(CARD, O_RDONLY);
+    if (fd < 0) return;
+    fsync(fd);
+    close(fd);
+}
+
+/* L.fw: the card's update.tar of size bytes and that hash, its first bytes (n of head) read for
+ * its version */
+static void fw_found(u64 size, const char *sha, const char *head, unsigned n) {
+    L.fw.known = 1, L.fw.size = size;
+    memcpy(L.fw.sha, sha, 65);
+    if (!link_fw_info(head, n, L.fw.version)) L.fw.version[0] = 0;
+}
+
+/* A complete firmware part in place of the card's update.tar; the manifest unchanged */
+static void fw_finish(conn_t *c, req_t *r, upload_t *u, const char *part) {
+    char head[1024], out[96];
+    if (rename(part, FW_TAR)) {
+        fail(c, r, 507, "no_space", "The file could not be put in place.");
+        return;
+    }
+    card_sync();
+    int fd = open64(FW_TAR, O_RDONLY), n = fd < 0 ? 0 : read(fd, head, sizeof head);
+    if (fd >= 0) close(fd);
+    fw_found(u->size, u->sha, head, n > 0 ? (unsigned)n : 0);
+    ++L.received; /* "Syncing · 1 file" */
+    snprintf(out, sizeof out, "{\"path\": \"update.tar\", \"generation\": %llu}", L.mf.generation);
+    memset(u, 0, sizeof *u);
+    reply(c, r, 201, out);
+}
+
 /* A complete part checked and moved to its path, the manifest updated */
 static void upload_finish(conn_t *c, req_t *r, upload_t *u, const char *part) {
     unsigned char digest[32];
@@ -1121,6 +1179,10 @@ static void upload_finish(conn_t *c, req_t *r, upload_t *u, const char *part) {
         unlink(part);
         memset(u, 0, sizeof *u);
         fail(c, r, 422, "hash_mismatch", "The file's SHA-256 is not the one announced.");
+        return;
+    }
+    if (u->kind == 'f') {
+        fw_finish(c, r, u, part);
         return;
     }
     if (unmanaged(u->path)) {
@@ -1369,6 +1431,123 @@ static void call_commit(conn_t *c, req_t *r, unsigned n) {
           commit_done(seq) ? "{\"library\": \"updated\"}" : "{\"library\": \"pending\"}");
 }
 
+/* A commit demo hasn't answered yet: COMMIT_FILE's seq not in COMMIT_DONE */
+static int commit_pending(void) {
+    char first[32];
+    u64 seq;
+    int fd = open64(COMMIT_FILE, O_RDONLY), got = fd < 0 ? 0 : read(fd, first, sizeof first - 1);
+    if (fd >= 0) close(fd);
+    first[got > 0 ? got : 0] = 0;
+    char *nl = strchr(first, '\n');
+    if (!nl) return 0;
+    *nl = 0;
+    return link_u64(first, &seq) && !commit_done(seq);
+}
+
+/* demo's answer to the install asked: declined= in UI_FILE, its seq */
+static void install_poll(void) {
+    char ui[512];
+    if (L.install != FW_ASKED || read_file(UI_FILE, ui, sizeof ui) < 0) return;
+    if (ui_value(ui, "declined") == (long long)L.install_seq) L.install = FW_DECLINED;
+}
+
+/* POST /v1/firmware/install: the card's update.tar read back and checked, then demo asked to start
+ * stock's TF card update with it */
+static void call_install(conn_t *c, req_t *r, unsigned n) {
+    char sha_in[72], sha[65], hex[65], ui[512], head[1024];
+    if (body_text("sha256", sha_in, sizeof sha_in, n) < 0 || !lower_sha(sha_in, sha)) {
+        fail(c, r, 400, "bad_request", "sha256 is needed.");
+        return;
+    }
+    if (!need_card(c, r)) return;
+    if (read_file(UI_FILE, ui, sizeof ui) < 0) ui[0] = 0;
+    if (ui_value(ui, "busy") > 0 || commit_pending()) {
+        fail_with(c, r, 409, "busy", "The Q2's library is being updated.", 0, BUSY_RETRY);
+        return;
+    }
+    long long battery = ui_value(ui, "battery");
+    if (battery >= 0 && battery < FW_BATTERY && ui_value(ui, "charging") <= 0) {
+        fail(c, r, 409, "battery_low", "The Q2's battery is low: charge it first.");
+        return;
+    }
+    int fd = open64(FW_TAR, O_RDONLY);
+    if (fd < 0) {
+        L.fw.known = 0;
+        fail(c, r, 404, "not_found", "There is no update.tar on the card: upload it.");
+        return;
+    }
+    sha256_t h;
+    sha256_init(&h);
+    u64 size = 0;
+    int got;
+    while ((got = read(fd, scratch, sizeof scratch)) > 0) {
+        if (size < sizeof head)
+            memcpy(head + size, scratch,
+                   sizeof head - size < (unsigned)got ? (unsigned)(sizeof head - size)
+                                                      : (unsigned)got);
+        sha256_update(&h, scratch, (unsigned)got);
+        size += (unsigned)got;
+    }
+    close(fd);
+    if (got < 0) {
+        fail(c, r, 503, "card_missing", "The card can't be read.");
+        return;
+    }
+    unsigned char digest[32];
+    sha256_final(&h, digest);
+    hex_of(digest, 32, hex);
+    fw_found(size, hex, head, size < sizeof head ? (unsigned)size : sizeof head);
+    if (strcmp(hex, sha)) {
+        fail(c, r, 404, "not_found", "The card's update.tar is another one: upload it again.");
+        return;
+    }
+    if (!L.fw.version[0]) {
+        fail(c, r, 422, "bad_firmware", "update.tar is not a Shanling Q2 update.");
+        return;
+    }
+    if (!strcmp(L.fw.version, L.version)) {
+        fail(c, r, 409, "same_version", "That firmware is the one installed.");
+        return;
+    }
+    ++L.install_seq;
+    L.install = FW_ASKED;
+    state_write();
+    reply(c, r, 202, "{\"install\": \"asked\"}");
+}
+
+/* GET /v1/firmware: the installed version, the card's update.tar, the install's answer */
+static void call_firmware(conn_t *c, req_t *r) {
+    static const char *const install[] = { "none", "asked", "declined" };
+    char out[384];
+    install_poll();
+    if (L.fw.known && (!card_present() || file_size(FW_TAR) != (long long)L.fw.size))
+        L.fw.known = 0; /* gone, or another since */
+    jw_t w;
+    jw_init(&w, out, sizeof out);
+    jw_raw(&w, "{\"version\": ");
+    if (L.version[0])
+        jw_str(&w, L.version);
+    else
+        jw_raw(&w, "null");
+    if (L.fw.known) {
+        jw_raw(&w, ", \"card\": {\"size\": ");
+        jw_u64(&w, L.fw.size);
+        jw_raw(&w, ", \"sha256\": ");
+        jw_str(&w, L.fw.sha);
+        jw_raw(&w, ", \"version\": ");
+        if (L.fw.version[0])
+            jw_str(&w, L.fw.version);
+        else
+            jw_raw(&w, "null");
+        jw_raw(&w, "}");
+    } else
+        jw_raw(&w, ", \"card\": null");
+    jw_raw(&w, ", \"install\": ");
+    jw_str(&w, install[L.install]);
+    jw_raw(&w, "}");
+    reply(c, r, 200, out);
+}
+
 /* The acknowledged seq: JOURNAL_ACK's, 0 for none */
 static u64 journal_acked(void) {
     char t[32];
@@ -1501,8 +1680,8 @@ static void handle(conn_t *c, req_t *r) {
     }
     static const char up[] = "/v1/uploads/";
     int known = (get && (!strcmp(p, "/v1/status") || !strcmp(p, "/v1/manifest") ||
-                         !strcmp(p, "/v1/journal"))) ||
-                (post && !strcmp(p, "/v1/journal/ack")) ||
+                         !strcmp(p, "/v1/journal") || !strcmp(p, "/v1/firmware"))) ||
+                (post && (!strcmp(p, "/v1/journal/ack") || !strcmp(p, "/v1/firmware/install"))) ||
                 (del && (!strcmp(p, "/v1/pair") || !strcmp(p, "/v1/files"))) ||
                 (post && (!strcmp(p, "/v1/uploads") || !strcmp(p, "/v1/commit"))) ||
                 ((put || del) && !strncmp(p, up, sizeof up - 1));
@@ -1533,6 +1712,10 @@ static void handle(conn_t *c, req_t *r) {
         call_journal(c, r);
     else if (!strcmp(p, "/v1/journal/ack"))
         call_journal_ack(c, r, n);
+    else if (!strcmp(p, "/v1/firmware"))
+        call_firmware(c, r);
+    else if (!strcmp(p, "/v1/firmware/install"))
+        call_install(c, r, n);
     else if (post)
         call_upload_start(c, r, n);
     else
@@ -1655,7 +1838,10 @@ static void tick(void) {
     if (L.cancel || (L.pair.on && now >= L.pair.until)) L.pair.on = 0;
     L.cancel = 0;
     if (L.cl_dirty && now - L.cl_saved >= SEQ_SAVE_S) cl_save();
-    if (!L.pair.on && now - L.last >= (L.autorun ? AUTO_S : IDLE_S)) L.quit = 1;
+    install_poll();
+    /* not while a pairing waits, or stock's confirm of an install may be up */
+    if (!L.pair.on && L.install != FW_ASKED && now - L.last >= (L.autorun ? AUTO_S : IDLE_S))
+        L.quit = 1;
     for (int i = 0; i < CONNS; ++i)
         if (conns[i].fd >= 0 && now - conns[i].seen > CONN_IDLE_S) conn_close(&conns[i]);
     state_write();
@@ -1676,6 +1862,8 @@ static void args(int argc, char **argv) {
             link_name(argv[i + 1], L.name);
         else if (!strcmp(argv[i], "--firmware"))
             link_name(argv[i + 1], L.firmware);
+        else if (!strcmp(argv[i], "--version"))
+            copy_to(L.version, sizeof L.version, argv[i + 1]);
         else if (!strcmp(argv[i], "--port") && link_u64(argv[i + 1], &v))
             L.port = (int)v;
         else if (!strcmp(argv[i], "--discovery") && link_u64(argv[i + 1], &v))

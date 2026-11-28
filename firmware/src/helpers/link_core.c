@@ -766,3 +766,24 @@ int link_network(const char *route, const char *arp, char *out, unsigned cap) {
         }
     return snprintf(out, cap, "%s", ip) < (int)cap ? (int)strlen(ip) : -1;
 }
+
+/* ---- firmware ---- */
+
+int link_fw_info(const char *tar, unsigned n, char version[8]) {
+    static const char name[] = "firmware_v20.info", model[] = "Shanling Q2\n";
+    u64 size = 0;
+    unsigned i = 124;
+    if (n < 512 || memcmp(tar, name, sizeof name) || (tar[156] != '0' && tar[156]))
+        return 0; /* the first member, a file of that name */
+    while (i < 136 && tar[i] == ' ') ++i;
+    for (; i < 136 && tar[i] >= '0' && tar[i] <= '7'; ++i) size = size * 8 + (u64)(tar[i] - '0');
+    if ((i < 136 && tar[i] && tar[i] != ' ') || size > n - 512) return 0;
+    const char *text = tar + 512, *v = text + sizeof model - 1;
+    if (size < sizeof model + 5 || memcmp(text, model, sizeof model - 1) || v[5] != '\n')
+        return 0; /* the model's line, then the version's */
+    for (i = 0; i < 5; ++i)
+        if (v[i] <= ' ' || v[i] >= 127) return 0;
+    memcpy(version, v, 5);
+    version[5] = 0;
+    return 1;
+}
