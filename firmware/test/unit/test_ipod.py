@@ -433,6 +433,50 @@ def test_playing_page_progress_row(page):
     assert n['label_playlen'][2]['style:normal:text_color'] == '#1'
 
 
+def test_playing_page_flat():
+    """Tether (np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y; the column's labels unseen beside it, the
+    count's, title's (two lines), artist's and album's boxes, which the payload paints over, none scrolling; the heart's
+    mark box and the play mode's, which holds shuffle and repeat, NP_FLAT_ICONS_Y down; Return and More off the page, the
+    dots hidden; the full-width bar on a track of white at 20%, its markers centred on it, the times under its ends."""
+    g = dataclasses.replace(ipod.SET0, np_flat=1, bar=24)
+    root = playing()
+    ipod.playing_page(root, g)
+    ipod.encode(root)
+    n = named(root)
+    X, w = ipod.NP_FLAT_TEXT_X, 375 - ipod.NP_FLAT_X - ipod.NP_FLAT_TEXT_X
+    assert X == 212 and w == 149 and n['view_buttons'][1] == [0, 0, 375, 0]
+    assert n['img_return'][1][0] == n['img_more'][1][0] == -200
+    assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_more']
+    album = n['view_album'][3]
+    assert [c[2]['name'] for c in album] == ['img_cover', 'img_playstate', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album',
+                                            'label_ipod_pos', 'img_fav', 'img_playmode']
+    assert n['img_cover'][1] == [14, 8, 184, 184] and n['img_playstate'][1] == [46, 40, 120, 120] and n['image_wait'][1] == [79, 73, 54, 54]
+    assert [n[k][1] for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album')] == [
+        [X, 12, w, 17], [X, 41, w, 44], [X, 91, w, 18], [X, 114, w, 14]]
+    for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album'):
+        assert n[k][2]['opacity'] == '0', k
+    assert all(n[k][2]['only_focus'] == 'true' for k in ('scrlabel_title', 'scrlabel_artist', 'label_ipod_album'))
+    assert n['label_ipod_album'][2]['text'] == ''
+    assert n['img_fav'][1] == [207, 155, 32, 32] and n['img_playmode'][1] == [243, 155, 68, 32]
+    assert n['img_fav'][2] == {'name': 'img_fav', 'image': 'fav', 'keep': 'yes', 'draw_type': 'center'}
+    assert n['slide_view_view'][1] == n['slide_view'][1] == [0, 0, 375, 200]
+    assert n['slide_indicator1'][2]['visible'] == 'false' and n['slide_indicator1'][1][1] == 190
+    assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=375,h=178)' and n['label_lyricmsg'][1][0] == 3 + 75
+    assert [c[1][0] for c in n['view_info'][3]] == [80, 85]
+    slider = n['slider_play']
+    assert slider[1] == [14, 210 - ipod.NP_TOUCH // 2, 347, ipod.NP_TOUCH] and slider[2]['bar_size'] == '4'
+    assert {v for k, v in slider[2].items() if k.endswith(':bg_color')} == {ipod.NP_FLAT_TRACK}
+    assert n['img_repeata'][1] == [14, 205, 3, 4] and n['img_repeatb'][1] == [14, 205, 7, 8]
+    assert n['label_playtime'][1] == [14, 218, 100, 16] and n['label_ipod_remain'][1] == [261, 218, 100, 16]
+    for k, align in (('label_playtime', 'left'), ('label_ipod_remain', 'right')):
+        props = n[k][2]
+        assert props['style:normal:text_align_h'] == align and props['style:focused:font_size'] == '12'
+        assert {v for p, v in props.items() if p.endswith(':text_color')} == {ipod.NP_FLAT_TIMES}
+    assert n['label_playlen'][2]['visible'] == 'false' and n['label_ipod_remain'][2]['text'] == ''
+    assert [c[2]['name'] for c in root[3]] == ['view_buttons', 'label_playtime', 'label_playlen', 'label_ipod_remain',
+                                               'slide_view_view', 'slider_play', 'img_repeata', 'img_repeatb', 'image_wait']
+
+
 def test_playing_page_classic_ipod():
     """Classic (np_ipod): the art NP_IPOD_ART, up in the top row beside More, its box taking its reflection's
     room, the swipeable pages with it, their other content and the dots where they were on screen; More the

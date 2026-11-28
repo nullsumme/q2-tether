@@ -77,6 +77,7 @@ class Geometry:
     home_row: int = 39  # Home's and its Settings list's row height; Python only, no C reads it
     home_lib: int = 0  # Home's Library row, in Split, slides in a list of the Library's rows (coverflow.c home_library)
     np_ipod: int = 0  # Now Playing as an iPod classic's: the art's box NP_REFLECT taller for its reflection, the times beside the bar
+    np_flat: int = 0  # Now Playing as Tether's: a column the payload paints beside the cover, the bar under both (playing_flat)
     # Stock's own list pages (STOCK_ROWS, Lock Screen): their rows, its title's y and box, stock's at 78. The one rule to reverse them.
     stock_row: int = 78
     stock_body: int = 70
@@ -617,6 +618,99 @@ def np_buttons(named):
         named[name][2].pop('self_layout', None)
 
 
+def lyrics_page(named, lift):
+    """The lyrics page lift down its page. The payload paints each lyric line over its stock row, a blank label LYRIC_SLOT
+    high for a line of one row (src/ui/nowplaying/lyrics.c): the rows span the page, and the list layout (stock's
+    list_view(m=0,s=0) otherwise, the payload's own once it opens) starts them a slot down, so the first line can sit in
+    the middle."""
+    lrc = named['view_lrc'][3][0][2]
+    check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,') and 'children_layout' not in lrc, 'Unexpected lyrics scroll view')
+    check(3 * inc('LYRIC_SLOT') <= 178, 'Three lyric lines must fit the page')
+    lrc['self_layout'] = 'default(x=0,y=0,w=100%,h=100%)'
+    lrc['children_layout'] = f'list_view(x=0,y={inc("LYRIC_SLOT")},s=0)'
+    # its y set as laid out too: visualizer.c places its page by it before the first layout
+    named['view_lrc'][1][1] = lift
+    named['view_lrc'][2]['self_layout'] = f'default(x=0,y={lift},w=375,h=178)'
+
+
+# Tether's Now Playing (Geometry.np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y of the window (paint_cover
+# rounds it); beside it, from NP_FLAT_TEXT_X to NP_FLAT_X from the right edge, a column the payload paints over its unseen
+# labels (src/ui/nowplaying/np_column.c): "3 of 12" and a format chip in the count's NP_FLAT_COUNT_H line from NP_FLAT_TOP,
+# the title in two NP_FLAT_TITLE_H lines NP_FLAT_GAP under it, the artist and the album under the title as it wraps; the
+# heart and the play mode's shuffle and repeat, NP_FLAT_ICON square and NP_FLAT_ICON_GAP apart from NP_FLAT_ICONS_Y, in
+# NP_FLAT_MARK boxes (the play mode's one box takes both); under both the full-width NP_FLAT_BAR, its times NP_FLAT_TIMES_PX
+# from NP_FLAT_TIMES_Y; the payload's Up next card under them. No page dots and no More (Hold Play has the options); the
+# lyrics and info pages swipe in over the cover and the column.
+NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART = 14, 8, 184
+NP_FLAT_TEXT_X = NP_FLAT_X + NP_FLAT_ART + 14
+NP_FLAT_TOP, NP_FLAT_COUNT_H, NP_FLAT_GAP, NP_FLAT_TITLE_H = 12, 17, 12, 22
+NP_FLAT_ICONS_Y, NP_FLAT_ICON, NP_FLAT_ICON_GAP, NP_FLAT_MARK = 160, 22, 14, 32
+NP_FLAT_BAR = [NP_FLAT_X, 208, 375 - 2 * NP_FLAT_X, 4]
+NP_FLAT_TIMES_Y, NP_FLAT_TIMES_PX, NP_FLAT_TIME_W = 218, 12, 100
+NP_FLAT_TRACK, NP_FLAT_TIMES = '#FFFFFF33', '#FFFFFF9E'  # white at 20% and 62% over the cover's ground
+NP_FLAT_SLIDE_H = NP_FLAT_Y + NP_FLAT_ART + 8
+
+
+def playing_flat(root, named):
+    """Tether's Now Playing (NP_FLAT_*), from stock's page less its spectrum and VU buttons."""
+    buttons, title, artist = root[3][:3]
+    buttons[1] = [0, 0, 375, 0]
+    for name in ('img_return', 'img_more'):  # the hardware Return and Hold Play
+        named[name][1] = [-200, 0, NP_ICON, NP_TOP]
+    w = 375 - NP_FLAT_X - NP_FLAT_TEXT_X
+    top = NP_FLAT_TOP + NP_FLAT_COUNT_H + NP_FLAT_GAP
+    pos = ['label', [NP_FLAT_TEXT_X, NP_FLAT_TOP, w, NP_FLAT_COUNT_H], {'name': 'label_ipod_pos', 'opacity': '0'}, []]
+    # the labels hold the text and say where it changed; the payload paints it, so none scrolls
+    title[1] = [NP_FLAT_TEXT_X, top, w, 2 * NP_FLAT_TITLE_H]
+    artist[1] = [NP_FLAT_TEXT_X, top + 2 * NP_FLAT_TITLE_H + 6, w, 18]
+    album = copy.deepcopy(artist)
+    album[1] = [NP_FLAT_TEXT_X, artist[1][1] + 18 + 5, w, 14]
+    album[2].update(name='label_ipod_album', text='')
+    for n in (title, artist, album):
+        n[2].update(opacity='0', only_focus='true')
+    for name, x, marks in (('img_fav', NP_FLAT_TEXT_X, 1), ('img_playmode', NP_FLAT_TEXT_X + NP_FLAT_ICON + NP_FLAT_ICON_GAP, 2)):
+        n = named[name]
+        buttons[3].remove(n)
+        n[2] = {k: v for k, v in n[2].items() if not k.endswith(('_offset', 'text_align_h'))}
+        n[2]['draw_type'] = 'center'
+        pad = (NP_FLAT_MARK - NP_FLAT_ICON) // 2
+        n[1] = [x - pad, NP_FLAT_ICONS_Y - pad, NP_FLAT_MARK + (marks - 1) * (NP_FLAT_ICON + NP_FLAT_ICON_GAP), NP_FLAT_MARK]
+    named['img_cover'][1] = [NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART, NP_FLAT_ART]
+    named['img_playstate'][1] = [NP_FLAT_X + (NP_FLAT_ART - 120) // 2, NP_FLAT_Y + (NP_FLAT_ART - 120) // 2, 120, 120]
+    named['img_playstate'][2]['opacity'] = '0'  # retain stock gesture target without a transport glyph
+    named['image_wait'][1] = [NP_FLAT_X + (NP_FLAT_ART - 54) // 2, NP_FLAT_Y + (NP_FLAT_ART - 54) // 2, 54, 54]
+    named['view_album'][3] += [title, artist, album, pos, named['img_fav'], named['img_playmode']]
+    column = (375 - 225) // 2
+    named['label_lyricmsg'][1][0] += column
+    lyrics_page(named, 0)
+    for n in named['view_info'][3]:
+        n[1][0] += column
+    named['slide_view_view'][1] = [0, 0, 375, NP_FLAT_SLIDE_H]
+    named['slide_view'][1] = [0, 0, 375, NP_FLAT_SLIDE_H]
+    dots = named['slide_indicator1']  # the pages still swipe
+    dots[2]['visible'] = 'false'
+    dots[2]['self_layout'] = f'default(x=0,y={NP_FLAT_SLIDE_H - 10},w=100%,h=10)'
+    dots[1][1] = NP_FLAT_SLIDE_H - 10
+    x, y, bw, h = NP_FLAT_BAR
+    slider = named['slider_play']
+    np_slider(slider, x, y + h // 2, bw, h)
+    for key in slider[2]:
+        if key.endswith(':bg_color'): slider[2][key] = NP_FLAT_TRACK
+    for name in ('img_repeata', 'img_repeatb'):
+        named[name][1][:2] = [x, y + h // 2 - 5]
+    total = named['label_playlen']
+    remain = copy.deepcopy(total)
+    remain[2].update(name='label_ipod_remain', text='')
+    total[2]['visible'] = 'false'
+    for n, box_x, align in ((named['label_playtime'], x, 'left'), (remain, x + bw - NP_FLAT_TIME_W, 'right')):
+        n[1] = [box_x, NP_FLAT_TIMES_Y, NP_FLAT_TIME_W, 16]
+        n[2]['style:normal:text_align_h'] = align
+        for state in ('normal', 'disable', 'focused'):  # every state: the labels are disabled (enable false)
+            n[2].update({f'style:{state}:text_color': NP_FLAT_TIMES, f'style:{state}:font_size': str(NP_FLAT_TIMES_PX)})
+    root[3][1:3] = []
+    root[3].insert(3, remain)
+
+
 def playing_page(root, g=SET0):
     geo = with_geometry(g)
     named = {n[2].get('name'): n for n in walk(root)}
@@ -624,6 +718,9 @@ def playing_page(root, g=SET0):
         'view_buttons', 'scrlabel_title', 'scrlabel_artist', 'label_playtime', 'label_playlen',
         'slide_view_view', 'slider_play', 'img_repeata', 'img_repeatb', 'image_wait'], 'Unexpected Now Playing page')
     np_buttons(named)
+    if g.np_flat:
+        playing_flat(root, named)
+        return
     buttons, title, artist = root[3][:3]
     buttons[1] = [0, 0, 375, NP_TOP]
     named['img_return'][1][0] = -200  # the hardware Return, as on the pages whose navbars are hidden
@@ -682,17 +779,7 @@ def playing_page(root, g=SET0):
     column = (375 - 225) // 2
     named['label_lyricmsg'][1][0] += column
     named['label_lyricmsg'][1][1] += lift
-    # The payload paints each lyric line over its stock row, a blank label LYRIC_SLOT high for a line of one
-    # row (src/ui/nowplaying/lyrics.c): the rows span the page, and the list layout (stock's list_view(m=0,s=0) otherwise,
-    # the payload's own once it opens) starts them a slot down, so the first line can sit in the middle.
-    lrc = named['view_lrc'][3][0][2]
-    check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,') and 'children_layout' not in lrc, 'Unexpected lyrics scroll view')
-    check(3 * inc('LYRIC_SLOT') <= 178, 'Three lyric lines must fit the page')
-    lrc['self_layout'] = 'default(x=0,y=0,w=100%,h=100%)'
-    lrc['children_layout'] = f'list_view(x=0,y={inc("LYRIC_SLOT")},s=0)'
-    # its y set as laid out too: visualizer.c places its page by it before the first layout
-    named['view_lrc'][1][1] = lift
-    named['view_lrc'][2]['self_layout'] = f'default(x=0,y={lift},w=375,h=178)'
+    lyrics_page(named, lift)
     info = named['view_info'][3]
     if g.np_ipod:  # Classic: the track's details as rows (navigation.c ringnav_np_info), from the top row's end to the dots:
         # stock's label the name, left, and a <name>_value hscroll_label beside it the value, right-aligned; both

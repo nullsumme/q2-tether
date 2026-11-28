@@ -15,7 +15,7 @@
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
             song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="40"
             set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
-            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="16"/>
+            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="16" np_flat="1"/>
   <geometry set="tether"/>
   <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
   <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
@@ -66,7 +66,11 @@
   </view>
   <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k"; under the album,
        what plays next; the page's ground the cover's colour, toned dark behind the white text -->
-  <view name="playing"><element name="count" format="1"/><element name="next" visible="1"/><element name="art" ground="1"/></view>
+  <view name="playing"><element name="count" format="1"/><element name="next" visible="1"/><element name="art" ground="1"/>
+    <!-- a 184 px cover with a column beside it: the count and a format chip, the title on up to two lines, the artist,
+         the album in capitals, the heart, shuffle and repeat; a full-width bar and its times under both, the volume in
+         their place while the wheel turns it, and Up next a card under them. No page dots, no More (Hold Play) -->
+    <element name="column" flat="1"/><element name="album" caps="0"/></view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
   <!-- ... and Quick Settings with Wi-Fi and Bluetooth as wide tiles that say whether they are on, the rest a row of discs -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/><element name="quick" tiles="1"/></view>

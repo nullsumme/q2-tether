@@ -72,6 +72,7 @@ void np_marks(widget_t *w, canvas_t *canvas) {
                         ? "play_more"
                         : "play_moredown";
         }
+        if (np_column_mark(m, canvas, image)) continue; /* Tether's heart, shuffle and repeat */
         for (unsigned k = 0; k < sizeof glyphs / sizeof *glyphs; ++k)
             if (!tk_strcmp(image, glyphs[k][0])) {
                 tk_snprintf(name, sizeof name, FLAT_ART "%s_%s", glyphs[k][1],

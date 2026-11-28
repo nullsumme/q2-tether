@@ -1882,7 +1882,11 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              page = w == st.np_cover && theme()->np_ground ? RGBA(np_paper) & 0xffffffu : 0;
     int ww = I(w, W_W), h = I(w, W_H);
-    int r = (ww < h ? ww : h) * NP_ART_RADIUS / 166;
+    /* Tether's cover NP_COLUMN_R round (np_column.c), stock's placeholder as its own */
+    int r = w == st.np_cover && np_column() &&
+                    tk_strcmp(widget_get_prop_str(w, "image", ""), "play_defaultcover")
+                ? NP_COLUMN_R
+                : (ww < h ? ww : h) * NP_ART_RADIUS / 166;
     for (int i = 0; i < r; ++i) {
         int out = arc_out(r, i), n = out >> 4;
         for (int c = 0; c < 4; ++c) {
@@ -5512,6 +5516,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     list_head(w, canvas);
     library_count_paint(w, canvas);
     album_paint(w, canvas);
+    np_column_paint(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = w ? confirm_form(w) : FORM_NONE;
     if (form) {

@@ -64,6 +64,9 @@ static int vol_poll(const void *info) {
 }
 
 #define VOL_CL_X 28 /* Classic's and the flat panel: its ring and corners clear the glass */
+/* Tether's row over Now Playing: from VOL_ROW_UP above the bar, VOL_ROW_H high */
+#define VOL_ROW_UP 6
+#define VOL_ROW_H 36
 /* The volume, drawn by stock's dialog/volume_dialog itself: transparent and full-screen (its
  * dimming highlight removed at build time, tools/ipod.py), it opens on the wheel's volume and
  * sets its slider_vol. Over Now Playing, as on an iPod classic, the band from the progress bar to
@@ -85,6 +88,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
              *label = widget_lookup(top, "label_vol", 1);
     if (n < 2 || !vol) return;
     int np = widget_get_child(wm, n - 2) == st.np_win && st.np_slider && st.np_elapsed;
+    int row = np && np_column(); /* Tether's: a row in the bar's and times' place (np_column.c) */
     const theme_t *T = theme();
     int gloss = !np && T->painter[PAINT_VOLUME] == VOL_CLASSIC_LIGHT,
         flat = !np && T->painter[PAINT_VOLUME] == VOL_FLAT;
@@ -101,6 +105,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         bar = (rect_t){ I(slider, W_X), y + (I(slider, W_H) - bh) / 2, I(slider, W_W), bh };
         text = (rect_t){ 0, ty, I(st.np_win, W_W), I(times, W_H) };
         area = (rect_t){ 0, y, text.w, ty + text.h - y };
+        if (row) area = (rect_t){ bar.x, bar.y - VOL_ROW_UP, bar.w, VOL_ROW_H };
         /* Classic's times share the bar's rows: their boxes, and the bar with its reflection */
         beside = np_beside();
         if (beside) {
@@ -131,6 +136,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (!beside) dots_back();
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), s[12] = { 'V', 'o', 'l', 'u', 'm', 'e', ' ' },
              k = np ? 7 : 0;
+    if (row) {
+        np_column_volume(top, canvas, &area, level, max);
+        stock_canvas_set_fill_color(canvas, fill);
+        return;
+    }
     if (qs) { /* no number */
         quick_vol_flat(top, canvas, qs_dy, level, max);
         stock_canvas_set_fill_color(canvas, fill);

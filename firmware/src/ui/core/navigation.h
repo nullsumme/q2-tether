@@ -531,7 +531,19 @@ int np_fit_due(const void *info);
 int np_sync(widget_t *top);
 void np_next_attach(void);        /* np_bar.c: an Up next theme's line, made at the page's open */
 void np_ground(const char *file); /* np_bar.c: a ground theme's page in the cover's colour */
-extern unsigned np_paper; /* np_bar.c: Now Playing's ground, 0xRRGGBB, under a ground theme */
+extern unsigned np_paper;      /* np_bar.c: Now Playing's ground, 0xRRGGBB, under a ground theme */
+const char *np_chip(void);     /* np_bar.c: np_column's format chip ("FLAC 96k"), else "" */
+widget_t *np_next_label(void); /* np_bar.c: the Up next line np_next_attach made, else 0 */
+/* np_column.c: Tether's Now Playing (playing.column.flat on the iPod page): its column and Up next
+ * card (ringnav_paint_bg), the card's label (np_next_attach), the heart and play mode (np_marks:
+ * 1 when drawn) and the volume's row (vol_paint) */
+int np_column(void);
+#define NP_COLUMN_R 8 /* its cover's corners (navigation.c paint_cover) */
+void np_column_paint(widget_t *w, canvas_t *canvas);
+void np_column_poll(void); /* np_sync, before a paint: has the player paused or resumed */
+widget_t *np_card(widget_t *win);
+int np_column_mark(widget_t *m, canvas_t *canvas, const char *image);
+void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int level, int max);
 void bar_title(widget_t *bar, widget_t *top);
 int home_menu(widget_t *top);           /* Home's page in front (navigation.c) */
 const char *coverflow_home_title(void); /* Home's title (coverflow.c) */

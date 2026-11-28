@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[2]/'tools'))
 import art
+import ipod
 import theme
 from test_art import QS_NAMES, pixels
 
@@ -130,7 +131,8 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     cards = {f'flat_card_{n}{k}' for n in art.CARD_ICONS for k in art.CARD_INK}
     tiles = {f'flat_tile_{n}' for n in art.TILES}
     pane = {f'flat_pane_icon_{n}{k}' for n in art.PANE_ICONS for k in ('', '_l')}
-    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | {'flat_head_back'}
+    marks = {f'flat_np_line_{n}{k}' for n in art.NP_LINES for k in art.FLAT_INK}
+    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | {'flat_head_back'}
     for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
         for k, rgb in art.CARD_INK.items():
             w, h, at = pixels(got[f'flat_card_{n}{k}'])
@@ -140,6 +142,23 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     w, h, at = pixels(got['flat_head_back'])
     assert (w, h) == art.HEAD_BACK_BOX[2:] and {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {(0xa1, 0xa1, 0xa6)}
     assert at(1, 7)[3] == 255 and at(7, 7)[3] == 0  # the point at the left, open to the right
+
+
+@pytest.mark.parametrize('name', sorted(art.NP_LINES))
+def test_tethers_now_playing_marks_are_quiet_lines_or_stock_red(name):
+    """Now Playing's marks (np_column.c): NP_LINE square line drawings, at NP_LINE_A in each half's ink, and on in stock's
+    red, which the image hook turns the accent; the heart on is filled."""
+    got = tether()
+    for k, rgb in art.FLAT_INK.items():
+        w, h, at = pixels(got[f'flat_np_line_{name}{k}'])
+        seen = {at(x, y) for x in range(w) for y in range(h) if at(x, y)[3]}
+        assert (w, h) == (art.NP_LINE,) * 2 and {c[:3] for c in seen} == {tuple(rgb.to_bytes(3, 'big'))}
+        assert max(c[3] for c in seen) == round(255 * art.NP_LINE_A)
+    w, h, at = pixels(got[f'np_line_{name}_on'])
+    seen = {at(x, y) for x in range(w) for y in range(h) if at(x, y)[3]}
+    assert {c[:3] for c in seen} == {tuple(ipod.inc('STOCK_RED').to_bytes(3, 'big'))} and max(c[3] for c in seen) == 255
+    if name == 'heart':  # its middle: filled when on, open off
+        assert at(11, 12)[3] == 255 and pixels(got['flat_np_line_heart'])[2](11, 12)[3] == 0
 
 
 @pytest.mark.parametrize('name', sorted(art.TILES))

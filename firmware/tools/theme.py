@@ -177,6 +177,7 @@ SCHEMA = {k.path: k for k in (
     key('list.library.tiles', 'lib_tiles', 'bool'),
     key('list.art.every', 'art_every', 'bool'),  # list.art's columns on a row of the set's pitch too, not only a taller one  # the Library's icons small tiles, its counts after the names (home.c library_look)
     key('list.album.head', 'album_head', 'bool'),  # an album's songs: a cover card heading them, numbered rows with lengths (album_page.c)
+    key('playing.column.flat', 'np_column', 'bool'),  # Now Playing's details a painted column beside the cover, Up next a card (np_column.c)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -367,6 +368,7 @@ GEOM_RANGES = {
     'list_end': (0, lambda g: 320 - g.bar),  # ... and list_end's, inside the window
     'home_lib': (0, 1),  # Home's Library row slides in a list of the Library's rows
     'np_ipod': (0, 1),  # Now Playing as an iPod classic's (tools/ipod.py playing_page)
+    'np_flat': (0, 1),  # ... or as Tether's (tools/ipod.py playing_flat)
     'home_row': (28, lambda g: (320 - g.bar - O['HOME_TOP']) // 7),  # seven Home rows under HOME_TOP fit the client
     'stock_row': (28, 78),
     'stock_body': (24, lambda g: g.stock_row),
@@ -983,6 +985,9 @@ def validate(t, name):
         # the times beside the bar (np_bar.c np_beside) are drawn with the iPod bar and its speakers (tools/art.py)
         if bool(g.np_ipod) != bool(t['np_track'] or t['light'].get('np_track')):
             err(f"set {n}'s np_ipod needs playing.scrubber.stops, and they it")
+        # the flat page's column, marks and card are painted (np_column.c) over the labels its set lays out
+        if bool(g.np_flat) != bool(t['np_column']):
+            err(f"set {n}'s np_flat needs playing.column.flat, and that key the set")
     for o in t['opts']:
         if o.get('setting') != 'SETTING_ACCENT' and not o.get('key') and o['def'] >= 0 and not o.get('values'):
             err(f"{o['setting']}: default has no effect without values (settings_read holds a stock setting's default)")

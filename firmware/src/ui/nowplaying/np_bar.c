@@ -64,8 +64,8 @@ int np_fit_due(const void *info) {
     return 0;
 }
 
-/* A format theme's tag after the count: the file's type and the rate the Q2 sends ("  ·  FLAC
- * 96k"), as far as it knows them; nothing when it knows neither. */
+/* A format theme's tag after the count: the file's type and the rate the Q2 sends ("FLAC 96k"), as
+ * far as it knows them; nothing when it knows neither. */
 static void np_format(void *r, char *to, int size) {
     const char *path = P(r, REC_PATH), *dot = (void *)0; /* now_tag maps only the tags */
     for (const char *p = path; p && *p; ++p) dot = *p == '.' ? p : *p == '/' ? (void *)0 : dot;
@@ -74,9 +74,11 @@ static void np_format(void *r, char *to, int size) {
         ext[i] = dot[i + 1] >= 'a' && dot[i + 1] <= 'z' ? (char)(dot[i + 1] - 32) : dot[i + 1];
     sr_now(1, rate, sizeof rate);
     *to = 0;
-    if (*ext || *rate)
-        tk_snprintf(to, size, "  \xc2\xb7  %s%s%s", ext, *ext && *rate ? " " : "", rate);
+    if (*ext || *rate) tk_snprintf(to, size, "%s%s%s", ext, *ext && *rate ? " " : "", rate);
 }
+/* The tag np_column paints in a chip after the count, which then has none */
+static char chip[32] __attribute__((section(".scratch")));
+const char *np_chip(void) { return chip; }
 
 /* An Up next theme's line under the album (playing.next.visible): what plays after this track, in
  * the play order (an advanced shuffle's, else the queue's), quiet, left; empty at the queue's end.
@@ -85,10 +87,15 @@ static void np_format(void *r, char *to, int size) {
 #define NP_NEXT_H 20
 #define NP_NEXT_PX 14
 static widget_t *np_next __attribute__((section(".scratch")));
+widget_t *np_next_label(void) { return np_next; }
 void np_next_attach(void) {
     np_next = (void *)0;
     widget_t *album = st.np_album;
     if (!theme()->np_upnext || !album) return;
+    if (np_column()) { /* Tether's: an unseen label in its card's place, the card painted there */
+        np_next = np_card(st.np_win);
+        return;
+    }
     int x = I(album, W_X), y = I(album, W_Y) + I(album, W_H) + NP_NEXT_GAP, w = I(album, W_W);
     np_next = label_create(P(album, W_PARENT), x, y, w, NP_NEXT_H);
     if (!np_next) return; /* no memory: no line */
@@ -136,6 +143,7 @@ static int np_next_index(unsigned at, unsigned n) {
 int np_sync(widget_t *top) {
     if (!top || top != st.np_win) return 0;
     st.np_bold = theme_font(st.np_title, ROLE_NP, st.np_bold); /* the title, as it changes */
+    np_column_poll();
     unsigned at, n;
     void *r = queue_now(&at, &n);
     const char *album = now_tag(r, REC_ALBUM);
@@ -148,10 +156,13 @@ int np_sync(widget_t *top) {
                    (const unsigned char *)pos, sizeof pos);
     if (h != st.np_hash) {
         st.np_hash = h;
+        int column = np_column();
         if (r) {
             int k = tk_snprintf(s, sizeof s, tr("%d of %d"), at + 1, n);
-            if (k > 0 && k < (int)sizeof s) tk_snprintf(s + k, (int)sizeof s - k, "%s", tag);
+            if (k > 0 && k < (int)sizeof s && *tag && !column)
+                tk_snprintf(s + k, (int)sizeof s - k, "  \xc2\xb7  %s", tag);
         }
+        tk_snprintf(chip, sizeof chip, "%s", column ? tag : "");
         widget_set_text_utf8(st.np_pos, s);
         widget_set_text_utf8(st.np_album, album ? album : "");
         if (np_next) {
@@ -160,7 +171,10 @@ int np_sync(widget_t *top) {
             const char *t = next >= 0 && q && (unsigned)next < deque_size(q)
                                 ? track_name(name, sizeof name, deque_at(q, (unsigned)next))
                                 : (const char *)0; /* a record with no name: no line */
-            if (t) tk_snprintf(line, sizeof line, "%s  %s", tr("Up next"), t);
+            if (t && column)
+                tk_snprintf(line, sizeof line, "%s", t); /* the card says Up next */
+            else if (t)
+                tk_snprintf(line, sizeof line, "%s  %s", tr("Up next"), t);
             widget_set_text_utf8(np_next, line);
         }
         st.np_off = 0;
@@ -173,7 +187,12 @@ int np_sync(widget_t *top) {
     if (left < 0) left = 0;
     if (left == st.np_left) return 0;
     st.np_left = left;
-    clock_text(st.np_remain, 1, left);
+    if (np_column()) { /* the design's minus sign */
+        char t[16] = "\xe2\x88\x92";
+        toolsTimeItoa(t + 3, left);
+        widget_set_text_utf8(st.np_remain, t);
+    } else
+        clock_text(st.np_remain, 1, left);
     return 1;
 }
 
@@ -312,7 +331,8 @@ void slider_fill(widget_t *slider, unsigned color) {
 }
 void np_fill(int scrub) {
     if (!st.np_slider) return;
-    slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));
+    /* Tether's is white: the accent marks what is on (np_column) */
+    slider_fill(st.np_slider, scrub || np_column() ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));
     /* Minimal's fill is near white already: its scrub thickens the line to Classic's. */
     const theme_t *T = theme();
     if (T->np_scrub != T->np_bar)
