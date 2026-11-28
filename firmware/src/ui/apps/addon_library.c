@@ -312,6 +312,17 @@ static void library_step(void) {
     toast(!bad ? tr("Playlists updated") : bad == why ? shown : tr("No memory card"));
 }
 
+/* The Tether link's commit's playlists (link_ui.c link_lists): stock's import of list's files alone
+ * (as libup.list holds them: 'i' and a name in LIB_DIR, NUL-ended, an empty one last), Playlists'
+ * list loaded first as library_step does; stock's result. Its caller checks library_safe(). */
+int library_import(const char *list) {
+    ringnav_localclass(0xf00b);
+    libup.only = list;
+    int r = importPlayList();
+    libup.only = 0;
+    return r;
+}
+
 /* addon_poll's, once a pass, every LIB_POLL_MS. A stock dialog it opens (Update Library, a
  * toast) runs a loop of its own, which polls again: that nested poll runs nothing, so no request
  * runs twice; it only notes the scan it sees (the scan dialog's call returns once it is over). */

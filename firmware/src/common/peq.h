@@ -465,6 +465,10 @@ void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canv
 int clock_night(void); /* theme_engine.c: Night Shift's Auto hours now */
 int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsigned *timer);
 void ringnav_select(widget_t *w, int id, int rows), ringnav_light(widget_t *list, int index);
+/* addon_library.c: stock's Import Playlists of list's files alone ('i' and a name in
+ * _explaylist_data, NUL-ended, an empty one last); playlists.c: the playlist named name deleted */
+int library_import(const char *list);
+int playlist_drop_named(const char *name);
 int qm_blinking(void);       /* queue_menu.c: the hold menu's blink owns the keys */
 int library_scanning(void);  /* coverflow.c: a library scan's thread runs */
 int library_safe(void);      /* addon_library.c: the library may be scanned or imported into now */

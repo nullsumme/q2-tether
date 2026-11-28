@@ -4,7 +4,12 @@
  * a desktop's pairing code, shown in a confirm until the pairing ends; its Cancel or Return cancels
  * it (SIGUSR1), its OK only hides it. demo writes the battery and the player into LINK_UI for the
  * link's status call. q2link ends by itself 5 minutes after its last request; the tile then says
- * Off again. */
+ * Off again. Auto sync (link_auto): on the charger, once an hour, the link runs for 10 minutes
+ * (q2link --auto, which runs only on a network a paired desktop talked to it on), the radio woken
+ * as Smart Wi-Fi's automatic uploads wake it; the tile says Auto sync. Not with the user's Wi-Fi
+ * switch off, and not again on this charge once the user stopped an auto run with the tile. A
+ * commit's playlists (in _explaylist_data) are imported, or their playlists deleted, after its
+ * songs' scan. */
 #include "ui/core/navigation.h"
 
 #define Q2LINK "/usr/bin/q2link"
@@ -15,14 +20,26 @@
 #define LINK_POLL_MS 500
 #define LINK_SIGTERM 15 /* MIPS */
 #define LINK_SIGUSR1 16
+#define LINK_CLIENTS "/mnt/data/tether/clients.json"
+#define LINK_NETWORKS "/mnt/data/tether/networks" /* link.c NETWORKS */
+#define LINK_AUTO_MS (60u * 60 * 1000)            /* an auto sync's tries apart */
+#define LINK_AUTO_WAIT_MS 30000                   /* its wait for Smart Wi-Fi's radio */
+#define LINK_AUTO_SOON_MS 60000 /* a try on no network yet (q2link's 4): again this soon */
+#define LINK_LISTS "/mnt/mmc/_explaylist_data/" /* addon_library.c LIB_DIR */
+#define LINK_LIST_NAME 64                       /* addon_library.c LIB_NAME */
 
-/* pid: q2link's, 0 when it isn't running; usb: q2link --usb-commit's; asking: the pairing's
- * confirm is up, for code; shown: the code the confirm was opened for (a hidden one isn't asked
- * again); serial: bumped by each change the tile shows; committing: a commit applies (its scan's
- * dialog polls here again); taken: the last commit's seq applied */
+/* pid: q2link's, 0 when it isn't running; usb: q2link --card's; asking: the pairing's confirm is
+ * up, for code; shown: the code the confirm was opened for (a hidden one isn't asked again);
+ * serial: bumped by each change the tile shows; committing: a commit applies (its scan's dialog
+ * polls here again); taken: the last commit's seq applied; lists: its playlists' lines, applied
+ * after its scan, then done, its seq; autorun: the link running is an auto sync's; auto_at: the
+ * last auto sync's try; auto_wait: its wait for the Wi-Fi link began; auto_off: the user stopped
+ * one on this charge */
 static struct {
-    int pid, usb, asking, committing;
-    char taken[24];
+    int pid, usb, asking, committing, autorun, auto_off;
+    unsigned auto_at, auto_wait;
+    char *lists;
+    char taken[24], done[24];
     unsigned polled, serial, paired, item, of;
     char state[12], code[8], shown[8], client[72], ui[80];
 } lk __attribute__((section(".scratch")));
@@ -76,6 +93,8 @@ void link_line(char *out, unsigned size) {
     else if (!tk_strcmp(lk.state, "syncing"))
         tk_snprintf(out, size, lk.item == 1 ? tr("Syncing · %u file") : tr("Syncing · %u files"),
                     lk.item);
+    else if (lk.autorun && !lk.code[0])
+        tk_snprintf(out, size, "%s", tr("Auto sync"));
     else if (lk.paired)
         tk_snprintf(out, size,
                     lk.paired == 1 ? tr("Paired with %u Mac") : tr("Paired with %u Macs"),
@@ -84,12 +103,8 @@ void link_line(char *out, unsigned size) {
         tk_snprintf(out, size, "%s", tr("Waiting for a Mac"));
 }
 
-/* The Sync tile: q2link started (Wi-Fi is the tile's caller's) or stopped */
-void link_toggle(void) {
-    if (link_running()) {
-        chapter_kill(lk.pid, LINK_SIGTERM); /* link_poll reaps it */
-        return;
-    }
+/* q2link started: an auto sync's (--auto) or the tile's */
+static void link_start(int autorun) {
     unlink(LINK_STATE);
     lk.state[0] = lk.code[0] = lk.shown[0] = 0;
     lk.paired = lk.item = lk.of = 0;
@@ -99,12 +114,76 @@ void link_toggle(void) {
     int pid = fork();
     if (!pid) {
         child_oom_first();
-        execl(Q2LINK, Q2LINK, "--name", "Shanling Q2", "--firmware", firmware, (char *)0);
+        execl(Q2LINK, Q2LINK, "--name", "Shanling Q2", "--firmware", firmware,
+              autorun ? "--auto" : (char *)0, (char *)0);
         child_exit(127);
     }
     lk.pid = pid > 0 ? pid : 0;
+    lk.autorun = autorun && lk.pid;
     lk.polled = 0;
     ++lk.serial;
+}
+
+/* The Sync tile: q2link started (Wi-Fi is the tile's caller's) or stopped; an auto sync stopped
+ * stays off for the rest of this charge */
+void link_toggle(void) {
+    lk.auto_wait = 0;
+    if (link_running()) {
+        if (lk.autorun) lk.auto_off = 1;
+        chapter_kill(lk.pid, LINK_SIGTERM); /* link_poll reaps it */
+        return;
+    }
+    link_start(0);
+}
+
+/* Whether path holds text (its first 4 KB) */
+static int file_has(const char *path, const char *text) {
+    char buf[4096];
+    void *f = fopen(path, "rb");
+    unsigned n = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+    if (f) fclose(f);
+    buf[n] = 0;
+    return strstr(buf, text) != 0;
+}
+
+/* Auto sync (protocol.md's When the link runs), from link_poll: while the Q2 charges with its card
+ * in and not lent to a computer, the user's Wi-Fi switch on and a desktop paired and heard on some
+ * network, once LINK_AUTO_MS: q2link --auto, which ends 10 minutes after its start or last
+ * request, at once (3) on a network no paired desktop talked to it on, and at once (4) on none
+ * yet, which is tried again in LINK_AUTO_SOON_MS (a boot on the charger, the radio still joining).
+ * Smart Wi-Fi's radio, asleep, is woken first as for an automatic upload, LINK_AUTO_WAIT_MS at
+ * most. Not again on this charge once the user stopped one with the tile. */
+static void link_auto(void) {
+    unsigned now = time_now_ms();
+    if ((unsigned)I(g_power_chargestate, 0) - 1 >= 2) { /* off the charger */
+        if (lk.auto_wait) smart_wifi_release();
+        lk.auto_wait = lk.auto_off = 0;
+        return;
+    }
+    if (link_running() || lk.auto_off) return;
+    if (!lk.auto_wait) {
+        if ((lk.auto_at && now - lk.auto_at < LINK_AUTO_MS) || (!g_wififlag && !smart_wifi_off()) ||
+            access("/tmp/mmc_add", 0) || navigator_window_is_exist("usbmode_page") ||
+            !file_has(LINK_CLIENTS, "\"client_id\"") || !file_has(LINK_NETWORKS, "\n"))
+            return;
+        lk.auto_at = now | !now;
+        if (smart_wifi_off()) { /* the radio woken for this alone: its link first */
+            smart_wifi_auto();
+            lk.auto_wait = now | !now;
+        }
+    }
+    if (lk.auto_wait) { /* the link as smart_wifi_wait sees it; the user's own radio's is q2link's
+                         */
+        if (smart_wifi_off() || (get_wifisignal() <= 0 && networkGetConnectStatus() <= 0)) {
+            if (now - lk.auto_wait >= LINK_AUTO_WAIT_MS) {
+                lk.auto_wait = 0;
+                smart_wifi_release();
+            }
+            return;
+        }
+        lk.auto_wait = 0;
+    }
+    link_start(1);
 }
 
 /* LINK_UI: the battery, charging and the player, written when they change */
@@ -174,7 +253,7 @@ static void commit_remove(const char *lines, const char *end) {
 }
 
 /* The added files' folders scanned (stock's folder scan, as Scan Folders' button starts it, which
- * stops the player): each "+<path>" line's folder once, playlists' left out */
+ * stops the player): each "+<path>" line's folder once, playlists' left out (link_lists) */
 static void commit_add(char *lines, const char *end) {
     unsigned n = 0, k = 0;
     for (const char *l = lines; l < end && *l; l += strlen(l) + 1) n += *l == '+';
@@ -207,12 +286,72 @@ static void commit_add(char *lines, const char *end) {
     free(folders);
 }
 
+/* A playlist line's name in LINK_LISTS (past the prefix, its .m3u included), or 0: directly in the
+ * folder stock imports from, and short enough for stock's create (addon_library.c LIB_NAME) */
+static const char *list_name(const char *line) {
+    const char *name = line + 1 + sizeof LINK_LISTS - 1;
+    unsigned k = strlen(line + 1);
+    if (!tk_str_start_with(line + 1, LINK_LISTS) || strstr(name, "/") ||
+        k < sizeof LINK_LISTS + 4 || strcasecmp(line + 1 + k - 4, ".m3u") ||
+        strlen(name) - 4 >= LINK_LIST_NAME)
+        return 0;
+    return name;
+}
+
+/* The commit's playlists, once its scan is over: each "-" line's playlist (the file's name less
+ * .m3u) deleted, then each "+" line's file imported by stock's Import Playlists, limited to them
+ * (addon_library.c library_import), which replaces a playlist of the same name. lines are
+ * lk.lists's: NUL-ended, an empty one last. */
+static void link_lists(char *lines) {
+    char *only = calloc(1, LINK_COMMIT_MAX), *w = only, name[LINK_LIST_NAME];
+    int any = 0;
+    for (char *l = lines; *l; l += strlen(l) + 1) {
+        const char *n = list_name(l);
+        if (!n || !only) continue;
+        if (*l == '-') {
+            tk_snprintf(name, sizeof name, "%.*s", (int)strlen(n) - 4, n);
+            playlist_drop_named(name);
+            any = 1;
+        } else if (*l == '+') { /* addon_library.c's list: 'i' and the file's name */
+            *w++ = 'i';
+            w += tk_snprintf(w, LINK_COMMIT_MAX - (unsigned)(w - only) - 2, "%s", n) + 1;
+        }
+    }
+    if (only && w > only)
+        library_import(only);
+    else if (any)
+        ringnav_localclass(0xf00b); /* Playlists' list again, without the ones deleted */
+    if (any) g_delete_flag = 1;
+    free(only);
+}
+
+/* The commit's seq into LINK_COMMIT.done, for q2link's answer */
+static void commit_done(char *seq) {
+    blob_io(LINK_COMMIT ".done", LINK_COMMIT ".done.tmp", seq, strlen(seq), 1);
+}
+
 /* A commit q2link wrote (a desktop's POST /v1/commit, or a USB sync's commit.json): applied once
  * the library may change (library_safe, and no paused song under a lit screen, as a card app's
- * update waits), then its seq into LINK_COMMIT.done for q2link's answer. */
+ * update waits), its playlists (link_lists) once its scan is over and the library may change
+ * again, then its seq into LINK_COMMIT.done for q2link's answer. */
 static void commit_poll(void) {
     char head[32];
-    if (lk.committing || !state_read(LINK_COMMIT, head, sizeof head)) return;
+    if (lk.committing) return;
+    if (lk.lists) {
+        if (!library_safe()) return;
+        lk.committing = 1;
+        link_lists(lk.lists);
+        lk.committing = 0;
+        free(lk.lists);
+        lk.lists = 0;
+        commit_done(lk.done);
+        return;
+    }
+    if (!state_read(LINK_COMMIT, head, sizeof head)) return;
+    /* after a restart: the commit .done answers is taken, not applied again (a scan at each boot)
+     */
+    if (!lk.taken[0] && state_read(LINK_COMMIT ".done", lk.taken, sizeof lk.taken))
+        memmove(lk.taken, lk.taken + 1, sizeof lk.taken - 1);
     char *seq = head + 1, *nl = seq;
     while (*nl && *nl != '\n') ++nl;
     *nl = 0;
@@ -230,20 +369,33 @@ static void commit_poll(void) {
         for (long i = 0; i < size; ++i)
             if (text[i] == '\n') text[i] = 0;
         char *lines = text + strlen(text) + 1, *end = text + size; /* past the seq */
+        /* its playlists' lines kept for after the scan, before commit_add cuts lines at folders */
+        char *lists = calloc(1, (unsigned)size + 2), *w = lists;
+        for (char *l = lines; lists && l < end && *l; l += strlen(l) + 1)
+            if (list_name(l))
+                w += tk_snprintf(w, (unsigned)size + 1 - (unsigned)(w - lists), "%s", l) + 1;
         lk.committing = 1;
         commit_remove(lines, end);
         commit_add(lines, end);
         lk.committing = 0;
+        if (lists && w > lists) { /* done once they are in (commit_poll's next passes) */
+            lk.lists = lists;
+            tk_snprintf(lk.done, sizeof lk.done, "%s", seq);
+            free(text);
+            return;
+        }
+        free(lists);
     }
     free(text);
-    blob_io(LINK_COMMIT ".done", LINK_COMMIT ".done.tmp", seq, strlen(seq), 1);
+    commit_done(seq);
 }
 
-/* The card mounted (boot, USB storage's end), with a desktop's files on it: q2link --card takes a
- * USB sync's commit.json (as a commit for commit_poll) and journal-ack.json, and lists the managed
- * files again from the manifest */
+/* The card mounted (boot, USB storage's end): q2link --card writes the card's manifest for this Q2
+ * (protocol.md's USB: a card without one, or with another device_id), takes a USB sync's
+ * commit.json (as a commit for commit_poll) and journal-ack.json, and lists the managed files
+ * again from the manifest */
 void link_card_mounted(void) {
-    if (lk.usb > 0 || access("/mnt/mmc/.tether", 0)) return;
+    if (lk.usb > 0) return;
     int pid = fork();
     if (!pid) {
         child_oom_first();
@@ -263,8 +415,12 @@ void link_poll(void) {
     if (lk.usb > 0 && waitpid(lk.usb, &status, 1) != 0) lk.usb = 0;
     commit_poll();
     journal_poll();
+    link_auto();
     if (link_running() && waitpid(lk.pid, &status, 1) != 0) { /* WNOHANG: ended */
-        lk.pid = 0;
+        /* an auto sync's on no network yet: again soon */
+        if (lk.autorun && (status >> 8 & 255) == 4)
+            lk.auto_at = time_now_ms() - LINK_AUTO_MS + LINK_AUTO_SOON_MS;
+        lk.pid = lk.autorun = 0;
         lk.code[0] = 0;
         ++lk.serial;
     }

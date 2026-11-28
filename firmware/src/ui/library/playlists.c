@@ -484,6 +484,33 @@ int confirm_over(const char *text, const char *verb, int tray) {
     st.confirm_win = (void *)0;
     return answer;
 }
+/* The playlist of name (stock's whole name, as an import names it after its file) deleted, its
+ * header and its songs, as Delete Playlist does: 1 when one was (the Tether link's commit of a
+ * playlist's file removed, link_ui.c) */
+int playlist_drop_named(const char *name) {
+    char quoted[2 * 64 + 1], sql[512];
+    unsigned j = 0;
+    for (unsigned i = 0; name[i] && j + 2 < sizeof quoted; ++i) {
+        quoted[j++] = name[i];
+        if (name[i] == '\'') quoted[j++] = '\'';
+    }
+    quoted[j] = 0;
+    void *db = 0;
+    int changed = 0;
+    if (pl_db(&db)) return 0;
+    tk_snprintf(sql, sizeof sql,
+                "delete from playlist where id>100 and cd_num in "
+                "(select id from playlist where id<=100 and filename='%s');"
+                "delete from playlist where id<=100 and filename='%s';select changes()",
+                quoted, quoted);
+    if (sqlite3_exec(db, "begin immediate", 0, 0, 0) ||
+        sqlite3_exec(db, sql, ple_number, &changed, 0) || sqlite3_exec(db, "commit", 0, 0, 0)) {
+        sqlite3_exec(db, "rollback", 0, 0, 0);
+        changed = 0;
+    }
+    sqlite3_close(db);
+    return changed > 0;
+}
 int ringnav_playlist_delete(widget_t *win, event_t *event) {
     void *list = P(p_deque_playlist, 0), *db = 0;
     int row = widget_get_prop_int(win, "_playlist", -1), ok = 0;
