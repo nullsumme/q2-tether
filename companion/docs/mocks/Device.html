@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device and sync</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <div style="margin-left: 196px; font-size: 15px; font-weight: 600">Pocket</div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="Sidebar" style="width: 232px; flex: none; background: #161618; border-right: 1px solid #2c2c30; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div style="padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">LIBRARY</div>
+      <a href="Main.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Albums</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Artists</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Playlists</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">PODCASTS</div>
+      <a href="Podcasts.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Shows</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">DEVICES</div>
+      <a href="Device.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none; background: #2c2c30">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span><span style="flex: 1">Pocket</span>
+      </a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: #a1a1a6; text-decoration: none">+ Pair a Q2…</a>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px">
+      <!-- device head -->
+      <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap">
+        <span style="width: 64px; height: 88px; border-radius: 12px; background: #3a3a3f; position: relative; flex: none" aria-hidden="true"><span style="position: absolute; left: 7px; right: 7px; top: 7px; height: 36px; border-radius: 4px; background: #0b0b0c"></span><span style="position: absolute; left: 18px; top: 50px; width: 28px; height: 28px; border-radius: 14px; background: #26262a"></span></span>
+        <div style="flex: 1; min-width: 260px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 700">Pocket</h1>
+          <div style="color: #a1a1a6; margin-top: 4px">Shanling Q2 · Tether 0.4 · 64 GB card</div>
+          <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap">
+            <span style="height: 26px; padding: 0 10px; border-radius: 13px; background: rgba(60,207,124,.12); color: #3ccf7c; line-height: 26px; font-weight: 600">● Connected over Wi-Fi</span>
+            <span style="height: 26px; padding: 0 10px; border-radius: 13px; background: #26262a; line-height: 26px">Battery 58% · charging</span>
+            <span style="height: 26px; padding: 0 10px; border-radius: 13px; background: #26262a; line-height: 26px; color: #a1a1a6">Last sync 5 h ago</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+          <button style="height: 40px; padding: 0 22px; border: 0; border-radius: 20px; background: #ff8a3d; color: #1f0e00; font-weight: 700; font-size: 14px">Sync now</button>
+          <span style="color: #a1a1a6; font-size: 12px">1.1 GB · about 6 min over Wi-Fi · faster over USB</span>
+        </div>
+      </div>
+
+      <!-- storage -->
+      <section aria-label="Card storage" style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between"><span style="font-weight: 600">Card</span><span style="color: #a1a1a6">59.6 GB usable · 36.6 GB free after this sync</span></div>
+        <div style="height: 14px; border-radius: 7px; background: #26262a; display: flex; overflow: hidden; gap: 2px">
+          <span style="width: 33%; background: #a1a1a6"></span>
+          <span style="width: 3%; background: #8a4fc4"></span>
+          <span style="width: 2%; background: repeating-linear-gradient(45deg, #ff8a3d 0 4px, #c96a2a 4px 8px)"></span>
+          <span style="width: 1%; background: #48484d"></span>
+        </div>
+        <div style="display: flex; gap: 18px; flex-wrap: wrap; color: #a1a1a6; font-size: 12px">
+          <span>■ Music 19.6 GB</span><span style="color: #c58fd6">■ Podcasts 1.8 GB</span><span style="color: #ff8a3d">■ Arriving 1.1 GB</span><span>■ Not managed 0.6 GB</span>
+        </div>
+      </section>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <!-- plan -->
+        <section aria-label="Next sync" style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px"><span style="font-weight: 600; font-size: 15px">Next sync</span><span style="color: #a1a1a6">+1.1 GB · −0.4 GB</span></div>
+          <sc-for list="{{ plan }}" as="p" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 12px; height: 44px">
+              <span style="{{ p.signStyle }}">{{ p.sign }}</span>
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 5px; background: {{ p.bg }}" aria-hidden="true"></span>
+              <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ p.t }}</span><span style="display: block; color: #a1a1a6; font-size: 12px">{{ p.why }}</span></span>
+              <span style="color: #a1a1a6; font-variant-numeric: tabular-nums">{{ p.size }}</span>
+            </div>
+          </sc-for>
+        </section>
+        <!-- journal -->
+        <section aria-label="From Pocket" style="padding: 16px 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px"><span style="font-weight: 600; font-size: 15px">From Pocket</span><span style="color: #a1a1a6">since the last sync</span></div>
+          <sc-for list="{{ journal }}" as="j" hint-placeholder-count="5">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 40px; border-bottom: 1px solid #1f1f22">
+              <span style="width: 24px; text-align: center; color: #a1a1a6" aria-hidden="true">{{ j.icon }}</span>
+              <span style="flex: 1">{{ j.t }}</span>
+              <span style="color: #6e6e73; font-size: 12px">{{ j.when }}</span>
+            </div>
+          </sc-for>
+          <div style="margin-top: 10px; color: #6e6e73; font-size: 12px">Played episodes and positions land in Podcasts; hearts land in Favourites.</div>
+        </section>
+      </div>
+
+      <!-- settings -->
+      <section aria-label="Sync settings" style="display: flex; gap: 12px; flex-wrap: wrap">
+        <label style="flex: 1; min-width: 260px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <input type="checkbox" checked style="accent-color: #ff8a3d; width: 16px; height: 16px">
+          <span><span style="display: block; font-weight: 600">Sync automatically</span><span style="color: #a1a1a6; font-size: 12px">When Pocket is charging on this Wi-Fi</span></span>
+        </label>
+        <label style="flex: 1; min-width: 260px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <input type="checkbox" style="accent-color: #ff8a3d; width: 16px; height: 16px">
+          <span><span style="display: block; font-weight: 600">Ask before removing</span><span style="color: #a1a1a6; font-size: 12px">Show the plan before anything leaves Pocket</span></span>
+        </label>
+        <div style="flex: 1; min-width: 260px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <span style="flex: 1"><span style="display: block; font-weight: 600">Paired</span><span style="color: #a1a1a6; font-size: 12px">This Mac · since 28 Nov</span></span>
+          <button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #3a3a3f; background: transparent; color: #ff6b61">Forget</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sign = (s) => 'width: 20px; flex: none; font-weight: 700; font-size: 15px; text-align: center; color: ' + (s === '+' ? '#3ccf7c' : '#ff6b61');
+    const plan = [
+      ['+', 'Distant Static', 'Album · you turned it on', '388 MB', '#22382b'],
+      ['+', 'Salt & Signal', 'Album · you turned it on', '512 MB', '#3a2030'],
+      ['+', 'The Long Interview #43', 'Podcast · keep the latest 5', '96 MB', '#3b1f5c'],
+      ['+', 'Small Signals · 2 episodes', 'Podcast · keep the latest 3', '84 MB', '#203a3a'],
+      ['−', 'Paper Satellites', 'Album · you turned it off', '−356 MB', '#36301f'],
+      ['−', 'The Long Interview #40', 'Played on Pocket', '−88 MB', '#3b1f5c']
+    ].map(([s, t, why, size, bg]) => ({ sign: s, signStyle: sign(s), t, why, size, bg }));
+    const journal = [
+      ['✓', 'Played “#40 · A Year of Field Notes”', 'Yesterday'],
+      ['◔', 'Stopped “#41 · Building Quiet Machines” at 36:12', 'Yesterday'],
+      ['♥', 'Favourite: “Lantern” · Bright Lanterns', 'Tue'],
+      ['−', 'Asked to remove “Paper Satellites”', 'Tue'],
+      ['▶', '27 songs played', 'This week']
+    ].map(([icon, t, when]) => ({ icon, t, when }));
+    return { plan, journal };
+  }
+}
+</script>
+</body>
+</html>

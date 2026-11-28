@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now Playing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <a href="Main.html" style="margin-left: 196px; color: #a1a1a6; text-decoration: none">‹ Library</a>
+    <div style="font-size: 15px; font-weight: 600">Now Playing</div>
+    <a href="Device.html" style="margin-left: auto; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 15px; background: #26262a; color: #f5f5f7; text-decoration: none">
+      <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span>Pocket · Wi-Fi
+    </a>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex; flex-wrap: wrap; background: #0e131b">
+    <!-- player -->
+    <main style="flex: 999 1 560px; min-width: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px 40px">
+      <div style="width: 100%; max-width: 420px; aspect-ratio: 1; border-radius: 14px; background: #2d3e57; position: relative; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9)" role="img" aria-label="Cover of Bright Lanterns">
+        <span style="position: absolute; left: 28%; top: 20%; width: 44%; height: 44%; border-radius: 50%; background: #5fa08f"></span>
+        <span style="position: absolute; left: 0; right: 0; bottom: 18%; height: 7%; background: #e0c060"></span>
+      </div>
+
+      <div style="width: 100%; max-width: 620px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; align-items: flex-end; gap: 16px">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+            <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em">{{ cur.t }}</h1>
+            <div style="font-size: 15px"><a href="Artists.html" style="color: #f5f5f7; text-decoration: none">Kaito Sora</a> <span style="color: #6e6e73">·</span> <a href="Album.html" style="color: #a1a1a6; text-decoration: none">Bright Lanterns</a></div>
+            <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center">
+              <span style="height: 22px; padding: 0 7px; border-radius: 5px; box-shadow: inset 0 0 0 1px #48484d; color: #a1a1a6; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 22px">ALAC 24/48</span>
+              <span style="color: #6e6e73; font-size: 12px">1,152 kbps · original file</span>
+              <span title="Where this song is on Pocket" style="{{ podStyle }}">{{ podText }}</span>
+            </div>
+          </div>
+          <button aria-label="Favourite" aria-pressed="true" style="width: 40px; height: 40px; flex: none; border-radius: 20px; border: 1px solid #3a3a3f; background: transparent; color: #ff8a3d; font-size: 17px">♥</button>
+        </div>
+
+        <!-- progress -->
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div role="slider" aria-label="Position" aria-valuetext="1:42 of 4:55" style="height: 6px; border-radius: 3px; background: #36363b; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 35%; border-radius: 3px; background: #f5f5f7"></span><span style="position: absolute; left: calc(35% - 7px); top: -4px; width: 14px; height: 14px; border-radius: 7px; background: #f5f5f7"></span></div>
+          <div style="display: flex; justify-content: space-between; color: #a1a1a6; font-size: 12px; font-variant-numeric: tabular-nums"><span>1:42</span><span>−3:13</span></div>
+        </div>
+
+        <!-- transport + volume -->
+        <div style="display: flex; align-items: center; gap: 16px">
+          <div style="width: 150px; display: flex; gap: 6px">
+            <button aria-label="Shuffle" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: #a1a1a6; font-size: 16px">⇄</button>
+            <button aria-label="Repeat" aria-pressed="true" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: rgba(255,138,61,.12); color: #ff8a3d; font-size: 16px">↻</button>
+          </div>
+          <div style="flex: 1; display: flex; justify-content: center; align-items: center; gap: 22px">
+            <button aria-label="Previous" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; font-size: 22px">⏮</button>
+            <button onClick="{{ toggle }}" aria-label="{{ playLabel }}" style="width: 64px; height: 64px; border: 0; border-radius: 32px; background: #f5f5f7; color: #0b0b0c; font-size: 20px; font-weight: 700">{{ playGlyph }}</button>
+            <button aria-label="Next" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; font-size: 22px">⏭</button>
+          </div>
+          <div style="width: 150px; display: flex; align-items: center; gap: 10px; color: #a1a1a6">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16.5 8.5a5 5 0 0 1 0 7"></path></svg>
+            <span role="slider" aria-label="Volume" aria-valuenow="60" style="flex: 1; height: 4px; border-radius: 2px; background: #36363b; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 60%; border-radius: 2px; background: #a1a1a6"></span></span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- queue -->
+    <aside aria-label="Up next" style="flex: 1 1 360px; max-width: 400px; min-width: 0; background: #161618; border-left: 1px solid #2c2c30; display: flex; flex-direction: column; min-height: 0">
+      <div style="padding: 18px 18px 10px; display: flex; align-items: baseline; gap: 10px">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700">Up next</h2>
+        <span style="color: #a1a1a6">from Bright Lanterns</span>
+        <button style="margin-left: auto; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #3a3a3f; background: transparent; font-size: 12px; color: #a1a1a6">Clear</button>
+      </div>
+      <div style="padding: 0 8px; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column">
+        <div style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px; border-radius: 10px; background: #26262a">
+          <span style="width: 36px; height: 36px; flex: none; border-radius: 5px; background: #2d3e57; display: grid; place-items: center; color: #f5f5f7; font-size: 11px" aria-hidden="true">{{ nowGlyph }}</span>
+          <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; color: #ff8a3d">{{ cur.t }}</span><span style="display: block; color: #a1a1a6; font-size: 12px">Playing now</span></span>
+          <span style="color: #a1a1a6; font-size: 12px; font-variant-numeric: tabular-nums">{{ cur.len }}</span>
+        </div>
+        <sc-for list="{{ queue }}" as="q" hint-placeholder-count="10">
+          <button onClick="{{ q.play }}" style="display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: #f5f5f7; text-align: left; width: 100%">
+            <span style="width: 36px; height: 36px; flex: none; border-radius: 5px; background: #2d3e57" aria-hidden="true"></span>
+            <span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ q.t }}</span><span style="{{ q.subStyle }}">{{ q.sub }}</span></span>
+            <span style="color: #6e6e73; font-size: 12px; font-variant-numeric: tabular-nums">{{ q.len }}</span>
+          </button>
+        </sc-for>
+        <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">THEN · AUTOPLAY FROM LATE TRAINS</div>
+        <div style="display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 10px; color: #a1a1a6">
+          <span style="width: 36px; height: 36px; flex: none; border-radius: 5px; background: #2a2238" aria-hidden="true"></span>
+          <span style="flex: 1; min-width: 0"><span style="display: block">Night Ferry</span><span style="display: block; font-size: 12px; color: #6e6e73">Mareike Lund</span></span>
+          <span style="color: #6e6e73; font-size: 12px">4:31</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { playing: true, at: 0 }; }
+  renderVals() {
+    const names = ['Lantern', 'Breakwater', 'Weekday', 'Morning (Interlude)', 'Paper Boats', 'Glass Harbour', 'Long Division', 'Small Hours', 'Tidewater', 'Signal Fire', 'Home Light', 'After the Rain'];
+    const lens = ['4:55', '3:02', '3:49', '1:36', '4:12', '5:01', '3:33', '4:40', '3:58', '4:21', '3:15', '5:22'];
+    const at = this.state.at;
+    const playing = this.state.playing;
+    const queue = [];
+    for (let i = at + 1; i < names.length; i++) {
+      const arriving = i >= 10;
+      queue.push({
+        t: names[i], len: lens[i],
+        sub: arriving ? 'Kaito Sora · arrives on Pocket at the next sync' : 'Kaito Sora',
+        subStyle: 'display: block; font-size: 12px; color: ' + (arriving ? '#ff8a3d' : '#a1a1a6'),
+        play: () => this.setState({ at: i, playing: true })
+      });
+    }
+    return {
+      cur: { t: names[at], len: lens[at] },
+      podText: at >= 10 ? 'Arrives on Pocket at the next sync' : 'Also on Pocket ✓',
+      podStyle: 'height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 600; line-height: 22px; ' + (at >= 10 ? 'background: rgba(255,138,61,.12); color: #ff8a3d' : 'background: rgba(60,207,124,.12); color: #3ccf7c'),
+      queue,
+      toggle: () => this.setState({ playing: !this.state.playing }),
+      playGlyph: playing ? '❚❚' : '▶',
+      playLabel: playing ? 'Pause' : 'Play',
+      nowGlyph: playing ? '▶' : '❚❚'
+    };
+  }
+}
+</script>
+</body>
+</html>

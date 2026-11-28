@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <!-- window bar -->
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <div style="margin-left: 196px; font-size: 15px; font-weight: 600">Welcome to Tether</div>
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; color: #6e6e73; font-size: 12px">
+      <span style="height: 22px; padding: 0 9px; border-radius: 11px; background: #2c2c30; color: #f5f5f7; line-height: 22px; font-weight: 600">1 Music</span>
+      <span aria-hidden="true">—</span>
+      <span style="height: 22px; padding: 0 9px; border-radius: 11px; background: #1f1f22; line-height: 22px">2 Pocket</span>
+    </div>
+  </div>
+
+  <main style="flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 56px 28px">
+    <div style="width: 100%; max-width: 1080px; display: flex; gap: 56px; flex-wrap: wrap; align-items: flex-start">
+      <!-- intro -->
+      <section aria-label="What Tether does" style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 28px; padding-top: 8px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="width: 44px; height: 44px; border-radius: 12px; background: #ff8a3d; display: grid; place-items: center; color: #1f0e00" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="12" r="3"></circle><path d="M9 12h6"></path></svg>
+          </span>
+          <span style="font-size: 15px; font-weight: 700; letter-spacing: .01em">Tether</span>
+        </div>
+        <h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em">Your music on this Mac,<br>the parts you choose on Pocket.</h1>
+        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 18px; font-size: 15px; line-height: 1.4">
+          <li style="display: flex; gap: 14px; align-items: flex-start">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: #26262a; display: grid; place-items: center; color: #ff8a3d" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg></span>
+            <span><b style="font-weight: 600">Plays your files where they are.</b> <span style="color: #a1a1a6">Nothing is moved, renamed or converted.</span></span>
+          </li>
+          <li style="display: flex; gap: 14px; align-items: flex-start">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: #26262a; display: grid; place-items: center; color: #ff8a3d" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg></span>
+            <span><b style="font-weight: 600">Pick what goes on Pocket.</b> <span style="color: #a1a1a6">An album, a playlist, the latest episodes of a show.</span></span>
+          </li>
+          <li style="display: flex; gap: 14px; align-items: flex-start">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: #26262a; display: grid; place-items: center; color: #ff8a3d" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path><circle cx="12" cy="19.5" r="1"></circle></svg></span>
+            <span><b style="font-weight: 600">Syncs over Wi-Fi.</b> <span style="color: #a1a1a6">When Pocket is charging nearby, the originals go across.</span></span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- folders -->
+      <section aria-label="Music folders" style="flex: 1 1 520px; min-width: 0; padding: 22px 22px 20px; border-radius: 16px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 16px">
+        <div>
+          <h2 style="margin: 0; font-size: 18px; font-weight: 700">Where is your music?</h2>
+          <div style="color: #a1a1a6; margin-top: 4px">Add the folders Tether should read. New files in them show up by themselves.</div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; border-radius: 12px; background: #0b0b0c; border: 1px solid #2c2c30; overflow: hidden">
+          <sc-for list="{{ folders }}" as="f" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 12px 0 14px; border-bottom: 1px solid #1f1f22">
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 8px; background: #26262a; display: grid; place-items: center; color: #a1a1a6" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+              <span style="flex: 1; min-width: 0">
+                <span style="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.path }}</span>
+                <span style="display: block; color: #a1a1a6; font-size: 12px; margin-top: 2px">{{ f.sub }}</span>
+              </span>
+              <span style="{{ f.stateStyle }}">{{ f.state }}</span>
+              <button aria-label="Remove {{ f.path }}" style="width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: #6e6e73; font-size: 16px">×</button>
+            </div>
+          </sc-for>
+          <button style="height: 48px; border: 0; background: transparent; color: #ff8a3d; font-weight: 600; text-align: left; padding: 0 14px; display: flex; align-items: center; gap: 10px">
+            <span style="width: 32px; height: 32px; border-radius: 8px; border: 1px dashed #48484d; display: grid; place-items: center; font-size: 18px; line-height: 1" aria-hidden="true">+</span>Add folder…
+          </button>
+        </div>
+
+        <!-- scanning -->
+        <div role="status" aria-label="Reading your music" style="padding: 16px; border-radius: 12px; background: #1f1f22; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: baseline; gap: 10px">
+            <span style="font-weight: 700; font-size: 15px">Reading 2,311 songs…</span>
+            <span style="color: #ff8a3d; font-weight: 600; font-variant-numeric: tabular-nums">1,204</span>
+            <span style="margin-left: auto; color: #a1a1a6; font-size: 12px">about 1 min left</span>
+          </div>
+          <div style="height: 6px; border-radius: 3px; background: #36363b; overflow: hidden"><span style="display: block; height: 100%; width: 52%; border-radius: 3px; background: #ff8a3d"></span></div>
+          <div style="display: flex; align-items: center; gap: 12px">
+            <div style="display: flex; gap: 6px" aria-hidden="true">
+              <sc-for list="{{ found }}" as="c" hint-placeholder-count="7">
+                <span style="width: 34px; height: 34px; border-radius: 5px; background: {{ c.bg }}; position: relative; overflow: hidden"><span style="position: absolute; left: 9px; top: 6px; width: 16px; height: 16px; border-radius: 8px; background: {{ c.fg }}"></span></span>
+              </sc-for>
+            </div>
+            <span style="color: #a1a1a6; font-size: 12px; line-height: 1.35">61 albums so far · covers and tags fill in as they are read.<br>You can start listening already.</span>
+          </div>
+          <div style="color: #6e6e73; font-size: 12px">Now: /Volumes/Archive/Lossless/Juno Vale/Low Tide Radio/07 Undertow.flac</div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+          <span style="color: #6e6e73; font-size: 12px">Tether only reads these folders. It writes nothing into them.</span>
+          <a href="Main.html" style="margin-left: auto; height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid #3a3a3f; color: #f5f5f7; text-decoration: none; display: flex; align-items: center; font-weight: 600">Open library</a>
+          <a href="Pair.html" style="height: 36px; padding: 0 18px; border-radius: 18px; background: #ff8a3d; color: #1f0e00; text-decoration: none; display: flex; align-items: center; font-weight: 700">Next: pair Pocket</a>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pill = (k) => 'flex: none; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 20px; ' + ({
+      done: 'color: #3ccf7c; background: rgba(60,207,124,.12)',
+      reading: 'color: #ff8a3d; box-shadow: inset 0 0 0 1.2px #ff8a3d',
+      waiting: 'color: #a1a1a6; box-shadow: inset 0 0 0 1.2px #48484d'
+    })[k];
+    const folders = [
+      ['~/Music', '1,842 songs · 61.2 GB', 'done', 'READ ✓'],
+      ['/Volumes/Archive/Lossless', '412 songs · 18.9 GB · external drive', 'reading', 'READING'],
+      ['~/Downloads/Bandcamp', '57 songs · 2.1 GB', 'waiting', 'NEXT']
+    ].map(([path, sub, k, state]) => ({ path, sub, state, stateStyle: pill(k) }));
+    const found = [
+      ['#2d3e57', '#5fa08f'], ['#3b1f5c', '#e0a040'], ['#3c3b55', '#8fb49a'], ['#1e3550', '#e08a3a'],
+      ['#4a2a2a', '#e6b8a2'], ['#2a2238', '#c58fd6'], ['#36301f', '#e8d08a']
+    ].map(([bg, fg]) => ({ bg, fg }));
+    return { folders, found };
+  }
+}
+</script>
+</body>
+</html>
