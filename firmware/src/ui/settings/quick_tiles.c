@@ -330,11 +330,12 @@ void tiles_touch(widget_t *top, event_t *event) {
     if (!qt.vol || (!move && !up)) return;
     int dx = x - qt.vx, dy = y - qt.vy;
     dx = dx < 0 ? -dx : dx, dy = dy < 0 ? -dy : dy;
-    if ((unsigned)(I(g_dropdown_menu_state, 0) - 1) < 2)
-        qt.vslide = -1;
-    else if (!qt.vslide && ((up && dy < SLIDE_PX) || (dx >= SLIDE_PX && dx > dy)))
+    /* the page sliding (state 1 or 2) or a vertical drag: no slide; a tap or a sideways drag: slide
+     */
+    int sliding = (unsigned)(I(g_dropdown_menu_state, 0) - 1) < 2;
+    if (!sliding && !qt.vslide && ((up && dy < SLIDE_PX) || (dx >= SLIDE_PX && dx > dy)))
         qt.vslide = 1;
-    else if (!qt.vslide && dy >= SLIDE_PX)
+    else if (sliding || (!qt.vslide && dy >= SLIDE_PX))
         qt.vslide = -1;
     if (qt.vslide > 0) {
         volume_to((clamp_step(0, r.w, x - r.x) * 100 + r.w / 2) / r.w);

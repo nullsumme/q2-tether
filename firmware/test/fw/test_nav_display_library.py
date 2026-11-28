@@ -1277,10 +1277,12 @@ def test_set_time_ok_goes_back_to_the_time_page(fw, st, button, clock, back):
     target = ui.add('button', page, name=button)
     stock = Stock(fw, ui)
     st('clock_timer').value = clock
+    fw.fn('accent', C.c_int)()  # the settings read once (it reads the clock for Light Mode's Auto)
+    read = len(fw.calls('fw_time'))
     stock.send(target, EVT_CLICK)
     assert len(stock.seen) == 1 and len(fw.calls('navigator_back')) == back
     # a running bar clock shows the time just set at once: it reads the clock again
-    assert bool(fw.calls('fw_time')) == bool(clock)
+    assert (len(fw.calls('fw_time')) > read) == bool(clock)
 
 
 def test_set_time_ok_that_closed_its_page_goes_nowhere_else(fw):
