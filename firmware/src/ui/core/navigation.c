@@ -4737,7 +4737,7 @@ static void theme_preset(const theme_t *T, int live);
 static void theme_boot(void) {
     /* A fresh Q2 takes its default theme as if picked: THEME and presets. Minimal's presets are
      * what settings_read reads with no key, so a Minimal default owes nothing. */
-    if (theme_fresh && THEME_DEFAULT) {
+    if (THEME_DEFAULT != 0 && theme_fresh) {
         theme_fresh = 0;
         write_int_config(st.theme, "IPOD", "THEME");
         theme_preset(theme(), 1);
