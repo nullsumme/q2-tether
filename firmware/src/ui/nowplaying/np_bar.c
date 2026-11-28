@@ -95,6 +95,32 @@ void np_next_attach(void) {
     widget_set_prop_str(np_next, "style:normal:text_align_h", "left");
     text_ink(np_next, 0xff000000u | flat_quiet[ipod_light()], INK_LABEL);
 }
+/* A ground theme's Now Playing (playing.art.ground): the page's ground in the cover's colour, taken
+ * as the lock screen's (lock_glance.c cover_ground): under white text the average darkened, under
+ * Light Mode's ink a pale tint. Taken again with each cover np_art_load loads; no cover, the
+ * paper's. The decoded cover is let go after. np_paper keeps it for the cover's rounded corners
+ * (navigation.c paint_cover). */
+unsigned np_paper __attribute__((section(".scratch")));
+void np_ground(const char *file) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    if (!theme()->np_ground || !st.np_win || !st.np_cover) return;
+    unsigned ground = flat_page(), bitmap[64]; /* bitmap_t: w @0, h @4, format @14 */
+    memset(bitmap, 0, sizeof bitmap);
+    if (file && *file && !widget_load_image(st.np_cover, file, bitmap)) {
+        unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+        const unsigned char *data = format < 4 && w && h && w <= 4096 && h <= 4096
+                                        ? bitmap_lock_buffer_for_read(bitmap)
+                                        : 0;
+        if (data) {
+            ground = cover_ground(data, at[format], w, h, bitmap_get_line_length(bitmap));
+            bitmap_unlock_buffer(bitmap);
+        }
+        widget_unload_image(st.np_cover, bitmap);
+    }
+    np_paper = ground;
+    widget_set_prop_int(st.np_win, "style:normal:bg_color", (int)RGBA(ground));
+    widget_invalidate_force(st.np_win, (void *)0);
+}
 /* The queue index that plays after at of n, -1 for none. */
 static int np_next_index(unsigned at, unsigned n) {
     unsigned x;

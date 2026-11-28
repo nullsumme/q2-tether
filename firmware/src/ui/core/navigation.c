@@ -1860,8 +1860,8 @@ int ipod_square_art(void) { return theme()->art_square && !setting(SETTING_ROUND
 
 /* Playing art is rounded after scaling, so opposite corners share the same pixel grid.
  * NP_ART_RADIUS at 166px, painted over it in the page's
- * black: each corner row outside the arc, then its edge pixel at the alpha of its uncovered part
- * (1/16 px). */
+ * black (a ground theme's Now Playing, its ground, np_paper): each corner row outside the arc,
+ * then its edge pixel at the alpha of its uncovered part (1/16 px). */
 static void paint_cover(widget_t *w, canvas_t *canvas) {
     if (!w || !P(canvas, CANVAS_LCD)) return;
     if ((w == st.np_cover || w == st.stream_art) &&
@@ -1877,16 +1877,17 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         x = I(w, W_X), y0 = I(w, W_Y); /* after the title's shade, in the page's canvas */
     } else if (w != st.np_cover && w != spot_art())
         return;
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
+             page = w == st.np_cover && theme()->np_ground ? RGBA(np_paper) & 0xffffffu : 0;
     int ww = I(w, W_W), h = I(w, W_H);
     int r = (ww < h ? ww : h) * NP_ART_RADIUS / 166;
     for (int i = 0; i < r; ++i) {
         int out = arc_out(r, i), n = out >> 4;
         for (int c = 0; c < 4; ++c) {
             int y = c & 1 ? h - 1 - i : i, left = !(c & 2);
-            canvas_set_fill_color(canvas, RGBA(0));
+            canvas_set_fill_color(canvas, RGBA(0) | page);
             canvas_fill_rect(canvas, x + (left ? 0 : ww - n), y0 + y, n, 1);
-            canvas_set_fill_color(canvas, (unsigned)(out & 15) * 17 << 24);
+            canvas_set_fill_color(canvas, (unsigned)(out & 15) * 17 << 24 | page);
             canvas_fill_rect(canvas, x + (left ? n : ww - n - 1), y0 + y, 1, 1);
         }
     }
@@ -4422,6 +4423,7 @@ static void np_art_load(unsigned key, const char *file) {
     image_base_set_image(st.np_cover, file);
     coverflow_slant_close(); /* the same file, another cover: Classic's art drawn again */
     widget_invalidate_force(st.np_cover, (void *)0);
+    np_ground(file);
 }
 static void np_art_poll(void) {
     const char *file;

@@ -138,6 +138,21 @@ static void box(canvas_t *canvas, int x, int y, int w, int h, unsigned color, un
 static unsigned tone(unsigned avg) {
     return ipod_paper() ? mix(avg, flat_page(), 3, 4) : mix(avg, 0, 5, 8);
 }
+/* A decoded cover's ground (tone()'d): an 8 x 8 lattice of its pixels, each over the half's paper,
+ * averaged. o is its format's BITMAP_RGBA_AT row. Now Playing's ground (np_ground) is this too. */
+unsigned cover_ground(const unsigned char *data, const unsigned char *o, unsigned w, unsigned h,
+                      unsigned stride) {
+    unsigned paper = flat_page(), sum[3] = { 0 };
+    for (unsigned j = 0; j < 8; ++j)
+        for (unsigned i = 0; i < 8; ++i) {
+            const unsigned char *p =
+                data + h * (2 * j + 1) / 16 * stride + w * (2 * i + 1) / 16 * 4;
+            unsigned a = p[o[3]];
+            for (int c = 0; c < 3; ++c)
+                sum[c] += (p[o[c]] * a + (paper >> (16 - 8 * c) & 255) * (255 - a)) / 255;
+        }
+    return tone(sum[0] / 64 << 16 | sum[1] / 64 << 8 | sum[2] / 64);
+}
 
 /* The cover's pixels blurred into gl.blur: sampled onto a grid of 8 px cells from a square
  * GL_BLUR_PX wide centred behind the screen, the grid smoothed twice with its neighbours, then
@@ -225,16 +240,8 @@ static void sample(void) {
         format < 4 && w && h && w <= 4096 && h <= 4096 ? bitmap_lock_buffer_for_read(bitmap) : 0;
     if (data) {
         const unsigned char *o = at[format];
-        unsigned stride = bitmap_get_line_length(bitmap), paper = flat_page(), sum[3] = { 0 };
-        for (unsigned j = 0; j < 8; ++j)
-            for (unsigned i = 0; i < 8; ++i) {
-                const unsigned char *p =
-                    data + h * (2 * j + 1) / 16 * stride + w * (2 * i + 1) / 16 * 4;
-                unsigned a = p[o[3]];
-                for (int c = 0; c < 3; ++c)
-                    sum[c] += (p[o[c]] * a + (paper >> (16 - 8 * c) & 255) * (255 - a)) / 255;
-            }
-        gl.ground = tone(sum[0] / 64 << 16 | sum[1] / 64 << 8 | sum[2] / 64);
+        unsigned stride = bitmap_get_line_length(bitmap);
+        gl.ground = cover_ground(data, o, w, h, stride);
         gl.sampled = gl.background != GROUND_BLUR || blur(data, o, w, h, stride);
         bitmap_unlock_buffer(bitmap);
     }

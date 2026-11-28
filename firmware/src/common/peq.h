@@ -807,6 +807,8 @@ void ringnav_keep_row(widget_t *row);
  */
 void glance_init(widget_t *win, widget_t *img, int picture, void *full);
 void glance_poll(void), glance_cover(widget_t *cover);
+unsigned cover_ground(const unsigned char *data, const unsigned char *o, unsigned w, unsigned h,
+                      unsigned stride); /* a decoded cover's colour, toned as a ground */
 int glance_paint(widget_t *w, canvas_t *canvas);
 int lockscreen_touch(widget_t *wm, event_t *e, unsigned type);
 int glance_wheel(widget_t *wm, unsigned type, unsigned key);
