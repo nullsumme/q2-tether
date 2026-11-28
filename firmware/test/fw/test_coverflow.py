@@ -50,7 +50,8 @@ class Home(C.Structure):
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
                 ('newest', C.c_uint * 4), ('got_newest', C.c_uint * 4), ('have', C.c_uint),
                 *((k, C.c_int) for k in 'got_new shows bar'.split()), *((k, C.c_void_p) for k in 'card_now card_lib'.split()),
-                *((k, C.c_uint) for k in 'now_key lib_key now_ground'.split()), ('card_url', C.c_char * 520)]
+                *((k, C.c_uint) for k in 'now_key lib_key now_ground'.split()), ('card_url', C.c_char * 520),
+                *((k, C.c_int) for k in 'artists got_artists want_artists'.split())]
 
 
 class Row(C.Structure):
@@ -3334,6 +3335,19 @@ def test_home_s_counts_wait_out_a_scan_and_forget_what_it_will_change(fw):
         assert not fw.calls('fw_pthread_create')
     finally:
         C.memmove(O['SCAN_DONE'], saved, 8)
+
+
+def test_the_library_s_totals_are_the_pane_s_counts_and_its_artists(fw):
+    """Tether's Library rows show what Home's count thread answered (library_total): artists, albums, songs; an
+    artist count it didn't make (want_artists 0, or a failed query) is none."""
+    _, ui, h, home = home_open(fw)
+    counts, total = fw.fn('coverflow__home_counts', C.c_int, C.c_void_p), fw.fn('library_total', C.c_int, C.c_int)
+    home.counting, home.got_songs, home.got_albums, home.got_artists = 2, 40, 3, 7
+    counts(None)
+    assert [total(k) for k in range(3)] == [7, 3, 40]
+    home.counting, home.got_artists = 2, -1
+    counts(None)
+    assert [total(k) for k in range(3)] == [0, 3, 40]
 
 
 def test_a_refused_count_thread_is_asked_again_at_the_next_home(fw):
