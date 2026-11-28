@@ -74,3 +74,33 @@ pub fn wav(path: &Path, t: &T, seed: u8) -> PathBuf {
     tag.save_to_path(path, WriteOptions::default()).unwrap();
     path.to_path_buf()
 }
+
+/// A podcast feed with `n` episodes (numbered 1..=n, a day apart, newest last in the file's order reversed) served
+/// over HTTP along with their audio, at `http://addr/feed.xml`. Returns the address.
+pub async fn serve_podcast(title: &str, n: u32) -> std::net::SocketAddr {
+    use axum::Router;
+    use axum::extract::Path as P;
+    use axum::routing::get;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut items = String::new();
+    for i in (1..=n).rev() {
+        items.push_str(&format!(
+            r#"<item><title>Episode {i}: Field Notes</title><guid>ep-{i}</guid>
+            <pubDate>{} Nov 2026 10:00:00 GMT</pubDate><itunes:episode>{i}</itunes:episode>
+            <itunes:summary>Summary {i}</itunes:summary><itunes:duration>00:30:00</itunes:duration>
+            <enclosure url="http://{addr}/audio/{i}.mp3" length="1000" type="audio/mpeg"/></item>"#,
+            format_args!("{:02}", i)
+        ));
+    }
+    let feed = format!(
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+        <channel><title>{title}</title><link>http://example.com</link><description>A show</description>
+        <itunes:author>Host</itunes:author>{items}</channel></rss>"#
+    );
+    let app = Router::new()
+        .route("/feed.xml", get(move || async move { feed.clone() }))
+        .route("/audio/{name}", get(|P(name): P<String>| async move { format!("audio bytes of {name} ").repeat(50) }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    addr
+}

@@ -4194,6 +4194,7 @@ dependencies = [
 name = "tether-core"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "fake-q2",
  "feed-rs",

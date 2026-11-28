@@ -29,5 +29,6 @@ uuid.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 fake-q2 = { path = "../fake-q2" }
 tempfile.workspace = true

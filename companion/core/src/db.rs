@@ -115,7 +115,8 @@ CREATE TABLE episodes (
     played INTEGER NOT NULL DEFAULT 0,
     played_at INTEGER,
     position REAL,
-    keep INTEGER NOT NULL DEFAULT 0,
+    -- 1: kept on the Q2 (keep_request), -1: removed on the Q2 (remove_request), 0: the rules decide.
+    pinned INTEGER NOT NULL DEFAULT 0,
     UNIQUE (show_id, guid)
 );
 CREATE INDEX episodes_show ON episodes(show_id, published);

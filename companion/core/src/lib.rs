@@ -9,6 +9,7 @@ pub mod device;
 mod error;
 mod fsutil;
 pub mod library;
+pub mod podcasts;
 
 pub use error::{Error, Result};
 pub use fsutil::{sha256_file, write_atomic};
