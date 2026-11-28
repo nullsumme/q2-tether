@@ -186,7 +186,9 @@ the Q2's Library is busy (a scan running) is `409 busy`; retry after `Retry-Afte
 Library only while nothing plays and no Library page is open, so when it couldn't within 20 s it answers
 `202 {"library": "pending"}` and applies the commit (kept over a restart, joined with any later one) as soon as it
 can: the desktop treats that as done. A path that isn't one is `400 bad_path` and nothing is kept. On the Q2 an
-added file's folder is scanned (stock's folder scan, which stops playback); playlists are not imported.
+added file's folder is scanned (stock's folder scan, which stops playback); then each added playlist (a `.m3u`
+directly in `_explaylist_data/`, its name less `.m3u` at most 63 bytes) is imported as stock's Import Playlists does,
+replacing the Q2's playlist of the same name, and each removed one's playlist (by that name) is deleted.
 
 ### Journal (signed)
 
@@ -211,7 +213,9 @@ newest seq the Q2 has, so a desktop whose last event is older asks again after i
 - `position`: where a podcast episode or audiobook stopped (seconds). The latest per path wins.
 - `favourite`: a heart turned on or off.
 - `remove_request`, `keep_request`: the Q2's options sheet asked for an item (a file, or a folder ending in `/`) to
-  leave at the next sync, or to stay after all. Only managed items offer them.
+  leave at the next sync, or to stay after all. Only managed items offer them: a song its file, a folder itself, an
+  album its folder when all its songs are in one; a folder is managed when a managed file is under it (below the
+  top folders: `Music/<Artist>/` and `Music/<Artist>/<Album>/`, never `Music/` itself).
 - `plays`: play counts since the last report, for the desktop's own counts (the Q2 reports each listen, `count` 1).
 
 Events are only for managed files (the manifest's), as the Q2 last listed it (at an upload, a delete, a link start
@@ -232,7 +236,10 @@ The helper runs only while it is wanted, to spare the battery:
 - **Sync on** (the Sync tile in Quick Settings, or the Tether page): Wi-Fi comes up and the link runs until switched
   off, or 5 minutes after the last request.
 - **Auto sync**: while the Q2 charges on a Wi-Fi network where it has paired desktops, it brings up the link for 10
-  minutes once an hour. The desktop syncs whenever a paired Q2 answers.
+  minutes once an hour (10 minutes after its start or its last request, so a sync that runs keeps it up). The desktop
+  syncs whenever a paired Q2 answers. A network is one where a paired desktop paired or made a signed call, known by
+  its gateway's hardware address. Auto sync never turns on Wi-Fi the user switched off, and once the user stops an
+  auto sync on the Q2 (the Sync tile) it waits until the Q2 has been off the charger.
 
 While a sync runs, the Q2 shows its progress in the status bar and on the Tether page ("Syncing · 3 of 12").
 
@@ -240,8 +247,10 @@ While a sync runs, the Q2 shows its progress in the status bar and on the Tether
 
 When the Q2 is plugged in as a USB drive, the desktop does the same sync on the mounted card itself, following the
 same rules. A card is a Q2's when it holds `.tether/manifest.json`: the Q2 writes one (no files, its `device_id`) at
-start-up on a card that has none, and rewrites its `device_id` when it no longer matches. A mounted card without one
-is refused ("Connect Pocket over Wi-Fi once, or update its firmware").
+start-up and whenever the card is mounted again (after USB storage) on a card that has none, and rewrites its
+`device_id` when it no longer matches, keeping its files and raising `generation`. A Q2 whose data was wiped (a reset)
+has a new `device_id` and no paired desktops: it is paired again, and its card's managed files stay in the manifest.
+A mounted card without one is refused ("Connect Pocket over Wi-Fi once, or update its firmware").
 
 - it reads and writes `.tether/manifest.json` (raising `generation`), writes files under their paths (to a temp name
   then renamed), and deletes only managed files;
