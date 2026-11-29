@@ -4327,8 +4327,12 @@ extern int shortcut(void), home_podcast_shows(void),
 extern void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
 extern void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
 /* home_menu.c: Home's main list on the glass (home.rows.glass) */
-extern void home_menu_layout(widget_t *list, int split),
-    home_menu_turn(widget_t *surface, widget_t *row, int painting);
+extern void home_menu_layout(widget_t *list, int split);
+/* glass.c: the bare crown, and the head line Home's D carries under it */
+extern int glass_bare(void);
+extern void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, int with_time,
+                       unsigned marks);
+unsigned home_pane_rgb(void);
 /* Split's menu width; the art fills the rest. */
 
 /* player_parsecover_thd writes the playing track's cover and then sets g_playcover_type, as Now
@@ -4926,16 +4930,21 @@ static const unsigned char card_radii[4] = { CARD_R, CARD_R_TOP, CARD_R_FOOT, CA
 #define GLASS_GAP 2
 #define GLASS_ART (2 * GLASS_TILE + GLASS_GAP)
 #define GLASS_ART_X 23
-#define GLASS_LIB_Y 35
+#define GLASS_LIB_Y 46
 #define GLASS_LIB_R 10
-#define GLASS_NOW_Y 37
+#define GLASS_NOW_Y 46
 #define GLASS_NOW_R 8
 #define GLASS_PAD 12
-#define GLASS_LIB_TEXT 191
-#define GLASS_NOW_TEXT 193
+#define GLASS_LIB_TEXT 202
+#define GLASS_NOW_TEXT 202
 #define GLASS_BAR_X 34
-#define GLASS_BAR_Y 244
+#define GLASS_BAR_Y 252
 #define GLASS_BAR_W 121
+/* Under a bare crown (glass.c glass_bare) the D runs the screen's height, from GLASS_TOP to as far
+ * from its foot, the bar painting its top (glass_bar) and the time and battery heading it
+ * GLASS_HEAD_Y down (glass_head) */
+#define GLASS_TOP 8
+#define GLASS_HEAD_Y 14
 static const unsigned char glass_radii[4] = { 16, 72, 72, 16 };
 _Static_assert(GLASS_ART <= CARD_W, "the D's pictures fit the card's frames");
 static int glass(void) { return theme()->pane_glass; }
@@ -5311,9 +5320,11 @@ static void card_other(canvas_t *canvas, const rect_t *card, int light) {
 }
 
 static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
-    int light = ipod_light();
+    int light = ipod_light(), tall = glass() && glass_bare();
     unsigned ground = flat_page();
     rect_t card = { x, y + CARD_TOP, w - CARD_END, h - CARD_TOP - CARD_END };
+    if (tall) /* from the screen's GLASS_TOP, over the bar's foot */
+        card.y = y - (320 - client_h()) + GLASS_TOP, card.h = 320 - 2 * GLASS_TOP;
     stock_canvas_set_fill_color(canvas, RGBA(ground));
     canvas_fill_rect(canvas, x, y, w, h);
     corners_fill(canvas, &card, theme()->home_pane[light].rgb[0],
@@ -5326,6 +5337,15 @@ static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
         pane_service(canvas, x, y);
     else
         card_other(canvas, &card, light);
+    if (tall)
+        glass_head(canvas, home.art, card.x + card.w / 2, card.y + GLASS_HEAD_Y, home_pane_rgb(), 1,
+                   0);
+}
+
+/* The D's colour as it paints now: Now Playing's cover's, else the pane's */
+unsigned home_pane_rgb(void) {
+    return home.kind == PANE_NOW && home.now_ground ? home.now_ground & 0xffffff
+                                                    : theme()->home_pane[ipod_light()].rgb[0];
 }
 
 /* Split's panel in the theme's home_pane, the half's: the stops, its light, a shadow down its left
@@ -5388,7 +5408,6 @@ static int pane_after(const void *unused) {
  * row's frame; a paint catches every other way a row changes (Return's first row, a tap, a list
  * sliding in). Names are compared only when the row changes. */
 void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) {
-    home_menu_turn(surface, row, painting); /* Home Menu's Drum: the row to the middle line */
     if (row == home.row || !home.art || !theme()->pane_icon_x || ipod_home()) return;
     home.row = row;
     void *list = P(surface, W_PARENT);

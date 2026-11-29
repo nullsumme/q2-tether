@@ -1,11 +1,12 @@
 /* Quick Settings under a tiles theme (Tether, pages.quick.tiles), stock's pull-down laid out and
- * drawn again, under the status bar it paints: four round buttons (Bluetooth, High Gain, Stay
- * Online, Touch Lock) in the glass's top shoulders, Wi-Fi and Sync as two wide tiles under them,
- * two pill sliders (brightness and the volume) and a grab handle in the chin. Stock's USB mode,
- * Output, Playback and System buttons leave the page. The wheel moves a focus ring between the
- * eight controls, top to bottom, from Wi-Fi as the page opens; Centre presses a tile or button, or
- * takes a slider, which the wheel then adjusts (its fill in the accent) until Centre or Return
- * lets it go.
+ * drawn again, under the status bar it paints (a bare crown's: a card inset QS_CARD_IN on the
+ * glass, the time and battery heading it, glass.c glass_head): four round buttons (Bluetooth, High
+ * Gain, Stay Online, Touch Lock) in the glass's top shoulders, Wi-Fi and Sync as two wide tiles
+ * under them, two pill sliders (brightness and the volume) and a grab handle in the chin. Stock's
+ * USB mode, Output, Playback and System buttons leave the page. The wheel moves a focus ring
+ * between the eight controls, top to bottom, from Wi-Fi as the page opens; Centre presses a tile or
+ * button, or takes a slider, which the wheel then adjusts (its fill in the accent) until Centre or
+ * Return lets it go.
  *
  * Sync starts and stops the Tether link (link_ui.c), bringing Wi-Fi up first as the Wi-Fi tile
  * does, and its line says what the link does ("Waiting for a Mac"). Stay Online is Smart Wi-Fi
@@ -16,25 +17,29 @@
 
 /* Down from the bar's foot: */
 #define QB_Y 8 /* the buttons: QB_D circles in QB_COL columns, centred QB_PITCH apart from QB_X */
-#define QB_X 67
+#define QB_X 75
 #define QB_D 52
-#define QB_COL 80
-#define QB_PITCH 80
+#define QB_COL 75
+#define QB_PITCH 75
 #define QB_LABEL 6 /* the label under its circle, 12 px t2 */
 #define QT_Y 88    /* the tiles: QT_W x QT_H at QT_X and 375 - QT_X - QT_W, rounded QT_R */
-#define QT_X 14
-#define QT_W 169
+#define QT_X 22
+#define QT_W 162
 #define QT_H 64
 #define QT_R 16
 #define QT_DOT 38 /* the tile's icon circle, 12 in */
-#define QSL_X 14  /* the sliders, QSL_W x QSL_H pills, at QSL_Y and QSL_Y + QSL_PITCH */
+#define QSL_X 22  /* the sliders, QSL_W x QSL_H pills, at QSL_Y and QSL_Y + QSL_PITCH */
 #define QSL_Y 164
 #define QSL_PITCH 48
-#define QSL_W 347
+#define QSL_W 331
 #define QSL_H 40
 #define QSL_R (QSL_H / 2)
 #define QS_HANDLE_Y 272 /* the grab handle, 36 x 4 */
 #define QS_ICON 20      /* tools/art.py QS_ICON: the line icons */
+#define QS_CARD_IN                                                                                 \
+    8 /* a bare crown's card, concentric with the glass, the head line QS_HEAD_Y down */
+#define QS_CARD_R 72
+#define QS_HEAD_Y 12
 #define SLIDE_PX                                                                                   \
     10 /* quick_settings.c's: a touch's move before it is the slider's or the swipe's */
 
@@ -276,12 +281,19 @@ static int bright_pct(widget_t *s) {
                      : 0;
 }
 
-/* quick_page's, in the window's coordinates: the ground and the status bar, the tiles, the
- * buttons, the brightness slider's focus ring (its bar is tiles_scrub's), the volume slider and the
- * grab handle. pressed: the button under a finger. */
+/* quick_page's, in the window's coordinates: the ground and the status bar (or the card), the
+ * tiles, the buttons, the brightness slider's focus ring (its bar is tiles_scrub's), the volume
+ * slider and the grab handle. pressed: the button under a finger. */
 void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed) {
     bar_rect(canvas, RGBA(0), 0, 0, I(win, W_W), I(win, W_H));
-    paint_bar(win, canvas);
+    if (glass_bare()) {
+        static const unsigned char R[4] = { QS_CARD_R, QS_CARD_R, QS_CARD_R, QS_CARD_R };
+        rect_t card = { QS_CARD_IN, QS_CARD_IN, I(win, W_W) - 2 * QS_CARD_IN,
+                        320 - 2 * QS_CARD_IN };
+        corners_fill(canvas, &card, S1, R);
+        glass_head(canvas, win, I(win, W_W) / 2, QS_HEAD_Y, S1, 1, 0);
+    } else
+        paint_bar(win, canvas);
     for (int i = Q_BT; i < Q_BRIGHT; ++i) {
         widget_t *w = q_widget[i] ? widget_lookup(win, q_widget[i], 1) : (void *)0;
         int state = q_state(win, i), down = w && w == pressed;

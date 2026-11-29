@@ -166,19 +166,19 @@ def test_modern_s_page_lays_its_buttons_on_the_flat_grid(fw, st):
 
 
 def test_tether_s_quick_settings_lays_out_tiles_round_buttons_and_sliders(fw, st):
-    """pages.quick.tiles (quick_tiles.c), under the bar: Bluetooth, High Gain and Touch Lock 80 px columns centred 80
-    apart from 67, 8 px down (Stay Online the third), in the glass's shoulders; Wi-Fi a 169 x 64 tile 88 px down, 14
-    px in; stock's other four buttons out of sight; the brightness slider 347 x 40 at 14, 164 px down. The wheel starts
+    """pages.quick.tiles (quick_tiles.c), under the bar: Bluetooth, High Gain and Touch Lock 75 px columns centred 75
+    apart from 75, 8 px down (Stay Online the third), in the glass's shoulders; Wi-Fi a 162 x 64 tile 88 px down, 22
+    px in; stock's other four buttons out of sight; the brightness slider 331 x 40 at 22, 164 px down. The wheel starts
     on Wi-Fi."""
     quick = QuickInit(fw, st, 4)
     wifi = quick.icons['img_wifiswitch'].box
     top = wifi[1] - 88
-    assert wifi == (14, top + 88, 169, 64)
+    assert wifi == (22, top + 88, 162, 64)
     cols = [quick.icons[n].box for n in ('img_btswitch', 'img_gain', 'img_lock')]
-    assert [b[0] + b[2] // 2 for b in cols] == [67, 147, 307] and {b[1:] for b in cols} == {(top + 8, 80, 74)}
+    assert [b[0] + b[2] // 2 for b in cols] == [75, 150, 300] and {b[1:] for b in cols} == {(top + 8, 75, 74)}
     assert all(quick.icons[n].box[1] >= 320 for n in ('img_usbmode', 'img_po', 'img_playset', 'img_sysset'))
     view = quick.slider.parent
-    assert view.box[1] == top + 164 and quick.slider.box == (14, 0, 347, 40)
+    assert view.box[1] == top + 164 and quick.slider.box == (22, 0, 331, 40)
     assert qt(fw).focus == Q_WIFI  # the page opens on Wi-Fi
 
 
@@ -753,19 +753,19 @@ def test_tether_s_quick_settings_paints_each_control_by_what_stock_shows(fw, wor
     top = tiles_top(fw)
     assert canvas.fills[0] == (0, 0, 375, 320, rgba(0))
     by = top + 8 + (52 - 20) // 2  # the buttons' icons, centred in their 52 px circles
-    assert canvas.arts == [('flat_qs_bt', (57, by, 20, 10)), ('flat_qs_gain_q', (137, by, 20, 10)),
-                           ('flat_qs_globe_k', (217, by, 20, 10)), ('flat_qs_lock', (297, by, 20, 10)),
-                           ('flat_qs_wifi_a', (35, top + 110, 20, 10)), ('flat_qs_sync', (213, top + 110, 20, 10)),
-                           ('flat_qs_vol_k', (26, top + 222, 20, 10))]
+    assert canvas.arts == [('flat_qs_bt', (65, by, 20, 10)), ('flat_qs_gain_q', (140, by, 20, 10)),
+                           ('flat_qs_globe_k', (215, by, 20, 10)), ('flat_qs_lock', (290, by, 20, 10)),
+                           ('flat_qs_wifi_a', (43, top + 110, 20, 10)), ('flat_qs_sync', (212, top + 110, 20, 10)),
+                           ('flat_qs_vol_k', (34, top + 222, 20, 10))]
     texts = {t: (r, c, f) for t, r, c, f in canvas.texts}
-    assert texts['Wi-Fi'] == ((74, top + 102, 51, 19), rgba(QS_T1), ('bold', 15))
-    assert texts['On'] == ((74, top + 123, 21, 15), rgba(QS_T2), (None, 12))
-    assert texts['Sync'][0][:2] == (252, top + 102) and texts['Off'][0][:2] == (252, top + 123)
+    assert texts['Wi-Fi'] == ((82, top + 102, 51, 19), rgba(QS_T1), ('bold', 15))
+    assert texts['On'] == ((82, top + 123, 21, 15), rgba(QS_T2), (None, 12))
+    assert texts['Sync'][0][:2] == (251, top + 102) and texts['Off'][0][:2] == (251, top + 123)
     labels = [(t, r, c) for t, r, c, f in canvas.texts if r[1] == top + 8 + 52 + 6]
     assert [t[:4] for t, _, _ in labels] == ['Blue', 'High', 'Stay', 'Touc']
     assert [c for _, _, c in labels] == [rgba(QS_T2), rgba(QS_T3), rgba(QS_T2), rgba(QS_T2)]  # High Gain's quiet
-    assert all(abs(2 * r[0] + r[2] - 2 * (67 + 80 * k)) <= 1 for k, (_, r, _) in enumerate(labels))  # centred, cut to 80
-    assert texts['40'] == ((349 - 21, top + 212, 21, 40), rgba(QS_T2), ('bold', 13))  # ends 12 px in from the right
+    assert all(abs(2 * r[0] + r[2] - 2 * (75 + 75 * k)) <= 1 for k, (_, r, _) in enumerate(labels))  # centred, cut to 75
+    assert texts['40'] == ((341 - 21, top + 212, 21, 40), rgba(QS_T2), ('bold', 13))  # ends 12 px in from the right
     handle = [f for f in canvas.fills if f[4] == rgba(QS_T3)]
     assert extent(handle)[1:] == (top + 272, 34, 4) and canvas.fills[-1] in handle and canvas.fill == 0xff123456
 
@@ -804,20 +804,20 @@ def test_tether_s_focus_is_an_accent_ring_round_its_control(fw, world, focus, ri
 @pytest.mark.parametrize('grab', [0, 1])
 @pytest.mark.parametrize('volume', [0, 3, 50, 95, 98, 100])
 def test_tether_s_volume_slider_fills_to_the_level(fw, world, volume, grab):
-    """Its share of 347 px from the left, round at its left end and square at its right until the track's corner; the
+    """Its share of 331 px from the left, round at its left end and square at its right until the track's corner; the
     icon dark (the accent's ink while taken) once the fill passes it, and the number once the fill reaches it."""
     canvas = tiles_page(fw, world, focus=Q_VOL, grab=grab, volume=volume)
-    part = 347 * volume // 100
+    part = 331 * volume // 100
     icon = [n for n, _ in canvas.arts][-1]
     assert icon == 'flat_qs_vol' + (('_a' if grab else '_k') if part > 34 else '')
     (r, c, f), = [(r, c, f) for t, r, c, f in canvas.texts if t == str(volume)]
-    assert c == rgba((QS_ACK if grab else QS_ON_FILL) if part > 347 - 35 else QS_T2) and r[0] + r[2] == 349
+    assert c == rgba((QS_ACK if grab else QS_ON_FILL) if part > 331 - 35 else QS_T2) and r[0] + r[2] == 341
     top = tiles_top(fw) + 212
     lit = [f for f in canvas.fills if f[4] == rgba(QS_FILL) and top <= f[1] < top + 40]
     if grab or not part:
         assert lit == []
     else:
-        assert extent(lit)[0] == 14 and max(f[0] + f[2] for f in lit) == 14 + part
+        assert extent(lit)[0] == 22 and max(f[0] + f[2] for f in lit) == 22 + part
 
 
 @pytest.mark.parametrize('value, lo, hi, icon, text', [(25, 0, 100, 'flat_qs_sun_k', '25'), (60, 50, 60, 'flat_qs_sun_k', '100'),
@@ -964,8 +964,8 @@ def test_tether_s_volume_slider_takes_a_sideways_drag_and_follows_the_finger(fw,
     assert qt(fw).focus == Q_VOL and not page.sliding()
     page.touch(POINTER_MOVE, 105, y + 1)
     assert not page.sliding() and page.volume.value == 30  # under SLIDE_PX: undecided
-    page.touch(POINTER_MOVE, 14 + 175, y + 2)
-    assert page.sliding() and page.volume.value == 50  # (175 * 100 + 173) // 347
+    page.touch(POINTER_MOVE, 22 + 166, y + 2)
+    assert page.sliding() and page.volume.value == 50  # (166 * 100 + 165) // 331
     page.touch(POINTER_MOVE, 400, y + 30)
     assert page.volume.value == 100  # the slider's: past its end, its end
     page.touch(POINTER_UP, 0, y)
@@ -977,8 +977,8 @@ def test_tether_s_volume_slider_takes_a_sideways_drag_and_follows_the_finger(fw,
 def test_tether_s_volume_slider_takes_a_tap(fw, world):
     page = TilesPage(fw, world)
     y = tiles_top(fw) + 212 + 5
-    page.touch(POINTER_DOWN, 14 + 347 // 4, y)
-    page.touch(POINTER_UP, 14 + 347 // 4 + 2, y + 3)
+    page.touch(POINTER_DOWN, 22 + 331 // 4, y)
+    page.touch(POINTER_UP, 22 + 331 // 4 + 2, y + 3)
     assert page.volume.value == 25
 
 

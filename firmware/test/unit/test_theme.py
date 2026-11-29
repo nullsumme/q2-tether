@@ -1138,10 +1138,9 @@ def test_emit_own_options(tmp_path):
             '    { .key = "ROWPREVIEW", .label = "Row Preview", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "ROWART", .label = "Row Art", .names = (const char *const[]){"Off", "On"}, '
             '.sets = (const unsigned char[]){GEOM_CLASSIC_LIGHT_TEXT, GEOM_CLASSIC_LIGHT}, .n = 2, .def = 1 },\n'
-            '    { .key = "TETHER_ACCENT", .label = 0, .names = 0, .sets = 0, .n = 9, .def = 5 },\n'
-            '    { .key = "HOMEMENU", .label = "Home Menu", .names = (const char *const[]){"Curve", "Drum"}, .sets = 0, .n = 2, .def = 0 },\n};') in inc
+            '    { .key = "TETHER_ACCENT", .label = 0, .names = 0, .sets = 0, .n = 9, .def = 5 },\n};') in inc
     assert inc.index('const theme_key_t theme_keys') > inc.index('enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_TETHER, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };')
-    assert '#define OWN_STATUSBAR 0\n#define OWN_SHOWQ2POD 1\n#define OWN_CLASSIC_LIGHT_ACCENT 2\n#define OWN_HOMELIB 3\n#define OWN_ROWPREVIEW 4\n#define OWN_ROWART 5\n#define OWN_TETHER_ACCENT 6\n#define OWN_HOMEMENU 7\n' in inc
+    assert '#define OWN_STATUSBAR 0\n#define OWN_SHOWQ2POD 1\n#define OWN_CLASSIC_LIGHT_ACCENT 2\n#define OWN_HOMELIB 3\n#define OWN_ROWPREVIEW 4\n#define OWN_ROWART 5\n#define OWN_TETHER_ACCENT 6\n' in inc
 
 
 def test_classic_light_sets_from_its_theme_file():

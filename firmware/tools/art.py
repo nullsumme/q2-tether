@@ -939,18 +939,20 @@ def line_icon(ds, size, at=0):
 def card_icon(name, rgb):
     """One card icon, a PNG on clear."""
     return png(CARD_ICON, CARD_ICON, compose((0, 0, CARD_ICON, CARD_ICON), [(line_icon(CARD_ICONS[name], CARD_ICON), lambda x, y: (rgb, 1))]))
-# Tether's Now Playing marks (np_marks.c, playing.column.flat): the heart, shuffle and repeat (repeat one with its 1),
-# NP_LINE px line drawings stroked as the card icons; white or the light half's ink at NP_LINE_A beside the cover, and on
-# (_on) in stock's red, which the image hook turns the accent, the heart filled.
-NP_LINE, NP_LINE_A = 22, .62
+# Tether's Now Playing controls (np_column.c, playing.column.flat): the heart, shuffle, repeat (repeat one with its 1)
+# and Up next's queue, NP_LINE px line drawings stroked as the card icons; white or the light half's ink at NP_LINE_A, and
+# on (_on) in stock's red, which the image hook turns the accent, the heart filled. What is on also shows beside the
+# battery on the bar (glass.c glass_bar), NP_HINT px.
+NP_LINE, NP_LINE_A, NP_HINT = 22, .62, 14
 NP_REPEAT = 'M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3'
 NP_LINES = {'heart': CARD_ICONS['heart'], 'shuffle': CARD_ICONS['shuffle'], 'repeat': (NP_REPEAT,),
-            'repeat1': (NP_REPEAT, 'M10.7 10.6 12.3 9.6V14.4')}
-def np_line(name, rgb, a, on):
-    """One Now Playing mark, a PNG on clear; on, the heart filled."""
-    k, ds = NP_LINE / 24, NP_LINES[name]
+            'repeat1': (NP_REPEAT, 'M10.7 10.6 12.3 9.6V14.4'), 'queue': ('M4 6h14M4 11h14M4 16h8M17 14v6M14 17h6',)}
+NP_HINTS = ('heart', 'shuffle', 'repeat', 'repeat1')
+def np_line(name, rgb, a, on, size=NP_LINE):
+    """One Now Playing mark, size px, a PNG on clear; on, the heart filled."""
+    k, ds = size / 24, NP_LINES[name]
     fill = [[(x * k, y * k) for x, y in poly] for d in ds for poly in path(d)] if on and name == 'heart' else []
-    return png(NP_LINE, NP_LINE, compose((0, 0, NP_LINE, NP_LINE), [(line_icon(ds, NP_LINE) + fill, lambda x, y: (rgb, a))]))
+    return png(size, size, compose((0, 0, size, size), [(line_icon(ds, size) + fill, lambda x, y: (rgb, a))]))
 # The volume dial's speaker over the column (np_column.c DIAL_SPK): Quick Settings' volume line drawing, NP_VOL px, at
 # NP_LINE_A as the marks.
 NP_VOL = 20
@@ -1093,6 +1095,7 @@ def images(t):
         if t['np_column']:
             out |= {f'{FLAT_ART}np_line_{name}{k}': np_line(name, rgb, NP_LINE_A, False) for name in NP_LINES for k, rgb in FLAT_INK.items()}
             out |= {f'np_line_{name}_on': np_line(name, inc('STOCK_RED'), 1, True) for name in NP_LINES}
+            out |= {f'np_hint_{name}_on': np_line(name, inc('STOCK_RED'), 1, True, NP_HINT) for name in NP_HINTS}
             out |= {f'{FLAT_ART}np_vol{k}': np_vol(rgb) for k, rgb in FLAT_INK.items()}
         if t['lib_tiles']:
             out |= {f'{FLAT_ART}tile_{name}': lib_tile(name) for name in TILES}

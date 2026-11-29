@@ -12,15 +12,16 @@
        toolbar is the header's height, drawn as the header. Text leading a row starts 16 px in, as a cover or tile does.
        A list shows whole rows only, from the header's foot to list_end, 260 px into the window (the screen's 284): a row
        that would reach under the glass's lower corners isn't drawn, a pill under them names it (list.chin). Text leading a
-       row starts 20 px in, the selection's 10 px padding inside its card. The bar is a crown: the clock on the centre
-       line, the sync mark and the play state ending at x 162, Wi-Fi and the battery (22 x 12) from x 213, 6 px apart. -->
+       row starts 20 px in, the selection's 10 px padding inside its card. The bar is a bare crown: its widgets stay
+       off-screen, and only Home (the time and battery heading its pane) and Now Playing (the battery on the cover's
+       colour) paint anything there (glass.c glass_bar). -->
   <geometry name="tether" bar="24" pitch="52" body="48" art="40" art_inset="6" art_pitch="56" art_body="52"
             text_art="40" text_art_inset="4" lib_pitch="52" lib_body="52" lib_art="52" lib_inset="0"
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
             song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="38"
             set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
             stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="20" list_end="260" np_flat="1"
-            crown_left="162" crown_right="213" batt_w="22" batt_h="12"/>
+            crown_left="162" crown_right="213" crown_bare="1" batt_w="22" batt_h="12"/>
   <geometry set="tether"/>
   <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
   <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
@@ -35,9 +36,6 @@
   <option setting="accent" key="TETHER_ACCENT" default="tangerine" preset="tangerine"/>
   <option setting="corners" preset="round"/>
   <option setting="home" preset="split"/>
-  <!-- Home's menu on the glass (home.rows.glass): Curve, its rows still, each dot on the curve; Drum, the selection on
-       the middle line and the menu turning round it -->
-  <option key="HOMEMENU" label="Home Menu" default="Curve" preset="Curve"><value label="Curve"/><value label="Drum"/></option>
   <option setting="shortcut" preset="podcasts"/>  <!-- Home's PODCASTS row, after LIBRARY (home.shortcut) -->
   <option setting="battery" preset="both"/>  <!-- the level as a number before the icon (bar.battery.lead) -->
   <option setting="np_layout"/>
@@ -80,12 +78,11 @@
     <element name="rows" glass="1"/>
     <element name="shortcut" after_library="1"/><element name="folder" hidden="1"/>
   </view>
-  <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k"; under the album,
-       what plays next; the page's ground the cover's colour, toned dark behind the white text -->
-  <view name="playing"><element name="count" format="1"/><element name="next" visible="1"/><element name="art" ground="1"/>
-    <!-- a 184 px cover with a column beside it: the count and a format chip, the title on up to two lines, the artist,
-         the album in capitals, the heart, shuffle and repeat; a full-width bar and its times under both, the volume in
-         their place while the wheel turns it, and Up next a card under them. No page dots, no More (Hold Play) -->
+  <!-- Now Playing's ground the cover's colour, toned dark behind the white text -->
+  <view name="playing"><element name="count" format="1"/><element name="art" ground="1"/>
+    <!-- the battery on the bar, a 176 px cover centred under it, the title and artist centred under the cover, a swipe
+         there trading them for Like, Shuffle, Repeat and Up next; the bar and its times on the glass's straight foot,
+         the volume in their place while the wheel turns it (np_column.c). No page dots, no More (Hold Play) -->
     <element name="column" flat="1"/><element name="album" caps="0"/></view>
   <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
   <!-- ... and Quick Settings as Wi-Fi and Sync tiles, four round buttons and the brightness and volume sliders, the wheel

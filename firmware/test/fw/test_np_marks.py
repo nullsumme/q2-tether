@@ -60,19 +60,14 @@ def test_the_flat_themes_draw_each_mark_in_its_flat_glyph_the_half_s(fw, ui, mcl
 TETHER = next(t for t in THEMES if t['id'] == 'tether')
 
 
-@pytest.mark.parametrize('mode, shuffle, repeat', [('play_order', 'flat_np_line_shuffle', 'flat_np_line_repeat'),
-                                                   ('play_random', 'np_line_shuffle_on', 'flat_np_line_repeat'),
-                                                   ('play_cycle', 'flat_np_line_shuffle', 'np_line_repeat_on'),
-                                                   ('play_cycle1', 'flat_np_line_shuffle', 'np_line_repeat1_on')])
-@pytest.mark.parametrize('fav, heart', [('play_unfav', 'flat_np_line_heart'), ('play_fav', 'np_line_heart_on')])
-def test_tethers_column_draws_the_heart_and_the_play_mode_as_shuffle_and_repeat(fw, ui, mcl, st, mode, shuffle, repeat, fav, heart):
-    """np_column.c: the heart's line, the play mode's box two: shuffle on in random order, repeat in a cycle (its 1 in a
-    cycle of one); on in the accent's image (stock's red, mapped), off quiet; More as the flat look's."""
+@pytest.mark.parametrize('mode', ['play_order', 'play_random', 'play_cycle', 'play_cycle1'])
+@pytest.mark.parametrize('fav', ['play_unfav', 'play_fav'])
+def test_tethers_heart_and_play_mode_are_its_controls_page_s(fw, ui, mcl, st, mode, fav):
+    """np_column.c: the heart and the play mode stay stock's images off-screen, drawn by the controls under the cover;
+    np_marks draws More alone, the flat look's."""
     page = Page(fw, ui, mcl, st, TETHER, images=(None, mode, fav))
     loads, draws = page.paint()
-    assert loads == ['flat_np_more_d', shuffle, repeat, heart]
-    # 22 px marks 9 px into the 40 px boxes, the play mode's second 36 px after its first
-    assert draws[1:] == [(319, 259, 32, 32), (355, 259, 32, 32), (329, 259, 32, 32)]
+    assert loads == ['flat_np_more_d'] and len(draws) == 1
 
 
 @pytest.mark.parametrize('image', GLYPHS)

@@ -550,12 +550,22 @@ void np_ground(const char *file); /* np_bar.c: a ground theme's page in the cove
 extern unsigned np_paper;      /* np_bar.c: Now Playing's ground, 0xRRGGBB, under a ground theme */
 const char *np_chip(void);     /* np_bar.c: np_column's format chip ("FLAC 96k"), else "" */
 widget_t *np_next_label(void); /* np_bar.c: the Up next line np_next_attach made, else 0 */
-/* np_column.c: Tether's Now Playing (playing.column.flat on the iPod page): its column and Up next
- * card (ringnav_paint_bg), the card's label (np_next_attach), the heart and play mode (np_marks:
- * 1 when drawn) and the volume's dial in the column's place (vol_paint) */
+/* np_column.c: Tether's Now Playing (playing.column.flat on the iPod page): the title and artist
+ * or the controls under the cover (ringnav_paint_bg, its touch from np_column_open), the pause mark
+ * on the cover (paint_cover), what the controls show (glass.c's bar marks), the heart and play mode
+ * (np_marks: 1 when drawn) and the volume on the bar's line (vol_paint) */
 int np_column(void);
 #define NP_COLUMN_R 10 /* its cover's corners (navigation.c paint_cover) */
+#define NP_ON_LIKED 1u /* np_column_on: the heart, then the play mode's three */
+#define NP_ON_SHUFFLE 2u
+#define NP_ON_REPEAT 4u
+#define NP_ON_REPEAT1 8u
+#define NP_ON_MODES (NP_ON_SHUFFLE | NP_ON_REPEAT | NP_ON_REPEAT1)
+unsigned np_column_on(void);
+void np_column_open(widget_t *win);
+void np_column_gone(void);
 void np_column_paint(widget_t *w, canvas_t *canvas);
+void np_column_cover(canvas_t *canvas, int x, int y, int w, int h);
 void np_column_poll(void); /* np_sync, before a paint: has the player paused or resumed */
 widget_t *np_card(widget_t *win);
 int np_column_mark(widget_t *m, canvas_t *canvas, const char *image);
@@ -722,16 +732,10 @@ void battery_paint(widget_t *w, canvas_t *canvas);
 void shortcut_rows(widget_t *view);
 void setting_text(int i);
 
-/* home_menu.c: Home's main list on the glass (home.rows.glass), Curve or Drum (home_drum, Display →
- * Appearance → Home Menu): the dot's x on the curve 18 px inside the glass at a screen y, a row's
- * drum slot, and paint_selection's, paint_caps' and the wheel's parts */
+/* home_menu.c: Home's main list on the glass (home.rows.glass): the dot's x on the curve 18 px
+ * inside the glass at a screen y, and paint_selection's */
 int home_menu_curve(int y);
-int home_menu_slot(int i, int sel, int n);
 int home_menu_dot_x(widget_t *surface, int y, int x);
-void home_menu_seam(widget_t *surface, canvas_t *canvas);
-unsigned home_menu_ink(widget_t *label, unsigned ink);
-int home_menu_ring(widget_t *surface);
-int home_drum(void); /* theme_engine.c: Home Menu's Drum chosen */
 
 /* system.c */
 void power_poll(void);
@@ -775,6 +779,14 @@ void glass_chin(widget_t *w, canvas_t *canvas);
 void bar_crown_sync(void);
 void bar_crown_poll(void);
 void bar_crown_paint(widget_t *w, canvas_t *canvas);
+/* glass.c: the bare crown (Geometry.crown_bare): the bar painted for its page, Home's and Now
+ * Playing's head line */
+int glass_bare(void);
+void glass_bar(widget_t *bar, canvas_t *canvas);
+void glass_bar_check(void);
+void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, int with_time,
+                unsigned marks);
+unsigned home_pane_rgb(void); /* coverflow.c: Home's pane's D, 0xRRGGBB, as it paints now */
 #define HEAD_CARD_H 96
 #define HEAD_COVER 72
 #define HEAD_COVER_X 18

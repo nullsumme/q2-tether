@@ -220,3 +220,231 @@ void bar_crown_paint(widget_t *w, canvas_t *canvas) {
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
+
+/* The bare crown (Geometry.crown_bare): the bar's widgets off-screen, still stock's, and the bar
+ * painted for the page under it (glass_bar): on Now Playing the cover's ground and the battery
+ * centred, what its controls have on beside it (the heart left, the play mode right); on Home the
+ * top of its pane's D, whose head line (the time and the battery, glass_head) Home paints; else
+ * the page's ground. A tick (HEAD_TICK_MS) repaints them when the minute or the battery changes,
+ * since the bar's own labels, off-screen, repaint nothing. */
+#define HEAD_PX 13 /* the time, bold, then HEAD_TIME_GAP more than the HEAD_GAP between the rest   \
+                    */
+#define HEAD_PCT_PX 12
+#define HEAD_GAP 6
+#define HEAD_TIME_GAP 4
+#define HEAD_H 16
+#define HEAD_BATT_W                                                                                \
+    23 /* the battery: a HEAD_BODY_W x HEAD_BODY_H ring, its nub, the level inside */
+#define HEAD_BATT_H 12
+#define HEAD_BODY_W 20
+#define HEAD_BODY_H 11
+#define HEAD_FILL_W 16
+#define BOLT_W 8 /* the charging bolt before it */
+#define HINT 14  /* the bar's marks (tools/art.py NP_HINT), in HINT_SLOT slots either side */
+#define HINT_SLOT 40
+#define HINT_GAP 8
+#define HINT_STEP 19
+#define BAR_HEAD_Y 4 /* Now Playing's battery line's top on the bar */
+#define HEAD_TICK_MS 2000
+#define LOW_RGB 0xff6b61
+#define CHARGE_RGB 0x3ccf7c
+enum { BAR_PAGE, BAR_NP, BAR_HOME };
+static const unsigned char pane_radii[4] = { 16, 72, 72, 16 }; /* coverflow.c's glass_radii */
+static const rect_t pane_d = { 178, 8, 189, 304 };             /* the D, on the screen */
+
+static struct {
+    unsigned key, head, timer, tick;
+    widget_t *clock, *view;
+} gb __attribute__((section(".scratch")));
+
+int glass_bare(void) { return st.bar_crown && bar_geom_val(V_CROWN_BARE); }
+
+/* The page the bar is over: the front window, dialogs (a toast, the volume, the hold sheet) left
+ * out */
+static widget_t *page_under(void) {
+    widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
+    for (unsigned n = widget_count_children(wm); n--;) {
+        widget_t *c = widget_get_child(wm, n);
+        if (c != bar && !tk_strcmp(widget_get_type(c), "window")) return c;
+    }
+    return (void *)0;
+}
+static int bar_kind(widget_t *page) {
+    if (page && page == st.np_win && np_column()) return BAR_NP;
+    if (page && home_menu(page) && theme()->pane_glass) return BAR_HOME;
+    return BAR_PAGE;
+}
+/* What the bar shows, as a key: its kind and colours, the marks */
+static unsigned bar_key(void) {
+    int kind = bar_kind(page_under());
+    unsigned k = (unsigned)kind << 30;
+    if (kind == BAR_NP) k ^= np_paper ^ np_column_on() << 24;
+    if (kind == BAR_HOME) k ^= home_pane_rgb();
+    return k;
+}
+/* The minute and the battery, as a key */
+static unsigned head_key(void) {
+    widget_t *bar = *(void *const *)system_bar;
+    if (!gb.clock && bar) gb.clock = widget_lookup(bar, "label_clock", 1);
+    const unsigned *t = gb.clock ? widget_get_text(gb.clock) : (void *)0;
+    unsigned k = bar_battery_key() * 2654435761u, n = 0;
+    while (t && t[n]) ++n;
+    return t ? hash_bytes(k, (const void *)t, 4 * n) : k;
+}
+
+static int bar_due(const void *unused) {
+    gb.timer = 0;
+    widget_invalidate_force(*(void *const *)system_bar, (void *)0);
+    return 0;
+}
+/* Home's head line, its window's top over the D */
+static void head_due(void) {
+    widget_t *page = page_under();
+    if (bar_kind(page) != BAR_HOME) return;
+    int r[4] = { pane_d.x, 0, pane_d.w, HEAD_H }; /* rect_t, the window's */
+    widget_invalidate_force(page, r);
+}
+static int head_tick(const void *unused) {
+    if (!glass_bare()) {
+        gb.tick = 0;
+        return 0;
+    }
+    unsigned h = head_key();
+    if (h != gb.head) {
+        gb.head = h;
+        head_due();
+        if (!gb.timer) gb.timer = timer_add(bar_due, (void *)0, 0);
+    }
+    return 8; /* RET_REPEAT */
+}
+
+/* From ringnav_paint_bg, a window's paint: the bar painted again, the frame after, when what it
+ * shows changed (another page in front, Now Playing's ground or marks, Home's pane) */
+void glass_bar_check(void) {
+    if (!glass_bare()) return;
+    if (!gb.tick) gb.tick = timer_add(head_tick, (void *)0, HEAD_TICK_MS);
+    if (bar_key() != gb.key && !gb.timer) gb.timer = timer_add(bar_due, (void *)0, 0);
+}
+
+/* A share a of fg over bg, opaque */
+static unsigned on_ground(unsigned bg, unsigned fg, int a) {
+    return 0xff000000u | mix(bg, fg, a, 255);
+}
+
+/* The battery glyph from x, its middle row cy: the ring, its nub, the level (red when low, green
+ * while charging) */
+static void battery_glyph(canvas_t *canvas, int x, int cy, unsigned key, unsigned ground,
+                          unsigned ink) {
+    unsigned level = key >> 3, line = on_ground(ground, ink, 140),
+             c = key & 1        ? LOW_RGB
+                 : key >> 1 & 1 ? CHARGE_RGB
+                                : ink;
+    rect_t body = { x, cy - HEAD_BODY_H / 2, HEAD_BODY_W, HEAD_BODY_H };
+    round_ring(canvas, &body, 3, line);
+    rect_t nub = { x + HEAD_BODY_W + 1, cy - 2, 2, 4 };
+    round_fill(canvas, &nub, line & 0xffffff, 1);
+    int w = (int)(HEAD_FILL_W * level / 100);
+    rect_t fill = { x + 2, cy - HEAD_BODY_H / 2 + 2, w < 2 ? 2 : w, HEAD_BODY_H - 4 };
+    round_fill(canvas, &fill, c & 0xffffff, 1);
+}
+/* The charging bolt, BOLT_W wide, from x, its middle row cy */
+static void bolt(canvas_t *canvas, int x, int cy) {
+    vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
+    if (!vg) return;
+    static const float p[][2] = { { 5, .5f },   { 1, 7 }, { 3.6f, 7 },
+                                  { 3, 11.5f }, { 7, 5 }, { 4.4f, 5 } };
+    float ox = (float)(I(canvas, CANVAS_X) + x), oy = (float)(I(canvas, CANVAS_Y) + cy - 6);
+    vgcanvas_save(vg);
+    vgcanvas_begin_path(vg);
+    vgcanvas_move_to(vg, ox + p[0][0], oy + p[0][1]);
+    for (unsigned i = 1; i < sizeof p / sizeof *p; ++i)
+        vgcanvas_line_to(vg, ox + p[i][0], oy + p[i][1]);
+    vgcanvas_close_path(vg);
+    vgcanvas_set_fill_color(vg, rgba(CHARGE_RGB, 255));
+    vgcanvas_fill(vg);
+    vgcanvas_restore(vg);
+}
+
+/* s (UTF-8 or, with n, wide) at px in face, its width */
+static int measure(canvas_t *canvas, const char *face, const unsigned *s, unsigned n, unsigned px) {
+    canvas_set_font(canvas, face, px);
+    return n ? (int)(canvas_measure_text(canvas, s, n) + 1.5f) : 0;
+}
+
+/* The head line, its HEAD_H line from y, centred on cx over ground: the time (with time), the
+ * bolt while charging, the battery glyph and its level; with marks (NP_ON_*), the heart in a slot
+ * left of it and the play mode right, w's images */
+void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, int with_time,
+                unsigned marks) {
+    if (!P(canvas, CANVAS_LCD)) return;
+    if (with_time && !gb.clock) head_key(); /* finds the clock */
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), raw = ui_ink_raw(1);
+    int light = ipod_light();
+    unsigned ink = light ? 0x1c1c1e : 0xf5f5f7, key = bar_battery_key(), time[16], pct[8], tn = 0;
+    const unsigned *t = with_time && gb.clock ? widget_get_text(gb.clock) : (void *)0;
+    while (t && t[tn] && tn < 15) time[tn] = t[tn], ++tn;
+    time[tn] = 0;
+    unsigned pn = put_num(pct, key >> 3);
+    pct[pn++] = '%';
+    pct[pn] = 0;
+    int charging = key >> 1 & 1, tw = measure(canvas, "bold", time, tn, HEAD_PX),
+        pw = measure(canvas, (const char *)0, pct, pn, HEAD_PCT_PX);
+    int width = (tn ? tw + HEAD_GAP + HEAD_TIME_GAP : 0) + (charging ? BOLT_W + HEAD_GAP : 0) +
+                HEAD_BATT_W + HEAD_GAP + pw;
+    int x = cx - width / 2, cy = y + HEAD_H / 2;
+    if (tn) {
+        int r[4] = { x, y, tw, HEAD_H };
+        final_text(canvas, "bold", time, r, HEAD_PX, 0xff000000u | ink);
+        x += tw + HEAD_GAP + HEAD_TIME_GAP;
+    }
+    if (charging) {
+        bolt(canvas, x, cy);
+        x += BOLT_W + HEAD_GAP;
+    }
+    battery_glyph(canvas, x, cy, key, ground, ink);
+    x += HEAD_BATT_W + HEAD_GAP;
+    int r[4] = { x, y, pw, HEAD_H };
+    final_text(canvas, (const char *)0, pct, r, HEAD_PCT_PX,
+               key & 1    ? 0xff000000u | LOW_RGB
+               : charging ? 0xff000000u | CHARGE_RGB
+                          : on_ground(ground, ink, 168));
+    if (marks) {
+        int l = cx - width / 2 - HINT_GAP - HINT, rx = cx - width / 2 + width + HINT_GAP,
+            hy = cy - HINT / 2;
+        if (marks & NP_ON_LIKED) paint_art(w, canvas, "np_hint_heart_on", l, hy);
+        const char *mode = marks & NP_ON_SHUFFLE   ? "np_hint_shuffle_on"
+                           : marks & NP_ON_REPEAT  ? "np_hint_repeat_on"
+                           : marks & NP_ON_REPEAT1 ? "np_hint_repeat1_on"
+                                                   : (const char *)0;
+        if (mode) paint_art(w, canvas, mode, rx, hy);
+    }
+    ui_ink_raw(raw);
+    stock_canvas_set_fill_color(canvas, fill);
+}
+
+/* From ringnav_paint_bg: the bare crown's view_glass (tools/ipod.py crown), the bar's width and
+ * height, its ground and what its page has there */
+void glass_bar(widget_t *bar, canvas_t *canvas) {
+    if (!bar || !st.bar_crown) return;
+    if (!gb.view) {
+        widget_t *b = *(void *const *)system_bar;
+        gb.view = b ? widget_lookup(b, "view_glass", 1) : (void *)0;
+    }
+    if (bar != gb.view || !glass_bare() || !P(canvas, CANVAS_LCD)) return;
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    int kind = bar_kind(page_under()), h = I(bar, W_H), old[4], clip[4];
+    if (!gb.tick) gb.tick = timer_add(head_tick, (void *)0, HEAD_TICK_MS);
+    /* the bar paints over the windows, unclipped: its own rows only. A paint for a window's rows
+     * paints none of them, so only one that reaches all of them is what the bar shows. */
+    if (!clip_within(canvas, old, clip, I(canvas, CANVAS_X), I(canvas, CANVAS_Y), I(bar, W_W), h))
+        return;
+    if (clip[3] == h) gb.key = bar_key(), gb.head = head_key();
+    canvas_set_clip_rect(canvas, clip);
+    bar_rect(canvas, RGBA(kind == BAR_NP ? np_paper : flat_page()), 0, 0, I(bar, W_W), h);
+    if (kind == BAR_HOME)
+        corners_fill(canvas, &pane_d, home_pane_rgb(), pane_radii);
+    else if (kind == BAR_NP)
+        glass_head(canvas, bar, I(bar, W_W) / 2, BAR_HEAD_Y, np_paper, 0, np_column_on());
+    canvas_set_clip_rect(canvas, old);
+    stock_canvas_set_fill_color(canvas, fill);
+}

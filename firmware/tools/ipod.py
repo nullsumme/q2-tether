@@ -71,6 +71,7 @@ class Geometry:
     bar_right: int = 0  # Classic's bar: the right group's margin, from the nub's last column to the screen's edge
     crown_left: int = 0  # the crown (Tether's bar): the sync mark and the play state end at this x, Wi-Fi and the battery
     crown_right: int = 0  # start at this one, the clock centred between; 0: stock's two groups at the sides
+    crown_bare: int = 0  # the crown shows nothing: its widgets off-screen, the top page paints the bar (glass.c glass_bar)
     batt_w: int = inc('BATT_BODY_W')  # the battery body under BATT_CLASSIC_LIGHT (navigation.c classic_light_battery), its nub outside
     batt_h: int = inc('BATT_BODY_H')
     text_x: int = 0  # list text's left edge, clear of the glass at the first row (0: stock's)
@@ -203,7 +204,7 @@ def with_geometry(g):
         NP_TIME_X=max(MARGIN, corner_x(g.bar + NP_TIMES_Y + 1, 14)))
 
 
-GEOM_VALS = ('bar', 'set_row', 'set_icon', 'batt_w', 'batt_h', 'text_x', 'lib_art', 'list_end', 'action_row', 'stream_row', 'stock_row', 'toolbar', 'head')  # Geometry fields the payload reads at run time (themes.inc geom_vals), not immediates
+GEOM_VALS = ('bar', 'set_row', 'set_icon', 'batt_w', 'batt_h', 'text_x', 'lib_art', 'list_end', 'action_row', 'stream_row', 'stock_row', 'toolbar', 'head', 'crown_bare')  # Geometry fields the payload reads at run time (themes.inc geom_vals), not immediates
 
 
 def immediate_values(g=SET0):
@@ -601,7 +602,13 @@ def crown(root, g, left, right, widgets):
         box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
         root[3].append(widgets[name])
     root[3].append(['label', [-200, 0, 28, g.bar], {'name': 'label_idle', 'text': 'Q2', 'visible': 'false'}, []])
-    root[3].append(['hscroll_label', [(375 - CLOCK_MIN) // 2, 0, CLOCK_MIN, g.bar], {
+    # A bare crown keeps every widget, stock still updating them, off-screen: the payload reads the clock's text and
+    # the battery's level and draws them where the top page has them (glass.c glass_bar)
+    clock_x = -200 - CLOCK_MIN if g.crown_bare else (375 - CLOCK_MIN) // 2
+    if g.crown_bare:
+        left[1][0] = right[1][0] = -400
+        root[3].append(['view', [0, 0, 375, g.bar], {'name': 'view_glass'}, []])  # where glass_bar paints
+    root[3].append(['hscroll_label', [clock_x, 0, CLOCK_MIN, g.bar], {
         'name': 'label_clock', 'style': 's_scrlabel_white20c', 'style:normal:font_size': '16', 'only_focus': 'true', 'ellipses': 'true'}, []])
 
 
@@ -667,20 +674,14 @@ def lyrics_page(named, lift):
 
 
 # Tether's Now Playing (Geometry.np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y of the window (paint_cover
-# rounds it); beside it, from NP_FLAT_TEXT_X to NP_FLAT_END from the right edge, a column the payload paints over its unseen
-# labels (src/ui/nowplaying/np_column.c): "3 of 12" and a format chip in the count's NP_FLAT_COUNT_H line from NP_FLAT_TOP,
-# the title in two NP_FLAT_TITLE_H lines NP_FLAT_GAP under it, the artist and the album under the title as it wraps; the
-# heart and the play mode's shuffle and repeat, NP_FLAT_ICON square and NP_FLAT_ICON_GAP apart from NP_FLAT_ICONS_Y, in
-# NP_FLAT_MARK boxes (the play mode's one box takes both); under both the full-width NP_FLAT_BAR (NP_FLAT_BAR_X in), its times NP_FLAT_TIMES_PX
-# from NP_FLAT_TIMES_Y; the payload's Up next card under them. No page dots and no More (Hold Play has the options); the
-# lyrics and info pages swipe in over the cover and the column.
-NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART = 16, 10, 184  # its top corners and the column's clear of the glass's
-NP_FLAT_TEXT_X, NP_FLAT_END = NP_FLAT_X + NP_FLAT_ART + 14, 22
-NP_FLAT_TOP, NP_FLAT_COUNT_H, NP_FLAT_GAP, NP_FLAT_TITLE_H = 14, 17, 12, 22
-NP_FLAT_ICONS_Y, NP_FLAT_ICON, NP_FLAT_ICON_GAP, NP_FLAT_MARK = 162, 22, 14, 32
-NP_FLAT_BAR_X = 16
-NP_FLAT_BAR = [NP_FLAT_BAR_X, 208, 375 - 2 * NP_FLAT_BAR_X, 4]
-NP_FLAT_TIMES_Y, NP_FLAT_TIMES_PX, NP_FLAT_TIME_W = 218, 12, 100
+# rounds it), centred; under it the payload paints the title and artist from their unseen labels, or in their place Like,
+# Shuffle, Repeat and Up next (src/ui/nowplaying/np_column.c), the heart's and play mode's images off-screen as their state;
+# NP_FLAT_BAR on the glass's straight foot, its times NP_FLAT_TIMES_PX either side. No page dots and no More (Hold Play has
+# the options); the lyrics and info pages swipe in over the cover.
+NP_FLAT_ART = 176  # the cover centred under the bar, 42 down the screen (np_column.c paints the rest)
+NP_FLAT_X, NP_FLAT_Y = (375 - NP_FLAT_ART) // 2, 18
+NP_FLAT_BAR = [92, 275, 191, 4]  # the bar on the glass's straight foot, the screen's y 299
+NP_FLAT_TIMES_Y, NP_FLAT_TIMES_PX, NP_FLAT_TIME_W, NP_FLAT_TIME_GAP = 269, 12, 40, 6  # the times either side of it
 NP_FLAT_TRACK, NP_FLAT_TIMES = '#FFFFFF33', '#FFFFFF9E'  # white at 20% and 62% over the cover's ground
 NP_FLAT_SLIDE_H = NP_FLAT_Y + NP_FLAT_ART + 8
 
@@ -691,24 +692,23 @@ def playing_flat(root, named):
     buttons[1] = [0, 0, 375, 0]
     for name in ('img_return', 'img_more'):  # the hardware Return and Hold Play
         named[name][1] = [-200, 0, NP_ICON, NP_TOP]
-    w = 375 - NP_FLAT_END - NP_FLAT_TEXT_X
-    top = NP_FLAT_TOP + NP_FLAT_COUNT_H + NP_FLAT_GAP
-    pos = ['label', [NP_FLAT_TEXT_X, NP_FLAT_TOP, w, NP_FLAT_COUNT_H], {'name': 'label_ipod_pos', 'opacity': '0'}, []]
-    # the labels hold the text and say where it changed; the payload paints it, so none scrolls
-    title[1] = [NP_FLAT_TEXT_X, top, w, 2 * NP_FLAT_TITLE_H]
-    artist[1] = [NP_FLAT_TEXT_X, top + 2 * NP_FLAT_TITLE_H + 6, w, 18]
+    pos = ['label', [-400, 0, 100, 17], {'name': 'label_ipod_pos', 'opacity': '0'}, []]
+    # the labels hold the text and say where it changed; the payload paints the title and artist under the cover
+    # (np_column.c), so none scrolls and the labels stay off-screen
+    title[1] = [-400, 0, 287, 24]
+    artist[1] = [-400, 24, 287, 18]
     album = copy.deepcopy(artist)
-    album[1] = [NP_FLAT_TEXT_X, artist[1][1] + 18 + 5, w, 14]
+    album[1] = [-400, 42, 287, 14]
     album[2].update(name='label_ipod_album', text='')
     for n in (title, artist, album):
         n[2].update(opacity='0', only_focus='true')
-    for name, x, marks in (('img_fav', NP_FLAT_TEXT_X, 1), ('img_playmode', NP_FLAT_TEXT_X + NP_FLAT_ICON + NP_FLAT_ICON_GAP, 2)):
+    # the heart and the play mode stay stock's, their images the state np_column.c draws and their clicks its controls'
+    for name in ('img_fav', 'img_playmode'):
         n = named[name]
         buttons[3].remove(n)
         n[2] = {k: v for k, v in n[2].items() if not k.endswith(('_offset', 'text_align_h'))}
         n[2]['draw_type'] = 'center'
-        pad = (NP_FLAT_MARK - NP_FLAT_ICON) // 2
-        n[1] = [x - pad, NP_FLAT_ICONS_Y - pad, NP_FLAT_MARK + (marks - 1) * (NP_FLAT_ICON + NP_FLAT_ICON_GAP), NP_FLAT_MARK]
+        n[1] = [-200, 0, 40, 40]
     named['img_cover'][1] = [NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART, NP_FLAT_ART]
     named['img_playstate'][1] = [NP_FLAT_X + (NP_FLAT_ART - 120) // 2, NP_FLAT_Y + (NP_FLAT_ART - 120) // 2, 120, 120]
     named['img_playstate'][2]['opacity'] = '0'  # retain stock gesture target without a transport glyph
@@ -736,7 +736,8 @@ def playing_flat(root, named):
     remain = copy.deepcopy(total)
     remain[2].update(name='label_ipod_remain', text='')
     total[2]['visible'] = 'false'
-    for n, box_x, align in ((named['label_playtime'], x, 'left'), (remain, x + bw - NP_FLAT_TIME_W, 'right')):
+    for n, box_x, align in ((named['label_playtime'], x - NP_FLAT_TIME_GAP - NP_FLAT_TIME_W, 'right'),
+                            (remain, x + bw + NP_FLAT_TIME_GAP, 'left')):
         n[1] = [box_x, NP_FLAT_TIMES_Y, NP_FLAT_TIME_W, 16]
         n[2]['style:normal:text_align_h'] = align
         for state in ('normal', 'disable', 'focused'):  # every state: the labels are disabled (enable false)

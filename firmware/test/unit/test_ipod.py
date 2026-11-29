@@ -463,41 +463,40 @@ def test_playing_page_progress_row(page):
 
 
 def test_playing_page_flat():
-    """Tether (np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y; the column's labels unseen beside it, the
-    count's, title's (two lines), artist's and album's boxes, which the payload paints over, none scrolling; the heart's
-    mark box and the play mode's, which holds shuffle and repeat, NP_FLAT_ICONS_Y down; Return and More off the page, the
-    dots hidden; the full-width bar on a track of white at 20%, its markers centred on it, the times under its ends."""
+    """Tether (np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y, centred; the title's, artist's, album's and
+    count's labels unseen off-screen, their text the payload's to paint under the cover, none scrolling; the heart and the
+    play mode off-screen, their images the controls' state; Return and More off the page, the dots hidden; the bar on the
+    glass's straight foot on a track of white at 20%, its markers centred on it, the times either side of it."""
     g = dataclasses.replace(ipod.SET0, np_flat=1, bar=24)
     root = playing()
     ipod.playing_page(root, g)
     ipod.encode(root)
     n = named(root)
-    X, w = ipod.NP_FLAT_TEXT_X, 375 - ipod.NP_FLAT_END - ipod.NP_FLAT_TEXT_X
-    assert X == 214 and w == 139 and n['view_buttons'][1] == [0, 0, 375, 0]
+    assert n['view_buttons'][1] == [0, 0, 375, 0]
     assert n['img_return'][1][0] == n['img_more'][1][0] == -200
     assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_more']
     album = n['view_album'][3]
     assert [c[2]['name'] for c in album] == ['img_cover', 'img_playstate', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album',
                                             'label_ipod_pos', 'img_fav', 'img_playmode']
-    assert n['img_cover'][1] == [16, 10, 184, 184] and n['img_playstate'][1] == [48, 42, 120, 120] and n['image_wait'][1] == [81, 75, 54, 54]
+    assert n['img_cover'][1] == [99, 18, 176, 176] and n['img_playstate'][1] == [127, 46, 120, 120] and n['image_wait'][1] == [160, 79, 54, 54]
     assert [n[k][1] for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album')] == [
-        [X, 14, w, 17], [X, 43, w, 44], [X, 93, w, 18], [X, 116, w, 14]]
+        [-400, 0, 100, 17], [-400, 0, 287, 24], [-400, 24, 287, 18], [-400, 42, 287, 14]]
     for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album'):
         assert n[k][2]['opacity'] == '0', k
     assert all(n[k][2]['only_focus'] == 'true' for k in ('scrlabel_title', 'scrlabel_artist', 'label_ipod_album'))
     assert n['label_ipod_album'][2]['text'] == ''
-    assert n['img_fav'][1] == [209, 157, 32, 32] and n['img_playmode'][1] == [245, 157, 68, 32]
+    assert n['img_fav'][1] == n['img_playmode'][1] == [-200, 0, 40, 40]
     assert n['img_fav'][2] == {'name': 'img_fav', 'image': 'fav', 'keep': 'yes', 'draw_type': 'center'}
     assert n['slide_view_view'][1] == n['slide_view'][1] == [0, 0, 375, 202]
     assert n['slide_indicator1'][2]['visible'] == 'false' and n['slide_indicator1'][1][1] == 192
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=375,h=178)' and n['label_lyricmsg'][1][0] == 3 + 75
     assert [c[1][0] for c in n['view_info'][3]] == [80, 85]
     slider = n['slider_play']
-    assert slider[1] == [16, 210 - ipod.NP_TOUCH // 2, 343, ipod.NP_TOUCH] and slider[2]['bar_size'] == '4'
+    assert slider[1] == [92, 277 - ipod.NP_TOUCH // 2, 191, ipod.NP_TOUCH] and slider[2]['bar_size'] == '4'
     assert {v for k, v in slider[2].items() if k.endswith(':bg_color')} == {ipod.NP_FLAT_TRACK}
-    assert n['img_repeata'][1] == [16, 205, 3, 4] and n['img_repeatb'][1] == [16, 205, 7, 8]
-    assert n['label_playtime'][1] == [16, 218, 100, 16] and n['label_ipod_remain'][1] == [259, 218, 100, 16]
-    for k, align in (('label_playtime', 'left'), ('label_ipod_remain', 'right')):
+    assert n['img_repeata'][1] == [92, 272, 3, 4] and n['img_repeatb'][1] == [92, 272, 7, 8]
+    assert n['label_playtime'][1] == [46, 269, 40, 16] and n['label_ipod_remain'][1] == [289, 269, 40, 16]
+    for k, align in (('label_playtime', 'right'), ('label_ipod_remain', 'left')):
         props = n[k][2]
         assert props['style:normal:text_align_h'] == align and props['style:focused:font_size'] == '12'
         assert {v for p, v in props.items() if p.endswith(':text_color')} == {ipod.NP_FLAT_TIMES}

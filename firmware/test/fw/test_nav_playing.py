@@ -2,7 +2,6 @@
 lyrics' wheel and touch, the full-screen art, the geometry sets' boot and Classic's slider pages; np_bar.c's bar
 title and Classic's times and bar; classic_pages.c's keyboard, Search's field and the slider pages' paint."""
 import ctypes as C
-import math
 import re
 import struct
 
@@ -10,7 +9,6 @@ import pytest
 
 import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
-from test_visualizer import Pen
 from conftest import NAVIGATION_SOURCE, O, Config, libc, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
 
 THEMES = host.tools_theme.builtins()
@@ -3171,10 +3169,10 @@ def test_a_playlist_dialog_missing_a_part_stays_stocks(fw, st, ui):
 TETHER = next(t for t in THEMES if t['id'] == 'tether')
 
 
-@pytest.mark.parametrize('t, made', [(TETHER, 1), (MINIMAL, 0)])
+@pytest.mark.parametrize('t, made', [(TETHER, 0), (MINIMAL, 0)])
 def test_an_up_next_theme_shows_what_plays_next(fw, ui, mcl, st, t, made):
-    """Tether's (playing.column.flat) an unseen label in its pill's widest place under the bar, centred, the pill
-    saying Up next (np_column.c); none under Minimal."""
+    """playing.next.visible's unseen label under the bar (np_column.c np_card); Tether's Up next is its controls'
+    (np_column.c), Minimal has none."""
     opacity = {}
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     theme(fw, st, t)
@@ -3231,37 +3229,35 @@ def test_a_ground_themes_page_takes_its_covers_colour_darkened(fw, ui, mcl, st, 
     assert rgba(fw.var('np_paper', C.c_uint).value) == ground  # the cover's corners are painted in it
 
 
-# Tether's column beside the cover (np_column.c): its texts painted from its page's ground, Up next's card and "Paused"
-# from the window's, the volume's row. 9.4 px a character here (Canvas).
-COL_T1, COL_COUNT, COL_RING, COL_BY, COL_ALBUM, COL_CARD = 0xf5f5f7, 0x9e9e9e, 0x595959, 0xd1d1d1, 0x949494, 0x141414
+# Tether's Now Playing (np_column.c): the title and artist under the cover from the window's ground, centred; the pause
+# mark on the cover; the volume on the bar's line. 9.4 px a character here (Canvas).
+COL_T1, COL_BY = 0xf5f5f7, 0xa8a8a8
 
 
 class Column:
-    """Now Playing under Tether, its labels on the column's page (view_album) as tools/ipod.py playing_flat lays them:
-    the count, a 160 px title, the artist and the album; Up next's unseen label on the window (np_card's place) naming
-    the next track; the ground black."""
-    def __init__(self, fw, ui, mcl, st, title="Moment's Notice", artist='John Coltrane', light=0):
-        theme(fw, st, TETHER, light)
+    """Now Playing under Tether, its labels on the cover's page (view_album) off-screen, as tools/ipod.py playing_flat
+    lays them; the ground black."""
+    def __init__(self, fw, ui, mcl, st, title="Moment's Notice", artist='John Coltrane'):
+        theme(fw, st, TETHER)
         self.fw, self.ui, self.st = fw, ui, st
         self.now = now = Now(fw, ui, mcl, st, opened=False)
-        self.page = ui.widget(now.win, 'view_album', 206, 22, 160, 200)
-        for w, box in ((now.pos, (0, 0, 160, 16)), (now.title, (0, 22, 160, 44)), (now.album, (0, 110, 160, 14))):
+        self.page = ui.widget(now.win, 'view_album', 0, 0, 375, 202)
+        for w in (now.pos, now.title, now.album):
             ui.kids[now.win].remove(w)
             struct.pack_into('<Q', (C.c_char * 0x400).from_address(w), W_PARENT, self.page)
             ui.kids.setdefault(self.page, []).append(w)
-            ui.place(w, *box)
+            ui.place(w, -400, 0, 287, 24)
         if artist is not None:
-            ui.widget(self.page, 'scrlabel_artist', 0, 90, 160, 18, text=artist)
+            ui.widget(self.page, 'scrlabel_artist', -400, 24, 287, 18, text=artist)
         ui.set_text(now.title, title)
         assert now.open() == 41
         fw.var('np_paper', C.c_uint).value = 0
-        self.next = ui.widget(now.win, '', 44, 240, 287, 36, text='Lazy Bird')
-        fw.var('np_bar__np_next', C.c_void_p).value = self.next
-        self.chip = fw.var('np_bar__chip', C.c_char * 32)
+        fw.mock('canvas_get_clip_rect', lambda c, r, *_: C.memmove(r, struct.pack('<4i', 0, 0, 375, 320), 16) and 0)
+        fw.mock('canvas_set_clip_rect', lambda *_: 0)
 
     def paint(self, w=None):
         canvas = Canvas(self.fw)
-        self.fw.fn('np_column_paint', None, C.c_void_p, C.c_void_p)(self.page if w is None else w, canvas.p)
+        self.fw.fn('np_column_paint', None, C.c_void_p, C.c_void_p)(self.now.win if w is None else w, canvas.p)
         return canvas
 
     def due(self, name):
@@ -3272,138 +3268,56 @@ def col_texts(canvas):
     return [(t, r, f, c) for t, r, f, c, _ in canvas.texts]
 
 
-def extent_of(rects, color):
-    found = [r for r in rects if r[4] == rgba(color)]
-    x, y = min(r[0] for r in found), min(r[1] for r in found)
-    return x, y, max(r[0] + r[2] for r in found) - x, max(r[1] + r[3] for r in found) - y
-
-
-def test_tethers_column_paints_the_count_and_chip_title_artist_and_spaced_album(fw, ui, mcl, st):
-    """"3 of 12" quiet, the format in a ringed chip 6 px after it; the title bold on one line, the artist under it and
-    the album in capitals a pixel apart, each at its share of white over the ground; the canvas's fill kept."""
+def test_tethers_title_and_artist_are_centred_under_the_cover(fw, ui, mcl, st):
+    """The title bold 20 px in a 24 px line at 206, the artist 15 px 4 under it at its share of white, each centred on
+    the window's middle; the canvas's fill kept."""
     col = Column(fw, ui, mcl, st)
     canvas = col.paint()
-    letters = [(ch, (10 * i, 73, 9, 14), (None, 12), rgba(COL_ALBUM)) for i, ch in enumerate('BLUE TRAIN')]
-    assert col_texts(canvas) == [('3 of 12', (0, 0, 67, 16), (None, 12), rgba(COL_COUNT)),
-                                 ('FLAC', (78, 0, 39, 16), (b'bold', 10), rgba(COL_T1)),
-                                 ("Moment's Notice", (0, 22, 142, 22), (b'bold', 18), rgba(COL_T1)),
-                                 ('John Coltrane', (0, 50, 123, 18), (None, 15), rgba(COL_BY)), *letters]
-    assert extent_of(canvas.rects, COL_RING) == (73, 0, 49, 16)  # 5 px round the chip's text
+    assert col_texts(canvas) == [("Moment's Notice", (187 - 71, 206, 142, 24), (b'bold', 20), rgba(COL_T1)),
+                                 ('John Coltrane', (187 - 61, 234, 123, 18), (None, 15), rgba(COL_BY))]
     assert canvas.fill == 0xff123456
 
 
-@pytest.mark.parametrize('title, lines', [('Giant Steps and Countdown Changes', ['Giant Steps and', 'Countdown Changes']),
-                                          ('Giant Steps and Countdown Changes Again', ['Giant Steps and', 'Countdown Change…']),
-                                          ('Supercalifragilisticexpialidocious', ['Supercalifragilis', 'ticexpialidocious'])])
-def test_tethers_title_wraps_once_after_a_space_and_cuts_its_second_line(fw, ui, mcl, st, title, lines):
-    """What fits of 160 px on the first line, broken at its last space (a word too long breaks where the line is
-    full); the rest on a second, 22 px down, with an ellipsis if it is longer; the artist and the album under both."""
-    col = Column(fw, ui, mcl, st, title=title)
-    texts = col_texts(col.paint())
-    assert [(t, r[1]) for t, r, f, _ in texts if f == (b'bold', 18)] == [(lines[0], 22), (lines[1], 44)]
-    assert [r[1] for t, r, *_ in texts if t == 'John Coltrane'] == [72] and texts[-1][1][1] == 95
+def test_tethers_long_title_is_cut_with_an_ellipsis(fw, ui, mcl, st):
+    col = Column(fw, ui, mcl, st, title='Supercalifragilisticexpialidocious and more')
+    (title, box, *_), *_ = col_texts(col.paint())
+    assert title.endswith('…') and box[2] <= 287
 
 
-def test_tethers_album_without_an_artist_sits_under_the_title_cut_with_an_ellipsis(fw, ui, mcl, st):
-    col = Column(fw, ui, mcl, st, artist=None)
-    ui.set_text(col.now.album, 'A Love Supreme Live In Seattle')
-    texts = col_texts(col.paint())[3:]
-    assert [t for t, *_ in texts] == list('A LOVE SUPREME ') + ['…']  # 15 of 10 px, then the ellipsis in the rest
-    assert {r[1] for _, r, *_ in texts} == {50} and texts[-1][1] == (150, 50, 9, 14)
-
-
-def test_tethers_right_to_left_album_is_drawn_whole(fw, ui, mcl, st):
+def test_tethers_window_paints_again_once_its_texts_change(fw, ui, mcl, st):
+    """The labels are off-screen, so their own repaint covers nothing seen: the cover's page, painting, sees the new
+    text and a timer paints the window."""
     col = Column(fw, ui, mcl, st)
-    ui.set_text(col.now.album, 'שלום עולם')
-    drawn = []
-    fw.mock('canvas_draw_text_bidi_in_rect', lambda c, s, n, r, *_: drawn.append(
-        (''.join(chr(v) for v in (C.c_uint * n).from_address(s)), struct.unpack_from('<4i', (C.c_char * 16).from_address(r)))))
-    assert len(col_texts(col.paint())) == 4  # the count, its chip, the title and the artist
-    assert drawn == [('שלום עולם', (0, 73, 86, 14))]
-
-
-@pytest.mark.parametrize('count, width, chip, shown', [('3 of 12', 160, b'FLAC 24/192 kHz', 'FLAC 24…'),
-                                                       ('3 of 12', 90, b'FLAC', None), ('', 160, b'MP3', 'MP3'),
-                                                       ('3 of 12', 160, b'', None)])
-def test_tethers_chip_takes_the_room_after_the_count(fw, ui, mcl, st, count, width, chip, shown):
-    """Cut to the count's box less its padding, none under 10 px of room or with no format; at the count's place when
-    there is no count."""
-    col = Column(fw, ui, mcl, st)
-    ui.set_text(col.now.pos, count)
-    ui.place(col.now.pos, 0, 0, width, 16)
-    col.chip.value = chip
-    texts = col_texts(col.paint())
-    chips = [(t, r[0]) for t, r, f, _ in texts if f == (b'bold', 10)]
-    assert chips == ([(shown, 78 if count else 5)] if shown else [])
-    assert any(r[4] == rgba(COL_RING) for r in col.paint().rects) == bool(shown)
-
-
-def test_tethers_column_paints_itself_whole_once_its_texts_change(fw, ui, mcl, st):
-    """A label's own repaint covers its box, not the lines a new title wraps onto: a timer paints the page again."""
-    col = Column(fw, ui, mcl, st)
-    col.paint()
-    col.paint()
+    col.paint(col.page)
+    col.paint(col.page)
     (timer,) = col.due('col_due')
     ui.run(timer)
-    assert col.page in ui.invalidated() and col.due('col_due') == []
-    col.paint()
+    assert col.now.win in ui.invalidated() and col.due('col_due') == []
+    col.paint(col.page)
     assert col.due('col_due') == []  # the same texts
-    col.chip.value = b'MP3'
-    col.paint()
+    ui.set_text(col.now.title, 'Lazy Bird')
+    col.paint(col.page)
     assert len(col.due('col_due')) == 1
 
 
-def test_tethers_up_next_pill_is_as_wide_as_it_needs_centred(fw, ui, mcl, st):
-    """"Up next", the title and the `>` 16 px in from a pill's round ends, 8 apart: 208 px wide, centred in the
-    label's 287; a longer title cut so the pill is the label's width at most."""
-    col = Column(fw, ui, mcl, st)
-    canvas = col.paint(col.now.win)
-    assert col_texts(canvas) == [('Up next', (99, 240, 67, 36), (None, 13), rgba(COL_ALBUM)),
-                                 ('Lazy Bird', (174, 240, 86, 36), (None, 13), rgba(COL_T1))]
-    assert canvas.images == [(b'list_into', (247, 233, 12, 12))]
-    assert extent_of(canvas.rects, COL_CARD) == (83, 240, 208, 36) and canvas.fill == 0xff123456
-    ui.set_text(col.next, 'Lazy Bird (Alternate Take, Remastered 2003)')
-    canvas = col.paint(col.now.win)
-    (_, (title, box, *_)) = col_texts(canvas)
-    assert extent_of(canvas.rects, COL_CARD) == (44, 240, 287, 36)
-    assert title.endswith('…') and box[0] + box[2] <= 44 + 287 - 16 - 7 - 8 + 1
-
-
-def test_tethers_card_is_gone_at_the_queue_s_end(fw, ui, mcl, st):
-    col = Column(fw, ui, mcl, st)
-    ui.set_text(col.next, '')
-    canvas = col.paint(col.now.win)
-    assert canvas.texts == [] and canvas.images == [] and canvas.rects == []
-    col.fw.var('np_bar__np_next', C.c_void_p).value = 0
-    assert col.paint(col.now.win).rects == []
-
-
-def test_tether_says_paused_between_the_times_while_paused(fw, ui, mcl, st):
+def test_tether_marks_the_cover_while_paused(fw, ui, mcl, st):
+    """Paused (status 3), np_sync's poll paints the window again, and the cover is dimmed toward the ground under the
+    pause mark; playing, neither."""
     col = Column(fw, ui, mcl, st)
     poll = fw.fn('np_column_poll', None)
+    cover = fw.fn('np_column_cover', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)
     poll()
-    assert col.due('row_due') == [] and 'Paused' not in [t for t, *_ in col.paint(col.now.win).texts]
+    canvas = Canvas(fw)
+    cover(canvas.p, 100, 18, 176, 176)
+    assert col.due('row_due') == [] and canvas.rects == []
     col.now.status = 3
     poll()
     poll()
     (timer,) = col.due('row_due')
     ui.run(timer)
     assert col.now.win in ui.invalidated()
-    texts = col_texts(col.paint(col.now.win))
-    assert texts[-1] == ('Paused', (66 + (243 - 57) // 2, 245, 57, 21), (b'bold', 12), rgba(COL_T1))
-    col.now.status = 2
-    poll()
-    ui.run(col.due('row_due')[0])
-    assert 'Paused' not in [t for t, *_ in col.paint(col.now.win).texts]
-
-
-def test_tethers_column_paints_on_its_page_and_window_alone(fw, ui, mcl, st):
-    col = Column(fw, ui, mcl, st)
-    assert col.paint(col.now.cover).texts == [] and col.paint(0).texts == []
-    canvas = Canvas(fw)
-    struct.pack_into('<Q', canvas.raw, CANVAS_LCD, 0)
-    fw.fn('np_column_paint', None, C.c_void_p, C.c_void_p)(col.page, canvas.p)
-    assert canvas.texts == []
+    cover(canvas.p, 100, 18, 176, 176)
+    assert canvas.rects[0][:4] == (100, 18, 176, 176)
 
 
 def test_another_themes_page_has_no_column(fw, ui, mcl, st):
@@ -3416,54 +3330,12 @@ def test_another_themes_page_has_no_column(fw, ui, mcl, st):
     assert [t for t, (fn, _, _) in ui.timers.items() if fn == ui.fn('np_column__row_due')] == []
 
 
-TURN = 6.2831853 / 1024
-
-
 class Rect(C.Structure):
     _fields_ = [(k, C.c_int) for k in 'xywh']
 
 
-@pytest.mark.parametrize('light', [0, 1])
-@pytest.mark.parametrize('level, most, limit', [(40, 100, 100), (1, 100, 100), (0, 100, 100), (30, 0, 100), (150, 100, 100),
-                                                (40, 100, 80)])
-def test_tethers_volume_is_a_dial_in_the_column(fw, ui, mcl, st, light, level, most, limit):
-    """vol_paint's dial in the column's place (np_column_dial): the ground over the column, a 270 degree track of radius
-    57 round (283.5, 99 down the column's window) from 135 degrees, 6 wide with round ends, white at 20%, the level over
-    it in the accent; Max Volume's limit a short line outside the track; the speaker 32 above the middle and the
-    number, 34 px bold, centred, its ink the half's."""
-    theme(fw, st, TETHER, light)
-    fw.var('np_paper', C.c_uint).value = 0x202020
-    fw.var('g_maxvolume', C.c_ubyte).value = limit
+def test_tethers_volume_takes_the_bar_s_line(fw, ui, mcl, st):
+    """vol_paint's area (np_column_dial): the band round the bar and its times, dy above the window, the screen wide."""
+    theme(fw, st, TETHER)
     area = fw.fn('np_column_dial', Rect, C.c_int)(-24)
-    assert (area.x, area.y, area.w, area.h) == (204, -14, 171, 194)
-    canvas, pen = Canvas(fw, 0, 24), Pen(fw)
-    fw.mock('canvas_get_vgcanvas', lambda *_: 0x7a00)
-    fw.fn('np_column_volume', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(ui.wm, canvas.p, C.byref(area), level, most)
-    assert canvas.rects[0] == (204, -14, 171, 194, rgba(0x202020)) and ('translate', (0.0, 24.0)) in pen.log
-    cy = -14 + 89
-    ink = 0x1c1c1e if light else 0xffffff
-    track = 0x202020 + ((ink & 255) - 0x20) * 51 // 255 * 0x010101
-    accent = fw.fn('accent_tone', C.c_uint, C.c_int)(3)
-    if light:
-        accent = fw.fn('flip', C.c_uint, C.c_uint)(accent)
-    on = min(level, most) * 768 // most if most else 0
-    want = [((283.5, cy, 57, 384 * TURN, 1152 * TURN, 0), rgba(track))]
-    if on:
-        want.append(((283.5, cy, 57, 384 * TURN, (384 + on) * TURN, 0), rgba(accent & 0xffffff)))
-    marks = pen.marks()
-    arcs = [(path[0][0][1], state['stroke_color']) for _, path, state in marks if path[0][0][0] == 'arc']
-    assert arcs == [(pytest.approx(a, abs=1e-3), c) for a, c in want]
-    assert {(state['line_cap'], state['line_width']) for _, path, state in marks if path[0][0][0] == 'arc'} == {(b'round', 6)}
-    lines = [path[0] for _, path, _ in marks if path[0][0][0] == 'move']
-    if limit < most:
-        t = (384 + 768 * limit // most) * TURN
-        (((move, (x0, y0)), (line, (x1, y1))),) = lines
-        assert (move, line) == ('move', 'line')
-        assert (x0, y0, x1, y1) == pytest.approx((283.5 + 63 * math.cos(t), cy + 63 * math.sin(t),
-                                                  283.5 + 68 * math.cos(t), cy + 68 * math.sin(t)), abs=1e-3)
-    else:
-        assert lines == []
-    assert canvas.images == [(b'flat_np_vol_l' if light else b'flat_np_vol', (273, cy - 32, 12, 12))]
-    number = str(min(level, 999))
-    tw = int(9.4 * len(number) + 1.5)
-    assert col_texts(canvas) == [(number, (283 - tw // 2, cy - 10, tw, 40), (b'bold', 34), rgba(0x1c1c1e if light else COL_T1))]
+    assert (area.x, area.y, area.w, area.h) == (0, -24 + 262, 375, 30)
