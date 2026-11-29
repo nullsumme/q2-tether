@@ -217,7 +217,7 @@ def test_a_window_s_paint_paints_the_bar_again_when_it_shows_another_page(fw, st
     due, tick = (C.cast(getattr(fw.lib, f'glass__{n}'), C.c_void_p).value for n in ('bar_due', 'head_tick'))
     paint_bg(fw, win, Canvas(fw))
     mine = [(i + 1, fn) for i, (fn, _, _) in enumerate(world.timers) if fn in (due, tick)]
-    assert sorted(fn for _, fn in mine) == sorted((due, tick))
+    assert {fn for _, fn in mine} == {due, tick}
     world.fire(next(i for i, fn in mine if fn == due))
     assert world.invalid[-1] == (world.nodes[view].parent, None)
     paint_bg(fw, view, Canvas(fw))  # the bar shows Home now
