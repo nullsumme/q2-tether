@@ -227,14 +227,12 @@ void bar_crown_paint(widget_t *w, canvas_t *canvas) {
  * top of its pane's D, whose head line (the time and the battery, glass_head) Home paints; else
  * the page's ground. A tick (HEAD_TICK_MS) repaints them when the minute or the battery changes,
  * since the bar's own labels, off-screen, repaint nothing. */
-#define HEAD_PX 13 /* the time, bold, then HEAD_TIME_GAP more than the HEAD_GAP between the rest   \
-                    */
+#define HEAD_PX 13 /* the time, bold, HEAD_TIME_GAP more after it than HEAD_GAP */
 #define HEAD_PCT_PX 12
 #define HEAD_GAP 6
 #define HEAD_TIME_GAP 4
 #define HEAD_H 16
-#define HEAD_BATT_W                                                                                \
-    23 /* the battery: a HEAD_BODY_W x HEAD_BODY_H ring, its nub, the level inside */
+#define HEAD_BATT_W 23 /* the battery: a HEAD_BODY_W x HEAD_BODY_H ring, nub, level */
 #define HEAD_BATT_H 12
 #define HEAD_BODY_W 20
 #define HEAD_BODY_H 11

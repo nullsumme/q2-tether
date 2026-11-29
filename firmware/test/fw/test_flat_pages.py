@@ -785,9 +785,9 @@ def test_tether_s_pressed_control_is_a_sixth_darker(fw, world, pressed, card):
     assert rgba(sixth_darker(card)) not in {f[4] for f in tiles_page(fw, World(fw)).fills}
 
 
-@pytest.mark.parametrize('focus, ring', [*((i, (37 + 80 * (i - Q_BT), 4, 60, 60)) for i in range(Q_BT, Q_WIFI)),
-                                         (Q_WIFI, (12, 86, 173, 68)), (Q_SYNC, (190, 86, 173, 68)),
-                                         (Q_BRIGHT, (12, 162, 351, 44)), (Q_VOL, (12, 210, 351, 44))])
+@pytest.mark.parametrize('focus, ring', [*((i, (45 + 75 * (i - Q_BT), 4, 60, 60)) for i in range(Q_BT, Q_WIFI)),
+                                         (Q_WIFI, (20, 86, 166, 68)), (Q_SYNC, (189, 86, 166, 68)),
+                                         (Q_BRIGHT, (20, 162, 335, 44)), (Q_VOL, (20, 210, 335, 44))])
 def test_tether_s_focus_is_an_accent_ring_round_its_control(fw, world, focus, ring):
     """Everything off and the volume at 0: the accent is the ring's alone, 2 px round a tile or a slider, 4 px round a
     button with 2 px of the ground between."""
@@ -830,7 +830,7 @@ def test_tether_s_brightness_slider_is_its_value_s_share_of_its_range(fw, world,
     canvas = scrub(fw, world, slider, value)
     vx, vy, _, _ = world.at(view)
     sx, sy, _, _ = world.at(slider)
-    r = (14 - vx - sx, tiles_top(fw) + 164 - vy - sy)  # the slider's box in the canvas's coordinates
+    r = (22 - vx - sx, tiles_top(fw) + 164 - vy - sy)  # the slider's box in the canvas's coordinates
     assert canvas.arts == [(icon, (r[0] + 12, r[1] + 10, 20, 10))]
     assert [t for t, *_ in canvas.texts] == [text]
 

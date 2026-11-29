@@ -10,21 +10,18 @@
  * shares over the cover's ground (np_paper). */
 #include "ui/core/navigation.h"
 
-#define TITLE_PX                                                                                   \
-    20 /* the title, bold, in a TITLE_LH line at TITLE_Y, centred PAGE_X to PAGE_X+PAGE_W */
+#define TITLE_PX 20 /* the title, bold, a TITLE_LH line at TITLE_Y, centred in the pager */
 #define TITLE_LH 24
 #define TITLE_Y 206
 #define BY_PX 15 /* the artist BY_GAP under it, BY_PX in a line of BY_LH */
 #define BY_GAP 4
 #define BY_LH 18
-#define PAGE_X 44 /* the pager: the title page and the controls page PAGE_W wide, PAGE_STEP apart  \
-                   */
+#define PAGE_X 44 /* the pager: the title and controls pages PAGE_W wide, PAGE_STEP apart */
 #define PAGE_W 287
 #define PAGE_STEP 300
 #define PAGE_TOP 204 /* the touch's band and the pages' clip */
 #define PAGE_H 52
-#define CTL_Y 229 /* the controls' middle line; their centres CTL_X0 + i * CTL_PITCH, CTL_D round  \
-                   */
+#define CTL_Y 229 /* the controls' middle; centres CTL_X0 + i * CTL_PITCH, CTL_D round */
 #define CTL_X0 97
 #define CTL_PITCH 60
 #define CTL_D 40

@@ -36,8 +36,7 @@
 #define QSL_R (QSL_H / 2)
 #define QS_HANDLE_Y 272 /* the grab handle, 36 x 4 */
 #define QS_ICON 20      /* tools/art.py QS_ICON: the line icons */
-#define QS_CARD_IN                                                                                 \
-    8 /* a bare crown's card, concentric with the glass, the head line QS_HEAD_Y down */
+#define QS_CARD_IN 8    /* a bare crown's card, on the glass, its head line QS_HEAD_Y down */
 #define QS_CARD_R 72
 #define QS_HEAD_Y 12
 #define SLIDE_PX                                                                                   \
