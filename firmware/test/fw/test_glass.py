@@ -1,12 +1,13 @@
 """Tether's glass-native lists and bar (src/ui/theme/glass.c): a list page's list shows whole rows above list_end, the
-chin's pill names the row after them, the wheel's scroll keeps rows whole, and the crown's sync mark."""
+chin's pill names the row after them, the wheel's scroll keeps rows whole, the crown's sync mark, and the bare crown
+painted for the page under it."""
 import ctypes as C
 import struct
 
 import pytest
 
 from conftest import O, rgba, st  # noqa: F401  (st: the fixture)
-from test_nav_paint import TETHER, MINIMAL, World, Canvas, head_page, paint_bg, rect, theme
+from test_nav_paint import TETHER, MINIMAL, World, Canvas, head_page, paint_bg, rect, system_bar, theme
 
 ROW_HEIGHT, TABLE_ROWS, TABLE_TOP = O['ROW_HEIGHT'], O['TABLE_ROWS'], O['TABLE_TOP']
 VIEW_CONTENT_H, SCROLL_Y, ROW_INDEX = O['VIEW_CONTENT_H'], O['SCROLL_Y'], O['ROW_INDEX']
@@ -161,3 +162,65 @@ def test_the_crown_s_sync_mark_paints_its_icon(fw, st, world):
     canvas = Canvas(fw)
     fw.fn('bar_crown_paint', None, C.c_void_p, C.c_void_p)(mark, canvas.p)
     assert canvas.art('bar_sync_on') == [(0, (24 - 13) // 2, 20, 10)]
+
+
+def bare(fw, st, world, page):
+    """Tether's bare crown: the bar with its view_glass and the crown's sync mark off-screen, page in front."""
+    theme(fw, TETHER)
+    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    bar = system_bar(fw, world)
+    view = world.add(bar, 'view_glass', 'view', box=(0, 0, 375, 24))
+    st('bar_crown', C.c_void_p).value = world.add(bar, 'view_sync', 'view', box=(-400, 0, 0, 0))
+    win = world.window(page)
+    fw.mock('canvas_set_clip_rect', lambda *_: 0)
+    return view, win
+
+
+def test_a_bare_crown_paints_a_list_page_s_ground_alone(fw, st, world):
+    view, _ = bare(fw, st, world, 'albuminfo_page')
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    assert [f[:4] for f in canvas.fills] == [(0, 0, 375, 24)] and canvas.texts == []
+    assert fw.fn('glass_bare', C.c_int)() == 1
+
+
+def test_a_bare_crown_paints_the_top_of_home_s_pane(fw, st, world):
+    """The D from y 8 on the screen, as Home paints the rest of it under the bar."""
+    view, _ = bare(fw, st, world, 'home_page')
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    rows = [f[:4] for f in canvas.fills]
+    assert rows[0] == (0, 0, 375, 24) and (178, 100, 189, 1) in rows and not any(r[1] < 8 for r in rows[1:])
+
+
+def test_a_bare_crown_puts_now_playing_s_battery_on_its_ground(fw, st, world):
+    """The level centred on the bar, 4 px down, after the glyph (0% with no battery read)."""
+    view, win = bare(fw, st, world, 'playing_page')
+    st('np_win', C.c_void_p).value = win
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    assert [(t, r) for t, r, *_ in canvas.texts] == [('0%', (162 + 23 + 6, 4, 21, 16))]
+
+
+def test_another_bar_paints_nothing_of_the_glass(fw, st, world):
+    view, _ = bare(fw, st, world, 'albuminfo_page')
+    st('bar_crown', C.c_void_p).value = 0
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    assert canvas.fills == [] and fw.fn('glass_bare', C.c_int)() == 0
+
+
+def test_a_window_s_paint_paints_the_bar_again_when_it_shows_another_page(fw, st, world):
+    """The frame after (a paint can't invalidate), and a tick for the minute and the battery; none when the bar
+    already shows the page."""
+    view, win = bare(fw, st, world, 'home_page')
+    due, tick = (C.cast(getattr(fw.lib, f'glass__{n}'), C.c_void_p).value for n in ('bar_due', 'head_tick'))
+    paint_bg(fw, win, Canvas(fw))
+    mine = [(i + 1, fn) for i, (fn, _, _) in enumerate(world.timers) if fn in (due, tick)]
+    assert sorted(fn for _, fn in mine) == sorted((due, tick))
+    world.fire(next(i for i, fn in mine if fn == due))
+    assert world.invalid[-1] == (world.nodes[view].parent, None)
+    paint_bg(fw, view, Canvas(fw))  # the bar shows Home now
+    world.timers.clear()
+    paint_bg(fw, win, Canvas(fw))
+    assert [fn for fn, _, _ in world.timers if fn in (due, tick)] == []

@@ -3237,10 +3237,13 @@ COL_T1, COL_BY = 0xf5f5f7, 0xa8a8a8
 class Column:
     """Now Playing under Tether, its labels on the cover's page (view_album) off-screen, as tools/ipod.py playing_flat
     lays them; the ground black."""
-    def __init__(self, fw, ui, mcl, st, title="Moment's Notice", artist='John Coltrane'):
+    def __init__(self, fw, ui, mcl, st, title="Moment's Notice", artist='John Coltrane', mode='play_order', fav='play_unfav'):
         theme(fw, st, TETHER)
         self.fw, self.ui, self.st = fw, ui, st
         self.now = now = Now(fw, ui, mcl, st, opened=False)
+        self.mode, self.fav = ui.widget(now.win, 'img_playmode', -200, 0, 40, 40), ui.widget(now.win, 'img_fav', -200, 0, 40, 40)
+        ui.set_str(self.mode, b'image', mode.encode())
+        ui.set_str(self.fav, b'image', fav.encode())
         self.page = ui.widget(now.win, 'view_album', 0, 0, 375, 202)
         for w in (now.pos, now.title, now.album):
             ui.kids[now.win].remove(w)
@@ -3318,6 +3321,109 @@ def test_tether_marks_the_cover_while_paused(fw, ui, mcl, st):
     assert col.now.win in ui.invalidated()
     cover(canvas.p, 100, 18, 176, 176)
     assert canvas.rects[0][:4] == (100, 18, 176, 176)
+
+
+# The pager under the cover: a swipe left trades the title for Like, Shuffle, Repeat and Up next, a tap is a control's.
+MODES = ['play_order', 'play_cycle', 'play_cycle1', 'play_random']  # stock's round, a click a step
+
+
+def swipe(col, x0, x1, y=230, kind='EVT_POINTER_UP_BEFORE'):
+    col.fw.mock('widget_to_local', lambda w, xy, *_: None)  # the window's own points
+    tap(col.ui, col.now.win, O['EVT_POINTER_DOWN'], x0, y)
+    tap(col.ui, col.now.win, O[kind], x1, y + 2)
+
+
+def slid(col):
+    col.ui.run_all('np_column__pager_step')
+    return col.fw.fn('np_column_on', C.c_uint)
+
+
+def clicks_round(col):
+    """Stock's clicks: the heart toggles, the play mode goes round MODES."""
+    clicked = []
+
+    def click(w, e, *_):
+        clicked.append(w)
+        if w == col.fav:
+            on = col.ui.prop(w, b'image') == b'play_fav'
+            col.ui.set_str(w, b'image', b'play_unfav' if on else b'play_fav')
+        elif w == col.mode:
+            at = MODES.index(col.ui.prop(w, b'image').decode())
+            col.ui.set_str(w, b'image', MODES[(at + 1) % 4].encode())
+        return 0
+    col.fw.mock('pointer_event_init', lambda e, kind, *_: e)
+    col.fw.mock('stock_dispatch_trampoline', click)
+    return clicked
+
+
+def test_tethers_title_swipes_to_its_controls_and_back(fw, ui, mcl, st):
+    """A swipe left in the band under the cover slides the controls in (ringed, the dots the second's), a swipe right
+    the title back; a short move or one off the band, nothing; 5 s on the controls bring the title back."""
+    col = Column(fw, ui, mcl, st)
+    swipe(col, 250, 240)  # 10 px: a tap on the title's page, nothing
+    swipe(col, 250, 100, y=150)  # over the cover: the slide view's
+    assert col.due('pager_step') == []
+    swipe(col, 250, 100)
+    assert col.due('pager_idle') and col.due('pager_step')
+    slid(col)
+    canvas = col.paint()
+    assert [t for t, *_ in canvas.texts] == [] and canvas.images  # the four glyphs, no title
+    swipe(col, 100, 250)
+    assert col.due('pager_idle') == []
+    slid(col)
+    assert [t for t, *_ in col_texts(col.paint())] == ["Moment's Notice", 'John Coltrane']
+    swipe(col, 250, 100)
+    slid(col)
+    ui.run(col.due('pager_idle')[0])
+    slid(col)
+    assert [t for t, *_ in col_texts(col.paint())] == ["Moment's Notice", 'John Coltrane']
+    swipe(col, 250, 100, kind='EVT_POINTER_ABORT')  # a lost touch: nothing
+    assert col.due('pager_step') == []
+
+
+@pytest.mark.parametrize('x, mode, fav, want_mode, want_fav', [
+    (97, 'play_order', 'play_unfav', 'play_order', 'play_fav'),  # Like
+    (157, 'play_order', 'play_unfav', 'play_random', 'play_unfav'),  # Shuffle on
+    (157, 'play_random', 'play_fav', 'play_order', 'play_fav'),  # ... and off, in order
+    (217, 'play_order', 'play_unfav', 'play_cycle', 'play_unfav'),  # Repeat all
+    (217, 'play_cycle', 'play_unfav', 'play_cycle1', 'play_unfav'),  # ... one
+    (217, 'play_cycle1', 'play_unfav', 'play_order', 'play_unfav'),  # ... off
+    (217, 'play_random', 'play_unfav', 'play_cycle', 'play_unfav'),  # Repeat from shuffle
+    (40, 'play_order', 'play_unfav', 'play_order', 'play_unfav'),  # left of the row: none
+])
+def test_tethers_controls_set_what_stock_shows(fw, ui, mcl, st, x, mode, fav, want_mode, want_fav):
+    col = Column(fw, ui, mcl, st, mode=mode, fav=fav)
+    clicks_round(col)
+    swipe(col, 250, 100)
+    slid(col)
+    swipe(col, x, x)
+    assert (col.ui.prop(col.mode, b'image').decode(), col.ui.prop(col.fav, b'image').decode()) == (want_mode, want_fav)
+    on = fw.fn('np_column_on', C.c_uint)()
+    assert bool(on & 1) == (want_fav == 'play_fav')
+
+
+def test_tethers_controls_draw_what_is_on(fw, ui, mcl, st):
+    col = Column(fw, ui, mcl, st, mode='play_cycle1', fav='play_fav')
+    swipe(col, 250, 100)
+    slid(col)
+    names = [n for n, _ in col.paint().images]
+    assert names == [b'np_line_heart_on', b'flat_np_line_shuffle', b'np_line_repeat1_on', b'flat_np_line_queue']
+
+
+def test_tethers_volume_line_hides_the_times_till_it_goes(fw, ui, mcl, st):
+    """The level in the accent on the bar's track, the speaker and the number in the times' places, the times unseen
+    while it shows and back once the volume's dialog is gone."""
+    col = Column(fw, ui, mcl, st)
+    opacity = {}
+    fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
+    area = fw.fn('np_column_dial', Rect, C.c_int)(-24)
+    canvas = Canvas(fw)
+    fw.fn('np_column_volume', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(ui.wm, canvas.p, C.byref(area), 40, 100)
+    assert opacity == {col.now.elapsed: 0, col.now.remain: 0}
+    assert [t for t, *_ in canvas.texts] == ['40']
+    ui.top = col.now.win
+    fw.fn('np_column_poll', None)()
+    assert opacity == {col.now.elapsed: 255, col.now.remain: 255}
 
 
 def test_another_themes_page_has_no_column(fw, ui, mcl, st):
