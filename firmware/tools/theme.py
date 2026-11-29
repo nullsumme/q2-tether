@@ -180,6 +180,8 @@ SCHEMA = {k.path: k for k in (
     key('playing.column.flat', 'np_column', 'bool'),  # Now Playing's details a painted column beside the cover, Up next a card (np_column.c)
     key('list.podcasts.pages', 'pod_pages', 'bool'),  # Podcasts as its own shows and episodes pages, not Folder's browser (podcasts.c)
     key('dialog.toast.w', 'toast_w', 'int', 331),  # the toast's widest box, its lines 14 px in from its sides; 0: 331, the lines as wide
+    key('home.pane.glass', 'pane_glass', 'bool'),  # the card a D after the glass from x 178, its contents centred (coverflow.c home_card)
+    key('home.rows.glass', 'home_glass', 'bool'),  # Home's rows centred on the glass's middle line, their dots on its curve, Home Menu's Drum (home_menu.c)
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -710,7 +712,7 @@ def offered(c, o, names, what):
     return sum(1 << names.index(n) for n in set(listed))
 
 
-PLAIN_KEYS = {'HOMELIB', 'ROWPREVIEW', 'STATUSBAR', 'SHOWQ2POD'}  # the plain own keys the payload reads (theme_engine.c home_lib_on, row_preview_on, bar_theme, show_q2pod)
+PLAIN_KEYS = {'HOMELIB', 'ROWPREVIEW', 'STATUSBAR', 'SHOWQ2POD', 'HOMEMENU'}  # the plain own keys the payload reads (theme_engine.c home_lib_on, row_preview_on, bar_theme, show_q2pod, home_drum)
 
 
 def own_option(c, known):
@@ -955,6 +957,8 @@ def validate(t, name):
         err('pages.quick.light_ground and pages.date.gap are the flat look\'s')
     if 0 < t['toast_w'] <= 2 * 14:  # navigation.c toast_paint: its lines 14 px in from each side
         err(f"dialog.toast.w: {t['toast_w']} leaves its lines no room")
+    if t['pane_glass'] and not t['pane_card']:  # coverflow.c home_card: the D is the card's shape
+        err('home.pane.glass needs home.pane.card')
     for end in ('top', 'bottom') if t['sb_w'] else ():  # the thumb's round end gives its corner pixel to the glass
         y = t['sb_' + end]
         if corner_inset(y) > t['sb_right'] + 1:

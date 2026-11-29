@@ -13,7 +13,7 @@ import pytest
 
 import host
 import test_playlist_art
-from conftest import O, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, ask_cover, block, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
+from conftest import O, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, ask_cover, block, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file, rgba as color_t
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CX, TOP, ART, ONE, MISS = 187, 13, 160, 65536, 99
@@ -3100,6 +3100,114 @@ def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw
     assert not ui[folder].visible and not ui[folder].sensitive and ui[rockbox].visible == shown
     ui[rockbox].name = 'img_rockbox'  # the pane knows rows by their images' names, the layout by btn_
     assert home_row(fw, h.view, rockbox) == PANE_SHORTCUT  # the card shows what the Shortcut opens
+
+
+# Tether's Home on the glass (home_menu.c, home.rows.glass): 38 px rows centred on the screen's y 160, each row's dot on
+# the curve 18 px inside the r 80 glass, its label 16 px after it; Home Menu's Drum keeps the selection on the middle of
+# seven slots and turns the menu round it.
+CURVE7 = [28, 18, 18, 18, 18, 18, 28]
+
+
+@pytest.mark.parametrize('y, x', ((46, 28), (65, 20), (84, 18), (160, 18), (274, 28), (0, 80), (18, 80), (19, 69),
+                                  (302, 80), (320, 80)))
+def test_a_dot_sits_on_the_curve_18_px_inside_the_glass(fw, y, x):
+    """80 - sqrt(62 ** 2 - (80 - d) ** 2) rounded, d the y's distance from the nearer edge; 18 along the straight
+    edge, 80 where the curve doesn't reach."""
+    d = min(y, 320 - y)
+    assert x == (18 if d >= 80 else 80 if 80 - d >= 62 else round(80 - math.sqrt(62 ** 2 - (80 - d) ** 2)))
+    assert fw.fn('home_menu_curve', C.c_int, C.c_int)(y) == x
+
+
+@pytest.mark.parametrize('n, sel, slots', ((7, 0, [3, 4, 5, 6, 0, 1, 2]), (7, 5, [5, 6, 0, 1, 2, 3, 4]),
+                                           (6, 0, [3, 4, 5, 6, 1, 2]), (6, 2, [1, 2, 3, 4, 5, 6]), (5, 4, [4, 5, 1, 2, 3]),
+                                           (3, 0, [3, 4, 2]), (2, 1, [4, 3]), (1, 0, [3])))
+def test_the_drum_turns_round_the_selection_and_wraps(fw, n, sel, slots):
+    """The selection in the middle slot, the rows after it below and before it above, round the list's ends: as
+    many each way as fit, the odd one below."""
+    slot = fw.fn('home_menu_slot', C.c_int, C.c_int, C.c_int, C.c_int)
+    assert [slot(i, sel, n) for i in range(n)] == slots
+
+
+def tether_menu(fw, menu, n=7):
+    """Tether's Home in Split with Home Menu menu ('0' Curve, '1' Drum) and the first n of its rows shown, each a 38
+    px row of its label and its tap target, as the asset has them; the rows' tap targets."""
+    themed(fw, TETHER, HOME='0', HOMEMENU=menu)
+    ui = Ui(fw)
+    h = Homes(ui)
+    taps = []
+    for i, name in enumerate(h.ROWS):
+        row = h.rows[name]
+        ui.box(row, 0, 38 * i, 375, 38)
+        ui.make(row, 'hscroll_label', 39, 0, 140, 38)
+        taps.append(ui.make(row, 'image', 0, 0, 375, 38))
+        ui[row].visible = i < n
+    h.open(fw)
+    return ui, h, [h.rows[name] for name in h.ROWS[:n]], taps[:n]
+
+
+def label_xs(ui, rows):
+    return [rect(ui[r].kids[0]) for r in rows]
+
+
+@pytest.mark.parametrize('n, dots', ((7, CURVE7), (6, [20, 18, 18, 18, 18, 20]), (5, [18] * 5)))
+def test_curve_centres_the_shown_rows_and_puts_each_label_after_its_dot(fw, n, dots):
+    """The window 30 px down: the list's rows from 160 - 19 n on the screen, in their places; each label from its
+    dot + 16 to x 176, before the pane's D, whichever row is selected."""
+    ui, h, rows, taps = tether_menu(fw, '0', n)
+    assert rect(h.main)[1] == 160 - 30 - 19 * n
+    assert [rect(r)[1] for r in rows] == [38 * i for i in range(n)]
+    assert label_xs(ui, rows) == [(d + 16, 0, 176 - d - 16, 38) for d in dots]
+    home_row(fw, h.view, taps[3])
+    assert [rect(r)[1] for r in rows] == [38 * i for i in range(n)]  # the rows stay
+    dot_x = fw.fn('home_menu_dot_x', C.c_int, C.c_void_p, C.c_int, C.c_int)
+    assert [dot_x(h.view, 38 * i + 19, 25) for i in range(n)] == dots
+    assert dot_x(h.sets, 19, 25) == 25  # another of Home's lists keeps its dot
+    assert not fw.fn('home_menu_ring', C.c_int, C.c_void_p)(h.view)  # its ends bump first, as every list's
+
+
+def test_the_drum_keeps_the_selection_on_the_middle_line(fw):
+    """Seven slots from y 27, the selection's row in the fourth (y 141 to 179); the labels t1, t2, t3 and quieter by
+    their distance from it; a seam over the first row's slot, where the list starts again; the wheel round its ends at
+    once."""
+    ui, h, rows, taps = tether_menu(fw, '1')
+    assert rect(h.main)[1] == 160 - 30 - 133
+    ui.dirty.clear()
+    home_row(fw, h.view, taps[5])
+    assert [rect(r)[1] // 38 for r in rows] == [5, 6, 0, 1, 2, 3, 4] and (h.view, None) in ui.dirty
+    assert label_xs(ui, rows) == [(d + 16, 0, 176 - d - 16, 38) for d in (CURVE7[5], CURVE7[6], *CURVE7[:5])]
+    ink = fw.fn('home_menu_ink', C.c_uint, C.c_void_p, C.c_uint)
+    inks = [0xf5f5f7, 0xa1a1a6, 0x6e6e73, 0x4a4a4f]
+    assert [ink(ui[r].kids[0], 7) for r in rows] == [color_t(inks[abs(k - 3)]) for k in (5, 6, 0, 1, 2, 3, 4)]
+    assert ink(ui[h.sets].kids[0], 7) == 7
+    assert fw.var('home_menu__menu_seam', C.c_int).value == 5 + 1
+    seams = []
+    fw.mock('canvas_fill_rounded_rect', lambda c, r, g, colour, radius, *_: seams.append(
+        (rect(r), C.c_uint.from_address(colour).value, radius)) or 0)
+    seam = fw.fn('home_menu_seam', None, C.c_void_p, C.c_void_p)
+    seam(h.view, 0)
+    seam(h.sets, 0)  # another list: none
+    assert seams == [((17, 5 * 38 - 1, 8, 2), color_t(0x6e6e73), 1)]  # over the slot's top, round its dot's x
+    assert fw.fn('home_menu_ring', C.c_int, C.c_void_p)(h.view)
+    home_row(fw, h.view, taps[3], painting=1)  # turned by a paint: the list again the frame after
+    assert [rect(r)[1] // 38 for r in rows] == [0, 1, 2, 3, 4, 5, 6] and fw.var('home_menu__menu_seam', C.c_int).value == 0
+    assert ui.timer(address(fw, 'home_menu__menu_repaint'))
+
+
+@pytest.mark.parametrize('theme, menu, drum', ((TETHER, '1', 1), (TETHER, '0', 0), (TETHER, None, 0), (CLASSIC, '1', 0)))
+def test_home_menu_is_tether_s_own_setting(fw, theme, menu, drum):
+    """config.ini's [IPOD] HOMEMENU, Curve unless 1, while the theme offers it."""
+    themed(fw, theme, **({'HOMEMENU': menu} if menu else {}))
+    assert fw.fn('home_drum', C.c_int)() == drum
+
+
+def test_without_home_rows_glass_home_keeps_its_layout(fw):
+    """Minimal: the list at home_top, its labels where its widths put them, the dot at HOME_DOT_X."""
+    themed(fw, MINIMAL, HOME='0', HOMEMENU='1')
+    ui = Ui(fw)
+    h = Homes(ui)
+    h.open(fw)
+    assert rect(h.main)[1] == O['HOME_TOP']
+    assert fw.fn('home_menu_dot_x', C.c_int, C.c_void_p, C.c_int, C.c_int)(h.view, 19, 25) == 25
 
 
 # Appearance → Hide's Hide Streaming / Hide Folder: the row goes last, as Rockbox's does, and takes no taps; the

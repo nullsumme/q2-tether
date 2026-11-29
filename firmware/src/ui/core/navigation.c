@@ -2013,6 +2013,7 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
     unsigned color = RGBA(SUDO_MUTED);
     for (widget_t *p = w; p; p = P(p, W_PARENT))
         if (p == st.sel_widget) color = 0xffffffff;
+    color = home_menu_ink(w, color); /* Home Menu's Drum: by the distance from its middle */
     /* a card theme's rule: its size */
     int px = st.card_rules >> CARD_HOME & 1 ? card_rule_px(w, HOME_CAPS_PX) : HOME_CAPS_PX;
     draw_spaced(canvas, widget_get_text(w), 0, (I(w, W_H) - px) / 2, px, color, I(w, W_W));
@@ -2622,10 +2623,13 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
             gradient(canvas, bar, S->tones[0], S->tones[1], S->tones[4], pill);
         }
     } else if (home) {
-        rect_t dot = { HOME_DOT_X, r.y + (r.h - HOME_DOT) / 2, HOME_DOT, HOME_DOT };
+        /* on the glass's curve under home.rows.glass (home_menu.c) */
+        rect_t dot = { home_menu_dot_x(w, r.y + r.h / 2, HOME_DOT_X), r.y + (r.h - HOME_DOT) / 2,
+                       HOME_DOT, HOME_DOT };
         /* white, or the accent where the selection is a grey card (Tether): the one lit mark */
         fill_box(canvas, &dot, S->flags & SCHEME_GREY ? RGBA(S->tones[0]) : 0xffffffffu,
                  HOME_DOT / 2);
+        home_menu_seam(w, canvas); /* Home Menu's Drum: where its list starts again */
     } else { /* Sudo's card: inset from the glass's edges, its corners rounded */
         const theme_t *T = theme();
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
@@ -6294,7 +6298,7 @@ static int setting_click(void *ctx, event_t *event) {
         st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again at its size */
     if (i == 2 || i == SETTING_OWN + OWN_STATUSBAR)
         widget_invalidate_force(*(void *const *)system_bar, (void *)0); /* bar_sync applies it */
-    else if (i == 1 || i == 4)
+    else if (i == 1 || i == 4 || i == SETTING_OWN + OWN_HOMEMENU)
         coverflow_home_layout();
     else if (i == 5) {
         if (theme()->art_square)
@@ -9988,7 +9992,8 @@ int ringnav(void *ctx, event_t *event) {
                 widget_invalidate_force(w, (void *)0); /* a wheel wake still clears touch hiding */
                 return STOP;
             }
-            if (!edge_wraps(&g_menu, id, dir, now)) {
+            /* Home Menu's Drum goes round at once */
+            if (!edge_wraps(&g_menu, id, dir, now) && !home_menu_ring(g_menu.w)) {
                 st.edge_id = id;
                 st.edge_dir = dir;
                 st.edge_time = now;

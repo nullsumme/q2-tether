@@ -15,7 +15,7 @@
   <geometry name="tether" bar="24" pitch="52" body="48" art="40" art_inset="6" art_pitch="56" art_body="52"
             text_art="40" text_art_inset="4" lib_pitch="52" lib_body="52" lib_art="52" lib_inset="0"
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
-            song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="40"
+            song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="38"
             set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
             stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="16" list_end="260" np_flat="1"/>
   <geometry set="tether"/>
@@ -32,6 +32,9 @@
   <option setting="accent" key="TETHER_ACCENT" default="tangerine" preset="tangerine"/>
   <option setting="corners" preset="round"/>
   <option setting="home" preset="split"/>
+  <!-- Home's menu on the glass (home.rows.glass): Curve, its rows still, each dot on the curve; Drum, the selection on
+       the middle line and the menu turning round it -->
+  <option key="HOMEMENU" label="Home Menu" default="Curve" preset="Curve"><value label="Curve"/><value label="Drum"/></option>
   <option setting="shortcut" preset="podcasts"/>  <!-- Home's PODCASTS row, after LIBRARY (home.shortcut) -->
   <option setting="battery" preset="both"/>  <!-- the level as a number before the icon (bar.battery.lead) -->
   <option setting="np_layout"/>
@@ -60,13 +63,16 @@
     <element name="podcasts" pages="1"/>
   </view>
   <view name="settings"><element name="rows" top="36"/></view>
-  <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper) inset from the panel's edges, the
-       Library's four newest covers, Now Playing's cover and song, the other rows an icon tile, name and line.
+  <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper), a D from x 178 whose right corners
+       are the glass's own at 8 px in (home.pane.glass), its contents centred: the Library's four newest covers, Now
+       Playing's cover and song, the other rows an icon tile, name and line. The menu's 38 px rows are centred on the
+       glass's middle line, each row's dot on the curve 18 px inside the glass (home.rows.glass).
        The Shortcut's row (Podcasts) follows the Library's; Folder's is off Home -->
   <view name="home">
     <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
              icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"
-             card="1"/>
+             card="1" glass="1"/>
+    <element name="rows" glass="1"/>
     <element name="shortcut" after_library="1"/><element name="folder" hidden="1"/>
   </view>
   <!-- Now Playing's count carries the file's type and the rate the Q2 sends: "1 of 12 · M4A 44.1k"; under the album,

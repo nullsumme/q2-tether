@@ -4326,6 +4326,9 @@ extern int shortcut(void), home_podcast_shows(void),
     era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 extern void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
 extern void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
+/* home_menu.c: Home's main list on the glass (home.rows.glass) */
+extern void home_menu_layout(widget_t *list, int split),
+    home_menu_turn(widget_t *surface, widget_t *row, int painting);
 /* Split's menu width; the art fills the rest. */
 
 /* player_parsecover_thd writes the playing track's cover and then sets g_playcover_type, as Now
@@ -4378,9 +4381,15 @@ static int drift_at(int range, unsigned period) {
 static int pan_u(void) { return home.u0 * 256 + drift_at(home.rx, DRIFT_X_MS); }
 static int pan_v(void) { return home.v0 * 256 + drift_at(home.ry, DRIFT_Y_MS); }
 
+/* Where Split's panel starts: at the split, or home.pane.glass's D's GLASS_X, 9 px into the
+ * menu's half, where its labels have ended */
+#define GLASS_X 178
+#define GLASS_W 189 /* the D, to 8 px from the panel's right */
+static int pane_x(void) { return theme()->pane_glass ? GLASS_X : HOME_SPLIT_W; }
+
 /* A step repaints only the panel, once the pan has moved; coverflow_home_clip draws it. */
 static void pane_invalidate(void) {
-    int pane[4] = { HOME_SPLIT_W, 0, HOME_PW, client_h() }; /* rect_t, in the parent */
+    int x = pane_x(), pane[4] = { x, 0, 375 - x, client_h() }; /* rect_t, in the parent */
     widget_invalidate_force(P(home.art, W_PARENT), pane);
 }
 
@@ -4867,9 +4876,9 @@ static void pane_service(canvas_t *canvas, int x, int y) {
     const unsigned *name = label ? widget_get_text(label) : (const unsigned *)0;
     while (name && name[n] && n < 32) s[n] = name[n], ++n;
     if (!n) return;
-    /* the flat look's: quiet in the system's face, final */
-    int box[4] = { x, y + T->pane_count_y, T->pane_count_w, 24 }, px = T->pane_count_px, face = px,
-        flat = flat_pages();
+    /* the flat look's: quiet in the system's face, final; centred under the icon in the D */
+    int box[4] = { x, y + T->pane_count_y, T->pane_glass ? GLASS_W : T->pane_count_w, 24 },
+        px = T->pane_count_px, face = px, flat = flat_pages();
     canvas_set_font(canvas, flat ? (const char *)0 : theme_face(s, (int)n, &face), (unsigned)face);
     float w = canvas_measure_text(canvas, s, n);
     if (w > box[2]) {
@@ -4907,6 +4916,29 @@ static void pane_service(canvas_t *canvas, int x, int y) {
 #define CARD_ICON 30 /* its icon (tools/art.py CARD_ICONS) */
 /* the card's corners, top left clockwise: the right ones concentric with the glass */
 static const unsigned char card_radii[4] = { CARD_R, CARD_R_TOP, CARD_R_FOOT, CARD_R };
+/* home.pane.glass: the card a D from GLASS_X (the panel starts there), both right corners the
+ * glass's own 8 px in, its contents centred. The Library's covers GLASS_TILE square two by two,
+ * GLASS_GAP apart, a GLASS_ART square at GLASS_ART_X, GLASS_LIB_Y in the card, its corners
+ * GLASS_LIB_R; Now Playing's cover as large at GLASS_NOW_Y, GLASS_NOW_R; the lines centred
+ * GLASS_PAD in from the card's sides from GLASS_LIB_TEXT and GLASS_NOW_TEXT, then Now Playing's
+ * bar GLASS_BAR_W wide at GLASS_BAR_X, GLASS_BAR_Y. Another row's tile and lines centred in it. */
+#define GLASS_TILE 70
+#define GLASS_GAP 2
+#define GLASS_ART (2 * GLASS_TILE + GLASS_GAP)
+#define GLASS_ART_X 23
+#define GLASS_LIB_Y 35
+#define GLASS_LIB_R 10
+#define GLASS_NOW_Y 37
+#define GLASS_NOW_R 8
+#define GLASS_PAD 12
+#define GLASS_LIB_TEXT 191
+#define GLASS_NOW_TEXT 193
+#define GLASS_BAR_X 34
+#define GLASS_BAR_Y 244
+#define GLASS_BAR_W 121
+static const unsigned char glass_radii[4] = { 16, 72, 72, 16 };
+_Static_assert(GLASS_ART <= CARD_W, "the D's pictures fit the card's frames");
+static int glass(void) { return theme()->pane_glass; }
 /* [0] dark, [1] light: the text, the second lines, the tile, a missing cover */
 static const unsigned card_t1[2] = { 0xf5f5f7, 0x1c1c1e }, card_t2[2] = { 0xa1a1a6, 0x6e6e73 },
                       card_s3[2] = { 0x36363b, 0xdcdce1 }, card_none[2] = { 0x1d1d20, 0xe3e3e8 };
@@ -4960,6 +4992,18 @@ static void card_corners(unsigned *d, int pitch, unsigned ground) {
             }
 }
 
+/* d's side texels square, pitch a row, each corner rounded R toward ground by the share of its
+ * texel outside the arc */
+static void round_square(unsigned *d, int pitch, int side, int R, unsigned ground) {
+    for (int j = 0; j < R; ++j)
+        for (int i = 0; i < R; ++i) {
+            unsigned in = corner_in(R, i, j), *c[4];
+            c[0] = d + j * pitch + i, c[1] = d + j * pitch + side - 1 - i;
+            c[2] = d + (side - 1 - j) * pitch + i, c[3] = d + (side - 1 - j) * pitch + side - 1 - i;
+            for (int k = 0; k < 4; ++k) *c[k] = lerp(RGBA(ground), *c[k], in * 16);
+        }
+}
+
 /* frame (made CARD_W square once) drawn again when key changes: 1 while it holds a picture */
 static int card_frame(void **frame, unsigned *at, unsigned key, unsigned **d, int *pitch) {
     if (!*frame) *frame = opaque_frame(CARD_W, CARD_W, 1);
@@ -4970,34 +5014,48 @@ static int card_frame(void **frame, unsigned *at, unsigned key, unsigned **d, in
     return *d != 0;
 }
 
-/* Now Playing's picture: the cover, or a missing cover's tile; now_ground the cover's colour */
+/* Now Playing's picture: the cover, or a missing cover's tile; now_ground the cover's colour. The
+ * D's (glass) GLASS_ART square, rounded onto that colour, or the card's with none. */
 static void card_now_frame(unsigned ground, int light) {
-    unsigned *d = 0, g = 0;
+    unsigned *d = 0, g = 0, D = (unsigned)glass(), side = D ? GLASS_ART : CARD_W;
     int pitch = 0;
-    if (!card_frame(&home.card_now, &home.now_key, home.key ^ (unsigned)light, &d, &pitch) || !d)
+    if (!card_frame(&home.card_now, &home.now_key, home.key ^ (unsigned)light ^ D << 30, &d,
+                    &pitch) ||
+        !d)
         return;
-    home.now_ground = card_cover(d, pitch, home.card_url, CARD_W, &g) ? g | 0xff000000u : 0;
-    if (!home.now_ground) card_fill(d, pitch, CARD_W, CARD_W, card_none[light]);
-    card_corners(d, pitch, ground);
+    home.now_ground = card_cover(d, pitch, home.card_url, (int)side, &g) ? g | 0xff000000u : 0;
+    if (!home.now_ground) card_fill(d, pitch, (int)side, (int)side, card_none[light]);
+    if (D)
+        round_square(d, pitch, GLASS_ART, GLASS_NOW_R,
+                     home.now_ground ? home.now_ground & 0xffffff
+                                     : theme()->home_pane[light].rgb[0]);
+    else
+        card_corners(d, pitch, ground);
     bitmap_unlock_buffer(home.card_now);
 }
 
-/* The Library's picture: the newest albums' covers, two by two, the ground between them */
+/* The Library's picture: the newest albums' covers, two by two, the ground between them; the D's
+ * (glass) GLASS_ART square on the card's colour, its corners rounded onto it */
 static void card_lib_frame(unsigned ground, int light) {
+    int D = glass(), side = D ? GLASS_ART : CARD_W, tile = D ? GLASS_TILE : CARD_TILE;
     unsigned *d = 0,
              key = hash_bytes(FNV_SEED, (const unsigned char *)home.newest, sizeof home.newest) ^
-                   home.have << 1 ^ (unsigned)light;
+                   home.have << 1 ^ (unsigned)light ^ (unsigned)D << 30;
     int pitch = 0;
+    if (D) ground = theme()->home_pane[light].rgb[0];
     if (!card_frame(&home.card_lib, &home.lib_key, key, &d, &pitch) || !d) return;
-    card_fill(d, pitch, CARD_W, CARD_W, ground);
+    card_fill(d, pitch, side, side, ground);
     for (int i = 0; i < 4; ++i) {
-        unsigned *at = d + i / 2 * (CARD_TILE + 1) * pitch + i % 2 * (CARD_W - CARD_TILE);
+        unsigned *at = d + i / 2 * (D ? side - tile : tile + 1) * pitch + i % 2 * (side - tile);
         char url[600] = "file://";
         art_path(url + 7, home.newest[i], "");
-        if (!(home.have >> i & 1) || !card_cover(at, pitch, url, CARD_TILE, 0))
-            card_fill(at, pitch, CARD_TILE, CARD_TILE, card_none[light]);
+        if (!(home.have >> i & 1) || !card_cover(at, pitch, url, tile, 0))
+            card_fill(at, pitch, tile, tile, card_none[light]);
     }
-    card_corners(d, pitch, ground);
+    if (D)
+        round_square(d, pitch, GLASS_ART, GLASS_LIB_R, ground);
+    else
+        card_corners(d, pitch, ground);
     bitmap_unlock_buffer(home.card_lib);
 }
 
@@ -5122,31 +5180,49 @@ void cover_icon(canvas_t *canvas, const char *icon, int cx, int cy, int px) {
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
-/* Now Playing's progress, px of CARD_W - CARD_PAD - CARD_PAD_END */
+/* Now Playing's progress, px of CARD_W - CARD_PAD - CARD_PAD_END, or of the D's GLASS_BAR_W */
 static int card_bar(void) {
-    int sec = 0, total = 0;
+    int sec = 0, total = 0, w = glass() ? GLASS_BAR_W : CARD_W - CARD_PAD - CARD_PAD_END;
     mclGetPlayTime(&sec, &total);
-    return total > 0 && sec > 0
-               ? (sec < total ? sec : total) * (CARD_W - CARD_PAD - CARD_PAD_END) / total
-               : 0;
+    return total > 0 && sec > 0 ? (sec < total ? sec : total) * w / total : 0;
+}
+
+/* The D's lines (glass): n of them centred in the card from y in it, the first 15 px bold, then 13
+ * px in t2 (an empty one left out), 3 px apart */
+static void glass_lines(canvas_t *canvas, const rect_t *card, int y, const char *const *lines,
+                        int n, int light) {
+    int box[4] = { card->x + GLASS_PAD, card->y + y, card->w - 2 * GLASS_PAD, 18 };
+    card_text(canvas, "bold", lines[0], box, 15, card_t1[light], 1);
+    for (int i = 1; i < n; ++i)
+        if (lines[i] && *lines[i]) {
+            box[1] += box[3] + 3, box[3] = 16;
+            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2[light], 1);
+        }
 }
 
 static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
     unsigned at, n;
     void *r = queue_now(&at, &n);
     const char *title = now_tag(r, REC_TITLE), *artist = now_tag(r, REC_ARTIST);
+    int D = glass(), side = D ? GLASS_ART : CARD_W;
     card_now_frame(ground, light);
-    if (home.now_ground) corners_fill(canvas, card, home.now_ground & 0xffffff, card_radii);
-    int src[4] = { 0, 0, CARD_W, CARD_W }, dst[4] = { card->x, card->y, CARD_W, CARD_W };
-    if (home.card_now && home.now_key == (home.key ^ (unsigned)light))
+    if (home.now_ground)
+        corners_fill(canvas, card, home.now_ground & 0xffffff, D ? glass_radii : card_radii);
+    int src[4] = { 0, 0, side, side },
+        dst[4] = { card->x + (D ? GLASS_ART_X : 0), card->y + (D ? GLASS_NOW_Y : 0), side, side };
+    if (home.card_now && home.now_key == (home.key ^ (unsigned)light ^ (unsigned)D << 30))
         canvas_draw_image(canvas, home.card_now, src, dst);
     if (!home.now_ground) /* no cover: the note on a missing cover's tile */
-        card_icon(canvas, "songs", card->x + CARD_W / 2, card->y + CARD_W / 2, light);
+        card_icon(canvas, "songs", dst[0] + side / 2, dst[1] + side / 2, light);
     const char *lines[2] = { title && tk_strcmp(title, "(null)") ? title : "",
                              artist && tk_strcmp(artist, "(null)") ? artist : "" };
-    card_lines(canvas, card, lines, 2, 13, light);
-    int y = card->y + card->h - CARD_PAD - 3, w = card->w - CARD_PAD - CARD_PAD_END,
-        x = card->x + CARD_PAD;
+    if (D)
+        glass_lines(canvas, card, GLASS_NOW_TEXT, lines, 2, light);
+    else
+        card_lines(canvas, card, lines, 2, 13, light);
+    int y = D ? card->y + GLASS_BAR_Y : card->y + card->h - CARD_PAD - 3,
+        w = D ? GLASS_BAR_W : card->w - CARD_PAD - CARD_PAD_END,
+        x = card->x + (D ? GLASS_BAR_X : CARD_PAD);
     home.bar = card_bar();
     stock_canvas_set_fill_color(canvas, (RGBA(card_t1[light]) & 0xffffffu) | 0x33000000u);
     canvas_fill_rect(canvas, x, y, w, 3);
@@ -5156,8 +5232,10 @@ static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int 
 
 static void card_lib(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
     char albums[48], songs[48];
+    int D = glass(), side = D ? GLASS_ART : CARD_W;
     card_lib_frame(ground, light);
-    int src[4] = { 0, 0, CARD_W, CARD_W }, dst[4] = { card->x, card->y, CARD_W, CARD_W };
+    int src[4] = { 0, 0, side, side },
+        dst[4] = { card->x + (D ? GLASS_ART_X : 0), card->y + (D ? GLASS_LIB_Y : 0), side, side };
     if (home.card_lib) canvas_draw_image(canvas, home.card_lib, src, dst);
     const char *lines[2] = {
         *card_count(albums, sizeof albums, home.albums, tr("%u album"), tr("%u albums"))
@@ -5165,7 +5243,10 @@ static void card_lib(canvas_t *canvas, const rect_t *card, unsigned ground, int 
             : tr("Library"),
         card_count(songs, sizeof songs, home.songs, tr("%u song"), tr("%u songs"))
     };
-    card_lines(canvas, card, lines, 2, 0, light);
+    if (D)
+        glass_lines(canvas, card, GLASS_LIB_TEXT, lines, 2, light);
+    else
+        card_lines(canvas, card, lines, 2, 0, light);
 }
 
 /* Another row's icon (tools/art.py CARD_ICONS), name and line, into *icon, name and line */
@@ -5218,7 +5299,9 @@ static const char *card_info(int kind, const char **icon, char *line, unsigned s
 static void card_other(canvas_t *canvas, const rect_t *card, int light) {
     char line[80];
     const char *icon = "apps", *name = card_info(home.kind, &icon, line, sizeof line);
-    rect_t tile = { card->x + (card->w - CARD_BOX) / 2, card->y + CARD_BOX_Y, CARD_BOX, CARD_BOX };
+    /* the D's (glass): the tile, name and line as one block, centred down the card */
+    int top = glass() ? (card->h - (CARD_BOX + 14 + 18 + 3 + 16)) / 2 : CARD_BOX_Y;
+    rect_t tile = { card->x + (card->w - CARD_BOX) / 2, card->y + top, CARD_BOX, CARD_BOX };
     round_fill(canvas, &tile, card_s3[light], CARD_BOX_R);
     card_icon(canvas, icon, tile.x + CARD_BOX / 2, tile.y + CARD_BOX / 2, light);
     int box[4] = { card->x + CARD_PAD, tile.y + CARD_BOX + 14, card->w - 2 * CARD_PAD, 18 };
@@ -5233,7 +5316,8 @@ static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
     rect_t card = { x, y + CARD_TOP, w - CARD_END, h - CARD_TOP - CARD_END };
     stock_canvas_set_fill_color(canvas, RGBA(ground));
     canvas_fill_rect(canvas, x, y, w, h);
-    corners_fill(canvas, &card, theme()->home_pane[light].rgb[0], card_radii);
+    corners_fill(canvas, &card, theme()->home_pane[light].rgb[0],
+                 glass() ? glass_radii : card_radii);
     if (home.kind == PANE_NOW)
         card_now(canvas, &card, ground, light);
     else if (home.kind == PANE_LIBRARY)
@@ -5304,6 +5388,7 @@ static int pane_after(const void *unused) {
  * row's frame; a paint catches every other way a row changes (Return's first row, a tap, a list
  * sliding in). Names are compared only when the row changes. */
 void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) {
+    home_menu_turn(surface, row, painting); /* Home Menu's Drum: the row to the middle line */
     if (row == home.row || !home.art || !theme()->pane_icon_x || ipod_home()) return;
     home.row = row;
     void *list = P(surface, W_PARENT);
@@ -5503,7 +5588,7 @@ void coverflow_home_art(widget_t *top) {
                                                : "");
         image_base_set_image(home.art, "");
         home.pane = 1;
-        widget_move_resize(home.art, HOME_SPLIT_W, 0, HOME_PW, ch);
+        widget_move_resize(home.art, pane_x(), 0, 375 - pane_x(), ch);
         rearm(&home.repaint, home_repaint, 0);
         return;
     }
@@ -5541,7 +5626,7 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
         if (w == home.art && covers && home.tw) home_paint(canvas);
         /* The art's box is the image's fit, so the panel's edge and rows are measured from it. */
         else if (w == home.art && !covers)
-            home_pane_paint(canvas, HOME_SPLIT_W - I(w, W_X), -I(w, W_Y), HOME_PW, client_h());
+            home_pane_paint(canvas, pane_x() - I(w, W_X), -I(w, W_Y), 375 - pane_x(), client_h());
         /* a cover: the pane's own shadow over it, where the left column meets it */
         if (w == home.art && covers && theme()->pane_shadow_w) {
             unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
@@ -5552,8 +5637,7 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
         home.clipped = 0;
         return;
     }
-    int clip[4], art = w == home.art, x = HOME_SPLIT_W,
-                 pane = widget_get_visible(home.art) ? x : 375;
+    int clip[4], art = w == home.art, x = pane_x(), pane = widget_get_visible(home.art) ? x : 375;
     clip_within(canvas, home.clip, clip, I(canvas, CANVAS_X) - I(w, W_X) + (art ? x : 0),
                 I(canvas, CANVAS_Y) - I(w, W_Y) + (art ? 0 : I(w, W_Y)), art ? 375 - x : pane,
                 art ? client_h() : I(w, W_H));
@@ -5638,7 +5722,8 @@ void coverflow_home_layout(void) {
         x = T->home_text_x, end = T->home_label_end[full];
     home_width(home.list, outer, inner, x, end, 0);
     if (home.sets) home_width(home.sets, outer, inner, x, end, 0);
-    widget_move_resize(home.art, split, 0, 375 - split, client_h());
+    home_menu_layout(home.list, !mode); /* home.rows.glass: on the glass's curve, Split's */
+    widget_move_resize(home.art, pane_x(), 0, 375 - pane_x(), client_h());
     widget_set_visible(home.art, !mode, 0);
     for (int i = 0; mode && i < 2; ++i) { /* Split's alone */
         widget_t *open = i ? home.stream : home.lib;

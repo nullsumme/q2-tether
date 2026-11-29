@@ -720,6 +720,17 @@ void battery_paint(widget_t *w, canvas_t *canvas);
 void shortcut_rows(widget_t *view);
 void setting_text(int i);
 
+/* home_menu.c: Home's main list on the glass (home.rows.glass), Curve or Drum (home_drum, Display →
+ * Appearance → Home Menu): the dot's x on the curve 18 px inside the glass at a screen y, a row's
+ * drum slot, and paint_selection's, paint_caps' and the wheel's parts */
+int home_menu_curve(int y);
+int home_menu_slot(int i, int sel, int n);
+int home_menu_dot_x(widget_t *surface, int y, int x);
+void home_menu_seam(widget_t *surface, canvas_t *canvas);
+unsigned home_menu_ink(widget_t *label, unsigned ink);
+int home_menu_ring(widget_t *surface);
+int home_drum(void); /* theme_engine.c: Home Menu's Drum chosen */
+
 /* system.c */
 void power_poll(void);
 int told_once(const char *src, const char *seen, const char *tmp);

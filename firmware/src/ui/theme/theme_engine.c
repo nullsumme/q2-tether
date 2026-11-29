@@ -269,6 +269,8 @@ static int theme_own(int k) { return option_of(theme(), SETTING_OWN + k) ? st.ow
 /* Classic's Home in Split (coverflow.c): Library on Home and Row Preview */
 int home_lib_on(void) { return theme_own(OWN_HOMELIB); }
 int row_preview_on(void) { return theme_own(OWN_ROWPREVIEW); }
+/* Tether's Home Menu: Drum (1), else Curve (home_menu.c) */
+int home_drum(void) { return theme_own(OWN_HOMEMENU) == 1; }
 /* Show Wordmark: Home's title in Classic's bar, on unless chosen (coverflow_home_title) */
 int show_q2pod(void) { return theme_own(OWN_SHOWQ2POD); }
 const char *const np_pages[] = { "playing_page", "playing_page_stock" }; /* [NP_*] */
