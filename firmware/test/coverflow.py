@@ -483,7 +483,8 @@ const char *ipod_home_shortcut(void) { return "Rockbox"; }
 void round_fill(canvas_t *c, const rect_t *r, unsigned rgb, int R) {}
 void corners_fill(canvas_t *c, const rect_t *r, unsigned rgb, const unsigned char R[4]) {}
 void home_menu_layout(void *list, int split) {} /* home_menu.c's: no theme here takes home.rows.glass */
-void home_menu_turn(void *surface, void *row, int painting) {}
+int glass_bare(void) { return 0; } /* glass.c's: no bare crown here */
+void glass_head(canvas_t *c, void *w, int cx, int y, unsigned ground, int with_time, unsigned marks) {}
 unsigned cover_ground(const unsigned char *d, const unsigned char *o, unsigned ww, unsigned h, unsigned stride) { return 0; }
 int shortcut(void) { return 0; }
 int home_podcast_shows(void) { return -1; }
