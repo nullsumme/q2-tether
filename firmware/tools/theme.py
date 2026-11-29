@@ -182,6 +182,10 @@ SCHEMA = {k.path: k for k in (
     key('dialog.toast.w', 'toast_w', 'int', 331),  # the toast's widest box, its lines 14 px in from its sides; 0: 331, the lines as wide
     key('home.pane.glass', 'pane_glass', 'bool'),  # the card a D after the glass from x 178, its contents centred (coverflow.c home_card)
     key('home.rows.glass', 'home_glass', 'bool'),  # Home's rows centred on the glass's middle line, their dots on its curve, Home Menu's Drum (home_menu.c)
+    key('list.selection.inset_x', 'sel_inset_x', 'int', 40),  # the card's px in from a list row's sides; 0: SEL_INSET
+    key('list.chin.top', 'chin_top', 'int', 320),  # a list shows whole rows only, ending by list_end, and a pill at this screen row names the next (glass.c); 0: rows run on
+    key('dialog.toast.pill', 'toast_pill', 'int', 40),  # the toast over the bar, which it hides: a capsule this high for one line, its lines 8 less apart; 0: the box
+    key('bar.battery.px', 'batt_px', 'int', 24),  # the battery's number's px; 0: BATT_PX
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -365,6 +369,8 @@ GEOM_RANGES = {
     'bar_px': (0, lambda g: g.bar),  # the bar title's size inside the bar; 0: no title
     'bar_title_w': (0, 188),  # its text's width: at most the bar's left half, a full-length title reaching the clock's box
     'bar_right': (0, 80),
+    'crown_left': (0, 187),  # the crown's groups each side of the centre line
+    'crown_right': (lambda g: g.crown_left and 188, lambda g: 375 * bool(g.crown_left)),
     'batt_w': (1, 40),
     'batt_h': (1, lambda g: g.bar - 2),  # inside the bar, clear of its line row
     'text_x': (0, 60),  # the glass rule stays test/build.py's

@@ -248,6 +248,35 @@ def test_status_bar_battery_reach(monkeypatch):
         ipod.status_bar(bar())
 
 
+CROWN = dataclasses.replace(ipod.SET0, bar=24, crown_left=162, crown_right=213, batt_w=22, batt_h=12)
+
+
+def test_status_bar_crown_groups_each_side_of_the_clock():
+    root = bar()
+    ipod.status_bar(root, CROWN)
+    left, right = root[3][:2]
+    gap = ipod.inc('STATUS_CROWN_GAP')
+    assert left[1] == [0, 0, 162, 24] and left[2]['children_layout'] == f'default(r=1,c=0,a=right,xm=0,s={gap})'
+    assert right[1] == [213, 0, 162, 24] and right[2]['children_layout'] == f'default(r=1,c=0,xm=0,s={gap})'
+    assert [c[2]['name'] for c in left[3]] == ['view_sync', 'img_state'] and left[3][0][2]['visible'] == 'false'
+    assert [c[2]['name'] for c in right[3]] == ipod.STATUS_RIGHT[1:]
+    n = named(root)
+    for name in (*ipod.STATUS_HIDDEN, 'img_bt', 'label_eq', 'label_idle'):
+        assert n[name][1][0] == -200 and n[name] in root[3], name
+    assert n['label_clock'][1] == [(375 - ipod.CLOCK_MIN) // 2, 0, ipod.CLOCK_MIN, 24]
+
+
+def test_status_bar_crown_battery_must_fit(monkeypatch):
+    monkeypatch.setattr(ipod, 'BATT_ROOM', 375 - ipod.STATUS_MARGIN - CROWN.crown_right + 1)
+    with pytest.raises(ValueError, match=r'^Status bar battery needs \d+px of \d+px$'):
+        ipod.status_bar(bar(), CROWN)
+
+
+def test_status_bar_crown_left_group_must_fit():
+    with pytest.raises(ValueError, match='^Status bar crown too wide$'):
+        ipod.status_bar(bar(), dataclasses.replace(CROWN, crown_left=ipod.STATUS_MARGIN + ipod.CROWN_SYNC_W + 6 + 19))
+
+
 @pytest.mark.parametrize('widest', ['BATT_PCT_W', 'BATT_H_W', 'BATT_INSIDE_W'])
 def test_status_bar_battery_exactly_fits(monkeypatch, widest):
     room = ipod.BATT_ROOM

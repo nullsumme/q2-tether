@@ -58,7 +58,7 @@ static void library_look(widget_t *view) {
  * (tools/art.py TILES, flat_tile_ and stock's name after local_) LIB_TILE_X in, its name
  * LIB_GAP after it, its `>` where every list's flat one is; Artists', Albums' and Songs' counts
  * before that (library_count_paint). */
-#define LIB_TILE_X 16
+#define LIB_TILE_X 20
 #define LIB_TILE 32
 #define LIB_GAP 12
 #define LIB_COUNT_PX 13

@@ -165,7 +165,8 @@ typedef struct {
      * top window title_win and, when a label holds it, title_lbl (both found once per window). */
     widget_t *bar_bt, *bar_wifi, *bar_pct, *bar_slot, *bar_icon, *bar_idle, *bar_state, *bar_eq,
         *bar_title, *title_win, *title_lbl,
-        *action_view; /* Songs' action bar on title_win, under a set with action_row */
+        *action_view;    /* Songs' action bar on title_win, under a set with action_row */
+    widget_t *bar_crown; /* the crown's sync mark (tools/ipod.py crown), 0 on another row */
     /* The confirm on show that confirm_over opened: its second cell's verb, whether it is the
      * tray, and its window */
     const char *confirm_verb;
@@ -682,6 +683,7 @@ int bar_rate_stale(void); /* the rate now differs from what the bar last took: r
 /* link_ui.c: the Tether link (q2link) running, started or stopped, its state's change count and
  * the Sync tile's line; power_poll's */
 int link_running(void);
+int link_sync_pct(void); /* link_ui.c: -1 the link off, -2 on with no sync moving, else its % */
 void link_toggle(void);
 unsigned link_serial(void);
 void link_line(char *out, unsigned size);
@@ -744,7 +746,7 @@ int side_seek(unsigned key, int phase);
 void list_head(widget_t *w, canvas_t *canvas);
 void list_head_moved(widget_t *w);
 void flat_chevron(void *bitmap, const unsigned char *at);
-#define FLAT_CHEVRON_END 23 /* the flat `>`'s middle, px in from a list row's right end */
+#define FLAT_CHEVRON_END 27 /* the flat `>`'s middle, px in from a list row's right end */
 
 /* album_page.c: an album's songs under list.album.head: its list laid out (before and after
  * stock's layout, ipod_list_layout), a row's (compact_row_layout) and the card and a row's number
@@ -764,9 +766,18 @@ void hold_sheet_row(widget_t *w, canvas_t *canvas);
 unsigned hold_sheet_sel(widget_t *w, rect_t *r, int *radius);
 /* album_page.c's head card, shared with podcasts.c: HEAD_CARD_H high, its cover HEAD_COVER square
  * HEAD_COVER_X in, rounded HEAD_COVER_R, then its lines (head_card_text) */
+/* glass.c: list.chin's whole rows and pill, the crown's sync mark */
+int glass_band(widget_t *w);
+int glass_row_at(widget_t *w, int y);
+int glass_row_near(widget_t *w, int y);
+void glass_clip(widget_t *w, canvas_t *canvas);
+void glass_chin(widget_t *w, canvas_t *canvas);
+void bar_crown_sync(void);
+void bar_crown_poll(void);
+void bar_crown_paint(widget_t *w, canvas_t *canvas);
 #define HEAD_CARD_H 96
 #define HEAD_COVER 72
-#define HEAD_COVER_X 14
+#define HEAD_COVER_X 18
 #define HEAD_COVER_R 7
 void head_card_text(canvas_t *canvas, int top, const char *name, const char *by, const char *meta);
 

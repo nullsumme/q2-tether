@@ -3404,15 +3404,15 @@ def test_an_album_s_row_is_its_number_title_and_no_artist(fw, st, world, mcl):
         fw.fn('album_row_layout', None, C.c_void_p)(world.find(row, 'button'))
     title = world.find(rows[0], 'labeltrack')
     assert not world[world.find(rows[0], 'labelartist')].visible
-    assert world.at(world.find(rows[0], 'view_info')) == (50, 0, 375 - 20 - 36 - 12 - 50, TRACK)
-    assert world.at(title) == (0, (TRACK - 24) // 2, 375 - 20 - 36 - 12 - 50, 24)
+    assert world.at(world.find(rows[0], 'view_info')) == (54, 0, 375 - 24 - 36 - 12 - 54, TRACK)
+    assert world.at(title) == (0, (TRACK - 24) // 2, 375 - 24 - 36 - 12 - 54, 24)
     canvas = Canvas(fw)
     fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[0], canvas.p)
-    assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('1', (16, 0, 22, TRACK), rgba(0x6e6e73))]
+    assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('1', (20, 0, 22, TRACK), rgba(0x6e6e73))]
     canvas = Canvas(fw)
     fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[1], canvas.p)  # the playing one: the EQ mark
     assert canvas.texts == [] and [(r, radius) for r, _, radius in canvas.rounded] == [
-        ((20, 21, 3, 8), 1), ((25, 17, 3, 12), 1), ((31, 23, 3, 6), 1)]
+        ((24, 21, 3, 8), 1), ((29, 17, 3, 12), 1), ((35, 23, 3, 6), 1)]
     assert [world[world.find(r, 'labeltrack')].props['_q2_now'] for r in rows] == [0, 1]  # its title in the accent
     mcl.pos = 0  # the next song: the list is drawn again whole, from a timer, as stock restyles only the titles
     fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(rows[0], Canvas(fw).p)
@@ -3428,9 +3428,9 @@ def test_an_album_s_card_names_it_and_counts_its_songs(fw, st, world):
     texts = [(t, r, c, f) for t, r, c, f in canvas.texts]
     h = 20 + 3 + 17 + 3 + 14
     top = (CARD - h) // 2
-    assert texts == [('Blue Train', (100, top, 101, 20), rgba(0xf5f5f7), ('bold', 17)),
-                     ('John Coltrane', (100, top + 23, 131, 17), rgba(0xa1a1a6), (None, 14)),
-                     ('2 songs · FLAC', (100, top + 43, 141, 14), rgba(0x6e6e73), (None, 12))]
+    assert texts == [('Blue Train', (104, top, 101, 20), rgba(0xf5f5f7), ('bold', 17)),
+                     ('John Coltrane', (104, top + 23, 131, 17), rgba(0xa1a1a6), (None, 14)),
+                     ('2 songs · FLAC', (104, top + 43, 141, 14), rgba(0x6e6e73), (None, 12))]
     struct.pack_into('<i', world[view].block, O['SCROLL_Y'], CARD)  # scrolled off
     canvas = Canvas(fw)
     fw.fn('album_paint', None, C.c_void_p, C.c_void_p)(view, canvas.p)

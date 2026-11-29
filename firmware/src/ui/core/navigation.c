@@ -1103,15 +1103,22 @@ void reveal(menu_t *m, int id, int immediate) {
         y = r.y + top;
         h = r.h;
     }
-    /* A tall row cannot fit: show its title consistently instead of alternating edges. */
-    int height = sel_height(m), margin = clamp_step((height - h) / 2, SCROLL_MARGIN, 0);
+    /* list.chin's whole rows: the selection to the band's edges, the top on a row's. A tall row
+     * cannot fit: show its title consistently instead of alternating edges. */
+    int height = sel_height(m), glass = m->kind != 3 && glass_band(m->w),
+        margin = glass ? 0 : clamp_step((height - h) / 2, SCROLL_MARGIN, 0);
     int want = h > height || y - top < margin  ? y - margin
                : y - top > height - h - margin ? y - (height - h - margin)
                                                : top;
     /* The first row brings in whatever heads the list above it (the EQ page's graph) when both
      * fit, rather than stopping a margin into it. Kind 1's ids are its row order. */
     if (m->kind == 1 && id == 0 && y + h + margin <= height) want = 0;
-    want = clamp_step(want, scroll_end(m, sel_height(m)), 0);
+    int end = scroll_end(m, sel_height(m));
+    if (glass) {
+        if (want != top) want = glass_row_at(m->w, want);
+        end = glass_row_at(m->w, end);
+    }
+    want = clamp_step(want, end, 0);
     const theme_t *T = theme();
     if (immediate || !T->recall_ms) {
         wheel_offset(m, want);
@@ -1124,6 +1131,34 @@ void reveal(menu_t *m, int id, int immediate) {
         table_client_scroll_to(m->w, want);
     } else
         scroll_view_scroll_delta_to(m->w, 0, want - top, T->recall_ms);
+}
+
+/* list.chin (glass.c): a list a drag or fling left between rows goes to the nearer row's edge,
+ * from a timer, as the paint that sees it at rest can't scroll. Here, as reveal's glide is. */
+static unsigned glass_timer __attribute__((section(".scratch")));
+static int glass_snap(const void *info) {
+    glass_timer = 0;
+    widget_t *w = surface((void *)0, (void *)0);
+    if (!w || !load_rows(&g_menu, w) || g_menu.kind == 3 || !glass_band(w) || moving(&g_menu) ||
+        pointer_down())
+        return 0;
+    int top = view_top(&g_menu),
+        to = clamp_step(glass_row_near(w, top),
+                        glass_row_at(w, scroll_end(&g_menu, sel_height(&g_menu))), 0);
+    if (to == top) return 0;
+    if (!theme()->recall_ms)
+        wheel_offset(&g_menu, to);
+    else if (g_menu.kind == 2)
+        table_client_scroll_to(w, to);
+    else
+        scroll_view_scroll_delta_to(w, 0, to - top, theme()->recall_ms);
+    widget_invalidate_force(w, (void *)0);
+    return 0;
+}
+static void glass_settle(menu_t *m) {
+    if (!glass_timer && m->kind != 3 && !moving(m) && !pointer_down() && glass_band(m->w) &&
+        glass_row_near(m->w, view_top(m)) != view_top(m))
+        glass_timer = timer_add(glass_snap, (void *)0, 0);
 }
 
 /* A payload page's own row: establish its scope and viewport before paint can recall another. */
@@ -2441,6 +2476,11 @@ static void hold_paint(widget_t *w, canvas_t *canvas, int over) {
 #define TOAST_SIDE 14 /* under dialog.toast.w, the lines this far in from the box's sides */
 #define TOAST_LINE 24
 #define TOAST_PX 22
+#define TOAST_PILL_PAD 4   /* dialog.toast.pill: its lines this far under its top and foot */
+#define TOAST_WRAP_SIDE 16 /* ... wrapped, this far in from its sides, its corners TOAST_WRAP_R */
+#define TOAST_WRAP_R 20
+#define TOAST_PILL 0x2c2c30 /* its ground, in a 1 px ring */
+#define TOAST_RING 0x3a3a3f
 static void toast_paint(widget_t *w, canvas_t *canvas) {
     /* Classic's dialogs, or a theme that places its toast (dialog.toast.y: Tether's pill) */
     if (!w || P(w, W_PARENT) != window_manager() || !(classic_dialogs() || theme()->toast_y))
@@ -2457,18 +2497,22 @@ static void toast_paint(widget_t *w, canvas_t *canvas) {
     }
     if (qr || !P(canvas, CANVAS_LCD)) return;
     const theme_t *T = theme();
-    int top = T->toast_y ? T->toast_y : 138, size = T->toast_px ? T->toast_px : TOAST_PX,
-        line = size + TOAST_LINE - TOAST_PX;
-    /* dialog.toast.w: the box at most that wide, its lines TOAST_SIDE in */
+    /* dialog.toast.pill: its lines 8 less apart than the one line's capsule, 4 px under its top */
+    int pill = T->toast_pill, top = T->toast_y ? T->toast_y : 138,
+        size = T->toast_px ? T->toast_px : TOAST_PX,
+        line = pill ? pill - 2 * TOAST_PILL_PAD : size + TOAST_LINE - TOAST_PX,
+        pad = pill ? TOAST_PILL_PAD : 7;
+    /* dialog.toast.w: the box at most that wide, its lines TOAST_SIDE in (a pill's wrapped
+     * lines TOAST_WRAP_SIDE) */
     int most = T->toast_w ? T->toast_w : TOAST_LABEL_W,
-        lw = T->toast_w ? T->toast_w - 2 * TOAST_SIDE : TOAST_LABEL_W;
+        lw = T->toast_w ? T->toast_w - 2 * (pill ? TOAST_WRAP_SIDE : TOAST_SIDE) : TOAST_LABEL_W;
     int high = 0, widest = 0;
     for (unsigned i = 0, n = widget_count_children(w); i < n; ++i) {
         widget_t *c = widget_get_child(w, i);
         int wrap = !tk_strcmp(widget_get_type(c), "label");
         if (!wrap && tk_strcmp(widget_get_type(c), "hscroll_label")) continue;
         if (I(c, W_W) != lw) {
-            widget_move_resize(c, (375 - lw) / 2, top + 7 + high, lw, line);
+            widget_move_resize(c, (375 - lw) / 2, top + pad + high, lw, line);
             face_label(c, size);
             text_ink(c, 0xffffffffu, INK_LABEL);
             if (wrap) /* stock's 120 px: five lines */
@@ -2483,6 +2527,18 @@ static void toast_paint(widget_t *w, canvas_t *canvas) {
     }
     if (!high) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    if (pill) { /* over the bar, which it hides; one line a capsule, more rounded TOAST_WRAP_R */
+        int one = high <= line, side = one ? TOAST_SIDE : TOAST_WRAP_SIDE;
+        int bw = widest + 2 * side < most ? widest + 2 * side : most;
+        rect_t bar = { 0, 0, 375, BAR_ROWS }, box = { (375 - bw) / 2, top, bw, high + 2 * pad },
+               in = { box.x + 1, box.y + 1, box.w - 2, box.h - 2 };
+        unsigned r = one ? (unsigned)pill / 2 : TOAST_WRAP_R;
+        flat_box(canvas, &bar, RGBA(flat_page()), 0);
+        flat_box(canvas, &box, RGBA(flip_if(light, TOAST_RING)), r);
+        flat_box(canvas, &in, RGBA(flip_if(light, TOAST_PILL)), r - 1);
+        stock_canvas_set_fill_color(canvas, fill);
+        return;
+    }
     /* a line too long scrolls or wraps inside its label: never a box wider than that */
     int bw = widest + 44 < most ? widest + 44 : most;
     rect_t box = { (375 - bw) / 2, top, bw, high + 15 };
@@ -2520,6 +2576,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (st.center_timer && !pending_matches(top, &g_menu)) cancel_center();
         if (g_menu.kind == 3) return; /* Home shows its selected card. */
         i = reconcile(&g_menu, !moving(&g_menu) && !pointer_down());
+        glass_settle(&g_menu);
     }
     /* Touch hides the selection until the wheel or a button, except on Home (iPod's list) and a
      * pop-up's buttons, which open on their first (Cancel). */
@@ -2634,9 +2691,10 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         const theme_t *T = theme();
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
         int square = !tile && !corners;      /* Corners: Square, full width */
-        int in = grid     ? TILE_INSET
-                 : square ? 0
-                          : SEL_INSET,
+        int in = grid             ? TILE_INSET
+                 : square         ? 0
+                 : T->sel_inset_x ? T->sel_inset_x
+                                  : SEL_INSET,
             vertical = grid   ? TILE_INSET
                        : tile ? 0
                               : T->sel_inset_y; /* a theme's row inset */
@@ -2865,13 +2923,17 @@ static void paint_scrollbar(canvas_t *canvas, widget_t *bar, int table) {
     int top = (y0 > T->sb_top ? y0 : T->sb_top) - y0,
         bottom = (y0 + h < T->sb_bottom ? y0 + h : T->sb_bottom) - y0, track = bottom - top;
     if (!lcd || max <= 0 || track <= 0) return;
+    /* list.chin: the thumb the band's share of the track, where the band's top is */
+    int band = T->chin_top ? BAR_ROWS + geom_val(V_LIST_END) - y0 : 0;
+    if (band > 0 && band < h) h = band;
     int len = track * h / max;
     if (len < T->sb_min) len = T->sb_min;
     if (len > track) len = track;
     value = value < 0 ? 0 : value > max ? max : value;
     while (max >> 22) max >>= 1, value >>= 1; /* (track - len) * value stays in an int */
-    rect_t r = { I(list, W_W) - T->sb_right - T->sb_w, top + (track - len) * value / max, T->sb_w,
-                 len };
+    int at = band > 0 ? track * value / max : (track - len) * value / max;
+    if (at > track - len) at = track - len;
+    rect_t r = { I(list, W_W) - T->sb_right - T->sb_w, top + at, T->sb_w, len };
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), c = 0xff000000u | T->sb_thumb[ipod_light()];
     for (int i = 0; i < len; ++i) { /* radius 2: two round rows at each end, one fill between */
         if (i != 2 || len <= 4) {
@@ -2889,6 +2951,7 @@ static void paint_scrollbar(canvas_t *canvas, widget_t *bar, int table) {
 int ringnav_paint(widget_t *w, canvas_t *canvas) {
     if (st.pull_page && !pull_live()) pull_cancel();
     int result = search_del(w) ? 0 : stock_paint_trampoline(w, canvas);
+    glass_chin(w, canvas);
     night_paint(canvas);
     font_weight_paint(w, canvas);
     coverflow_paint(w, canvas);
@@ -3771,6 +3834,7 @@ static int bar_state_sync(widget_t *bar) {
         st.bar_state = widget_lookup(bar, "img_state", 1);
         st.bar_eq = widget_lookup(bar, "label_eq", 1);
         st.bar_title = widget_lookup(bar, "label_title", 1);
+        st.bar_crown = widget_lookup(bar, "view_sync", 1);
     }
     int on = 0;
     if (st.bar_state) {
@@ -3890,16 +3954,17 @@ static void bar_sync(widget_t *bar) {
                            I(st.bar_wifi, W_H));
     int classic_row = T->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT, /* the row's layout */
         classic_light = B->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT,
-        body =
-            classic_light ? bar_geom_val(V_BATT_W) + 1 : BATT_BODY_W, /* its soft edge's column */
+        body = bar_geom_val(V_BATT_W) + classic_light, /* Classic's: its soft edge's column */
         inside = classic_light ? body : BATT_INSIDE_W;
     /* the widest the face in use draws it: Classic's 100% is 37 px, which fits beside Bluetooth,
-     * Wi-Fi and the play state where BATT_PCT_W, the stand-in, did not */
-    int full = pct_width(100), mode = st.battery, others = 0;
-    if (widget_get_visible(st.bar_wifi)) others += I(st.bar_wifi, W_W) + STATUS_GAP;
-    if (shown)
-        others += STATUS_GAP +
-                  (st.codec && st.codec_step < CODEC_STEPS ? codec_reach[st.codec - 1] : BT_REACH);
+     * Wi-Fi and the play state where BATT_PCT_W, the stand-in, did not. The crown's gaps are its
+     * own, and Bluetooth is off its row there. */
+    int full = pct_width(100), mode = st.battery, others = 0,
+        gap = st.bar_crown ? STATUS_CROWN_GAP : STATUS_GAP;
+    if (widget_get_visible(st.bar_wifi)) others += I(st.bar_wifi, W_W) + gap;
+    if (shown && P(st.bar_bt, W_PARENT) == P(st.bar_slot, W_PARENT))
+        others +=
+            gap + (st.codec && st.codec_step < CODEC_STEPS ? codec_reach[st.codec - 1] : BT_REACH);
     /* Classic: the play state shares the group */
     if (classic_row && st.bar_state && widget_get_visible(st.bar_state))
         others += I(st.bar_state, W_W) + STATUS_GAP;
@@ -3908,7 +3973,7 @@ static void bar_sync(widget_t *bar) {
     const int reach[4] = { others + body + BATT_NUB_W, others + full,
                            others + body + BATT_NUB_W + BATT_GAP + full,
                            others + inside + BATT_NUB_W };
-    int app = addon_bar_width() ? addon_bar_width() + STATUS_GAP : 0;
+    int app = addon_bar_width() && !st.bar_crown ? addon_bar_width() + STATUS_GAP : 0;
     /* Past the room a number mode drops to the icon, or to Percent Inside from Classic's Icon +
      * Percent; Classic's Percent Inside is the icon's own width: the icon would win no room. For
      * the app's icon it drops only when the icon then fits; where it wouldn't, the number stays and
@@ -3923,7 +3988,10 @@ static void bar_sync(widget_t *bar) {
     /* Show Sample Rate's text: under Minimal and Modern after the play state and EQ on the left, up
      * to the widest clock (RATE_CLOCK_LEFT); under Classic, whose left is the wordmark, left of
      * what the right-hand group uses, in the room after it */
-    if (!classic_row && st.bar_state) {
+    bar_crown_sync(); /* the crown's sync mark, which has no rate beside it */
+    if (st.bar_crown)
+        bar_rate_sync(1, 0, 0);
+    else if (!classic_row && st.bar_state) {
         /* the bar's x past whatever the left shows: the play state and EQ in the row, or, with
          * neither (AirPlay, USB DAC mode), the Q2 mark, which sits on the bar itself */
         widget_t *l = P(st.bar_state, W_PARENT), *const lefts[] = { st.bar_state, st.bar_eq };
@@ -4072,7 +4140,9 @@ static void paint_battery(widget_t *w, canvas_t *canvas) {
     const theme_t *T = bar_theme();
     int classic_light = T->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT,
         bar_px = theme()->font_px[ROLE_BAR], /* the row's, as the room bar_sync gave it */
-        px = classic_light && bar_px ? bar_px : BATT_PX;
+        px = classic_light && bar_px ? bar_px
+             : T->batt_px            ? T->batt_px
+                                     : BATT_PX;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     unsigned key = st.batt_key, level = key >> 3, s[4], n = put_num(s, level);
     int inside = st.batt_mode == 3;
@@ -4111,8 +4181,9 @@ static void paint_battery(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
         return;
     }
-    const int bw = inside ? BATT_INSIDE_W : BATT_BODY_W, bh = inside ? BATT_INSIDE_H : BATT_BODY_H,
-              nh = BATT_NUB_H, y = batt_top(w, bh);
+    const int bw = inside ? BATT_INSIDE_W : bar_geom_val(V_BATT_W),
+              bh = inside ? BATT_INSIDE_H : bar_geom_val(V_BATT_H), nh = BATT_NUB_H,
+              y = batt_top(w, bh);
     canvas_set_fill_color(canvas, color);
     if (inside) {
         rect_t body = { 0, y, bw, bh };
@@ -4136,7 +4207,7 @@ static void paint_battery(widget_t *w, canvas_t *canvas) {
     if (st.batt_mode == 2) {
         int x = lead ? 0 : bw + BATT_NUB_W + BATT_GAP;
         rect_t r = { x, 0, lead ? x0 - BATT_GAP : I(w, W_W) - x, I(w, W_H) };
-        draw_centred(canvas, s, n, &r, BATT_PX, color);
+        draw_centred(canvas, s, n, &r, (unsigned)px, color);
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
@@ -5512,6 +5583,7 @@ int bar_title_fits(widget_t *label) {
  * Home's art is also checked when Home is painted under another window. */
 int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     st.paint_w = w;
+    glass_clip(w, canvas);
     quick_fill(w);
     confirm_prompt(w, canvas);
     toast_paint(w, canvas);
@@ -5546,6 +5618,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     paint_separators(w, canvas);
     coverflow_home_clip(w, canvas, 1);
     if (w && w == st.bar_slot) paint_battery(w, canvas);
+    if (w && w == st.bar_crown) bar_crown_paint(w, canvas);
     if (w && w == st.action_view && P(canvas, CANVAS_LCD)) { /* Play All's row: the same lines */
         const stops_t *lines = &theme()->sep[ipod_light()];
         unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);

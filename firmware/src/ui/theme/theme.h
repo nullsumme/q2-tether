@@ -249,8 +249,13 @@ typedef struct {
     unsigned char np_column;  /* Now Playing's details painted beside the cover (np_column.c) */
     unsigned char pod_pages;  /* Podcasts' own shows and episodes pages (podcasts.c) */
     short toast_w; /* the toast's widest box, its lines 14 px in; 0: 331, the lines as wide */
-    unsigned char pane_glass; /* the card a D after the glass from x 178 (coverflow.c home_card) */
-    unsigned char home_glass; /* Home's rows on the glass's curve, Curve or Drum (home_menu.c) */
+    unsigned char pane_glass;  /* the card a D after the glass from x 178 (coverflow.c home_card) */
+    unsigned char home_glass;  /* Home's rows on the glass's curve, Curve or Drum (home_menu.c) */
+    unsigned char sel_inset_x; /* a list row's selection card: px in from its sides; 0: SEL_INSET */
+    short
+        chin_top; /* whole rows only, ending by list_end, the next named in a pill this far down */
+    unsigned char toast_pill; /* the toast a capsule this high over the bar, hiding it; 0: a box */
+    unsigned char batt_px;    /* the battery's number's px; 0: BATT_PX */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

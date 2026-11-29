@@ -15,18 +15,18 @@
 
 #define SHOWS_PAGE "podcasts_page"
 #define SHOW_PAGE "podshow_page"
-#define ROW_H 56  /* a show's and an episode's row */
-#define ROW_IN 6  /* the row's box, px in from the screen's sides */
-#define LEAD_X 16 /* the lead: the box's 10 px padding in */
-#define ART 40    /* a show's cover, rounded ART_R */
+#define ROW_H 56             /* a show's and an episode's row */
+#define ROW_IN 10            /* the row's box, px in from the screen's sides */
+#define LEAD_X (ROW_IN + 10) /* the lead: the box's 10 px padding in */
+#define ART 40               /* a show's cover, rounded ART_R */
 #define ART_R 5
 #define GAP 12                      /* between a row's lead, text and tail */
-#define SHOW_X (LEAD_X + ART + GAP) /* 68: a show's text */
-#define SHOW_END 336                /* ... to GAP before the chevron */
+#define SHOW_X (LEAD_X + ART + GAP) /* 72: a show's text */
+#define SHOW_END 332                /* ... to GAP before the chevron */
 #define DOT 8                       /* an episode's dot, in a column DOT_COL wide */
 #define DOT_COL 12
-#define EP_X (LEAD_X + DOT_COL + GAP) /* 40: an episode's text */
-#define TAIL_END (375 - ROW_IN - 14)  /* 355: the box's 14 px padding in */
+#define EP_X (LEAD_X + DOT_COL + GAP) /* 44: an episode's text */
+#define TAIL_END (375 - ROW_IN - 14)  /* 351: the box's 14 px padding in */
 #define TITLE_Y 6                     /* the title's 24 px box, the second line's 20 px one */
 #define META_Y 30
 #define BAR_X (ROW_IN + 32) /* an episode's progress line, 2 px, BAR_FOOT over the box's foot */

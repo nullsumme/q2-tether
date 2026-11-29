@@ -404,9 +404,11 @@ def test_modern_keeps_stocks_toast(fw, ui, st, recs, mcl):
 
 
 @pytest.mark.parametrize('text', ['Done', 'x' * 40])
-def test_tethers_toast_is_a_pill_at_the_top_inside_the_glass(fw, ui, st, recs, mcl, text):
-    """dialog.toast.y, .px and .w: the box 2 px down, at most 240 px wide and centred, so its corners clear the glass's
-    top ones; its line 14 px in from the widest box's sides, the window clear."""
+def test_tethers_toast_takes_the_bars_place_a_capsule_inside_the_glass(fw, ui, st, recs, mcl, text):
+    """dialog.toast.y, .px, .w and .pill: the bar's strip cleared to the page, which hides the crown; the box 4 px down,
+    a line's capsule 24 px high, round at its ends and 14 px wider than its text each side, at most 236 px and centred,
+    in a 1 px ring; its line 4 px under its top, as wide as the wrapped lines (16 px in from the widest box's sides);
+    the window clear."""
     canvas = Canvas(fw)
     theme(fw, 4)
     t = Ui(fw)
@@ -414,9 +416,10 @@ def test_tethers_toast_is_a_pill_at_the_top_inside_the_glass(fw, ui, st, recs, m
     label = t.add('hscroll_label', toast, (0, 140, 375, 30))
     t.set_text(label, text)
     paint_bg(fw, toast, canvas)
-    ((x, y, w, h), _, _), = canvas.boxes
-    assert y == 2 and w == min(10 * len(text) + 44, 240) and abs(2 * x + w - 375) <= 1
-    assert label.box[:3] == ((375 - 212) // 2, 2 + 7, 212) and toast.props['style:normal:bg_color'] == 0
+    (bar, _, _), ((x, y, w, h), _, r), (inner, _, ri) = canvas.boxes
+    assert bar[:3] == (0, 0, 375) and (y, h, r) == (4, 24, 12) and inner == (x + 1, 5, w - 2, 22) and ri == 11
+    assert w == min(10 * len(text) + 28, 236) and abs(2 * x + w - 375) <= 1
+    assert label.box[:3] == ((375 - 204) // 2, 4 + 4, 204) and toast.props['style:normal:bg_color'] == 0
 
 
 def classic_modern_hold(fw, ui, st, recs, mcl, light=0):

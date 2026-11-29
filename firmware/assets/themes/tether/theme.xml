@@ -10,14 +10,17 @@
        Settings lists hold five 52 px rows under the header with 36 px icons; stock's own list pages (Update
        Library, More, Queue, Go to) take 52 px rows with their 20 px title centred, where stock's are 78 px, and their
        toolbar is the header's height, drawn as the header. Text leading a row starts 16 px in, as a cover or tile does.
-       A selected row ends by list_end, 260 px into the window (the screen's 284): the rows under it peek out beneath the
-       glass's lower corners, where its text would be cut. -->
+       A list shows whole rows only, from the header's foot to list_end, 260 px into the window (the screen's 284): a row
+       that would reach under the glass's lower corners isn't drawn, a pill under them names it (list.chin). Text leading a
+       row starts 20 px in, the selection's 10 px padding inside its card. The bar is a crown: the clock on the centre
+       line, the sync mark and the play state ending at x 162, Wi-Fi and the battery (22 x 12) from x 213, 6 px apart. -->
   <geometry name="tether" bar="24" pitch="52" body="48" art="40" art_inset="6" art_pitch="56" art_body="52"
             text_art="40" text_art_inset="4" lib_pitch="52" lib_body="52" lib_art="52" lib_inset="0"
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
             song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="38"
             set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
-            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="16" list_end="260" np_flat="1"/>
+            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="20" list_end="260" np_flat="1"
+            crown_left="162" crown_right="213" batt_w="22" batt_h="12"/>
   <geometry set="tether"/>
   <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
   <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
@@ -44,15 +47,17 @@
   <view name="card"><element name="theme" colors="0"/></view>
   <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
   <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/>
-    <!-- the card 6 px in from the sides and 2 px from the row's top and bottom, radius 10; titles 16 px, second lines
-         13 px; a quiet 7 x 12 `>`; a 3 px thumb 5 px in at the right under the header, its track 196 px, ending above
-         the glass's lower corner -->
-    <element name="selection" inset_y="2" radius="10"/>
-    <element name="row" title_px="16" meta_px="13" text_end="336" tall_px="16"/>
-    <!-- a cover 16 px in, its text 12 px after it, both lines ending 12 px before the `>`, on every row with one -->
-    <element name="art" x="16" text_x="68" text_end="336" every="1"/>
+    <!-- the card a capsule 10 px in from the sides and 2 px from the row's top and bottom, radius 16; titles 16 px,
+         second lines 13 px; a quiet 7 x 12 `>` ending 14 px inside the card; a 3 px thumb at x 366 on the glass's
+         straight edge, its track y 84 to 236 -->
+    <element name="selection" inset_x="10" inset_y="2" radius="16"/>
+    <element name="row" title_px="16" meta_px="13" text_end="332" tall_px="16"/>
+    <!-- a cover 20 px in, its text 12 px after it, both lines ending 12 px before the `>`, on every row with one -->
+    <element name="art" x="20" text_x="72" text_end="332" every="1"/>
     <element name="chevron" flat="1"/>
-    <element name="scrollbar" w="3" right="5" top="60" bottom="256" min="18" light.thumb="#6e6e73" dark.thumb="#6e6e73"/>
+    <element name="scrollbar" w="3" right="6" top="84" bottom="236" min="18" light.thumb="#6e6e73" dark.thumb="#6e6e73"/>
+    <!-- whole rows above list_end, the next one named in a 26 px pill at y 288, centred, at most 220 wide -->
+    <element name="chin" top="288"/>
     <!-- the Library's icons 32 px tiles in a colour per row, a white line drawing on each, its counts after the names -->
     <element name="library" tiles="1"/>
     <!-- an album's songs: its cover, name, artist and a line of counts in a 96 px card heading them, each song a 46 px
@@ -86,10 +91,10 @@
   <!-- ... and Quick Settings as Wi-Fi and Sync tiles, four round buttons and the brightness and volume sliders, the wheel
        moving a focus ring between them -->
   <view name="pages"><element name="own" painter="flat" art_final="1"/><element name="quick" tiles="1"/></view>
-  <!-- the toast a pill at the top, over the bar, in 17 px, at most 240 px wide, inside the glass's top corners: the page
-       under it stays readable -->
-  <view name="dialog"><element name="confirm" painter="flat"/><element name="toast" y="2" px="17" w="240"/>
+  <!-- the toast takes the bar's place while it shows, 4 px down: one line a 24 px capsule, wrapped lines 16 px apart in a
+       box rounded 20, 13 px text, as wide as its text and at most 236, inside the glass's top corners -->
+  <view name="dialog"><element name="confirm" painter="flat"/><element name="toast" y="4" px="13" w="236" pill="24"/>
     <element name="hold" sheet="1"/></view>  <!-- the hold menu: a sheet from the bottom over the dimmed page -->
-  <view name="bar"><element name="battery" lead="1"/></view>
+  <view name="bar"><element name="battery" lead="1" px="12"/></view>
   <view name="volume"><element name="panel" painter="flat"/></view>
 </theme>

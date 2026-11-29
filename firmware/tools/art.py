@@ -984,6 +984,10 @@ TILES = {'shuffle': ('shuffle', 0x3d63c9), 'songer': ('artist', 0xc0455b), 'albu
          'games': ('games', 0xa04fb0), 'store': ('store', 0xd14b3d), 'upmusic': ('sync', 0x5d6470),
          'scrobble': ('upload', 0x5d6470)}
 HEAD_BACK, HEAD_BACK_BOX, HEAD_INK = 'M7 1 1 7l6 6', (0, 0, 8, 14), 0xa1a1a6
+# list.chin's pill (glass.c glass_chin): the sheet's `v` (SHEET_DOWN) in t3, either half; the crown's sync mark (glass.c
+# bar_crown_paint): the sync drawing CROWN_ICON px in stock's red, which the image hook turns the accent
+CHIN_INK = {'': 0x6e6e73, '_l': 0x8e8e93}
+CROWN_ICON = 13
 # Quick Settings' tiles page (quick_settings.c, pages.quick.tiles) and the hold menu's sheet (queue_menu.c, dialog.hold.sheet):
 # the design's line drawings, QS_ICON px in each QS_INK_LINE ink (t1, black on a lit button or the fill, the accent's ink, t3
 # disabled), and SHEET_ICON px in t2 before each option.
@@ -1094,6 +1098,11 @@ def images(t):
             out |= {f'{FLAT_ART}tile_{name}': lib_tile(name) for name in TILES}
             out[f'{FLAT_ART}head_back'] = png(*HEAD_BACK_BOX[2:], compose(HEAD_BACK_BOX, [
                 (stroke(path(HEAD_BACK), 2, closed=False), lambda x, y: (HEAD_INK, 1))]))
+        if t['chin_top']:
+            out |= {f'{FLAT_ART}chin_down{k}': png(*SHEET_DOWN_BOX[2:], compose(SHEET_DOWN_BOX, [
+                (stroke(path(SHEET_DOWN), 2, closed=False), lambda x, y, c=rgb: (c, 1))])) for k, rgb in CHIN_INK.items()}
+        if getattr(t['geoms'].get(t['geom_set']), 'crown_left', 0):
+            out['bar_sync_on'] = line_png('sync', CROWN_ICON, inc('STOCK_RED'))
         if t['qs_tiles']:
             out |= {f'{FLAT_ART}qs_{name}{k}': line_png(name, QS_ICON, rgb) for name in QS_ICONS for k, rgb in QS_INK_LINE.items()}
         if t['hold_sheet']:

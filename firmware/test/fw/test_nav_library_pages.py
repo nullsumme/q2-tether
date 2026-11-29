@@ -3300,7 +3300,7 @@ def test_a_shows_cover_is_its_folder_image_else_its_episode_art_read_once(fw, ui
     canvas = pod_paint(fw, ui.kids[ui.view(shows)][1])
     tiles = len(fw.calls('bitmap_create_ex'))
     assert len(covers) == asks and tiles == (1 if files and next(iter(files.values())) else 0)
-    assert canvas.images == [(b'flat_card_podcasts', (26, 18, 20, 20))]  # 40 px from 16, in the 56 px row
+    assert canvas.images == [(b'flat_card_podcasts', (30, 18, 20, 20))]  # 40 px from 20, in the 56 px row
 
 
 def test_a_shows_embedded_art_makes_its_tile(fw, ui, song):
@@ -3337,17 +3337,17 @@ def test_a_started_episode_has_an_accent_ring_and_its_progress_line(fw, ui, song
     rows = ui.kids[ui.view(page)]
     canvas, drawn = episode_canvas(fw, ring)
     pod_paint(fw, rows[1], canvas)
-    assert drawn == [(C.addressof(ring.block), (18, 24, 8, 8))]  # its 12 px column's middle, the row's
+    assert drawn == [(C.addressof(ring.block), (22, 24, 8, 8))]  # its 12 px column's middle, the row's
     assert ring.alpha(4, 4) == 0 and ring.alpha(0, 4) > 0 and ring.alpha(4, 0) > 0  # a ring, its middle clear
     accent = fw.fn('accent_tone', C.c_uint, C.c_int)(3)
     assert {p & 0xffffff for p in ring.pixels} == {rgba(accent) & 0xffffff}
     track = [r for r in canvas.rects if r[4] == rgba(0x36363b)]
     fill = [r for r in canvas.rects if r[4] == rgba(accent)]
     assert {r[1] for r in track} == {r[1] for r in fill} == {47, 48}  # 2 px, 5 over the box's foot
-    assert max(r[0] + r[2] for r in track) == 355 and max(r[0] + r[2] for r in fill) == 38 + 317 * 1800 // 5400
+    assert max(r[0] + r[2] for r in track) == 351 and max(r[0] + r[2] for r in fill) == 42 + 309 * 1800 // 5400
     canvas, drawn = episode_canvas(fw, ring)
     pod_paint(fw, rows[3], canvas)  # First: past its end, the line full
-    assert len(drawn) == 1 and max(r[0] + r[2] for r in canvas.rects if r[4] == rgba(accent)) == 355
+    assert len(drawn) == 1 and max(r[0] + r[2] for r in canvas.rects if r[4] == rgba(accent)) == 351
     canvas, drawn = episode_canvas(fw, ring)
     pod_paint(fw, rows[2], canvas)  # Second: never started
     assert drawn == [] and canvas.rects == []

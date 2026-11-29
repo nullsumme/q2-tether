@@ -135,7 +135,8 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     qs = {f'flat_qs_{n}{k}' for n in art.QS_ICONS for k in art.QS_INK_LINE}
     sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS} | {'flat_sheet_trash', 'flat_sheet_down'}
     vol = {f'flat_np_vol{k}' for k in art.FLAT_INK}
-    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | vol | {'flat_head_back'}
+    chin = {f'flat_chin_down{k}' for k in art.CHIN_INK}
+    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | vol | chin | {'flat_head_back'}
     for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
         for k, rgb in art.CARD_INK.items():
             w, h, at = pixels(got[f'flat_card_{n}{k}'])
@@ -145,6 +146,18 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     w, h, at = pixels(got['flat_head_back'])
     assert (w, h) == art.HEAD_BACK_BOX[2:] and {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {(0xa1, 0xa1, 0xa6)}
     assert at(1, 7)[3] == 255 and at(7, 7)[3] == 0  # the point at the left, open to the right
+
+
+@pytest.mark.parametrize('k', sorted(art.CHIN_INK))
+def test_tethers_chin_down_mark_is_a_quiet_v(k):
+    w, h, at = pixels(tether()[f'flat_chin_down{k}'])
+    assert (w, h) == art.SHEET_DOWN_BOX[2:] and {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {tuple(art.CHIN_INK[k].to_bytes(3, 'big'))}
+    assert at(4, 4)[3] == 255 and at(4, 0)[3] == 0  # the point at the foot, open at the top
+
+
+def test_tethers_crown_sync_mark_is_stock_red():
+    w, h, at = pixels(tether()['bar_sync_on'])
+    assert (w, h) == (art.CROWN_ICON,) * 2 and {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {(0xff, 0x14, 0x48)}
 
 
 @pytest.mark.parametrize('name', sorted(art.NP_LINES))

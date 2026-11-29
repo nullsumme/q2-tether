@@ -52,6 +52,12 @@ static struct {
 
 int link_running(void) { return lk.pid > 0; }
 unsigned link_serial(void) { return lk.serial; }
+/* The crown's sync mark (glass.c): -1 the link off, -2 on with no sync moving, else how far */
+int link_sync_pct(void) {
+    if (!link_running()) return -1;
+    if (tk_strcmp(lk.state, "syncing") || !lk.of) return -2;
+    return lk.item >= lk.of ? 100 : (int)(lk.item * 100 / lk.of);
+}
 
 /* key=value's value in text, into out (size bytes): 1 when there */
 static int link_value(const char *text, const char *key, char *out, unsigned size) {
@@ -487,4 +493,5 @@ void link_poll(void) {
         link_ui_write();
     }
     link_ask();
+    bar_crown_poll();
 }

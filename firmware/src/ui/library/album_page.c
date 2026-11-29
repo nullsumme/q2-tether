@@ -7,14 +7,14 @@
  * and binds every row. */
 #include "ui/core/navigation.h"
 
-#define CARD_H HEAD_CARD_H /* the head card's row */
-#define TRACK_H 46         /* a song's row */
-#define ROW_IN 6           /* a row's box, px in from the screen's sides (list.selection) */
-#define NUM_X 16           /* the number's column: the box's 10 px padding in, NUM_W wide */
+#define CARD_H HEAD_CARD_H  /* the head card's row */
+#define TRACK_H 46          /* a song's row */
+#define ROW_IN 10           /* a row's box, px in from the screen's sides (list.selection) */
+#define NUM_X (ROW_IN + 10) /* the number's column: the box's 10 px padding in, NUM_W wide */
 #define NUM_W 22
 #define NUM_PX 13
 #define GAP 12                        /* between a row's number, title and length */
-#define TITLE_X (NUM_X + NUM_W + GAP) /* 50 */
+#define TITLE_X (NUM_X + NUM_W + GAP) /* 54 */
 #define TAIL_END (375 - ROW_IN - 14)  /* the length's right edge, the box's 14 px padding in */
 #define LEN_ROOM 36                   /* what the title leaves the length: "59:59" at 13 px */
 #define COVER HEAD_COVER              /* the card's cover, COVER_X in, rounded COVER_R */

@@ -215,6 +215,7 @@ static inline int arc_out(int r, int y) {
 #define VOL_PANEL_TRACK 0x5a5a5a
 /* The centred 16px clock and battery clear the rounded glass; widths are checked with the stock font. */
 #define STATUS_GAP 4
+#define STATUS_CROWN_GAP 6 /* the crown's (tools/ipod.py crown) */
 #define BATT_PCT_W 42
 #define BATT_PCT_PX 16
 #define BATT_BODY_W 16

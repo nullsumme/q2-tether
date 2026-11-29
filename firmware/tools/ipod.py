@@ -69,6 +69,8 @@ class Geometry:
     bar_px: int = 0  # the status bar's title and clock px in the Classic face (status_metrics); 0: stock's bar, no title
     bar_title_w: int = 0  # the bar title's text width (status_metrics)
     bar_right: int = 0  # Classic's bar: the right group's margin, from the nub's last column to the screen's edge
+    crown_left: int = 0  # the crown (Tether's bar): the sync mark and the play state end at this x, Wi-Fi and the battery
+    crown_right: int = 0  # start at this one, the clock centred between; 0: stock's two groups at the sides
     batt_w: int = inc('BATT_BODY_W')  # the battery body under BATT_CLASSIC_LIGHT (navigation.c classic_light_battery), its nub outside
     batt_h: int = inc('BATT_BODY_H')
     text_x: int = 0  # list text's left edge, clear of the glass at the first row (0: stock's)
@@ -553,6 +555,9 @@ def status_bar(root, g=SET0):
             root[3].append(['hscroll_label', m[name], {'name': 'label_' + name, 'style': style, 'only_focus': 'true',
                                                        'ellipses': 'true', **face}, []])
         return
+    if g.crown_left:
+        crown(root, g, left, right, widgets)
+        return
     shown = [[n for n in v[3] if n[2]['name'] not in BATT_MODES] for v in (left, right)]
     extent = max(STATUS_MARGIN + sum(n[1][2] for n in v) + inc('STATUS_GAP') * (len(v) - 1) for v in shown)
     width = 375 - 2 * extent
@@ -569,6 +574,34 @@ def status_bar(root, g=SET0):
         'style:normal:text_align_h': 'left'}, []])
     # The payload writes the local time here (ringnav_paint_bg).
     root[3].append(['hscroll_label', [extent, 0, width, g.bar], {
+        'name': 'label_clock', 'style': 's_scrlabel_white20c', 'style:normal:font_size': '16', 'only_focus': 'true', 'ellipses': 'true'}, []])
+
+
+# The crown (Geometry.crown_left): the clock on the centre line, the rest grouped against it, clear of the glass's top
+# corners. The left group, the payload's sync mark (view_sync, navigation.c bar_crown_sync) and the play state, ends at
+# crown_left; Wi-Fi and the battery start at crown_right; CROWN_GAP apart. Nothing else: Bluetooth, EQ and the Q2 mark
+# stay off-screen as STATUS_HIDDEN do. The battery's widest (the runtime gate's BATT_ROOM) still ends STATUS_MARGIN in.
+CROWN_SYNC_W = 50  # the sync mark at its widest: its 13 px icon and "100%"
+
+
+def crown(root, g, left, right, widgets):
+    gap = inc('STATUS_CROWN_GAP')
+    left[1][:3] = [0, 0, g.crown_left]
+    right[1][:3] = [g.crown_right, 0, 375 - g.crown_right]
+    left[2]['children_layout'] = f'default(r=1,c=0,a=right,xm=0,s={gap})'
+    right[2]['children_layout'] = f'default(r=1,c=0,xm=0,s={gap})'
+    left[3] = [['view', [0, 0, 0, 0], {'name': 'view_sync', 'visible': 'false'}, []], widgets['img_state']]
+    right[3] = [widgets[n] for n in STATUS_RIGHT[1:]]
+    reach = widgets['img_wifi'][1][2] + gap + max(BATT_PCT_W, g.batt_w + inc('BATT_NUB_W') + inc('BATT_GAP') + BATT_PCT_W,
+                                                  inc('BATT_INSIDE_W') + inc('BATT_NUB_W'))
+    check(reach <= BATT_ROOM <= 375 - STATUS_MARGIN - g.crown_right, f'Status bar battery needs {reach}px of {BATT_ROOM}px')
+    check(g.crown_left - CROWN_SYNC_W - gap - widgets['img_state'][1][2] >= STATUS_MARGIN, 'Status bar crown too wide')
+    for name in (*STATUS_HIDDEN, 'img_bt', 'label_eq'):
+        box = widgets[name][1]
+        box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
+        root[3].append(widgets[name])
+    root[3].append(['label', [-200, 0, 28, g.bar], {'name': 'label_idle', 'text': 'Q2', 'visible': 'false'}, []])
+    root[3].append(['hscroll_label', [(375 - CLOCK_MIN) // 2, 0, CLOCK_MIN, g.bar], {
         'name': 'label_clock', 'style': 's_scrlabel_white20c', 'style:normal:font_size': '16', 'only_focus': 'true', 'ellipses': 'true'}, []])
 
 
