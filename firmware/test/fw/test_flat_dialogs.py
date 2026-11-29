@@ -99,6 +99,9 @@ def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
     assert (inks['Cancel'], inks['Delete']) == (rgba(held), rgba(0xffffff))  # the other cell white on the dark box
 
 
+SHEET_OPS = 320 - 16 - 18 - 4 - 56 - 30  # queue_menu.c's: the sheet from the foot of the ipod set's 30 px bar
+
+
 def modern_hold(fw, ui, st, recs, mcl, light=0):
     """Now Playing's hold menu under Modern: (the hold, its navbar's box, its list's box, the canvas after both paints)."""
     theme(fw, MODERN, LIGHT=str(light).encode())  # read before use_set marks the config read
@@ -132,9 +135,10 @@ def test_modern_s_hold_menu_is_a_round_card_its_rows_capped_by_the_glass(fw, ui,
 
 
 def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui, st, recs, mcl):
-    """Tether's dialog.hold.sheet: the sheet 8 px in from the glass's sides and foot, as wide as the screen less those:
-    a 56 px head, 4 px under it the options, 40 px rows, at most 222 px of them, then 6 px of the sheet; the page dimmed
-    first; each option's label after its icon's column."""
+    """Tether's dialog.hold.sheet: the sheet 10 px in from the panel's sides and 16 px from its foot, as wide as the
+    screen less those: a 56 px head, 4 px under it the options, 40 px rows, as many px of them as keep the sheet's top
+    at the bar's foot (SHEET_OPS), then 18 px of the sheet; the page dimmed first; each option's label after its icon's
+    column."""
     theme(fw, 4)
     hold_.use_set(st, hold_.MINIMAL)
     st('theme').value = 4
@@ -147,10 +151,10 @@ def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui,
     nav, lst = (ui.nodes[ui.lookup(hold.dialog, name, 1)].rect() for name in ('view_navbar', 'list_view'))
     items = ui.kids(hold.view())
     rows = [ui.nodes[item].rect() for item in items]
-    ops = min(40 * len(rows), 222)
-    assert all((x, w, h) == (0, 359, 40) for x, _, w, h in rows)
-    assert nav[0::2] == (8, 359) and nav[3] == 56 and lst == (8, nav[1] + 56 + 4, 359, ops)
-    assert lst[1] + lst[3] + 6 == 320 - 8  # the sheet's foot 8 px above the glass's
+    ops = min(40 * len(rows), SHEET_OPS)
+    assert all((x, w, h) == (0, 355, 40) for x, _, w, h in rows)
+    assert nav[0::2] == (10, 355) and nav[3] == 56 and lst == (10, nav[1] + 56 + 4, 355, ops)
+    assert lst[1] + lst[3] + 18 == 320 - 16  # the sheet's foot 16 px above the panel's
     assert ((0, 0, 375, 320), 0x99000000, 0) in canvas.boxes  # the scrim over the page
     assert {ui.nodes[ui.kids(item)[0]].rect()[0] for item in items} == {48}  # 6 + 12 + 18 + 12
 
@@ -194,10 +198,10 @@ def test_a_managed_songs_sheet_has_the_tether_group_its_label_a_row_no_wheel_sto
     items = ui.kids(hold.view())
     label, remove = items[-2], items[-1]
     n = len(rows) - 2
-    assert ui.nodes[label].rect() == (0, 40 * n, 359, 26) and ui.nodes[remove].rect() == (0, 40 * n + 26, 359, 40)
+    assert ui.nodes[label].rect() == (0, 40 * n, 355, 26) and ui.nodes[remove].rect() == (0, 40 * n + 26, 355, 40)
     assert not ui.handlers(label, hold_.EVT_CLICK) and ui.handlers(remove, hold_.EVT_CLICK)
     lst = ui.nodes[ui.lookup(hold.dialog, 'list_view', 1)].rect()
-    assert lst[3] == 222 and lst[1] + lst[3] + 6 == 320 - 8  # past 222 px the options scroll
+    assert lst[3] == SHEET_OPS and lst[1] == 30 + 56 + 4  # past SHEET_OPS px the options scroll, the sheet at the bar's foot
     text = ui.kids(remove)[0]
     assert ui.nodes[text].props['style:normal:text_color'] & 0xffffffff == 0xffff6b61
 
@@ -302,6 +306,22 @@ def test_modern_keeps_stocks_toast(fw, ui, st, recs, mcl):
     toast = Ui(fw).window('msginfo_dialog', kind='dialog')
     paint_bg(fw, toast, canvas)
     assert '_toast' not in toast.props and not canvas.boxes
+
+
+@pytest.mark.parametrize('text', ['Done', 'x' * 40])
+def test_tethers_toast_is_a_pill_at_the_top_inside_the_glass(fw, ui, st, recs, mcl, text):
+    """dialog.toast.y, .px and .w: the box 2 px down, at most 240 px wide and centred, so its corners clear the glass's
+    top ones; its line 14 px in from the widest box's sides, the window clear."""
+    canvas = Canvas(fw)
+    theme(fw, 4)
+    t = Ui(fw)
+    toast = t.window('msginfo_dialog', kind='dialog')
+    label = t.add('hscroll_label', toast, (0, 140, 375, 30))
+    t.set_text(label, text)
+    paint_bg(fw, toast, canvas)
+    ((x, y, w, h), _, _), = canvas.boxes
+    assert y == 2 and w == min(10 * len(text) + 44, 240) and abs(2 * x + w - 375) <= 1
+    assert label.box[:3] == ((375 - 212) // 2, 2 + 7, 212) and toast.props['style:normal:bg_color'] == 0
 
 
 def classic_modern_hold(fw, ui, st, recs, mcl, light=0):

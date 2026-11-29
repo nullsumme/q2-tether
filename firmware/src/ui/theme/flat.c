@@ -135,3 +135,76 @@ void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over) {
     round_fill(canvas, card, paper, 10);
     bar_rect(canvas, RGBA(line), card->x, card->y + head - 1, card->w, 1);
 }
+
+/* A box whose corners each take their own radius (corners_fill, corners_ring), [0] its top left,
+ * then clockwise: Tether's cards that follow the glass. Any radius up to the glass's, so the
+ * coverage is worked out (arc_cover) rather than read from round_fill's table. */
+static unsigned root_of(unsigned v) {
+    unsigned r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    for (; b; b >>= 2)
+        if (v >= r + b)
+            v -= r + b, r = (r >> 1) + b;
+        else
+            r >>= 1;
+    return r;
+}
+/* A radius-R corner's texel n in from its side on row j (0 the outermost): its share of 255 inside
+ * the arc, by its middle's distance d from the arc's centre: R + 1/2 - d, clamped. */
+static unsigned arc_cover(int R, int n, int j) {
+    unsigned dx = (unsigned)(2 * (R - n) - 1), dy = (unsigned)(2 * (R - j) - 1);
+    int c = (2 * R + 1) * 128 - (int)root_of((dx * dx + dy * dy) << 14); /* 256ths */
+    return c <= 0 ? 0 : c > 255 ? 255 : (unsigned)c;
+}
+/* Row i of r: the corner's radius at its left (side 0) or right end, and that corner's row in *j;
+ * 0 between the corners */
+static int corner_at(const rect_t *r, const unsigned char R[4], int i, int side, int *j) {
+    int top = i < r->h / 2, k = top ? side : 3 - side;
+    *j = top ? i : r->h - 1 - i;
+    return *j < R[k] ? R[k] : 0;
+}
+/* One end's corner texels of row i (in: R less one's, a pixel in, taken off: a ring's), in c at
+ * their coverage; how many texels in from the side the row's fill starts */
+static int corner_end(canvas_t *canvas, const rect_t *r, int R, int j, int i, int side, unsigned c,
+                      int ring) {
+    int n = 0;
+    for (; n < R; ++n) {
+        unsigned a = arc_cover(R, n, j), in = ring && n && j ? arc_cover(R - 1, n - 1, j - 1) : 0;
+        if (a >= 255 && !ring) break;
+        if (a > in)
+            scrub_row(canvas, (a - in) * (c >> 24) / 255 << 24 | (c & 0xffffff),
+                      side ? r->x + r->w - 1 - n : r->x + n, r->y + i, 1);
+    }
+    return n;
+}
+/* r in a final 0xRRGGBB, its corners rounded R and antialiased */
+void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]) {
+    unsigned c = 0xff000000u | rgb;
+    for (int i = 0; i < r->h; ++i) {
+        int j, k, Rl = corner_at(r, R, i, 0, &j), Rr = corner_at(r, R, i, 1, &k);
+        int l = Rl ? corner_end(canvas, r, Rl, j, i, 0, c, 0) : 0,
+            e = Rr ? corner_end(canvas, r, Rr, k, i, 1, c, 0) : 0;
+        if (r->w > l + e) scrub_row(canvas, c, r->x + l, r->y + i, r->w - l - e);
+    }
+}
+/* A ring a pixel wide just inside r, in a final 0xAARRGGBB: what R's corners cover and R less
+ * one's, a pixel in, don't */
+void corners_ring(canvas_t *canvas, const rect_t *r, unsigned c, const unsigned char R[4]) {
+    for (int i = 0; i < r->h; ++i) {
+        int j, k, Rl = corner_at(r, R, i, 0, &j), Rr = corner_at(r, R, i, 1, &k);
+        if (!i || i == r->h - 1) {
+            int l = Rl ? corner_end(canvas, r, Rl, j, i, 0, c, 0) : 0,
+                e = Rr ? corner_end(canvas, r, Rr, k, i, 1, c, 0) : 0;
+            if (r->w > l + e) scrub_row(canvas, c, r->x + l, r->y + i, r->w - l - e);
+            continue;
+        }
+        if (Rl)
+            corner_end(canvas, r, Rl, j, i, 0, c, 1);
+        else
+            scrub_row(canvas, c, r->x, r->y + i, 1);
+        if (Rr)
+            corner_end(canvas, r, Rr, k, i, 1, c, 1);
+        else
+            scrub_row(canvas, c, r->x + r->w - 1, r->y + i, 1);
+    }
+}

@@ -12,8 +12,10 @@
  * volume dialog does a wheel tick (volume_to). */
 #include "ui/core/navigation.h"
 
-#define QT_Y 8 /* the tiles, under the bar: QT_W x QT_H at 12 and 192, rounded QT_R */
-#define QT_W 171
+#define QT_Y                                                                                       \
+    10 /* the tiles, under the bar: QT_W x QT_H at QT_X and 375 - QT_X - QT_W, rounded QT_R */
+#define QT_X 14
+#define QT_W 166
 #define QT_H 64
 #define QT_R 16
 #define QT_DOT 38 /* the tile's icon circle, 12 in */
@@ -22,10 +24,10 @@
 #define QB_COL 84
 #define QB_PITCH 88
 #define QB_LABEL 6 /* the label under its circle, 12 px t2 */
-#define QSL_X 12   /* the sliders, QSL_W x QSL_H, rounded QSL_R, at QSL_Y and QSL_Y + QSL_PITCH */
+#define QSL_X 14   /* the sliders, QSL_W x QSL_H, rounded QSL_R, at QSL_Y and QSL_Y + QSL_PITCH */
 #define QSL_Y 172
 #define QSL_PITCH 48
-#define QSL_W 351
+#define QSL_W 347
 #define QSL_H 40
 #define QSL_R 12
 #define QS_HANDLE_Y 280 /* the grab handle, 36 x 4 */
@@ -68,7 +70,9 @@ static struct {
 int quick_tiles(void) { return flat_pages() && theme()->qs_tiles; }
 
 static int top_y(void) { return BAR_ROWS; }
-static rect_t tile_rect(int i) { return (rect_t){ i ? 192 : 12, top_y() + QT_Y, QT_W, QT_H }; }
+static rect_t tile_rect(int i) {
+    return (rect_t){ i ? 375 - QT_X - QT_W : QT_X, top_y() + QT_Y, QT_W, QT_H };
+}
 static int button_x(int i) { return 56 + (i - Q_BT) * QB_PITCH; } /* its centre */
 static rect_t slider_rect(int i) {
     return (rect_t){ QSL_X, top_y() + QSL_Y + (i - Q_BRIGHT) * QSL_PITCH, QSL_W, QSL_H };

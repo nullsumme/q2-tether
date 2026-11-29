@@ -7,7 +7,8 @@
  * own, as the bar's would be (bar_title_of). And the flat `>`: stock's list_into a 7 x 12 line. */
 #include "ui/core/navigation.h"
 
-#define HEAD_SIDE 14      /* the back mark's and the position's px from the screen's sides */
+#define HEAD_SIDE                                                                                  \
+    22 /* the back mark's and the position's px from the screen's sides, clear of the glass */
 #define HEAD_TITLE_PAD 56 /* the title's box: the width less this each side */
 #define HEAD_TITLE_PX 16
 #define HEAD_POS_PX 12

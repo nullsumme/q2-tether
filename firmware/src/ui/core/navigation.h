@@ -503,6 +503,8 @@ const char *flat_face(void);
 enum { BAR_PLAIN, BAR_SUNS, BAR_SPEAKERS }; /* flat_bar's marks */
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
+void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
+void corners_ring(canvas_t *canvas, const rect_t *r, unsigned c, const unsigned char R[4]);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -550,7 +552,7 @@ widget_t *np_next_label(void); /* np_bar.c: the Up next line np_next_attach made
  * card (ringnav_paint_bg), the card's label (np_next_attach), the heart and play mode (np_marks:
  * 1 when drawn) and the volume's row (vol_paint) */
 int np_column(void);
-#define NP_COLUMN_R 8 /* its cover's corners (navigation.c paint_cover) */
+#define NP_COLUMN_R 10 /* its cover's corners (navigation.c paint_cover) */
 void np_column_paint(widget_t *w, canvas_t *canvas);
 void np_column_poll(void); /* np_sync, before a paint: has the player paused or resumed */
 widget_t *np_card(widget_t *win);

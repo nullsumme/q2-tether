@@ -24,12 +24,12 @@
 #define CAPS_TRACK 1
 #define MARK 22 /* the marks (tools/art.py NP_LINE), MARK_GAP apart */
 #define MARK_GAP 14
-#define CARD_X 14 /* the Up next card on the window, CARD_R round, its text CARD_PX in */
-#define CARD_Y 246
+#define CARD_X 22 /* the Up next card on the window, a pill CARD_R round, its text CARD_PAD in */
+#define CARD_Y 238
 #define CARD_W (375 - 2 * CARD_X)
 #define CARD_H 36
-#define CARD_R 10
-#define CARD_PAD 12
+#define CARD_R 18
+#define CARD_PAD 16
 #define CARD_PX 13
 #define CARD_GAP 8
 #define CARD_CHEVRON 7 /* list_into's flat `>` (list_head.c flat_chevron), centred in its image */

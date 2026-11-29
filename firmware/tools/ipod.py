@@ -634,18 +634,19 @@ def lyrics_page(named, lift):
 
 
 # Tether's Now Playing (Geometry.np_flat): the cover NP_FLAT_ART square at NP_FLAT_X, NP_FLAT_Y of the window (paint_cover
-# rounds it); beside it, from NP_FLAT_TEXT_X to NP_FLAT_X from the right edge, a column the payload paints over its unseen
+# rounds it); beside it, from NP_FLAT_TEXT_X to NP_FLAT_END from the right edge, a column the payload paints over its unseen
 # labels (src/ui/nowplaying/np_column.c): "3 of 12" and a format chip in the count's NP_FLAT_COUNT_H line from NP_FLAT_TOP,
 # the title in two NP_FLAT_TITLE_H lines NP_FLAT_GAP under it, the artist and the album under the title as it wraps; the
 # heart and the play mode's shuffle and repeat, NP_FLAT_ICON square and NP_FLAT_ICON_GAP apart from NP_FLAT_ICONS_Y, in
-# NP_FLAT_MARK boxes (the play mode's one box takes both); under both the full-width NP_FLAT_BAR, its times NP_FLAT_TIMES_PX
+# NP_FLAT_MARK boxes (the play mode's one box takes both); under both the full-width NP_FLAT_BAR (NP_FLAT_BAR_X in), its times NP_FLAT_TIMES_PX
 # from NP_FLAT_TIMES_Y; the payload's Up next card under them. No page dots and no More (Hold Play has the options); the
 # lyrics and info pages swipe in over the cover and the column.
-NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART = 14, 8, 184
-NP_FLAT_TEXT_X = NP_FLAT_X + NP_FLAT_ART + 14
-NP_FLAT_TOP, NP_FLAT_COUNT_H, NP_FLAT_GAP, NP_FLAT_TITLE_H = 12, 17, 12, 22
-NP_FLAT_ICONS_Y, NP_FLAT_ICON, NP_FLAT_ICON_GAP, NP_FLAT_MARK = 160, 22, 14, 32
-NP_FLAT_BAR = [NP_FLAT_X, 208, 375 - 2 * NP_FLAT_X, 4]
+NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART = 16, 10, 184  # its top corners and the column's clear of the glass's
+NP_FLAT_TEXT_X, NP_FLAT_END = NP_FLAT_X + NP_FLAT_ART + 14, 18
+NP_FLAT_TOP, NP_FLAT_COUNT_H, NP_FLAT_GAP, NP_FLAT_TITLE_H = 14, 17, 12, 22
+NP_FLAT_ICONS_Y, NP_FLAT_ICON, NP_FLAT_ICON_GAP, NP_FLAT_MARK = 162, 22, 14, 32
+NP_FLAT_BAR_X = 14
+NP_FLAT_BAR = [NP_FLAT_BAR_X, 208, 375 - 2 * NP_FLAT_BAR_X, 4]
 NP_FLAT_TIMES_Y, NP_FLAT_TIMES_PX, NP_FLAT_TIME_W = 218, 12, 100
 NP_FLAT_TRACK, NP_FLAT_TIMES = '#FFFFFF33', '#FFFFFF9E'  # white at 20% and 62% over the cover's ground
 NP_FLAT_SLIDE_H = NP_FLAT_Y + NP_FLAT_ART + 8
@@ -657,7 +658,7 @@ def playing_flat(root, named):
     buttons[1] = [0, 0, 375, 0]
     for name in ('img_return', 'img_more'):  # the hardware Return and Hold Play
         named[name][1] = [-200, 0, NP_ICON, NP_TOP]
-    w = 375 - NP_FLAT_X - NP_FLAT_TEXT_X
+    w = 375 - NP_FLAT_END - NP_FLAT_TEXT_X
     top = NP_FLAT_TOP + NP_FLAT_COUNT_H + NP_FLAT_GAP
     pos = ['label', [NP_FLAT_TEXT_X, NP_FLAT_TOP, w, NP_FLAT_COUNT_H], {'name': 'label_ipod_pos', 'opacity': '0'}, []]
     # the labels hold the text and say where it changed; the payload paints it, so none scrolls

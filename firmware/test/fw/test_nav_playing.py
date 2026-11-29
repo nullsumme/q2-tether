@@ -3188,7 +3188,7 @@ def test_an_up_next_theme_shows_what_plays_next(fw, ui, mcl, st, t, made):
         struct.pack_into('<Q', rec, O['REC_NAME'], low)
         now.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][3] = C.addressof(rec)
         assert now.open() == 41
-        lines = [k for k in ui.kids[now.win] if ui.box(k) == (14, 246, 347, 36)]
+        lines = [k for k in ui.kids[now.win] if ui.box(k) == (22, 238, 331, 36)]
         assert [(ui.text(k), opacity.get(k)) for k in lines] == [('04.flac', 0)] * made  # the third plays: the fourth
     finally:
         libc.munmap(low, 0x1000)
@@ -3253,7 +3253,7 @@ class Column:
         ui.set_text(now.title, title)
         assert now.open() == 41
         fw.var('np_paper', C.c_uint).value = 0
-        self.next = ui.widget(now.win, '', 14, 246, 347, 36, text='Lazy Bird')
+        self.next = ui.widget(now.win, '', 22, 238, 331, 36, text='Lazy Bird')
         fw.var('np_bar__np_next', C.c_void_p).value = self.next
         self.chip = fw.var('np_bar__chip', C.c_char * 32)
 
@@ -3354,13 +3354,13 @@ def test_tethers_column_paints_itself_whole_once_its_texts_change(fw, ui, mcl, s
 def test_tethers_up_next_card_names_the_next_track_beside_its_chevron(fw, ui, mcl, st):
     col = Column(fw, ui, mcl, st)
     canvas = col.paint(col.now.win)
-    assert col_texts(canvas) == [('Up next', (26, 246, 67, 36), (None, 13), rgba(COL_ALBUM)),
-                                 ('Lazy Bird', (101, 246, 86, 36), (None, 13), rgba(COL_T1))]
-    assert canvas.images == [(b'list_into', (321, 239, 12, 12))]
-    assert extent_of(canvas.rects, COL_CARD) == (14, 246, 347, 36) and canvas.fill == 0xff123456
+    assert col_texts(canvas) == [('Up next', (38, 238, 67, 36), (None, 13), rgba(COL_ALBUM)),
+                                 ('Lazy Bird', (113, 238, 86, 36), (None, 13), rgba(COL_T1))]
+    assert canvas.images == [(b'list_into', (309, 231, 12, 12))]
+    assert extent_of(canvas.rects, COL_CARD) == (22, 238, 331, 36) and canvas.fill == 0xff123456
     ui.set_text(col.next, 'Lazy Bird (Alternate Take, Remastered 2003)')
     (_, (title, box, *_)) = col_texts(col.paint(col.now.win))
-    assert title.endswith('…') and box[0] + box[2] <= 14 + 347 - 12 - 7 - 8 + 1
+    assert title.endswith('…') and box[0] + box[2] <= 22 + 331 - 16 - 7 - 8 + 1
 
 
 def test_tethers_card_is_gone_at_the_queue_s_end(fw, ui, mcl, st):

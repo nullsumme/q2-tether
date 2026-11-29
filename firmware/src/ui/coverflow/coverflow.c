@@ -4325,6 +4325,7 @@ extern const char *ipod_home_shortcut(void);
 extern int shortcut(void), home_podcast_shows(void),
     era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 extern void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
+extern void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
 /* Split's menu width; the art fills the rest. */
 
 /* player_parsecover_thd writes the playing track's cover and then sets g_playcover_type, as Now
@@ -4886,21 +4887,26 @@ static void pane_service(canvas_t *canvas, int x, int y) {
         draw_centred(canvas, s, n, box, (unsigned)px, RGBA(ipod_light() ? 0u : 0xffffffu));
 }
 
-/* A card theme's pane (theme pane_card, Tether's Home): a card inset in the panel, CARD_R corners,
- * in the half's pane colour, showing what the selected row holds. Now Playing: the cover across
- * its top on the cover's colour, the title, artist and progress under it; the Library: the four
- * newest albums' Cover Flow covers two by two and the counts; the other rows an icon on a tile,
- * the row's name and a line under it. Final colours. */
+/* A card theme's pane (theme pane_card, Tether's Home): a card inset in the panel, card_radii
+ * corners, in the half's pane colour, showing what the selected row holds. Now Playing: the cover
+ * across its top on the cover's colour, the title, artist and progress under it; the Library: the
+ * four newest albums' Cover Flow covers two by two and the counts; the other rows an icon on a
+ * tile, the row's name and a line under it. Final colours. */
 #define CARD_TOP 6 /* the card's top in the panel */
 #define CARD_END 8 /* its right and bottom margins */
-#define CARD_R 14  /* its corners */
+#define CARD_R 14  /* its left corners; the right ones follow the glass's (card_radii) */
+#define CARD_R_TOP 32
+#define CARD_R_FOOT 72 /* the glass's 80 less the card's 8 from the panel's corner */
 #define CARD_W (HOME_PW - CARD_END)
 #define CARD_TILE ((CARD_W - 1) / 2) /* a Library cover: two across, a pixel apart */
-#define CARD_PAD 12                  /* the text's left, right and bottom margins */
+#define CARD_PAD 12                  /* the text's left and bottom margins */
+#define CARD_PAD_END 34              /* its right one, clear of the round foot */
 #define CARD_BOX 60                  /* another row's tile, from CARD_BOX_Y, CARD_BOX_R corners */
 #define CARD_BOX_R 17
 #define CARD_BOX_Y 70
 #define CARD_ICON 30 /* its icon (tools/art.py CARD_ICONS) */
+/* the card's corners, top left clockwise: the right ones concentric with the glass */
+static const unsigned char card_radii[4] = { CARD_R, CARD_R_TOP, CARD_R_FOOT, CARD_R };
 /* [0] dark, [1] light: the text, the second lines, the tile, a missing cover */
 static const unsigned card_t1[2] = { 0xf5f5f7, 0x1c1c1e }, card_t2[2] = { 0xa1a1a6, 0x6e6e73 },
                       card_s3[2] = { 0x36363b, 0xdcdce1 }, card_none[2] = { 0x1d1d20, 0xe3e3e8 };
@@ -4932,20 +4938,26 @@ static void card_fill(unsigned *d, int pitch, int side, int n, unsigned rgb) {
         for (int x = 0; x < side; ++x) d[y * pitch + x] = RGBA(rgb);
 }
 
-/* The picture's top corners rounded as the card's, onto the panel's ground: each corner texel
- * toward ground by the share of it outside the arc, sampled 4 x 4. */
-static void card_corners(unsigned *d, int pitch, unsigned ground) {
-    for (int y = 0; y < CARD_R; ++y)
-        for (int x = 0; x < CARD_R; ++x) {
-            unsigned in = 0;
-            for (int j = 0; j < 4; ++j)
-                for (int i = 0; i < 4; ++i) {
-                    float dx = CARD_R - x - (i + .5f) / 4, dy = CARD_R - y - (j + .5f) / 4;
-                    in += dx * dx + dy * dy <= CARD_R * CARD_R;
-                }
-            unsigned *l = d + y * pitch + x, *r = d + y * pitch + CARD_W - 1 - x;
-            *l = lerp(RGBA(ground), *l, in * 16), *r = lerp(RGBA(ground), *r, in * 16);
+/* A corner texel i, j in from a square's corner rounded R: its share inside the arc, of 16 (sampled
+ * 4 x 4) */
+static unsigned corner_in(int R, int i, int j) {
+    unsigned in = 0;
+    for (int b = 0; b < 4; ++b)
+        for (int a = 0; a < 4; ++a) {
+            float dx = R - i - (a + .5f) / 4, dy = R - j - (b + .5f) / 4;
+            in += dx * dx + dy * dy <= R * R;
         }
+    return in;
+}
+/* The picture's top corners rounded as the card's, onto the panel's ground: each corner texel
+ * toward ground by the share of it outside the arc. */
+static void card_corners(unsigned *d, int pitch, unsigned ground) {
+    for (int k = 0; k < 2; ++k)
+        for (int y = 0; y < card_radii[k]; ++y)
+            for (int x = 0; x < card_radii[k]; ++x) {
+                unsigned *t = d + y * pitch + (k ? CARD_W - 1 - x : x);
+                *t = lerp(RGBA(ground), *t, corner_in(card_radii[k], x, y) * 16);
+            }
 }
 
 /* frame (made CARD_W square once) drawn again when key changes: 1 while it holds a picture */
@@ -5010,7 +5022,7 @@ static void card_lines(canvas_t *canvas, const rect_t *card, const char *const *
     int h = 18, y;
     for (int i = 1; i < n; ++i) h += lines[i] && *lines[i] ? 19 : 0;
     y = card->y + card->h - CARD_PAD - bar - h;
-    int box[4] = { card->x + CARD_PAD, y, card->w - 2 * CARD_PAD, 18 };
+    int box[4] = { card->x + CARD_PAD, y, card->w - CARD_PAD - CARD_PAD_END, 18 };
     card_text(canvas, "bold", lines[0], box, 15, card_t1[light], 0);
     for (int i = 1; i < n; ++i)
         if (lines[i] && *lines[i]) {
@@ -5037,17 +5049,6 @@ static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int li
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
-/* A corner texel i, j in from a square's corner rounded R: its share inside the arc, of 16 (sampled
- * 4 x 4) */
-static unsigned corner_in(int R, int i, int j) {
-    unsigned in = 0;
-    for (int b = 0; b < 4; ++b)
-        for (int a = 0; a < 4; ++a) {
-            float dx = R - i - (a + .5f) / 4, dy = R - j - (b + .5f) / 4;
-            in += dx * dx + dy * dy <= R * R;
-        }
-    return in;
-}
 /* That texel in each corner of d, side texels square, pitch a row */
 static void corner_texels(unsigned *c[4], unsigned *d, int pitch, int side, int i, int j) {
     c[0] = d + j * pitch + i, c[1] = d + j * pitch + side - 1 - i;
@@ -5121,11 +5122,13 @@ void cover_icon(canvas_t *canvas, const char *icon, int cx, int cy, int px) {
     canvas_draw_image(canvas, bitmap, src, dst);
 }
 
-/* Now Playing's progress, px of CARD_W - 2 x CARD_PAD */
+/* Now Playing's progress, px of CARD_W - CARD_PAD - CARD_PAD_END */
 static int card_bar(void) {
     int sec = 0, total = 0;
     mclGetPlayTime(&sec, &total);
-    return total > 0 && sec > 0 ? (sec < total ? sec : total) * (CARD_W - 2 * CARD_PAD) / total : 0;
+    return total > 0 && sec > 0
+               ? (sec < total ? sec : total) * (CARD_W - CARD_PAD - CARD_PAD_END) / total
+               : 0;
 }
 
 static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
@@ -5133,7 +5136,7 @@ static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int 
     void *r = queue_now(&at, &n);
     const char *title = now_tag(r, REC_TITLE), *artist = now_tag(r, REC_ARTIST);
     card_now_frame(ground, light);
-    if (home.now_ground) round_fill(canvas, card, home.now_ground & 0xffffff, CARD_R);
+    if (home.now_ground) corners_fill(canvas, card, home.now_ground & 0xffffff, card_radii);
     int src[4] = { 0, 0, CARD_W, CARD_W }, dst[4] = { card->x, card->y, CARD_W, CARD_W };
     if (home.card_now && home.now_key == (home.key ^ (unsigned)light))
         canvas_draw_image(canvas, home.card_now, src, dst);
@@ -5142,7 +5145,8 @@ static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int 
     const char *lines[2] = { title && tk_strcmp(title, "(null)") ? title : "",
                              artist && tk_strcmp(artist, "(null)") ? artist : "" };
     card_lines(canvas, card, lines, 2, 13, light);
-    int y = card->y + card->h - CARD_PAD - 3, w = card->w - 2 * CARD_PAD, x = card->x + CARD_PAD;
+    int y = card->y + card->h - CARD_PAD - 3, w = card->w - CARD_PAD - CARD_PAD_END,
+        x = card->x + CARD_PAD;
     home.bar = card_bar();
     stock_canvas_set_fill_color(canvas, (RGBA(card_t1[light]) & 0xffffffu) | 0x33000000u);
     canvas_fill_rect(canvas, x, y, w, 3);
@@ -5229,7 +5233,7 @@ static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
     rect_t card = { x, y + CARD_TOP, w - CARD_END, h - CARD_TOP - CARD_END };
     stock_canvas_set_fill_color(canvas, RGBA(ground));
     canvas_fill_rect(canvas, x, y, w, h);
-    round_fill(canvas, &card, theme()->home_pane[light].rgb[0], CARD_R);
+    corners_fill(canvas, &card, theme()->home_pane[light].rgb[0], card_radii);
     if (home.kind == PANE_NOW)
         card_now(canvas, &card, ground, light);
     else if (home.kind == PANE_LIBRARY)

@@ -3286,7 +3286,7 @@ def test_a_list_page_s_header_names_it_and_says_where_the_selection_is(fw, st, w
     assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(win, (0, 0, 375, HEAD))]  # after the paint
     canvas = head(fw, win)
     assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('Blue Train', (56, 0, 263, HEAD), rgba(0xf5f5f7)),
-                                                          ('3/12', (375 - 14 - 41, 0, 41, HEAD), rgba(0x6e6e73))]
+                                                          ('3/12', (375 - 22 - 41, 0, 41, HEAD), rgba(0x6e6e73))]
     assert [f for _, _, _, f in canvas.texts] == [('bold', 16), (None, 12)]
     assert canvas.art('flat_head_back') or 'flat_head_back' in canvas.loaded.values()
     fw.fn('list_head_moved', None, C.c_void_p)(view)

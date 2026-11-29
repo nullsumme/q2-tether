@@ -179,6 +179,7 @@ SCHEMA = {k.path: k for k in (
     key('list.album.head', 'album_head', 'bool'),  # an album's songs: a cover card heading them, numbered rows with lengths (album_page.c)
     key('playing.column.flat', 'np_column', 'bool'),  # Now Playing's details a painted column beside the cover, Up next a card (np_column.c)
     key('list.podcasts.pages', 'pod_pages', 'bool'),  # Podcasts as its own shows and episodes pages, not Folder's browser (podcasts.c)
+    key('dialog.toast.w', 'toast_w', 'int', 331),  # the toast's widest box, its lines 14 px in from its sides; 0: 331, the lines as wide
     key('card.theme.colors', 'card_colors', 'bool'),  # takes a card theme's look (src/ui/theme/card_theme.c, card_rules.c)
     key('list.row.font', 'font[ROLE_TITLE]', 'enum'),
     key('list.row.meta_font', 'font[ROLE_META]', 'enum'),
@@ -952,6 +953,8 @@ def validate(t, name):
         err('pages.own: art_final is for classic-light\'s own images and the flat look\'s only')
     if (t['qs_ground'] or t['date_gap']) and not flat:
         err('pages.quick.light_ground and pages.date.gap are the flat look\'s')
+    if 0 < t['toast_w'] <= 2 * 14:  # navigation.c toast_paint: its lines 14 px in from each side
+        err(f"dialog.toast.w: {t['toast_w']} leaves its lines no room")
     for end in ('top', 'bottom') if t['sb_w'] else ():  # the thumb's round end gives its corner pixel to the glass
         y = t['sb_' + end]
         if corner_inset(y) > t['sb_right'] + 1:

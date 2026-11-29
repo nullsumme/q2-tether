@@ -248,6 +248,7 @@ typedef struct {
     unsigned char album_head; /* an album's songs under a card, rows numbered (album_page.c) */
     unsigned char np_column;  /* Now Playing's details painted beside the cover (np_column.c) */
     unsigned char pod_pages;  /* Podcasts' own shows and episodes pages (podcasts.c) */
+    short toast_w; /* the toast's widest box, its lines 14 px in; 0: 331, the lines as wide */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &themes[st.theme]; */
 /* Classic's own pages: Quick Settings, sliders, rating, dialogs' pages, T9 and Search, Set Time,

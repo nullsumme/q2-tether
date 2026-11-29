@@ -443,24 +443,24 @@ def test_playing_page_flat():
     ipod.playing_page(root, g)
     ipod.encode(root)
     n = named(root)
-    X, w = ipod.NP_FLAT_TEXT_X, 375 - ipod.NP_FLAT_X - ipod.NP_FLAT_TEXT_X
-    assert X == 212 and w == 149 and n['view_buttons'][1] == [0, 0, 375, 0]
+    X, w = ipod.NP_FLAT_TEXT_X, 375 - ipod.NP_FLAT_END - ipod.NP_FLAT_TEXT_X
+    assert X == 214 and w == 143 and n['view_buttons'][1] == [0, 0, 375, 0]
     assert n['img_return'][1][0] == n['img_more'][1][0] == -200
     assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_more']
     album = n['view_album'][3]
     assert [c[2]['name'] for c in album] == ['img_cover', 'img_playstate', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album',
                                             'label_ipod_pos', 'img_fav', 'img_playmode']
-    assert n['img_cover'][1] == [14, 8, 184, 184] and n['img_playstate'][1] == [46, 40, 120, 120] and n['image_wait'][1] == [79, 73, 54, 54]
+    assert n['img_cover'][1] == [16, 10, 184, 184] and n['img_playstate'][1] == [48, 42, 120, 120] and n['image_wait'][1] == [81, 75, 54, 54]
     assert [n[k][1] for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album')] == [
-        [X, 12, w, 17], [X, 41, w, 44], [X, 91, w, 18], [X, 114, w, 14]]
+        [X, 14, w, 17], [X, 43, w, 44], [X, 93, w, 18], [X, 116, w, 14]]
     for k in ('label_ipod_pos', 'scrlabel_title', 'scrlabel_artist', 'label_ipod_album'):
         assert n[k][2]['opacity'] == '0', k
     assert all(n[k][2]['only_focus'] == 'true' for k in ('scrlabel_title', 'scrlabel_artist', 'label_ipod_album'))
     assert n['label_ipod_album'][2]['text'] == ''
-    assert n['img_fav'][1] == [207, 155, 32, 32] and n['img_playmode'][1] == [243, 155, 68, 32]
+    assert n['img_fav'][1] == [209, 157, 32, 32] and n['img_playmode'][1] == [245, 157, 68, 32]
     assert n['img_fav'][2] == {'name': 'img_fav', 'image': 'fav', 'keep': 'yes', 'draw_type': 'center'}
-    assert n['slide_view_view'][1] == n['slide_view'][1] == [0, 0, 375, 200]
-    assert n['slide_indicator1'][2]['visible'] == 'false' and n['slide_indicator1'][1][1] == 190
+    assert n['slide_view_view'][1] == n['slide_view'][1] == [0, 0, 375, 202]
+    assert n['slide_indicator1'][2]['visible'] == 'false' and n['slide_indicator1'][1][1] == 192
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=375,h=178)' and n['label_lyricmsg'][1][0] == 3 + 75
     assert [c[1][0] for c in n['view_info'][3]] == [80, 85]
     slider = n['slider_play']

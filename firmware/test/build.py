@@ -1114,8 +1114,9 @@ def validate_assets(directory):
                     assert n[1] == [0, g.set_top, 375, h] and 'item_height' not in n[2], (g.name, rel)
                 else:                   # any other list with that row height is not one (settings_list)
                     assert n[2].get('item_height') == str(g.set_row), (g.name, rel)
-        if g.text_x:  # text from text_x clears the glass at the first row and at list_end's last; the lists take the window
-            assert g.text_x >= corner_x(g.bar + 6, g.pitch - 12) and g.list_end % g.pitch == 0, g.name
+        if g.text_x:  # text from text_x clears the glass at the first row (under the header) and at list_end's last; the
+            # lists take the window; without a header list_end is whole rows
+            assert g.text_x >= corner_x(g.bar + g.head + 6, g.pitch - 12) and (g.head or g.list_end % g.pitch == 0), g.name
             assert corner_x(g.bar + g.list_end - g.pitch + 6, g.pitch - 12) <= g.text_x < corner_x(g.bar + g.list_end + 6, g.pitch - 12), g.name
             ends = {}
             for rel in UI_ASSETS:  # every list box the transform resizes ends at the window's end

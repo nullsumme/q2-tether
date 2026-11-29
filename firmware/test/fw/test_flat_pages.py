@@ -166,18 +166,18 @@ def test_modern_s_page_lays_its_buttons_on_the_flat_grid(fw, st):
 
 
 def test_tether_s_quick_settings_lays_out_tiles_round_buttons_and_sliders(fw, st):
-    """pages.quick.tiles (quick_tiles.c), under the bar: Wi-Fi a 171 x 64 tile 8 px down; Bluetooth, High Gain and
-    Touch Lock 84 px columns centred 88 apart from 56, 84 px down (Stay Online the third); stock's other four buttons
-    out of sight; the brightness slider 351 x 40 at 12, 172 px down."""
+    """pages.quick.tiles (quick_tiles.c), under the bar: Wi-Fi a 166 x 64 tile 10 px down, 14 px in; Bluetooth, High
+    Gain and Touch Lock 84 px columns centred 88 apart from 56, 84 px down (Stay Online the third); stock's other four
+    buttons out of sight; the brightness slider 347 x 40 at 14, 172 px down."""
     quick = QuickInit(fw, st, 4)
     wifi = quick.icons['img_wifiswitch'].box
-    top = wifi[1] - 8
-    assert wifi == (12, top + 8, 171, 64)
+    top = wifi[1] - 10
+    assert wifi == (14, top + 10, 166, 64)
     cols = [quick.icons[n].box for n in ('img_btswitch', 'img_gain', 'img_lock')]
     assert [b[0] + b[2] // 2 for b in cols] == [56, 144, 320] and {b[1:] for b in cols} == {(top + 84, 84, 74)}
     assert all(quick.icons[n].box[1] >= 320 for n in ('img_usbmode', 'img_po', 'img_playset', 'img_sysset'))
     view = quick.slider.parent
-    assert view.box[1] == top + 172 and quick.slider.box == (12, 0, 351, 40)
+    assert view.box[1] == top + 172 and quick.slider.box == (14, 0, 347, 40)
 
 
 def test_modern_s_brightness_clears_stock_s_bar_for_its_own(fw, world):
@@ -751,19 +751,19 @@ def test_tether_s_quick_settings_paints_each_control_by_what_stock_shows(fw, wor
     top = tiles_top(fw)
     assert canvas.fills[0] == (0, 0, 375, 320, rgba(0))
     by = top + 84 + (52 - 20) // 2  # the buttons' icons, centred in their 52 px circles
-    assert canvas.arts == [('flat_qs_wifi_a', (33, top + 30, 20, 10)), ('flat_qs_sync', (213, top + 30, 20, 10)),
+    assert canvas.arts == [('flat_qs_wifi_a', (35, top + 32, 20, 10)), ('flat_qs_sync', (216, top + 32, 20, 10)),
                            ('flat_qs_bt', (46, by, 20, 10)), ('flat_qs_gain_q', (134, by, 20, 10)),
                            ('flat_qs_globe_k', (222, by, 20, 10)), ('flat_qs_lock', (310, by, 20, 10)),
-                           ('flat_qs_vol_k', (24, top + 230, 20, 10))]
+                           ('flat_qs_vol_k', (26, top + 230, 20, 10))]
     texts = {t: (r, c, f) for t, r, c, f in canvas.texts}
-    assert texts['Wi-Fi'] == ((72, top + 22, 51, 19), rgba(QS_T1), ('bold', 15))
-    assert texts['On'] == ((72, top + 43, 21, 15), rgba(QS_T2), (None, 12))
-    assert texts['Sync'][0][:2] == (252, top + 22) and texts['Off'][0][:2] == (252, top + 43)
+    assert texts['Wi-Fi'] == ((74, top + 24, 51, 19), rgba(QS_T1), ('bold', 15))
+    assert texts['On'] == ((74, top + 45, 21, 15), rgba(QS_T2), (None, 12))
+    assert texts['Sync'][0][:2] == (255, top + 24) and texts['Off'][0][:2] == (255, top + 45)
     labels = [(t, r, c) for t, r, c, f in canvas.texts if r[1] == top + 84 + 52 + 6]
     assert [t[:4] for t, _, _ in labels] == ['Blue', 'High', 'Stay', 'Touc']
     assert [c for _, _, c in labels] == [rgba(QS_T2), rgba(QS_T3), rgba(QS_T2), rgba(QS_T2)]  # High Gain's quiet
     assert all(2 * r[0] + r[2] in (2 * (56 + 88 * k) - 1, 2 * (56 + 88 * k)) for k, (_, r, _) in enumerate(labels))
-    assert texts['40'] == ((351 - 21, top + 220, 21, 40), rgba(QS_T2), ('bold', 13))  # ends 12 px in from the right
+    assert texts['40'] == ((349 - 21, top + 220, 21, 40), rgba(QS_T2), ('bold', 13))  # ends 12 px in from the right
     handle = [f for f in canvas.fills if f[4] == rgba(QS_T3)]
     assert extent(handle)[1:] == (top + 280, 34, 4) and canvas.fills[-1] in handle and canvas.fill == 0xff123456
 
@@ -783,9 +783,9 @@ def test_tether_s_pressed_control_is_a_sixth_darker(fw, world, pressed, card):
     assert rgba(sixth_darker(card)) not in {f[4] for f in tiles_page(fw, World(fw)).fills}
 
 
-@pytest.mark.parametrize('focus, ring', [(Q_WIFI, (10, 6, 175, 68)), (Q_SYNC, (190, 6, 175, 68)),
+@pytest.mark.parametrize('focus, ring', [(Q_WIFI, (12, 8, 170, 68)), (Q_SYNC, (193, 8, 170, 68)),
                                          *((i, (26 + 88 * (i - Q_BT), 80, 60, 60)) for i in range(Q_BT, Q_BRIGHT)),
-                                         (Q_BRIGHT, (10, 170, 355, 44)), (Q_VOL, (10, 218, 355, 44))])
+                                         (Q_BRIGHT, (12, 170, 351, 44)), (Q_VOL, (12, 218, 351, 44))])
 def test_tether_s_focus_is_an_accent_ring_round_its_control(fw, world, focus, ring):
     """Everything off and the volume at 0: the accent is the ring's alone, 2 px round a tile or a slider, 4 px round a
     button with 2 px of the ground between."""
@@ -802,20 +802,20 @@ def test_tether_s_focus_is_an_accent_ring_round_its_control(fw, world, focus, ri
 @pytest.mark.parametrize('grab', [0, 1])
 @pytest.mark.parametrize('volume', [0, 3, 50, 95, 98, 100])
 def test_tether_s_volume_slider_fills_to_the_level(fw, world, volume, grab):
-    """Its share of 351 px from the left, round at its left end and square at its right until the track's corner; the
+    """Its share of 347 px from the left, round at its left end and square at its right until the track's corner; the
     icon dark (the accent's ink while taken) once the fill passes it, and the number once the fill reaches it."""
     canvas = tiles_page(fw, world, focus=Q_VOL, grab=grab, volume=volume)
-    part = 351 * volume // 100
+    part = 347 * volume // 100
     icon = [n for n, _ in canvas.arts][-1]
     assert icon == 'flat_qs_vol' + (('_a' if grab else '_k') if part > 34 else '')
     (r, c, f), = [(r, c, f) for t, r, c, f in canvas.texts if t == str(volume)]
-    assert c == rgba((QS_ACK if grab else QS_ON_FILL) if part > 351 - 35 else QS_T2) and r[0] + r[2] == 351
+    assert c == rgba((QS_ACK if grab else QS_ON_FILL) if part > 347 - 35 else QS_T2) and r[0] + r[2] == 349
     top = tiles_top(fw) + 220
     lit = [f for f in canvas.fills if f[4] == rgba(QS_FILL) and top <= f[1] < top + 40]
     if grab or not part:
         assert lit == []
     else:
-        assert extent(lit)[0] == 12 and max(f[0] + f[2] for f in lit) == 12 + part
+        assert extent(lit)[0] == 14 and max(f[0] + f[2] for f in lit) == 14 + part
 
 
 @pytest.mark.parametrize('value, lo, hi, icon, text', [(25, 0, 100, 'flat_qs_sun_k', '25'), (60, 50, 60, 'flat_qs_sun_k', '100'),
@@ -828,7 +828,7 @@ def test_tether_s_brightness_slider_is_its_value_s_share_of_its_range(fw, world,
     canvas = scrub(fw, world, slider, value)
     vx, vy, _, _ = world.at(view)
     sx, sy, _, _ = world.at(slider)
-    r = (12 - vx - sx, tiles_top(fw) + 172 - vy - sy)  # the slider's box in the canvas's coordinates
+    r = (14 - vx - sx, tiles_top(fw) + 172 - vy - sy)  # the slider's box in the canvas's coordinates
     assert canvas.arts == [(icon, (r[0] + 12, r[1] + 10, 20, 10))]
     assert [t for t, *_ in canvas.texts] == [text]
 
@@ -961,8 +961,8 @@ def test_tether_s_volume_slider_takes_a_sideways_drag_and_follows_the_finger(fw,
     assert qt(fw).focus == Q_VOL and not page.sliding()
     page.touch(POINTER_MOVE, 105, y + 1)
     assert not page.sliding() and page.volume.value == 30  # under SLIDE_PX: undecided
-    page.touch(POINTER_MOVE, 12 + 175, y + 2)
-    assert page.sliding() and page.volume.value == 50  # (175 * 100 + 175) // 351
+    page.touch(POINTER_MOVE, 14 + 175, y + 2)
+    assert page.sliding() and page.volume.value == 50  # (175 * 100 + 173) // 347
     page.touch(POINTER_MOVE, 400, y + 30)
     assert page.volume.value == 100  # the slider's: past its end, its end
     page.touch(POINTER_UP, 0, y)
@@ -974,8 +974,8 @@ def test_tether_s_volume_slider_takes_a_sideways_drag_and_follows_the_finger(fw,
 def test_tether_s_volume_slider_takes_a_tap(fw, world):
     page = TilesPage(fw, world)
     y = tiles_top(fw) + 220 + 5
-    page.touch(POINTER_DOWN, 12 + 351 // 4, y)
-    page.touch(POINTER_UP, 12 + 351 // 4 + 2, y + 3)
+    page.touch(POINTER_DOWN, 14 + 347 // 4, y)
+    page.touch(POINTER_UP, 14 + 347 // 4 + 2, y + 3)
     assert page.volume.value == 25
 
 

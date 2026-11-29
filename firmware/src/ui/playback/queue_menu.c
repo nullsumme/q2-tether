@@ -490,22 +490,26 @@ static int qm_pick(void *action, event_t *event) {
 #define QM_ROWS 6
 static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
 /* A sheet theme's (Tether, dialog.hold.sheet) flat card: a sheet from the bottom, SHEET_INSET from
- * the glass's sides and foot, rounded SHEET_R, with a SHEET_PAD foot. Its head, SHEET_HEAD high and
+ * the panel's sides and SHEET_FOOT from its foot, its top corners rounded SHEET_R and its bottom
+ * ones SHEET_R_FOOT, following the glass, with a SHEET_PAD foot. Its head, SHEET_HEAD high and
  * ruled off, holds the item's cover (SHEET_COVER px, SHEET_COVER_X in), its title (15 px, 600) and
  * a line (12 px, t2: artist · album); SHEET_GAP under it the options, SHEET_ROW rows each led by an
  * 18 px t2 icon (tools/art.py SHEET_ICONS) at SHEET_ICON_X, their labels (15 px) at SHEET_TEXT_X;
  * at most SHEET_OPS of them show, then they scroll. The selected row is an s3 card SHEET_SEL_IN
  * from the sheet's sides, rounded SHEET_SEL_R (hold_sheet_sel). Else the flip panel's width,
  * centred under the bar. */
-#define SHEET_INSET 8
+#define SHEET_INSET 10
+#define SHEET_FOOT 16
 #define SHEET_R 16
-#define SHEET_PAD 6
+#define SHEET_R_FOOT 48
+#define SHEET_PAD 18
 #define SHEET_HEAD 56
 #define SHEET_COVER 36
 #define SHEET_COVER_X 14
 #define SHEET_GAP 4
 #define SHEET_ROW 40
-#define SHEET_OPS 222
+/* the options' most: the sheet's top at the bar's foot, its head clear of the glass */
+#define SHEET_OPS (320 - SHEET_FOOT - SHEET_PAD - SHEET_GAP - SHEET_HEAD - BAR_ROWS)
 #define SHEET_SEL_IN 6
 #define SHEET_SEL_R 9
 #define SHEET_GROUP 26 /* a group's label row: "TETHER", 11 px 600, 0.1 em apart, t3, 18 px in */
@@ -525,7 +529,7 @@ static int hold_row(void) { return hold_sheet() ? SHEET_ROW : theme()->page_row;
  * there is one; a play mode's choices have neither) and h px of options under it */
 static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int h) {
     int w = hold_w(), ops = h < SHEET_OPS ? h : SHEET_OPS,
-        y = 320 - SHEET_INSET - SHEET_PAD - ops - SHEET_GAP - SHEET_HEAD,
+        y = 320 - SHEET_FOOT - SHEET_PAD - ops - SHEET_GAP - SHEET_HEAD,
         x = qm.qm_choice ? SHEET_COVER_X : SHEET_COVER_X + SHEET_COVER + 10;
     widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
     widget_set_prop_str(dialog, "highlight", "");
@@ -610,12 +614,15 @@ int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t
                     SHEET_HEAD + SHEET_GAP + I(list, W_H) + SHEET_PAD };
     if (over) {
         rect_t ring = { card.x - 1, card.y - 1, card.w + 2, card.h + 2 };
-        round_ring(canvas, &ring, SHEET_R + 1, 0xff000000u | SHEET_LN);
+        static const unsigned char ring_r[4] = { SHEET_R + 1, SHEET_R + 1, SHEET_R_FOOT + 1,
+                                                 SHEET_R_FOOT + 1 };
+        corners_ring(canvas, &ring, 0xff000000u | SHEET_LN, ring_r);
         return 1;
     }
     rect_t page = { 0, 0, 375, 320 };
     fill_box(canvas, &page, 0x99000000u, 0); /* the page dimmed: black at 60% */
-    round_fill(canvas, &card, SHEET_BG, SHEET_R);
+    static const unsigned char card_r[4] = { SHEET_R, SHEET_R, SHEET_R_FOOT, SHEET_R_FOOT };
+    corners_fill(canvas, &card, SHEET_BG, card_r);
     bar_rect(canvas, RGBA(SHEET_LN), card.x, card.y + SHEET_HEAD - 1, card.w, 1);
     if (qm.qm_choice) return 1;
     coverflow_cover_paint(canvas, qm.qm_cover, card.x + SHEET_COVER_X,
