@@ -1072,15 +1072,6 @@ static void sudoku_paint(canvas_t *canvas, unsigned tone) {
         popup(canvas, tr("Solved!"), tr("Play/Pause: new game"), 0, 0);
 }
 
-static void arc(vgcanvas_t *vg, float cx, float cy, int r, int a0, int a1, int width,
-                unsigned color) {
-    vgcanvas_begin_path(vg);
-    vgcanvas_arc(vg, cx, cy, (float)r, (float)a0 * TURN, (float)a1 * TURN, 0);
-    vgcanvas_set_line_width(vg, (float)width);
-    vgcanvas_set_stroke_color(vg, color);
-    vgcanvas_stroke(vg);
-}
-
 static void dot(vgcanvas_t *vg, float x, float y, float r, unsigned color) {
     vgcanvas_begin_path(vg);
     vgcanvas_arc(vg, x, y, r, 0, 1024 * TURN, 0);
@@ -1114,23 +1105,24 @@ static void bricks_paint(canvas_t *canvas, unsigned tone) {
     if (vg) {
         vgcanvas_save(vg);
         vgcanvas_translate(vg, (float)I(canvas, CANVAS_X), (float)I(canvas, CANVAS_Y));
-        arc(vg, cx, cy, R_PAD, 0, 1024, 1, rgba(own ? 0x3a4a78 : 0x333333, 255));
+        vg_arc(vg, cx, cy, R_PAD, 0, 1024, 1, rgba(own ? 0x3a4a78 : 0x333333, 255));
         for (int k = 0; k < RINGS; ++k)
             for (int j = 0; j < SEGS; ++j)
                 if (v->brick[k] >> j & 1) {
                     int r = R_B + k * BRICK_T + BRICK_T / 2;
                     unsigned c = own ? ring[k] : mix(tone, 0, k, 4);
-                    arc(vg, cx, cy, r, j * 64 + 2, j * 64 + 62, BRICK_T - 2, rgba(c, 255));
+                    vg_arc(vg, cx, cy, r, j * 64 + 2, j * 64 + 62, BRICK_T - 2, rgba(c, 255));
                     if (own && BRICKS_SHINE)
-                        arc(vg, cx, cy, r + 2, j * 64 + 5, j * 64 + 59, 3,
-                            rgba(mix(c, 0xffffff, 1, 2), 255));
+                        vg_arc(vg, cx, cy, r + 2, j * 64 + 5, j * 64 + 59, 3,
+                               rgba(mix(c, 0xffffff, 1, 2), 255));
                 }
         if (age < POP_MS && !g->paused && v->state != OVER)
-            arc(vg, cx, cy, R_B + g->pop_ring * BRICK_T + BRICK_T / 2, g->pop_seg * 64 + 2,
-                g->pop_seg * 64 + 62, BRICK_T - 2, rgba(0xffffff, 255 - 255 * age / POP_MS));
+            vg_arc(vg, cx, cy, R_B + g->pop_ring * BRICK_T + BRICK_T / 2, g->pop_seg * 64 + 2,
+                   g->pop_seg * 64 + 62, BRICK_T - 2, rgba(0xffffff, 255 - 255 * age / POP_MS));
         vgcanvas_set_line_cap(vg, "round");
-        if (own) arc(vg, cx, cy, R_PAD, v->pa - PAD_HALF, v->pa + PAD_HALF, 12, rgba(0x6fb4ff, 70));
-        arc(vg, cx, cy, R_PAD, v->pa - PAD_HALF, v->pa + PAD_HALF, 6, rgba(0xffffff, 255));
+        if (own)
+            vg_arc(vg, cx, cy, R_PAD, v->pa - PAD_HALF, v->pa + PAD_HALF, 12, rgba(0x6fb4ff, 70));
+        vg_arc(vg, cx, cy, R_PAD, v->pa - PAD_HALF, v->pa + PAD_HALF, 6, rgba(0xffffff, 255));
         for (int k = TRAIL - 1; v->state == PLAY && k >= 0; --k)
             dot(vg, cx + (float)g->trail[k][0] / 65536, cy + (float)g->trail[k][1] / 65536,
                 3.5f - k * 0.5f, rgba(own ? 0x8fc4ff : tone, 160 - 36 * k));

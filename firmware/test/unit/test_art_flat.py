@@ -133,8 +133,9 @@ def test_tether_draws_card_icons_tiles_and_the_back_mark():
     pane = {f'flat_pane_icon_{n}{k}' for n in art.PANE_ICONS for k in ('', '_l')}
     marks = {f'flat_np_line_{n}{k}' for n in art.NP_LINES for k in art.FLAT_INK}
     qs = {f'flat_qs_{n}{k}' for n in art.QS_ICONS for k in art.QS_INK_LINE}
-    sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS} | {'flat_sheet_trash'}
-    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | {'flat_head_back'}
+    sheet = {f'flat_sheet_{n}' for n in art.SHEET_ICONS} | {'flat_sheet_trash', 'flat_sheet_down'}
+    vol = {f'flat_np_vol{k}' for k in art.FLAT_INK}
+    assert {k for k in set(got) - set(art.flat_images()) - pane if k.startswith('flat_')} == cards | tiles | marks | qs | sheet | vol | {'flat_head_back'}
     for n in art.CARD_ICONS:  # each a line drawing on clear, CARD_ICON square, in one ink per half
         for k, rgb in art.CARD_INK.items():
             w, h, at = pixels(got[f'flat_card_{n}{k}'])
@@ -161,6 +162,23 @@ def test_tethers_now_playing_marks_are_quiet_lines_or_stock_red(name):
     assert {c[:3] for c in seen} == {tuple(ipod.inc('STOCK_RED').to_bytes(3, 'big'))} and max(c[3] for c in seen) == 255
     if name == 'heart':  # its middle: filled when on, open off
         assert at(11, 12)[3] == 255 and pixels(got['flat_np_line_heart'])[2](11, 12)[3] == 0
+
+
+def test_tethers_volume_dial_has_a_quiet_speaker_in_each_half():
+    """The dial's speaker (np_column.c): NP_VOL square, at NP_LINE_A in each half's ink, on clear."""
+    for k, rgb in art.FLAT_INK.items():
+        w, h, at = pixels(tether()[f'flat_np_vol{k}'])
+        seen = {at(x, y) for x in range(w) for y in range(h) if at(x, y)[3]}
+        assert (w, h) == (art.NP_VOL,) * 2 and {c[:3] for c in seen} == {tuple(rgb.to_bytes(3, 'big'))}
+        assert max(c[3] for c in seen) == round(255 * art.NP_LINE_A) and at(0, 0)[3] == 0
+
+
+def test_the_sheets_chin_points_down_in_t3():
+    """The sheet's chin (queue_menu.c): a 9 x 6 `v` in t3 on clear, its point in the bottom middle."""
+    w, h, at = pixels(tether()['flat_sheet_down'])
+    assert (w, h) == art.SHEET_DOWN_BOX[2:]
+    assert {at(x, y)[:3] for x in range(w) for y in range(h) if at(x, y)[3]} == {(0x6e, 0x6e, 0x73)}
+    assert at(4, 4)[3] > 128 and at(4, 1)[3] == 0  # the point, and the open top above it
 
 
 @pytest.mark.parametrize('name, size, inks', [*((n, art.QS_ICON, art.QS_INK_LINE) for n in art.QS_ICONS),

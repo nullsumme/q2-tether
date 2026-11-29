@@ -2,9 +2,9 @@
  * the cover a column painted on its page (view_album) over the labels stock writes, which stay
  * unseen: "3 of 12" and the format in a chip (np_sync's), the title on up to two lines, the artist
  * and the album in spaced capitals under it as it wraps. Under the bar and its times, Up next is a
- * card on the window's ground (np_sync writes its unseen label), and "Paused" sits between the
- * times while paused. The heart, shuffle and repeat are drawn for np_marks, and the volume's row
- * in the bar's place for vol_paint. Colours are final: white (Light Mode's ink) at the design's
+ * pill on the window's ground (np_sync writes its unseen label), and "Paused" sits between the
+ * times while paused. The heart, shuffle and repeat are drawn for np_marks, and the volume's dial
+ * in the column's place for vol_paint. Colours are final: white (Light Mode's ink) at the design's
  * shares over the cover's ground (np_paper). */
 #include "ui/core/navigation.h"
 
@@ -24,19 +24,33 @@
 #define CAPS_TRACK 1
 #define MARK 22 /* the marks (tools/art.py NP_LINE), MARK_GAP apart */
 #define MARK_GAP 14
-#define CARD_X 22 /* the Up next card on the window, a pill CARD_R round, its text CARD_PAD in */
-#define CARD_Y 238
-#define CARD_W (375 - 2 * CARD_X)
+#define CARD_W 287 /* the Up next pill's widest, centred on the window, CARD_R round, its text */
+#define CARD_X ((375 - CARD_W) / 2) /* CARD_PAD in; it takes its content's width */
+#define CARD_Y 240
 #define CARD_H 36
 #define CARD_R 18
 #define CARD_PAD 16
 #define CARD_PX 13
 #define CARD_GAP 8
 #define CARD_CHEVRON 7 /* list_into's flat `>` (list_head.c flat_chevron), centred in its image */
-#define VOL_SPK 22 /* the volume row: the speaker (tools/art.py speaker), the bar VOL_BAR high */
-#define VOL_GAP 10
-#define VOL_BAR 6
-#define VOL_PX 13
+/* The volume's dial in the column's place on the window (tools/ipod.py NP_FLAT_*): from DIAL_X to
+ * the edge and DIAL_Y down DIAL_H, the ground; centred at DIAL_CX, DIAL_CY a 270 degree arc of
+ * radius DIAL_R, DIAL_W wide with round ends, from DIAL_FROM (of 1024 a turn, 0 at 3 o'clock,
+ * clockwise), the track white at 20% and the level in the accent; the number (DIAL_PX bold) centred
+ * in it, the speaker (DIAL_SPK, tools/art.py np_vol) DIAL_SPK_Y above the middle */
+#define DIAL_X 204
+#define DIAL_Y 10
+#define DIAL_H 194
+#define DIAL_CX 283.5f /* the column's middle: (214 + 375 - 22) / 2 */
+#define DIAL_CY 99
+#define DIAL_R 57
+#define DIAL_W 6
+#define DIAL_FROM 384 /* 135 degrees */
+#define DIAL_SPAN 768 /* 270 */
+#define DIAL_PX 34
+#define DIAL_NUM_H 40 /* the number's line, 10 above the middle */
+#define DIAL_SPK 20
+#define DIAL_SPK_Y 32
 
 /* shares of 255 of the ink over the ground */
 enum { A_COUNT = 158, A_RING = 89, A_BY = 209, A_ALBUM = 148, A_CARD = 20, A_TRACK = 51 };
@@ -170,17 +184,23 @@ static void column_paint(canvas_t *canvas) {
     }
 }
 
-/* Up next's card on the window: "Up next", the next track's title (its label's), a `>` */
+/* Up next's pill on the window, centred in its label's box and as wide as it needs: "Up next",
+ * the next track's title (its label's, cut to the box), a `>` */
 static void card_paint(canvas_t *canvas, widget_t *line) {
-    unsigned s[160], n = text_of(line, s, 160);
+    unsigned s[160], n = text_of(line, s, 160), head[24];
     if (!n) return; /* nothing after this track */
-    rect_t card = { I(line, W_X), I(line, W_Y), I(line, W_W), I(line, W_H) };
+    unsigned k = wide_text(head, 24, tr("Up next"));
+    canvas_set_font(canvas, (const char *)0, CARD_PX);
+    int bw = I(line, W_W), fixed = 2 * CARD_PAD + CARD_CHEVRON + 2 * CARD_GAP,
+        hw = k ? (int)(canvas_measure_text(canvas, head, k) + 1.5f) : 0,
+        tw = (int)(canvas_measure_text(canvas, s, n) + 1.5f), w = fixed + hw + tw;
+    if (w > bw) w = bw;
+    rect_t card = { I(line, W_X) + (bw - w) / 2, I(line, W_Y), w, I(line, W_H) };
     round_fill(canvas, &card, over(A_CARD) & 0xffffff, CARD_R);
-    unsigned head[24];
     int x = card.x + CARD_PAD, end = card.x + card.w - CARD_PAD - CARD_CHEVRON - CARD_GAP;
-    int tw = col_text(canvas, (const char *)0, head, wide_text(head, 24, tr("Up next")), x, card.y,
-                      end - x, card.h, CARD_PX, over(A_ALBUM));
-    x += tw + CARD_GAP;
+    x += col_text(canvas, (const char *)0, head, k, x, card.y, end - x, card.h, CARD_PX,
+                  over(A_ALBUM)) +
+         CARD_GAP;
     col_text(canvas, (const char *)0, s, n, x, card.y, end - x, card.h, CARD_PX, t1());
     paint_art(line, canvas, "list_into", card.x + card.w - CARD_PAD - CARD_CHEVRON / 2 - 25,
               card.y + card.h / 2 - 25);
@@ -263,26 +283,51 @@ int np_column_mark(widget_t *m, canvas_t *canvas, const char *image) {
     return 1;
 }
 
-/* vol_paint's row over area, the bar's and times' place: the speaker, a VOL_BAR bar in the accent
- * to the level, Max Volume's mark under it, the number; on the ground. Final colours. */
+/* vol_paint's area on its dialog, dy above Now Playing's window: the column's, where the dial is */
+rect_t np_column_dial(int dy) { return (rect_t){ DIAL_X, dy + DIAL_Y, 375 - DIAL_X, DIAL_H }; }
+
+/* One stroke of the dial from a to b (1024ths of a turn), round-ended, in c (0xRRGGBB) */
+static void dial_arc(vgcanvas_t *vg, float cy, int a, int b, unsigned c) {
+    vg_arc(vg, DIAL_CX, cy, DIAL_R, a, b, DIAL_W, rgba(c, 255));
+}
+
+/* vol_paint's dial over area (np_column_dial), the column hidden under the ground: the track, the
+ * level in the accent, Max Volume's limit a tick outside the track, the speaker and the number.
+ * Final colours. */
 void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int level, int max) {
     unsigned raw = ui_ink_raw(1), s[8];
     bar_rect(canvas, RGBA(np_paper), area->x, area->y, area->w, area->h);
-    paint_art(top, canvas, ipod_light() ? FLAT_ART "spk_loud_l" : FLAT_ART "spk_loud", area->x,
-              area->y + (area->h - 14) / 2);
+    int cy = area->y + DIAL_CY - DIAL_Y, on = max > 0 ? clamp_step(0, max, level) : 0;
+    vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
+    if (vg) {
+        vgcanvas_save(vg);
+        vgcanvas_translate(vg, (float)I(canvas, CANVAS_X), (float)I(canvas, CANVAS_Y));
+        vgcanvas_set_line_cap(vg, "round");
+        dial_arc(vg, (float)cy, DIAL_FROM, DIAL_FROM + DIAL_SPAN, over(A_TRACK) & 0xffffff);
+        if (on)
+            dial_arc(vg, (float)cy, DIAL_FROM, DIAL_FROM + DIAL_SPAN * on / max,
+                     flip_if(ipod_light(), accent_tone(TONE_RED)) & 0xffffff);
+        if (max > 0 && g_maxvolume < max) { /* the limit: a short radial line past the track */
+            int at = DIAL_FROM + DIAL_SPAN * g_maxvolume / max, out = DIAL_R + DIAL_W / 2 + 3;
+            float t = (float)at * (6.2831853f / 1024), c = cosf(t), d = sinf(t), r0 = (float)out,
+                  r1 = r0 + 5;
+            vgcanvas_begin_path(vg);
+            vgcanvas_move_to(vg, DIAL_CX + c * r0, (float)cy + d * r0);
+            vgcanvas_line_to(vg, DIAL_CX + c * r1, (float)cy + d * r1);
+            vgcanvas_set_line_width(vg, 2);
+            vgcanvas_set_stroke_color(vg, rgba(ink(), 255));
+            vgcanvas_stroke(vg);
+        }
+        vgcanvas_restore(vg);
+    }
+    char name[32];
+    tk_snprintf(name, sizeof name, FLAT_ART "np_vol%s", ipod_light() ? "_l" : "");
+    paint_art(top, canvas, name, (int)DIAL_CX - DIAL_SPK / 2, cy - DIAL_SPK_Y);
     unsigned n = put_num(s, (unsigned)clamp_step(0, 999, level));
     s[n] = 0;
-    canvas_set_font(canvas, "bold", VOL_PX);
-    int tw = (int)(canvas_measure_text(canvas, s, n) + 1.5f), end = area->x + area->w;
-    int r[4] = { end - tw, area->y, tw, area->h };
-    final_text(canvas, "bold", s, r, VOL_PX, t1());
-    int x = area->x + VOL_SPK + VOL_GAP;
-    rect_t bar = { x, area->y + (area->h - VOL_BAR) / 2, end - tw - VOL_GAP - x, VOL_BAR },
-           on = bar;
-    on.w = max > 0 ? bar.w * clamp_step(0, max, level) / max : 0;
-    if (on.w && on.w < VOL_BAR) on.w = VOL_BAR; /* never less than its own round ends */
-    round_fill(canvas, &bar, over(A_TRACK) & 0xffffff, VOL_BAR / 2);
-    if (on.w) round_fill(canvas, &on, flip_if(ipod_light(), accent_tone(TONE_RED)), VOL_BAR / 2);
-    limit_mark(canvas, RGBA(ink()), bar.x, bar.w, bar.y + bar.h, max);
+    canvas_set_font(canvas, "bold", DIAL_PX);
+    int tw = (int)(canvas_measure_text(canvas, s, n) + 1.5f),
+        r[4] = { (int)DIAL_CX - tw / 2, cy - 10, tw, DIAL_NUM_H };
+    final_text(canvas, "bold", s, r, DIAL_PX, t1());
     ui_ink_raw(raw);
 }

@@ -208,3 +208,15 @@ void corners_ring(canvas_t *canvas, const rect_t *r, unsigned c, const unsigned 
             scrub_row(canvas, c, r->x + r->w - 1, r->y + i, 1);
     }
 }
+
+/* A stroke along the circle of radius r round cx, cy from a0 to a1 (1024ths of a turn, 0 at 3
+ * o'clock, clockwise), width wide in color (rgba's): Bricks' rings and paddle (games.c), Now
+ * Playing's volume dial (np_column.c). The line cap is the caller's. */
+void vg_arc(vgcanvas_t *vg, float cx, float cy, int r, int a0, int a1, int width, unsigned color) {
+    const float turn = 6.2831853f / 1024;
+    vgcanvas_begin_path(vg);
+    vgcanvas_arc(vg, cx, cy, (float)r, (float)a0 * turn, (float)a1 * turn, 0);
+    vgcanvas_set_line_width(vg, (float)width);
+    vgcanvas_set_stroke_color(vg, color);
+    vgcanvas_stroke(vg);
+}

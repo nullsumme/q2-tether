@@ -22,6 +22,8 @@ static struct {
     char qm_line[160]; /* a sheet's head (sheet_head): its second line and its cover's key */
     unsigned qm_cover;
     char qm_tether[1024]; /* the Tether options' item: a managed file, or a folder ending in / */
+    widget_t *qm_chin; /* the sheet's first row out of sight its chin last named, compared only */
+    unsigned qm_chin_timer;
 } qm __attribute__((section(".scratch")));
 
 /* Play/Pause hold queue menu (docs/internals.md). Stock long press fires once per press, so a hold
@@ -490,32 +492,44 @@ static int qm_pick(void *action, event_t *event) {
 #define QM_ROWS 6
 static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
 /* A sheet theme's (Tether, dialog.hold.sheet) flat card: a sheet from the bottom, SHEET_INSET from
- * the panel's sides and SHEET_FOOT from its foot, its top corners rounded SHEET_R and its bottom
- * ones SHEET_R_FOOT, following the glass, with a SHEET_PAD foot. Its head, SHEET_HEAD high and
- * ruled off, holds the item's cover (SHEET_COVER px, SHEET_COVER_X in), its title (15 px, 600) and
- * a line (12 px, t2: artist · album); SHEET_GAP under it the options, SHEET_ROW rows each led by an
- * 18 px t2 icon (tools/art.py SHEET_ICONS) at SHEET_ICON_X, their labels (15 px) at SHEET_TEXT_X;
- * at most SHEET_OPS of them show, then they scroll. The selected row is an s3 card SHEET_SEL_IN
- * from the sheet's sides, rounded SHEET_SEL_R (hold_sheet_sel). Else the flip panel's width,
- * centred under the bar. */
-#define SHEET_INSET 10
-#define SHEET_FOOT 16
-#define SHEET_R 16
-#define SHEET_R_FOOT 48
-#define SHEET_PAD 18
-#define SHEET_HEAD 56
+ * the panel's sides and SHEET_FOOT from its foot, concentric with the glass, its top corners
+ * rounded SHEET_R and its bottom ones SHEET_R_FOOT, with a SHEET_PAD foot. Its head, SHEET_HEAD
+ * high and ruled off, holds the item's cover (SHEET_COVER px, SHEET_COVER_X in), its title (15 px,
+ * 600) and a line (12 px, t2: artist · album); SHEET_GAP under it the options, SHEET_ROW rows each
+ * led by an 18 px t2 icon (tools/art.py SHEET_ICONS) at SHEET_ICON_X, their labels (15 px) at
+ * SHEET_TEXT_X; at most SHEET_OPS of them show, the sheet's top at SHEET_TOP, then they scroll:
+ * whole rows show, a group's label only with its first option, and the chin, a SHEET_CHIN_H pill
+ * SHEET_CHIN_UP above the sheet's foot, names the first row out of sight (sheet_chin). The selected
+ * row is an s3 card SHEET_SEL_IN from the sheet's sides, rounded SHEET_SEL_R (hold_sheet_sel); the
+ * foot keeps the lowest one inside the foot's corners. Else the flip panel's width, centred under
+ * the bar. */
+#define SHEET_INSET 8
+#define SHEET_FOOT 8
+#define SHEET_TOP 32 /* its top corners clear of the glass's */
+#define SHEET_R 36
+#define SHEET_R_FOOT 72
+#define SHEET_PAD 33 /* the options end by y 279 */
+#define SHEET_HEAD 54
 #define SHEET_COVER 36
-#define SHEET_COVER_X 14
+#define SHEET_COVER_X 16
 #define SHEET_GAP 4
 #define SHEET_ROW 40
-/* the options' most: the sheet's top at the bar's foot, its head clear of the glass */
-#define SHEET_OPS (320 - SHEET_FOOT - SHEET_PAD - SHEET_GAP - SHEET_HEAD - BAR_ROWS)
+#define SHEET_OPS (320 - SHEET_FOOT - SHEET_PAD - SHEET_GAP - SHEET_HEAD - SHEET_TOP)
 #define SHEET_SEL_IN 6
-#define SHEET_SEL_R 9
+#define SHEET_SEL_R 12
 #define SHEET_GROUP 26 /* a group's label row: "TETHER", 11 px 600, 0.1 em apart, t3, 18 px in */
 #define SHEET_GROUP_X 18
 #define SHEET_ICON_X (SHEET_SEL_IN + 12)
 #define SHEET_TEXT_X (SHEET_ICON_X + 18 + 12)
+/* the chin: centred, SHEET_CHIN_W at most, round, on ln: a `v` (tools/art.py SHEET_DOWN, 9 x 6)
+ * SHEET_CHIN_PAD in, then SHEET_CHIN_GAP on 13 px t2 */
+#define SHEET_CHIN_UP 29
+#define SHEET_CHIN_H 26
+#define SHEET_CHIN_W 220
+#define SHEET_CHIN_PAD 13
+#define SHEET_CHIN_GAP 7
+#define SHEET_DOWN_W 9
+#define SHEET_DOWN_H 6
 #define SHEET_BG 0x1c1c1f /* final: the sheet, its ring and rule (ln), text, the selected row */
 #define SHEET_LN 0x2c2c30
 #define SHEET_T2 0xa1a1a6
@@ -537,7 +551,7 @@ static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int h) {
     widget_set_prop_int(nav, "style:normal:bg_color", 0);
     widget_move_resize(nav, SHEET_INSET, y, w, SHEET_HEAD);
     widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
-    widget_move_resize(title, x, *qm.qm_line ? 10 : (SHEET_HEAD - 19) / 2, w - x - 14, 19);
+    widget_move_resize(title, x, (SHEET_HEAD - (*qm.qm_line ? 36 : 19)) / 2, w - x - 14, 19);
     panel_font(title, 15, 1);
     widget_set_prop_int(title, "style:normal:text_color", (int)0xfff5f5f7u);
     widget_set_prop_int(list, "style:normal:bg_color", 0);
@@ -606,6 +620,66 @@ static void sheet_head(void *r, int song) {
     tk_snprintf(qm.qm_line, sizeof qm.qm_line, "%s%s%s", artist ? artist : "",
                 artist && album ? " \xc2\xb7 " : "", album ? album : "");
 }
+/* The first of the sheet's rows (its scroll's children) not whole in the h px it shows, a group's
+ * label counted with the option under it; its top in the shown part into *top. 0: all show. */
+static widget_t *sheet_cut(widget_t *view, int h, int *top) {
+    int off = widget_get_prop_int(view, "yoffset", 0);
+    for (unsigned i = 0, n = widget_count_children(view); i < n; ++i) {
+        widget_t *c = widget_get_child(view, i);
+        int end = I(c, W_Y) + I(c, W_H) - off;
+        if (widget_get_prop_int(c, "_q2_group", 0) && i + 1 < n)
+            end += I(widget_get_child(view, i + 1), W_H);
+        if (end > h) {
+            *top = I(c, W_Y) - off;
+            return c;
+        }
+    }
+    return (void *)0;
+}
+static widget_t *sheet_view(void) {
+    return st.qm_dialog ? widget_lookup(st.qm_dialog, "scroll_view", 1) : (void *)0;
+}
+/* The chin painted again once the rows out of sight change (a scroll), off the paint */
+static int chin_due(const void *info) {
+    qm.qm_chin_timer = 0;
+    if (st.qm_dialog) widget_invalidate_force(st.qm_dialog, (void *)0);
+    return 0;
+}
+/* The sheet's chin under card's options (list): "⌄ Tether options" for a group's label, else the
+ * option's own label, the first row out of sight; none when every row shows. What it names is
+ * kept when the paint reaches its whole band: a row's paint asks again otherwise (chin_due). */
+static void sheet_chin(canvas_t *canvas, const rect_t *card, widget_t *list) {
+    widget_t *view = widget_lookup(list, "scroll_view", 1);
+    int top;
+    widget_t *c = view ? sheet_cut(view, I(list, W_H), &top) : (void *)0;
+    rect_t clip, band = { card->x, card->y + card->h - SHEET_CHIN_UP, card->w, SHEET_CHIN_H };
+    canvas_get_clip_rect(canvas, &clip);
+    if (clip.x <= band.x && clip.y <= band.y && clip.x + clip.w >= band.x + band.w &&
+        clip.y + clip.h >= band.y + band.h)
+        qm.qm_chin = c;
+    if (!c) return;
+    unsigned s[96], n;
+    if (widget_get_prop_int(c, "_q2_group", 0))
+        n = wide_text(s, 96, tr("Tether options"));
+    else {
+        const unsigned *t = widget_count_children(c) ? widget_get_text(widget_get_child(c, 0)) : 0;
+        for (n = 0; t && t[n] && n < 95; ++n) s[n] = t[n];
+    }
+    if (!n) return;
+    int room = SHEET_CHIN_W - 2 * SHEET_CHIN_PAD - SHEET_DOWN_W - SHEET_CHIN_GAP;
+    canvas_set_font(canvas, (const char *)0, 13);
+    while (n > 1 && canvas_measure_text(canvas, s, n) > room) s[--n - 1] = 0x2026;
+    s[n] = 0;
+    int tw = (int)(canvas_measure_text(canvas, s, n) + 1.5f),
+        w = 2 * SHEET_CHIN_PAD + SHEET_DOWN_W + SHEET_CHIN_GAP + tw;
+    rect_t pill = { card->x + (card->w - w) / 2, card->y + card->h - SHEET_CHIN_UP, w,
+                    SHEET_CHIN_H },
+           r = { pill.x + SHEET_CHIN_PAD + SHEET_DOWN_W + SHEET_CHIN_GAP, pill.y, tw, pill.h };
+    round_fill(canvas, &pill, SHEET_LN, SHEET_CHIN_H / 2);
+    paint_art(list, canvas, FLAT_ART "sheet_down", pill.x + SHEET_CHIN_PAD,
+              pill.y + (SHEET_CHIN_H - SHEET_DOWN_H) / 2);
+    final_text(canvas, (const char *)0, s, &r, 13, 0xff000000u | SHEET_T2);
+}
 /* hold_paint's for a sheet (1, else 0): before the dialog's children (over 0) the scrim, the sheet,
  * its head's rule, the cover and the line; after them (over 1) its 1 px ring */
 int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t *list, int over) {
@@ -624,6 +698,7 @@ int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t
     static const unsigned char card_r[4] = { SHEET_R, SHEET_R, SHEET_R_FOOT, SHEET_R_FOOT };
     corners_fill(canvas, &card, SHEET_BG, card_r);
     bar_rect(canvas, RGBA(SHEET_LN), card.x, card.y + SHEET_HEAD - 1, card.w, 1);
+    sheet_chin(canvas, &card, list);
     if (qm.qm_choice) return 1;
     coverflow_cover_paint(canvas, qm.qm_cover, card.x + SHEET_COVER_X,
                           card.y + (SHEET_HEAD - SHEET_COVER) / 2, SHEET_COVER, 5, SHEET_BG);
@@ -633,16 +708,30 @@ int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t
     canvas_set_font(canvas, (const char *)0, 12);
     while (n > 1 && canvas_measure_text(canvas, s, n) > w) s[--n - 1] = 0x2026;
     s[n] = 0;
-    rect_t r = { x, card.y + 10 + 19 + 2, (int)(canvas_measure_text(canvas, s, n) + 1.5f), 15 };
+    rect_t r = { x, card.y + (SHEET_HEAD - 36) / 2 + 19 + 2,
+                 (int)(canvas_measure_text(canvas, s, n) + 1.5f), 15 };
     final_text(canvas, (const char *)0, s, &r, 12, 0xff000000u | SHEET_T2);
     return 1;
 }
 /* From ringnav_paint_bg: a sheet's row w, its option's icon from its ground; none for a choice or
- * an option the design draws none for */
+ * an option the design draws none for. A row from the first one not whole (sheet_cut) on draws
+ * nothing: the canvas's clip ends above it, for its own children and the rows after it, until the
+ * scroll puts its clip back; and the chin follows what it names. */
 void hold_sheet_row(widget_t *w, canvas_t *canvas) {
-    widget_t *view =
-        st.qm_dialog && hold_sheet() ? widget_lookup(st.qm_dialog, "scroll_view", 1) : (void *)0;
+    widget_t *view = hold_sheet() ? sheet_view() : (void *)0;
     if (!w || !view || P(w, W_PARENT) != view || !P(canvas, CANVAS_LCD)) return;
+    int top, off = widget_get_prop_int(view, "yoffset", 0);
+    widget_t *cut = sheet_cut(view, I(P(view, W_PARENT), W_H), &top);
+    if (cut != qm.qm_chin && !qm.qm_chin_timer)
+        qm.qm_chin_timer = timer_add(chin_due, (void *)0, 0);
+    if (cut && I(w, W_Y) - off >= top) {
+        rect_t clip;
+        canvas_get_clip_rect(canvas, &clip);
+        int end = I(canvas, CANVAS_Y) + top - (I(w, W_Y) - off); /* the cut's row on the screen */
+        if (clip.y + clip.h > end) clip.h = end > clip.y ? end - clip.y : 0;
+        canvas_set_clip_rect(canvas, &clip);
+        return;
+    }
     static const char *const icons[] = {
         [QA_NEXT] = "next",
         [QA_ADD] = "queue",

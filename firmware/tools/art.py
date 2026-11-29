@@ -951,6 +951,12 @@ def np_line(name, rgb, a, on):
     k, ds = NP_LINE / 24, NP_LINES[name]
     fill = [[(x * k, y * k) for x, y in poly] for d in ds for poly in path(d)] if on and name == 'heart' else []
     return png(NP_LINE, NP_LINE, compose((0, 0, NP_LINE, NP_LINE), [(line_icon(ds, NP_LINE) + fill, lambda x, y: (rgb, a))]))
+# The volume dial's speaker over the column (np_column.c DIAL_SPK): Quick Settings' volume line drawing, NP_VOL px, at
+# NP_LINE_A as the marks.
+NP_VOL = 20
+def np_vol(rgb):
+    """The dial's speaker, a PNG on clear."""
+    return png(NP_VOL, NP_VOL, compose((0, 0, NP_VOL, NP_VOL), [(line_icon(LINE_DRAWINGS['vol'], NP_VOL), lambda x, y: (rgb, NP_LINE_A))]))
 # The Library's rows' tiles (home.c library_look, list.library.tiles): TILE px square, TILE_R round, in a colour per row,
 # a TILE_ICON px white line drawing on each; by stock's image name after local_. The design's eight rows take its colours
 # and drawings (Shuffle, Artists, Albums, Songs, Podcasts, Recently Added, Playlists); the rest a colour and drawing of
@@ -1000,6 +1006,8 @@ QS_ICON, SHEET_ICON, SHEET_INK = 20, 18, 0xa1a1a6
 # The sheet's Tether options (queue_menu.c hold_sheet_row): Remove at Next Sync's trash in the design's red, final; Keep
 # After All's undo in stock's red, which the image hook turns the accent.
 SHEET_RED = 0xff6b61
+# Its chin (queue_menu.c sheet_chin): a SHEET_DOWN_BOX `v` stroked 2 in t3, what is below the options
+SHEET_DOWN, SHEET_DOWN_BOX, SHEET_T3 = 'M1 1l3.5 3.5L8 1', (0, 0, 9, 6), 0x6e6e73
 QS_INK_LINE = {'': 0xf5f5f7, '_k': 0x000000, '_a': 0x1f0e00, '_q': 0x6e6e73}
 QS_ICONS = ('wifi', 'sync', 'bt', 'gain', 'globe', 'lock', 'sun', 'vol')
 SHEET_ICONS = ('play', 'next', 'queue', 'shuffle', 'heart', 'playlist', 'album', 'artist', 'repeat', 'folder')
@@ -1081,6 +1089,7 @@ def images(t):
         if t['np_column']:
             out |= {f'{FLAT_ART}np_line_{name}{k}': np_line(name, rgb, NP_LINE_A, False) for name in NP_LINES for k, rgb in FLAT_INK.items()}
             out |= {f'np_line_{name}_on': np_line(name, inc('STOCK_RED'), 1, True) for name in NP_LINES}
+            out |= {f'{FLAT_ART}np_vol{k}': np_vol(rgb) for k, rgb in FLAT_INK.items()}
         if t['lib_tiles']:
             out |= {f'{FLAT_ART}tile_{name}': lib_tile(name) for name in TILES}
             out[f'{FLAT_ART}head_back'] = png(*HEAD_BACK_BOX[2:], compose(HEAD_BACK_BOX, [
@@ -1091,6 +1100,8 @@ def images(t):
             out |= {f'{FLAT_ART}sheet_{name}': line_png(name, SHEET_ICON, SHEET_INK) for name in SHEET_ICONS}
             out[f'{FLAT_ART}sheet_trash'] = line_png('trash', SHEET_ICON, SHEET_RED)
             out['sheet_undo_on'] = line_png('undo', SHEET_ICON, inc('STOCK_RED'))
+            out[f'{FLAT_ART}sheet_down'] = png(*SHEET_DOWN_BOX[2:], compose(SHEET_DOWN_BOX, [
+                (stroke(path(SHEET_DOWN), 2, closed=False), lambda x, y: (SHEET_T3, 1))]))
     if t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('classic-light'):
         out |= {f'{prefix}_sun_{name}': sun(*a) for name, a in SUNS.items()}
         out |= {f'{prefix}_orb_note': png(116, 116, orb(100, False)), f'{prefix}_orb_usb': png(130, 130, orb(114, True))}

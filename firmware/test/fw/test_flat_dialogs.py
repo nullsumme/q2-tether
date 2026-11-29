@@ -99,7 +99,7 @@ def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
     assert (inks['Cancel'], inks['Delete']) == (rgba(held), rgba(0xffffff))  # the other cell white on the dark box
 
 
-SHEET_OPS = 320 - 16 - 18 - 4 - 56 - 30  # queue_menu.c's: the sheet from the foot of the ipod set's 30 px bar
+SHEET_OPS = 320 - 8 - 33 - 4 - 54 - 32  # queue_menu.c's: the sheet's top at y 32, its options ending by y 279
 
 
 def modern_hold(fw, ui, st, recs, mcl, light=0):
@@ -135,10 +135,10 @@ def test_modern_s_hold_menu_is_a_round_card_its_rows_capped_by_the_glass(fw, ui,
 
 
 def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui, st, recs, mcl):
-    """Tether's dialog.hold.sheet: the sheet 10 px in from the panel's sides and 16 px from its foot, as wide as the
-    screen less those: a 56 px head, 4 px under it the options, 40 px rows, as many px of them as keep the sheet's top
-    at the bar's foot (SHEET_OPS), then 18 px of the sheet; the page dimmed first; each option's label after its icon's
-    column."""
+    """Tether's dialog.hold.sheet: the sheet 8 px in from the panel's sides and foot, concentric with the glass, as wide
+    as the screen less those: a 54 px head, 4 px under it the options, 40 px rows, as many px of them as keep the
+    sheet's top at y 32 (SHEET_OPS), then 33 px of the sheet; the page dimmed first; each option's label after its
+    icon's column."""
     theme(fw, 4)
     hold_.use_set(st, hold_.MINIMAL)
     st('theme').value = 4
@@ -152,9 +152,9 @@ def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui,
     items = ui.kids(hold.view())
     rows = [ui.nodes[item].rect() for item in items]
     ops = min(40 * len(rows), SHEET_OPS)
-    assert all((x, w, h) == (0, 355, 40) for x, _, w, h in rows)
-    assert nav[0::2] == (10, 355) and nav[3] == 56 and lst == (10, nav[1] + 56 + 4, 355, ops)
-    assert lst[1] + lst[3] + 18 == 320 - 16  # the sheet's foot 16 px above the panel's
+    assert all((x, w, h) == (0, 359, 40) for x, _, w, h in rows)
+    assert nav[0::2] == (8, 359) and nav[3] == 54 and lst == (8, nav[1] + 54 + 4, 359, ops)
+    assert lst[1] + lst[3] + 33 == 320 - 8 and lst[1] + lst[3] <= 279  # the sheet's foot 8 px above the panel's
     assert ((0, 0, 375, 320), 0x99000000, 0) in canvas.boxes  # the scrim over the page
     assert {ui.nodes[ui.kids(item)[0]].rect()[0] for item in items} == {48}  # 6 + 12 + 18 + 12
 
@@ -198,12 +198,19 @@ def test_a_managed_songs_sheet_has_the_tether_group_its_label_a_row_no_wheel_sto
     items = ui.kids(hold.view())
     label, remove = items[-2], items[-1]
     n = len(rows) - 2
-    assert ui.nodes[label].rect() == (0, 40 * n, 355, 26) and ui.nodes[remove].rect() == (0, 40 * n + 26, 355, 40)
+    assert ui.nodes[label].rect() == (0, 40 * n, 359, 26) and ui.nodes[remove].rect() == (0, 40 * n + 26, 359, 40)
     assert not ui.handlers(label, hold_.EVT_CLICK) and ui.handlers(remove, hold_.EVT_CLICK)
     lst = ui.nodes[ui.lookup(hold.dialog, 'list_view', 1)].rect()
-    assert lst[3] == SHEET_OPS and lst[1] == 30 + 56 + 4  # past SHEET_OPS px the options scroll, the sheet at the bar's foot
+    assert lst[3] == SHEET_OPS and lst[1] == 32 + 54 + 4  # past SHEET_OPS px the options scroll, the sheet's top at 32
     text = ui.kids(remove)[0]
     assert ui.nodes[text].props['style:normal:text_color'] & 0xffffffff == 0xffff6b61
+
+
+def scroll_to_end(ui, hold):
+    """The options scrolled to their end, the last whole at the viewport's foot."""
+    view = hold.view()
+    end = max(sum(ui.nodes[item].rect()[1::2]) for item in ui.kids(view))
+    ui.set(view, 'yoffset', max(0, end - SHEET_OPS))
 
 
 def test_the_tether_label_spaces_its_letters_in_t3_and_the_options_take_their_icons(fw, ui, st, recs, mcl):
@@ -213,6 +220,7 @@ def test_the_tether_label_spaces_its_letters_in_t3_and_the_options_take_their_ic
     hold.now_playing([hold_.song(recs, i) for i in range(3)])
     hold.hold()
     hold.menu()
+    scroll_to_end(ui, hold)
     label, remove = ui.kids(hold.view())[-2:]
     canvas = Canvas(fw)
     paint_row(fw, label, canvas)
@@ -229,12 +237,99 @@ def test_a_song_asked_to_leave_offers_keep_after_all_with_the_accents_undo(fw, u
     hold.now_playing([hold_.song(recs, i) for i in range(3)])
     hold.hold()
     assert hold.menu()[-2:] == [None, 'Keep After All']
+    scroll_to_end(ui, hold)
     keep = ui.kids(hold.view())[-1]
     assert 'style:normal:text_color' not in ui.nodes[ui.kids(keep)[0]].props
     canvas = Canvas(fw)
     canvas.art = {'sheet_undo_on': (18, 18)}
     paint_row(fw, keep, canvas)
     assert canvas.images == [(18, 11, 18, 18)]
+
+
+def sheet_paint(fw, hold, canvas):
+    for paint in ('ringnav_paint_bg', 'ringnav_paint'):
+        fw.fn(paint, C.c_int, C.c_void_p, C.c_void_p)(hold.dialog, canvas.addr)
+
+
+def chin_of(canvas):
+    """The chin's text and box, drawn in t2 at its row (y 283); None without one."""
+    found = [(t, r) for t, r, c in canvas.texts if c == rgba(0xa1a1a6) and r[1] == 283]
+    assert len(found) <= 1
+    return found[0] if found else None
+
+
+def test_the_sheets_chin_names_the_first_option_out_of_sight(fw, ui, st, recs, mcl):
+    """Past SHEET_OPS px of options, a 26 px pill 29 px above the sheet's foot, centred: ⌄ 13 px in, then the first row
+    not whole in view, 13 px t2; on ln. The rows from that one draw nothing: the clip ends where it starts."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Other.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    rows = hold.menu()
+    assert len(rows) * 40 > SHEET_OPS
+    canvas = Canvas(fw)
+    canvas.art = {'flat_sheet_down': (9, 6)}
+    sheet_paint(fw, hold, canvas)
+    name = rows[SHEET_OPS // 40]  # four whole rows, the fifth cut
+    text, box = chin_of(canvas)
+    assert text == name and box[2:] == (10 * len(name) + 1, 26)
+    w = 13 + 9 + 7 + box[2] + 13
+    x = 8 + (359 - w) // 2
+    assert box[0] == x + 13 + 9 + 7 and (x + 13, 283 + 10, 9, 6) in canvas.images
+    assert canvas.px[x + w // 2, 283 + 1] == rgba(0x2c2c30) and canvas.px[x - 1, 283 + 13] != rgba(0x2c2c30)
+    items = ui.kids(hold.view())
+    row = Canvas(fw, y=90 + 40 * 4)
+    paint_row(fw, items[4], row)
+    assert row.clip == [0, 0, 375, 90 + 160]  # the cut row's top on the screen
+    whole = Canvas(fw, y=90 + 40 * 3)
+    paint_row(fw, items[3], whole)
+    assert whole.clip == [0, 0, 375, 320]
+
+
+def test_the_sheets_chin_says_tether_options_for_a_group_its_option_out_of_sight(fw, ui, st, recs, mcl):
+    """The TETHER label shows only with its first option: scrolled so the label would fit and its option not, the
+    label is the cut row and the chin says "Tether options"; at the end, no chin."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/1.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    rows = hold.menu()
+    view = hold.view()
+    label = ui.kids(view)[-2]
+    top = ui.nodes[label].rect()[1]
+    ui.set(view, 'yoffset', top + 26 - SHEET_OPS)  # the label's foot at the viewport's
+    canvas = Canvas(fw)
+    sheet_paint(fw, hold, canvas)
+    assert chin_of(canvas)[0] == 'Tether options' and rows[-1] == 'Remove at Next Sync'
+    row = Canvas(fw, y=90 + SHEET_OPS - 26)
+    paint_row(fw, label, row)
+    assert row.clip[3] == 90 + SHEET_OPS - 26 and row.texts == []
+    scroll_to_end(ui, hold)
+    canvas = Canvas(fw)
+    sheet_paint(fw, hold, canvas)
+    assert chin_of(canvas) is None
+
+
+def test_the_sheets_chin_is_painted_again_when_a_scroll_changes_what_it_names(fw, ui, st, recs, mcl):
+    """A row's paint finds another row cut than the chin named (a scroll): a pass later the dialog paints again. A
+    paint that doesn't reach the chin's band keeps what it named."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Other.flac'])
+    hold.now_playing([hold_.song(recs, i) for i in range(3)])
+    hold.hold()
+    hold.menu()
+    sheet_paint(fw, hold, Canvas(fw))
+    due = lambda: [t for t, (fn, _, _) in ui.timers.items() if fn == ui.fn('queue_menu__chin_due')]
+    first = ui.kids(hold.view())[0]
+    paint_row(fw, first, Canvas(fw))
+    assert due() == []
+    ui.set(hold.view(), 'yoffset', 40)
+    sheet_paint(fw, hold, Canvas(fw, clip=(0, 90, 375, SHEET_OPS)))  # the list's own repaint
+    paint_row(fw, ui.kids(hold.view())[1], Canvas(fw))
+    paint_row(fw, ui.kids(hold.view())[2], Canvas(fw))
+    assert len(due()) == 1
+    ui.due('queue_menu__chin_due')
+    assert due() == []
+    sheet_paint(fw, hold, Canvas(fw))
+    paint_row(fw, ui.kids(hold.view())[2], Canvas(fw))
+    assert due() == []
 
 
 def test_an_unmanaged_song_has_no_tether_group(fw, ui, st, recs, mcl):

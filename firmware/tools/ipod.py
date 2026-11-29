@@ -642,10 +642,10 @@ def lyrics_page(named, lift):
 # from NP_FLAT_TIMES_Y; the payload's Up next card under them. No page dots and no More (Hold Play has the options); the
 # lyrics and info pages swipe in over the cover and the column.
 NP_FLAT_X, NP_FLAT_Y, NP_FLAT_ART = 16, 10, 184  # its top corners and the column's clear of the glass's
-NP_FLAT_TEXT_X, NP_FLAT_END = NP_FLAT_X + NP_FLAT_ART + 14, 18
+NP_FLAT_TEXT_X, NP_FLAT_END = NP_FLAT_X + NP_FLAT_ART + 14, 22
 NP_FLAT_TOP, NP_FLAT_COUNT_H, NP_FLAT_GAP, NP_FLAT_TITLE_H = 14, 17, 12, 22
 NP_FLAT_ICONS_Y, NP_FLAT_ICON, NP_FLAT_ICON_GAP, NP_FLAT_MARK = 162, 22, 14, 32
-NP_FLAT_BAR_X = 14
+NP_FLAT_BAR_X = 16
 NP_FLAT_BAR = [NP_FLAT_BAR_X, 208, 375 - 2 * NP_FLAT_BAR_X, 4]
 NP_FLAT_TIMES_Y, NP_FLAT_TIMES_PX, NP_FLAT_TIME_W = 218, 12, 100
 NP_FLAT_TRACK, NP_FLAT_TIMES = '#FFFFFF33', '#FFFFFF9E'  # white at 20% and 62% over the cover's ground

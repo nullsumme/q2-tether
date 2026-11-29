@@ -505,6 +505,7 @@ void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
 void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
 void corners_ring(canvas_t *canvas, const rect_t *r, unsigned c, const unsigned char R[4]);
+void vg_arc(vgcanvas_t *vg, float cx, float cy, int r, int a0, int a1, int width, unsigned color);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -550,13 +551,14 @@ const char *np_chip(void);     /* np_bar.c: np_column's format chip ("FLAC 96k")
 widget_t *np_next_label(void); /* np_bar.c: the Up next line np_next_attach made, else 0 */
 /* np_column.c: Tether's Now Playing (playing.column.flat on the iPod page): its column and Up next
  * card (ringnav_paint_bg), the card's label (np_next_attach), the heart and play mode (np_marks:
- * 1 when drawn) and the volume's row (vol_paint) */
+ * 1 when drawn) and the volume's dial in the column's place (vol_paint) */
 int np_column(void);
 #define NP_COLUMN_R 10 /* its cover's corners (navigation.c paint_cover) */
 void np_column_paint(widget_t *w, canvas_t *canvas);
 void np_column_poll(void); /* np_sync, before a paint: has the player paused or resumed */
 widget_t *np_card(widget_t *win);
 int np_column_mark(widget_t *m, canvas_t *canvas, const char *image);
+rect_t np_column_dial(int dy);
 void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int level, int max);
 void bar_title(widget_t *bar, widget_t *top);
 int home_menu(widget_t *top);           /* Home's page in front (navigation.c) */

@@ -2,6 +2,7 @@
 lyrics' wheel and touch, the full-screen art, the geometry sets' boot and Classic's slider pages; np_bar.c's bar
 title and Classic's times and bar; classic_pages.c's keyboard, Search's field and the slider pages' paint."""
 import ctypes as C
+import math
 import re
 import struct
 
@@ -9,6 +10,7 @@ import pytest
 
 import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
+from test_visualizer import Pen
 from conftest import NAVIGATION_SOURCE, O, Config, libc, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
 
 THEMES = host.tools_theme.builtins()
@@ -3171,8 +3173,8 @@ TETHER = next(t for t in THEMES if t['id'] == 'tether')
 
 @pytest.mark.parametrize('t, made', [(TETHER, 1), (MINIMAL, 0)])
 def test_an_up_next_theme_shows_what_plays_next(fw, ui, mcl, st, t, made):
-    """Tether's (playing.column.flat) an unseen label in its card's place under the bar, the card saying Up next
-    (np_column.c); none under Minimal."""
+    """Tether's (playing.column.flat) an unseen label in its pill's widest place under the bar, centred, the pill
+    saying Up next (np_column.c); none under Minimal."""
     opacity = {}
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     theme(fw, st, t)
@@ -3188,7 +3190,7 @@ def test_an_up_next_theme_shows_what_plays_next(fw, ui, mcl, st, t, made):
         struct.pack_into('<Q', rec, O['REC_NAME'], low)
         now.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][3] = C.addressof(rec)
         assert now.open() == 41
-        lines = [k for k in ui.kids[now.win] if ui.box(k) == (22, 238, 331, 36)]
+        lines = [k for k in ui.kids[now.win] if ui.box(k) == (44, 240, 287, 36)]
         assert [(ui.text(k), opacity.get(k)) for k in lines] == [('04.flac', 0)] * made  # the third plays: the fourth
     finally:
         libc.munmap(low, 0x1000)
@@ -3253,7 +3255,7 @@ class Column:
         ui.set_text(now.title, title)
         assert now.open() == 41
         fw.var('np_paper', C.c_uint).value = 0
-        self.next = ui.widget(now.win, '', 22, 238, 331, 36, text='Lazy Bird')
+        self.next = ui.widget(now.win, '', 44, 240, 287, 36, text='Lazy Bird')
         fw.var('np_bar__np_next', C.c_void_p).value = self.next
         self.chip = fw.var('np_bar__chip', C.c_char * 32)
 
@@ -3351,16 +3353,20 @@ def test_tethers_column_paints_itself_whole_once_its_texts_change(fw, ui, mcl, s
     assert len(col.due('col_due')) == 1
 
 
-def test_tethers_up_next_card_names_the_next_track_beside_its_chevron(fw, ui, mcl, st):
+def test_tethers_up_next_pill_is_as_wide_as_it_needs_centred(fw, ui, mcl, st):
+    """"Up next", the title and the `>` 16 px in from a pill's round ends, 8 apart: 208 px wide, centred in the
+    label's 287; a longer title cut so the pill is the label's width at most."""
     col = Column(fw, ui, mcl, st)
     canvas = col.paint(col.now.win)
-    assert col_texts(canvas) == [('Up next', (38, 238, 67, 36), (None, 13), rgba(COL_ALBUM)),
-                                 ('Lazy Bird', (113, 238, 86, 36), (None, 13), rgba(COL_T1))]
-    assert canvas.images == [(b'list_into', (309, 231, 12, 12))]
-    assert extent_of(canvas.rects, COL_CARD) == (22, 238, 331, 36) and canvas.fill == 0xff123456
+    assert col_texts(canvas) == [('Up next', (99, 240, 67, 36), (None, 13), rgba(COL_ALBUM)),
+                                 ('Lazy Bird', (174, 240, 86, 36), (None, 13), rgba(COL_T1))]
+    assert canvas.images == [(b'list_into', (247, 233, 12, 12))]
+    assert extent_of(canvas.rects, COL_CARD) == (83, 240, 208, 36) and canvas.fill == 0xff123456
     ui.set_text(col.next, 'Lazy Bird (Alternate Take, Remastered 2003)')
-    (_, (title, box, *_)) = col_texts(col.paint(col.now.win))
-    assert title.endswith('…') and box[0] + box[2] <= 22 + 331 - 16 - 7 - 8 + 1
+    canvas = col.paint(col.now.win)
+    (_, (title, box, *_)) = col_texts(canvas)
+    assert extent_of(canvas.rects, COL_CARD) == (44, 240, 287, 36)
+    assert title.endswith('…') and box[0] + box[2] <= 44 + 287 - 16 - 7 - 8 + 1
 
 
 def test_tethers_card_is_gone_at_the_queue_s_end(fw, ui, mcl, st):
@@ -3410,32 +3416,54 @@ def test_another_themes_page_has_no_column(fw, ui, mcl, st):
     assert [t for t, (fn, _, _) in ui.timers.items() if fn == ui.fn('np_column__row_due')] == []
 
 
+TURN = 6.2831853 / 1024
+
+
+class Rect(C.Structure):
+    _fields_ = [(k, C.c_int) for k in 'xywh']
+
+
 @pytest.mark.parametrize('light', [0, 1])
-@pytest.mark.parametrize('level, most', [(40, 100), (1, 100), (0, 100), (30, 0), (150, 100)])
-def test_tethers_volume_row_is_a_speaker_a_bar_to_the_level_and_the_number(fw, ui, mcl, st, light, level, most):
-    """vol_paint's row in the bar's place: on the ground, the speaker, a 6 px bar in the accent to the level (never under
-    its own round ends) and the number at the right end, its ink the half's."""
+@pytest.mark.parametrize('level, most, limit', [(40, 100, 100), (1, 100, 100), (0, 100, 100), (30, 0, 100), (150, 100, 100),
+                                                (40, 100, 80)])
+def test_tethers_volume_is_a_dial_in_the_column(fw, ui, mcl, st, light, level, most, limit):
+    """vol_paint's dial in the column's place (np_column_dial): the ground over the column, a 270 degree track of radius
+    57 round (283.5, 99 down the column's window) from 135 degrees, 6 wide with round ends, white at 20%, the level over
+    it in the accent; Max Volume's limit a short line outside the track; the speaker 32 above the middle and the
+    number, 34 px bold, centred, its ink the half's."""
     theme(fw, st, TETHER, light)
     fw.var('np_paper', C.c_uint).value = 0x202020
-    canvas = Canvas(fw)
-    area = (C.c_int * 4)(20, 240, 335, 30)
-    fw.fn('np_column_volume', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(ui.wm, canvas.p, area, level, most)
-    assert canvas.rects[0] == (20, 240, 335, 30, rgba(0x202020))
-    assert canvas.images == [(b'flat_spk_loud_l' if light else b'flat_spk_loud', (20, 248, 12, 12))]
-    number = str(min(level, 999))
-    tw = int(9.4 * len(number) + 1.5)
+    fw.var('g_maxvolume', C.c_ubyte).value = limit
+    area = fw.fn('np_column_dial', Rect, C.c_int)(-24)
+    assert (area.x, area.y, area.w, area.h) == (204, -14, 171, 194)
+    canvas, pen = Canvas(fw, 0, 24), Pen(fw)
+    fw.mock('canvas_get_vgcanvas', lambda *_: 0x7a00)
+    fw.fn('np_column_volume', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(ui.wm, canvas.p, C.byref(area), level, most)
+    assert canvas.rects[0] == (204, -14, 171, 194, rgba(0x202020)) and ('translate', (0.0, 24.0)) in pen.log
+    cy = -14 + 89
     ink = 0x1c1c1e if light else 0xffffff
-    assert col_texts(canvas) == [(number, (355 - tw, 240, tw, 30), (b'bold', 13), rgba(0x1c1c1e if light else COL_T1))]
     track = 0x202020 + ((ink & 255) - 0x20) * 51 // 255 * 0x010101
-    x, y, w, h = extent_of(canvas.rects, track)
-    bar = 355 - tw - 10 - 52
-    assert (x - 1, y, w + 2, h) == (52, 252, bar, 6)  # its round ends' soft pixels aside
     accent = fw.fn('accent_tone', C.c_uint, C.c_int)(3)
     if light:
         accent = fw.fn('flip', C.c_uint, C.c_uint)(accent)
-    lit = max(bar * min(level, most) // most, 6) if most and level else 0
-    if lit:
-        x, y, w, h = extent_of(canvas.rects, accent)
-        assert (x - 1, w + 2) == (52, lit) and 252 <= y and y + h <= 258
+    on = min(level, most) * 768 // most if most else 0
+    want = [((283.5, cy, 57, 384 * TURN, 1152 * TURN, 0), rgba(track))]
+    if on:
+        want.append(((283.5, cy, 57, 384 * TURN, (384 + on) * TURN, 0), rgba(accent & 0xffffff)))
+    marks = pen.marks()
+    arcs = [(path[0][0][1], state['stroke_color']) for _, path, state in marks if path[0][0][0] == 'arc']
+    assert arcs == [(pytest.approx(a, abs=1e-3), c) for a, c in want]
+    assert {(state['line_cap'], state['line_width']) for _, path, state in marks if path[0][0][0] == 'arc'} == {(b'round', 6)}
+    lines = [path[0] for _, path, _ in marks if path[0][0][0] == 'move']
+    if limit < most:
+        t = (384 + 768 * limit // most) * TURN
+        (((move, (x0, y0)), (line, (x1, y1))),) = lines
+        assert (move, line) == ('move', 'line')
+        assert (x0, y0, x1, y1) == pytest.approx((283.5 + 63 * math.cos(t), cy + 63 * math.sin(t),
+                                                  283.5 + 68 * math.cos(t), cy + 68 * math.sin(t)), abs=1e-3)
     else:
-        assert not [r for r in canvas.rects if r[4] == rgba(accent)]
+        assert lines == []
+    assert canvas.images == [(b'flat_np_vol_l' if light else b'flat_np_vol', (273, cy - 32, 12, 12))]
+    number = str(min(level, 999))
+    tw = int(9.4 * len(number) + 1.5)
+    assert col_texts(canvas) == [(number, (283 - tw // 2, cy - 10, tw, 40), (b'bold', 34), rgba(0x1c1c1e if light else COL_T1))]

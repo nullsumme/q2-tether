@@ -444,7 +444,7 @@ def test_playing_page_flat():
     ipod.encode(root)
     n = named(root)
     X, w = ipod.NP_FLAT_TEXT_X, 375 - ipod.NP_FLAT_END - ipod.NP_FLAT_TEXT_X
-    assert X == 214 and w == 143 and n['view_buttons'][1] == [0, 0, 375, 0]
+    assert X == 214 and w == 139 and n['view_buttons'][1] == [0, 0, 375, 0]
     assert n['img_return'][1][0] == n['img_more'][1][0] == -200
     assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_more']
     album = n['view_album'][3]
@@ -464,10 +464,10 @@ def test_playing_page_flat():
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=375,h=178)' and n['label_lyricmsg'][1][0] == 3 + 75
     assert [c[1][0] for c in n['view_info'][3]] == [80, 85]
     slider = n['slider_play']
-    assert slider[1] == [14, 210 - ipod.NP_TOUCH // 2, 347, ipod.NP_TOUCH] and slider[2]['bar_size'] == '4'
+    assert slider[1] == [16, 210 - ipod.NP_TOUCH // 2, 343, ipod.NP_TOUCH] and slider[2]['bar_size'] == '4'
     assert {v for k, v in slider[2].items() if k.endswith(':bg_color')} == {ipod.NP_FLAT_TRACK}
-    assert n['img_repeata'][1] == [14, 205, 3, 4] and n['img_repeatb'][1] == [14, 205, 7, 8]
-    assert n['label_playtime'][1] == [14, 218, 100, 16] and n['label_ipod_remain'][1] == [261, 218, 100, 16]
+    assert n['img_repeata'][1] == [16, 205, 3, 4] and n['img_repeatb'][1] == [16, 205, 7, 8]
+    assert n['label_playtime'][1] == [16, 218, 100, 16] and n['label_ipod_remain'][1] == [259, 218, 100, 16]
     for k, align in (('label_playtime', 'left'), ('label_ipod_remain', 'right')):
         props = n[k][2]
         assert props['style:normal:text_align_h'] == align and props['style:focused:font_size'] == '12'
