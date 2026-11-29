@@ -224,3 +224,48 @@ def test_a_window_s_paint_paints_the_bar_again_when_it_shows_another_page(fw, st
     world.timers.clear()
     paint_bg(fw, win, Canvas(fw))
     assert [fn for fn, _, _ in world.timers if fn in (due, tick)] == []
+
+
+def battery(world, st, bar, image, level):
+    """The bar's battery as stock writes it: its icon's image and its label's "71%"."""
+    st('bar_icon', C.c_void_p).value = world.add(bar, 'img_battery', 'image', box=(-400, 0, 22, 12), image=image)
+    st('bar_pct', C.c_void_p).value = world.add(bar, 'label_battery', 'label', box=(-400, 0, 40, 24), text=f'{level}%')
+
+
+@pytest.mark.parametrize('image, level, color', [('bar_charge', 71, 0x3ccf7c), ('bar_lowcharge', 12, 0xff6b61)])
+def test_the_head_line_greens_a_charge_and_reds_a_low_battery(fw, st, world, image, level, color):
+    view, win = bare(fw, st, world, 'playing_page')
+    st('np_win', C.c_void_p).value = win
+    battery(world, st, world.nodes[view].parent, image, level)
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    (text, _, ink, _), = canvas.texts
+    assert text == f'{level}%' and ink == rgba(color)
+
+
+def test_the_head_line_carries_the_time_and_what_is_on(fw, st, world):
+    """With the time first, bold, and every mark: the heart left of the battery and the play mode's right."""
+    view, _ = bare(fw, st, world, 'home_page')
+    bar = world.nodes[view].parent
+    world.add(bar, 'label_clock', 'hscroll_label', box=(-400, 0, 80, 24), text='14:32')
+    canvas = Canvas(fw)
+    head = fw.fn('glass_head', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_uint, C.c_int, C.c_uint)
+    for marks in (1 | 2, 4, 8, 0):
+        head(canvas.p, bar, 187, 12, 0x161618, 1, marks)
+    assert [t for t, *_ in canvas.texts] == ['14:32', '0%'] * 4
+    assert [n for n, _ in canvas.arts] == ['np_hint_heart_on', 'np_hint_shuffle_on', 'np_hint_repeat_on', 'np_hint_repeat1_on']
+
+
+def test_the_tick_paints_home_s_head_line_and_the_bar_when_the_battery_changes(fw, st, world):
+    view, win = bare(fw, st, world, 'home_page')
+    bar = world.nodes[view].parent
+    battery(world, st, bar, 'bar_full', 80)
+    tick = C.cast(getattr(fw.lib, 'glass__head_tick'), C.c_void_p).value
+    paint_bg(fw, view, Canvas(fw))
+    i = next(i + 1 for i, (fn, _, _) in enumerate(world.timers) if fn == tick)
+    world.invalid.clear()
+    assert world.fire(i) == 8 and world.invalid == []  # nothing changed: nothing painted
+    world.set_text(st('bar_pct', C.c_void_p).value, '79%')
+    assert world.fire(i) == 8 and world.invalid == [(win, (178, 0, 189, 16))]
+    st('bar_crown', C.c_void_p).value = 0
+    assert world.fire(i) == 0  # no bare crown: the tick ends
