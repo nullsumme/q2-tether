@@ -5,8 +5,8 @@
  * switch, the wheel a ten a tick and Centre back, as on Brightness (navigation.c edit_key). Audio
  * settings' Resume Songs row opens it too (xf.ctx 2): Off and RS_MIN..RS_MAX minutes in fives, the
  * same way, the length a music track needs to keep its place (navigation.c resume_poll). Display's
- * Night Shift row opens it as well (xf.ctx 3): the switch and Centre cycle Off, On and Auto, as
- * Light Mode's row does, and the slider runs NS_COOL to NS_WARM, warmer to the right, a NS_STEP a
+ * Night Shift row opens it as well (xf.ctx 3): the switch and Centre cycle Off, On and Auto, and
+ * the slider runs NS_COOL to NS_WARM, warmer to the right, a NS_STEP a
  * tick (nightshift.c). Mono Audio's row lives here too (mono_sync). Crossfade fades only with
  * stock's Gapless on, so turning it on turns Gapless on and, while it is on, Gapless's row stays on
  * (gapless_on, gapless_click, xfade_boot). */

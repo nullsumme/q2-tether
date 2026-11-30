@@ -175,7 +175,7 @@ int sr_setting
     __attribute__((section(".scratch"))); /* POD_SAMPLERATE's value, pod_settings reads it */
 
 #ifndef PEQ_HOST
-#define SR_PX 14 /* Minimal's and Modern's: smaller than EQ's 16 and the icons' */
+#define SR_PX 14 /* smaller than EQ's 16 and the icons' */
 
 /* The text's width at px, by character, a little over the face's so it hides rather than crowds:
  * there's no canvas to measure with where bar_sync runs. */
@@ -188,8 +188,8 @@ static int sr_text_width(const char *s, int px) {
 
 /* bar_sync, each bar paint: the text starting at x (left: after the play state and EQ) or ending at
  * x (else: left of the right-hand group), shown only within room, the px bar_sync leaves free after
- * everything else in the bar, and only while the bar's centre holds the clock: a page title there
- * (Time in Title off) is wider than the clock and reaches the rate's place. Made the first time
+ * everything else in the bar, and only while the bar's centre holds the clock: a page's title
+ * there (bar_title) is wider than the clock and reaches the rate's place. Made the first time
  * there is one. A change repaints the bar after the frame, as addon_bar.c's icon does. */
 static char sr_synced[16]
     __attribute__((section(".scratch"))); /* the text bar_rate_sync last took */
@@ -208,7 +208,7 @@ void bar_rate_sync(int left, int x, int room) {
     char text[16] = { 0 }; /* whole, as memcpy copies all of it into sr_synced */
     int n = sr_now(pod_value(POD_SAMPLERATE), text, sizeof text);
     memcpy(sr_synced, text, sizeof sr_synced);
-    /* Classic's text in its bar's face and size, as its title and clock; else SR_PX */
+    /* on the right, the bar's role's size (theme_t.font_px), as its clock; else SR_PX */
     int px = left ? SR_PX : theme()->font_px[ROLE_BAR] ?: SR_PX, w = sr_text_width(text, px);
     int changed = 0, at = left ? x : x - w, on = n && w <= room && !st.bar_titled;
     widget_t *row = P(st.bar_slot, W_PARENT);
@@ -228,7 +228,7 @@ void bar_rate_sync(int left, int x, int room) {
         widget_set_prop_str(label, "style:focused:text_align_h", left ? "left" : "right");
         widget_set_prop_str(label, "style:disable:text_align_h", left ? "left" : "right");
         face_states(label, "default", SR_PX);
-        widget_set_prop_int(label, "_font", -1); /* theme_font writes Classic's again */
+        widget_set_prop_int(label, "_font", -1); /* theme_font writes the bar's again */
         changed = 1;
     }
     if (on && (I(label, W_X) != at || I(label, W_W) != w || I(label, W_Y) != I(row, W_Y) ||

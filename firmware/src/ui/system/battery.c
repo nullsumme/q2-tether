@@ -236,5 +236,5 @@ void battery_paint(widget_t *w, canvas_t *canvas) {
                              top + h - (int)bh.rec.row[i + 1].pct * h / 100 - y + 2);
         x = next;
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }

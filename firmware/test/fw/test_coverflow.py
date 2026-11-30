@@ -41,7 +41,7 @@ class Touch(C.Structure):
 
 
 class Home(C.Structure):
-    _fields_ = [*((k, C.c_void_p) for k in 'win art list sets lib'.split()), ('carousel', C.c_void_p * 3),
+    _fields_ = [*((k, C.c_void_p) for k in 'win art list sets'.split()),
                 *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()),
                 ('tex', C.c_void_p), ('frame', C.c_void_p), *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
                 ('row', C.c_void_p),
@@ -2384,7 +2384,7 @@ class Ld(C.Structure):
 class Fx(C.Structure):
     _fields_ = [('frame', C.c_void_p), ('tex', C.c_void_p), ('album', C.c_int * FX_POOL), ('art', C.c_void_p * FX_POOL),
                 ('half', C.c_ubyte * FX_POOL),
-                *((k, C.c_int) for k in 'c frac drawn light lead arch todo mode letters_at next prev halves'.split()),
+                *((k, C.c_int) for k in 'c frac drawn lead arch todo mode letters_at next prev halves'.split()),
                 ('half_at', C.c_uint), ('half_ms', C.c_int), ('full_ms', C.c_int),
                 ('ld', Ld * LD_SLOTS), ('stage', C.c_void_p), ('gate', C.c_uint * 8), ('loader', C.c_ulong),
                 ('ld_on', C.c_int), ('ld_stop', C.c_int), ('paint_at', C.c_uint), ('more', C.c_void_p), ('no_more', C.c_int)]
@@ -2594,7 +2594,7 @@ def test_without_a_third_cover_the_second_fades_out_over_the_next_step(fw, style
 
 @pytest.mark.parametrize('scoped', (ARTIST_ALBUMS, 0))
 def test_an_artist_s_shelf_shows_no_cover_past_its_ends(fw, scoped):
-    t = themed(fw, MINIMAL)
+    t = themed(fw)
     frame = C.create_string_buffer(0x40)
     fw.mock('bitmap_create_ex', lambda *_: C.addressof(frame))
     fw.mock('widget_load_image', lambda *_: 1)  # nothing decodes: the placeholder
@@ -2684,20 +2684,18 @@ def test_a_tap_in_the_flat_fallback_opens_the_centre_cover_alone(fw):
 
 # Stock's widgets, for the pages and Home
 
-THEMES = host.tools_theme.builtins()
-MINIMAL, CLASSIC, MODERN = range(3)
+TETHER = host.tools_theme.builtin()  # the one theme
 EVT_CLICK, EVT_WINDOW_FOREGROUND = O['EVT_CLICK'], O['EVT_WINDOW_FOREGROUND']
 PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_SETTINGS, PANE_SHORTCUT = range(8)
-TETHER = 4
-SPLIT_W, BACK_W = 187, 294
+SPLIT_W = 187
 
 
-def themed(fw, theme, **keys):
-    """config.ini's [IPOD] keys as navigation.c reads them at its first theme(): Theme, and any others."""
-    Config(fw, THEME=theme, **keys)
+def themed(fw, **keys):
+    """config.ini's [IPOD] keys as navigation.c reads them at its first theme(); Tether's values."""
+    Config(fw, **keys)
     fw.mock('fw___xstat', lambda *_: -1)  # no card
     fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
-    return THEMES[theme]
+    return TETHER
 
 
 def address(fw, name):
@@ -2864,12 +2862,11 @@ class Ui:
 
 
 class Homes:
-    """A Home window as the asset lays it out: the art, the main list's rows, the Settings and Library lists (hidden,
-    two rows each: a button with its label and icon), and Carousel's slide_menu and arrows. shortcut: the Shortcut row
-    named as the layout finds it, with its label."""
+    """A Home window as the asset lays it out: the art, the main list's rows and the Settings list (hidden, two rows: a
+    button with its label and icon). shortcut: the Shortcut row named as the layout finds it, with its label."""
     ROWS = ('img_playing', 'img_library', 'img_cover_flow', 'img_folder', 'img_shortcut', 'img_settings')
 
-    def __init__(self, ui, carousel=False, shortcut=False):
+    def __init__(self, ui, shortcut=False):
         self.ui = ui
         self.win = ui.make(0, 'window', 0, 30, 375, 290)
         self.art = ui.make(self.win, 'image', 0, 0, 375, 290, name='img_homeart')
@@ -2880,7 +2877,7 @@ class Homes:
             ui[self.rows['img_shortcut']].name = 'btn_shortcut'
             ui.make(self.rows['img_shortcut'], 'label', name='label_shortcut')
         self.lists = {}
-        for k in ('homeset', 'homelib'):
+        for k in ('homeset',):
             self.lists[k] = ui.make(self.win, 'list_view', 0, 0, 375, 290, name='list_view_' + k)
             ui[self.lists[k]].visible = 0
             view = ui.make(self.lists[k], 'scroll_view', 0, 0, 375, 290)
@@ -2889,15 +2886,7 @@ class Homes:
                 b = ui.make(row, 'button', 10, 60 * i, 355, 60)
                 ui.make(b, 'hscroll_label', 80, 10, 200, 40)
                 ui[ui.make(b, 'image', 10, 10, 50, 50)].image = 'local_games'
-        self.sets, self.lib = self.lists['homeset'], self.lists['homelib']
-        self.carousel = []
-        if carousel:
-            self.carousel = [ui.make(self.win, 'slide_menu', name='slide_menu'), ui.make(self.win, 'image', name='img_left'),
-                             ui.make(self.win, 'image', name='img_right')]
-            for name in ('img_cover_flow', 'img_shortcut', 'label_shortcut'):
-                ui.make(self.carousel[0], 'image', name=name)
-            for w in self.carousel:
-                ui[w].visible = 0
+        self.sets = self.lists['homeset']
         ui.top = self.win
 
     def open(self, fw, result=0):
@@ -2905,55 +2894,47 @@ class Homes:
         return fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(self.win, 0)
 
 
-def home_open(fw, theme=CLASSIC, carousel=False, shortcut=False, **keys):
-    t = themed(fw, theme, **keys)
+def home_open(fw, shortcut=False, **keys):
+    t = themed(fw, **keys)
     ui = Ui(fw)
-    h = Homes(ui, carousel, shortcut)
+    h = Homes(ui, shortcut)
     h.open(fw)
     return t, ui, h, fw.var('coverflow__home', Home)
 
 
-def test_home_binds_its_cards_and_lists_and_asks_the_pane_s_counts_after_boot(fw):
-    themed(fw, CLASSIC)
+def test_home_binds_its_rows_and_lists_and_asks_the_pane_s_counts_after_boot(fw):
+    themed(fw)
     ui = Ui(fw)
-    h = Homes(ui, carousel=True)
+    h = Homes(ui)
     assert h.open(fw, 5) == 5  # stock's answer
     home = fw.var('coverflow__home', Home)
-    assert (home.win, home.art, home.list, home.sets, home.lib) == (h.win, h.art, h.main, h.sets, h.lib)
-    assert list(home.carousel) == h.carousel
-    assert not any(ui[w].sensitive for w in (h.art, h.sets, h.lib))  # taps find the shown list's rows
+    assert (home.win, home.art, home.list, home.sets) == (h.win, h.art, h.main, h.sets)
+    assert not any(ui[w].sensitive for w in (h.art, h.sets))  # taps find the shown list's rows
     want = {'img_cover_flow': ('coverflow__coverflow_open', 0), 'img_shortcut': ('home_shortcut_open', 0),
-            'img_settings': ('coverflow__home_settings', 0), 'img_library': ('coverflow__home_library', h.win)}
+            'img_settings': ('coverflow__home_settings', 0)}
     for row, (fn, ctx) in want.items():
         assert ui.handlers(h.rows[row]) == [(address(fw, fn), ctx)], row
-    on_card = [ui.handlers(ui.lookup(h.carousel[0], n)) for n in ('img_cover_flow', 'img_shortcut')]
-    assert on_card == [[(address(fw, 'coverflow__coverflow_open'), 0)], [(address(fw, 'home_shortcut_open'), 0)]]
+    assert not ui.handlers(h.rows['img_library'])  # stock's own: the Library's page
     # the pane's counts
     assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'coverflow__home_foreground'), 0)]
     assert ui.timer(address(fw, 'coverflow__home_counts'))[1] > 0  # not in boot's first paints: later
 
 
-def test_a_theme_without_the_pane_asks_no_counts(fw):
-    _, ui, h, _ = home_open(fw, MINIMAL)
-    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == []
-    assert not ui.timer(address(fw, 'coverflow__home_counts'))
-
-
 def test_settings_slides_in_over_the_list_and_return_slides_the_list_back(fw):
     t, ui, h, _ = home_open(fw)
-    title, back = fw.fn('coverflow_home_title', C.c_char_p), fw.fn('coverflow_home_back', C.c_int, C.c_void_p)
-    assert title() == b'Q2 Pod' and not back(h.win)
+    back = fw.fn('coverflow_home_back', C.c_int, C.c_void_p)
+    assert not back(h.win)
     ui.box(h.sets, 50, 0, SPLIT_W, 290)  # a list still sliding goes to its rest first
     ui.click(h.rows['img_settings'])
     assert not ui[h.main].visible and not ui[h.main].sensitive and ui[h.sets].visible and ui[h.sets].sensitive
     assert ui.at(h.sets)[0] == SPLIT_W and ui.animators == [(h.sets, t['motion.swap.ms'], t['motion.swap.easing'], 'x')]
-    assert ui[h.art].visible and title() == b'Settings'
+    assert ui[h.art].visible
     ui.click(h.rows['img_settings'])  # open already: nothing moves
     assert len(ui.animators) == 1
     assert not back(h.art) and back(h.win) == 1
     assert ui[h.main].visible and ui[h.main].sensitive and not ui[h.sets].visible and not ui[h.sets].sensitive
     assert ui.at(h.main)[0] == -SPLIT_W and ui.animators[-1][0] == h.main  # in from the left
-    assert title() == b'Q2 Pod' and not back(h.win)
+    assert not back(h.win)
 
 
 def test_a_swap_with_no_animator_shows_the_list_in_place(fw):
@@ -2963,28 +2944,8 @@ def test_a_swap_with_no_animator_shows_the_list_in_place(fw):
     assert ui[h.sets].visible and ui.at(h.sets)[0] == 0
 
 
-@pytest.mark.parametrize('bar', (False, True))
-def test_a_hold_going_home_shows_the_main_list_at_once(fw, bar):
-    _, ui, h, _ = home_open(fw)
-    ui.click(h.rows['img_settings'])
-    top = fw.fn('coverflow_home_top', None)
-    over, first = ui.make(0, 'window'), []
-    if bar:  # the bar, application_init's first window, under them all
-        first = [ui.make(0, 'window')]
-        fw.var('fw_ctx_system_bar', C.c_void_p).value = first[0]
-    ui[ui.wm].kids[:] = first + [over, h.win]  # Home over another window: not the bottom one
-    top()
-    assert ui[h.sets].visible
-    ui[ui.wm].kids[:] = first + [h.win, over]
-    animated = len(ui.animators)
-    top()
-    assert ui[h.main].visible and ui[h.main].sensitive and not ui[h.sets].visible and len(ui.animators) == animated
-    top()  # nothing open: nothing to do
-    assert ui[h.main].visible
-
-
-def test_home_owns_its_three_lists_rows(fw):
-    themed(fw, CLASSIC)
+def test_home_owns_its_two_lists_rows(fw):
+    themed(fw)
     ui = Ui(fw)
     h = Homes(ui)
     owns = fw.fn('coverflow_home_owns', C.c_int, C.c_void_p)
@@ -2995,72 +2956,11 @@ def test_home_owns_its_three_lists_rows(fw):
     assert owns(h.rows['img_library']) and owns(h.main) and not owns(h.art) and not owns(h.win) and not owns(None)
 
 
-@pytest.fixture
-def stock_bg():
-    """Stock's background handler library_rows calls by address (LOCALMUSIC_BG): a stand-in counting its calls. Unlike test_navigation's stock_stub and test_playback's Wheel, which run only in
-    in_fork's child, these run in this process, so the gcov counts of the C they reach are kept (a forked child's
-    are lost); the teardown after the yield puts the original bytes back whether or not the test passed."""
-    counts, saved = (C.c_long * 1)(), []
-    for k, name in enumerate(('LOCALMUSIC_BG',)):
-        at = O[name]
-        claim(at)
-        code = b'\x48\xb8' + struct.pack('<Q', C.addressof(counts) + 8 * k) + b'\x48\xff\x00\x31\xc0\xc3'  # ++*counter; return 0
-        saved.append((at, C.string_at(at, len(code))))
-        C.memmove(at, code, len(code))
-    yield counts
-    for at, data in saved:
-        C.memmove(at, data, len(data))
-
-
-def rows_of(ui, lst):
-    return [ui[r].kids[0] for r in ui[ui[lst].kids[0]].kids]
-
-
-def test_the_library_row_slides_its_rows_in_split_s_shape(fw, stock_bg):
-    t, ui, h, _ = home_open(fw)
-    ui.click(h.rows['img_library'])
-    assert stock_bg[0] == 1  # library_rows filled it, as the page's constructor
-    assert ui[h.lib].visible and not ui[h.main].visible and fw.fn('coverflow_home_title', C.c_char_p)() == b'Library'
-    for b in rows_of(ui, h.lib):
-        assert ui.at(b)[::2] == (0, SPLIT_W) and ui.at(b)[3] == 60  # Home's rows' width, their own height
-        label = ui.of('hscroll_label', b)[0]
-        assert ui.at(label)[0] == t['home_text_x'] and ui.at(label)[2] == SPLIT_W - t['home_text_x'] - t['home_label_end[0]']
-    ui.click(h.rows['img_library'])
-    assert stock_bg[0] == 1  # open already
-
-
-@pytest.mark.parametrize('keys', ({'HOME': '1'}, {'HOMELIB': '0'}))
-def test_the_library_row_opens_the_page_in_full_or_without_library_on_home(fw, stock_bg, keys):
-    _, ui, h, _ = home_open(fw, **keys)
-    fw.mock('on_home_music_onclick', lambda *_: 7)
-    assert ui.click(h.rows['img_library']) == [7] and stock_bg[0] == 0 and not ui[h.lib].visible
-
-
-@pytest.mark.parametrize('home', ('0', '1', '2'))
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC, MODERN))
-@pytest.mark.parametrize('shortcut, shown, label', (('0', 1, 'Favourites'), ('6', 1, 'Games'), ('11', 0, 'Favourites'),
-                                                    ('12', 1, 'Favourites')))
-def test_the_shortcut_row_sits_after_folder_unless_none(fw, theme, home, shortcut, shown, label):
-    # None hides the row in every layout and theme; the carousel's card stays, naming the default as with no choice. An
-    # older build's card app (0) reads as the default
-    themed(fw, theme, SHORTCUT=shortcut, HOME=home)
-    ui = Ui(fw)
-    h = Homes(ui, carousel=True, shortcut=True)
-    row = h.rows['img_shortcut']
-    ui.restack(row, 0)
-    h.open(fw)
-    rows = ui[h.view].kids
-    assert rows.index(row) == (rows.index(h.rows['img_folder']) + 1 if shown else len(rows) - 1)  # else last
-    assert [r for r in rows if r != row] == [h.rows[n] for n in h.ROWS if n != 'img_shortcut']  # the others keep their order
-    assert ui[row].visible == shown and ui[row].sensitive == shown
-    assert ui[ui.named('label_shortcut')].text == label and ui[ui.lookup(h.carousel[0], 'label_shortcut')].text == label
-
-
 @pytest.mark.parametrize('shortcut, shown', (('8', 1), ('11', 0)))
 def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw, shortcut, shown):
     """home.shortcut.after_library and home.folder.hidden: Podcasts (the Shortcut) second, before Cover Flow; Folder
     last and taking no taps, whatever Hide Folder says."""
-    themed(fw, TETHER, SHORTCUT=shortcut, HOME='0')
+    themed(fw, SHORTCUT=shortcut)
     ui = Ui(fw)
     h = Homes(ui, shortcut=True)
     ui[h.rows['img_folder']].name = 'btn_folder'
@@ -3072,6 +2972,17 @@ def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw
     assert not ui[folder].visible and not ui[folder].sensitive and ui[row].visible == shown
     ui[row].name = 'img_shortcut'  # the pane knows rows by their images' names, the layout by btn_
     assert home_row(fw, h.view, row) == PANE_SHORTCUT  # the card shows what the Shortcut opens
+
+
+@pytest.mark.parametrize('shortcut, label', (('8', 'Podcasts'), ('6', 'Games'), ('0', 'Podcasts'), ('12', 'Podcasts'),
+                                             (None, 'Podcasts')))
+def test_the_shortcut_row_names_its_target_and_an_unknown_one_is_podcasts(fw, shortcut, label):
+    """An older build's card app (0), a value past None or no key at all: the default, Podcasts."""
+    themed(fw, **({} if shortcut is None else {'SHORTCUT': shortcut}))
+    ui = Ui(fw)
+    h = Homes(ui, shortcut=True)
+    h.open(fw)
+    assert ui[ui.named('label_shortcut')].text == label and ui[h.rows['img_shortcut']].visible
 
 
 # Tether's Home on the glass (home_menu.c, home.rows.glass): 38 px rows centred on the screen's y 160, each row's dot on
@@ -3091,7 +3002,7 @@ def test_a_dot_sits_on_the_curve_18_px_inside_the_glass(fw, y, x):
 def tether_menu(fw, n=6):
     """Tether's Home in Split with the first n of its rows shown, each a 38 px row of its label and its tap target, as
     the asset has them; the rows' tap targets."""
-    themed(fw, TETHER, HOME='0')
+    themed(fw)
     ui = Ui(fw)
     h = Homes(ui)
     taps = []
@@ -3124,35 +3035,10 @@ def test_curve_centres_the_shown_rows_and_puts_each_label_after_its_dot(fw, n, d
     assert dot_x(h.sets, 19, 25) == 25  # another of Home's lists keeps its dot
 
 
-def test_without_home_rows_glass_home_keeps_its_layout(fw):
-    """Minimal: the list at home_top, its labels where its widths put them, the dot at HOME_DOT_X."""
-    themed(fw, MINIMAL, HOME='0')
-    ui = Ui(fw)
-    h = Homes(ui)
-    h.open(fw)
-    assert rect(h.main)[1] == O['HOME_TOP']
-    assert fw.fn('home_menu_dot_x', C.c_int, C.c_void_p, C.c_int, C.c_int)(h.view, 19, 25) == 25
-
-
-# Appearance → Hide's Hide Folder: the row goes last, as a Shortcut of None does, and takes no taps; the others keep
-# their order, the Shortcut after Folder's place.
-@pytest.mark.parametrize('folder', (0, 1))
-def test_a_hidden_folder_row_goes_last_and_takes_no_taps(fw, folder):
-    themed(fw, CLASSIC, HOME='1', HIDEFOLDER=str(folder))
-    ui = Ui(fw)
-    h = Homes(ui, shortcut=True)
-    ui[h.rows['img_folder']].name = 'btn_folder'
-    ui.restack(h.rows['img_folder'], 5)  # from anywhere: a row shown again goes back to its place
-    h.open(fw)
-    hidden = [h.rows['img_folder']] if folder else []
-    assert ui[h.view].kids == [h.rows[n] for n in h.ROWS if h.rows[n] not in hidden] + hidden
-    assert ui[h.rows['img_folder']].visible == ui[h.rows['img_folder']].sensitive == (not folder)
-
-
 # Now Playing's row shows only while a song is loaded (queue_loaded), as an iPod's: with none it goes last, as a hidden
 # Folder does, and takes no taps; loaded, it is back first.
-def now_playing_home(fw, loaded, home='1', theme=CLASSIC):
-    themed(fw, theme, HOME=home)
+def now_playing_home(fw, loaded):
+    themed(fw)
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = Deques(fw).new([1]) if loaded else 0
     ui = Ui(fw)
     h = Homes(ui, shortcut=True)
@@ -3160,34 +3046,14 @@ def now_playing_home(fw, loaded, home='1', theme=CLASSIC):
     return ui, h
 
 
-@pytest.mark.parametrize('home', ('0', '1'))
 @pytest.mark.parametrize('loaded', (0, 1))
-def test_now_playing_s_row_shows_only_while_a_song_is_loaded(fw, mcl, loaded, home):
-    ui, h = now_playing_home(fw, loaded, home)
+def test_now_playing_s_row_shows_only_while_a_song_is_loaded(fw, mcl, loaded):
+    ui, h = now_playing_home(fw, loaded)
     row = h.rows['img_playing']
     ui.restack(row, 5)  # from anywhere: shown again, it goes back first
     h.open(fw)
-    others = [h.rows[n] for n in h.ROWS if n != 'img_playing']
-    assert ui[h.view].kids == ([row] + others if loaded else others + [row])
+    assert ui[h.view].kids.index(row) == (0 if loaded else len(h.ROWS) - 1)
     assert ui[row].visible == ui[row].sensitive == loaded
-
-
-def test_carousel_s_now_playing_card_with_nothing_loaded_opens_nothing(fw, mcl):
-    """ponytail: the card stays (docs/internals.md, Home: Carousel); its press, stock's on_backplay_click with class
-    0xff, is refused: the window it made closes unbuilt and Home stays as it was."""
-    themed(fw, CLASSIC, HOME='2')
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = 0
-    ui = Ui(fw)
-    h = Homes(ui, carousel=True)
-    h.open(fw)
-    before = [(w, ui[w].visible) for w in (h.main, *h.carousel)]
-    closed = []
-    fw.mock('window_close', lambda w, *_: closed.append(w) or 0)
-    np = ui.make(0, 'window', 0, 30, 375, 290, name='playing_page')
-    ctx = (C.c_int * 4)(0, 0, 0xff, 2)
-    assert fw.fn('ringnav_playing', C.c_int, C.c_void_p, C.c_void_p)(np, C.addressof(ctx)) == 11  # STOP
-    assert closed == [np] and [(w, ui[w].visible) for w in (h.main, *h.carousel)] == before
-    assert all(ui[w].visible for w in h.carousel) and not fw.calls('stock_playing_trampoline')
 
 
 @pytest.mark.parametrize('sel, after', ((0, 0), (3, 2), (-1, -1)))
@@ -3221,35 +3087,6 @@ def test_the_bar_s_pass_lays_home_out_again_only_when_a_song_loads_or_goes(fw, m
     assert not fw.calls('widget_restack')
 
 
-@pytest.mark.parametrize('show, want', (('1', b'Q2 Pod'), ('0', b'')))
-def test_show_q2_pod_off_leaves_home_s_title_empty(fw, show, want):
-    home_open(fw, SHOWQ2POD=show)
-    assert fw.fn('coverflow_home_title', C.c_char_p)() == want
-
-
-@pytest.mark.parametrize('mode', (1, 2))
-def test_full_and_carousel_close_an_open_list_and_carousel_shows_its_cards(fw, mode):
-    themed(fw, CLASSIC, HOME=str(mode))
-    ui = Ui(fw)
-    h = Homes(ui, carousel=True)
-    ui[h.lib].visible = 1
-    h.open(fw)
-    assert not ui[h.lib].visible and not ui[h.art].visible
-    assert all(ui[w].visible == (mode == 2) for w in h.carousel)
-    assert ui[h.main].visible == (mode != 2) and not ui[h.sets].visible
-
-
-def test_split_puts_the_carousel_away(fw):
-    themed(fw, CLASSIC)
-    ui = Ui(fw)
-    h = Homes(ui, carousel=True)
-    for w in h.carousel:
-        ui[w].visible = 1
-    ui[h.main].visible = 0
-    h.open(fw)
-    assert not any(ui[w].visible or ui[w].sensitive for w in h.carousel) and ui[h.main].visible and ui[h.art].visible
-
-
 # Split's pane: what the highlighted row shows
 
 def home_row(fw, surface, row, id=0, painting=0):
@@ -3257,8 +3094,12 @@ def home_row(fw, surface, row, id=0, painting=0):
     return fw.var('coverflow__home', Home).kind
 
 
+# Tether's pane reaches under the glass's list (pane.glass): from GLASS_X, not Split's edge
+GLASS_X = int(host.tools_build.need(re.search(r'#define GLASS_X (\d+)', (ROOT/'src/ui/coverflow/coverflow.c').read_text()), 'No GLASS_X')[1])
+
+
 def pane_rect(fw, h):
-    return h.win, (SPLIT_W, 0, HOME_PW, fw.fn('client_h', C.c_int)())
+    return h.win, (GLASS_X, 0, 375 - GLASS_X, fw.fn('client_h', C.c_int)())
 
 
 @pytest.mark.parametrize('name, kind', (('img_library', PANE_LIBRARY), ('img_cover_flow', PANE_COVERFLOW), ('img_folder', PANE_FOLDER),
@@ -3275,13 +3116,6 @@ def test_the_pane_follows_the_highlighted_row(fw, name, kind):
     assert not ui.dirty  # the same row: nothing compared or drawn again
 
 
-@pytest.mark.parametrize('shortcut, kind', (('6', PANE_GAMES), ('0', PANE_LIBRARY), ('5', PANE_SHUFFLE), ('8', PANE_FOLDER),
-                                            ('9', PANE_FOLDER), ('1', PANE_LIBRARY), ('4', PANE_LIBRARY)))
-def test_the_shortcut_row_shows_what_its_shortcut_opens(fw, shortcut, kind):
-    _, ui, h, _ = home_open(fw, SHORTCUT=shortcut)
-    assert home_row(fw, h.view, h.rows['img_shortcut']) == kind
-
-
 def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
     _, ui, h, home = home_open(fw)
     ui.dirty.clear()
@@ -3295,22 +3129,8 @@ def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
 
 def test_the_pane_in_home_s_other_lists(fw):
     _, ui, h, _ = home_open(fw)
-    search = fw.fn('library_search', C.c_int)()
-    sets_view, lib_view = (ui[lst].kids[0] for lst in (h.sets, h.lib))
+    sets_view = ui[h.sets].kids[0]
     assert home_row(fw, sets_view, ui[sets_view].kids[0]) == PANE_SETTINGS
-    assert home_row(fw, lib_view, ui[lib_view].kids[0], id=search) == PANE_SHUFFLE  # Search's row: Shuffle's count, the songs
-    assert home_row(fw, lib_view, ui[lib_view].kids[1], id=search + 1) == PANE_LIBRARY
-
-
-@pytest.mark.parametrize('theme, keys, follows', ((CLASSIC, {'ROWPREVIEW': '0'}, True), (MINIMAL, {}, False),
-                                                  (CLASSIC, {'HOME': '1'}, False), (CLASSIC, {'ART': ''}, False)))
-def test_without_row_preview_the_pane_is_now_playing_s_and_without_the_pane_rows_change_nothing(fw, theme, keys, follows):
-    _, ui, h, home = home_open(fw, theme, **{k: v for k, v in keys.items() if k != 'ART'})
-    if 'ART' in keys:
-        home.art = 0
-    home.kind = PANE_GAMES
-    kind = home_row(fw, h.view, h.rows['img_settings'])
-    assert (kind, home.row) == ((PANE_NOW, h.rows['img_settings']) if follows else (PANE_GAMES, None))
 
 
 @pytest.mark.parametrize('kind, counts, want', (
@@ -3384,10 +3204,10 @@ def test_home_s_foreground_asks_the_counts_again_sooner_than_boot_and_reads_the_
     ui.click(h.win, EVT_WINDOW_FOREGROUND)
     i, ms = ui.timer(address(fw, 'coverflow__home_counts'))
     assert 0 < ms < boot and home.count_timer == i  # once Home has slid back, not after a boot's paints
-    assert not home.row  # Row Preview may have changed in Settings
+    assert not home.row  # the pane's kind read again: Settings may have changed the Shortcut
 
 
-# The pan's timer
+# The pan's timer: it runs only on a pane that shows the cover, which Tether's card never does
 
 def drifting(fw, light=1):
     home = fw.var('coverflow__home', Home)
@@ -3395,34 +3215,6 @@ def drifting(fw, light=1):
     home.du, home.dv = 10 * 256, 0
     fw.var('g_backlight_status', C.c_ubyte).value = light
     return home
-
-
-def test_the_pan_steps_while_it_shows_capped_after_a_stall(fw):
-    _, ui, h, _ = home_open(fw)
-    home = drifting(fw)
-    now = [1000]
-    fw.mock('time_now_ms', lambda *_: now[0])
-    drift = fw.fn('coverflow__home_drift', C.c_int, C.c_void_p)
-    tick, cap = O['DRIFT_TICK_MS'], O['DRIFT_MAX_STEP_MS']
-    home.drift, home.drift_last, home.drift_ms = 3, 1000 - tick, 0
-    ui.dirty.clear()
-    assert drift(None) == 8 and home.drift_ms == tick and home.drift_last == 1000  # a tick on time keeps its time
-    assert ui.dirty == [pane_rect(fw, h)]  # the pan moved: the panel repaints
-    now[0] = 61000
-    assert drift(None) == 8 and home.drift_ms == tick + cap  # a stalled loop never jumps
-    home.drift_ms = 2 * O['DRIFT_X_MS'] * O['DRIFT_Y_MS'] - 1
-    now[0] += tick
-    drift(None)
-    assert home.drift_ms == tick - 1  # whole cycles of both axes: no wrap mid-cycle
-
-
-def test_a_pan_that_has_not_moved_repaints_nothing(fw):
-    _, ui, h, _ = home_open(fw)
-    home = drifting(fw)
-    home.rx = home.ry = 0  # no margin: nothing to pan across
-    fw.mock('time_now_ms', lambda *_: 1100)
-    ui.dirty.clear()
-    assert fw.fn('coverflow__home_drift', C.c_int, C.c_void_p)(None) == 8 and not ui.dirty
 
 
 @pytest.mark.parametrize('change', ('dark', 'locked', 'covered', 'sliding', 'still', 'pane', 'row'))
@@ -3448,16 +3240,12 @@ def test_the_pan_stops_once_it_no_longer_shows(fw, change):
     assert fw.fn('coverflow__home_drift', C.c_int, C.c_void_p)(None) == 0 and not home.drift and not ui.dirty
 
 
-def test_a_home_paint_arms_the_pan_once_while_it_shows(fw, mcl):
+def test_tether_s_card_pane_arms_no_pan(fw, mcl):
+    """pane.card: the pane is the card, never the playing cover, so a Home paint starts no pan."""
     _, ui, h, _ = home_open(fw)
     home = drifting(fw)
-    fw.mock('time_now_ms', lambda *_: 4321)
     fw.fn('coverflow_home_art', None, C.c_void_p)(h.win)
-    i, ms = ui.timer(address(fw, 'coverflow__home_drift'))
-    assert ms == O['DRIFT_TICK_MS'] and home.drift == i and home.drift_last == 4321
-    home.tw = 300
-    fw.fn('coverflow_home_art', None, C.c_void_p)(h.win)
-    assert len([t for t in ui.timers.values() if t[0] == address(fw, 'coverflow__home_drift')]) == 1
+    assert not ui.timer(address(fw, 'coverflow__home_drift')) and not home.drift
 
 
 # A card app's URL queue: its songs have no path and a cover by URL leaves g_lastcover_url "", so a paint between the
@@ -3502,96 +3290,18 @@ def test_a_dark_screen_arms_no_pan(fw, mcl):
     assert not ui.timer(address(fw, 'coverflow__home_drift'))
 
 
-# A Streaming row's icon in the pane
-
-class Bitmaps:
-    """widget_load_image by url: a bitmap_t (w @0, h @4, format @0xe) whose lock reads its pixels; bitmap_create_ex a
-    blank one the C writes into."""
-    def __init__(self, fw, images=None, create=True):
-        self.images, self.made, self.loads, self.unloads, self.data, self.reads = images or {}, [], [], [], {}, 0
-        self.keep = []
-        fw.mock('widget_load_image', self.load)
-        fw.mock('widget_unload_image', lambda owner, b, *_: self.unloads.append(b))
-        fw.mock('bitmap_lock_buffer_for_read', self.read)
-        fw.mock('bitmap_lock_buffer_for_write', lambda b, *_: C.addressof(self.data[b][0]))
-        fw.mock('bitmap_get_line_length', lambda b, *_: self.data[b][1])
-        fw.mock('bitmap_create_ex', self.create if create else lambda *_: 0)
-
-    def read(self, b, *_):
-        self.reads += 1
-        return C.addressof(self.data[b][0])
-
-    def load(self, owner, url, b, *_):
-        url = C.string_at(url).decode()
-        self.loads.append(url)
-        if url not in self.images:
-            return 1
-        self.put(b, *self.images[url])
-        return 0
-
-    def put(self, b, w, h, pixels, fmt=1):
-        (C.c_uint * 2).from_address(b)[:] = [w, h]
-        C.c_ushort.from_address(b + 14).value = fmt
-        self.data[b] = (pixels, 4 * w)
-
-    def create(self, w, h, line, fmt, *_):
-        block, pixels = (C.c_uint * 16)(w, h, line), (C.c_ubyte * (h * line))()
-        C.c_ushort.from_address(C.addressof(block) + 14).value = fmt
-        self.made.append((block, pixels))
-        self.data[C.addressof(block)] = (pixels, line)
-        return C.addressof(block)
-
-
-class Canvas:
-    """A canvas whose LCD holds a fill colour: the images, texts (in the last font's px), fonts and filled rects drawn."""
-    def __init__(self, fw):
-        self.lcd, self.raw = (C.c_char * 0x200)(), (C.c_char * 0x100)()
-        C.c_uint.from_buffer(self.lcd, O['LCD_FILL_COLOR']).value = 0x12345678
-        C.c_void_p.from_buffer(self.raw, O['CANVAS_LCD']).value = C.addressof(self.lcd)
-        self.p = C.addressof(self.raw)
-        self.images, self.texts, self.fonts, self.fills, self.rects = [], [], [('', 0)], [], []
-        fw.mock('canvas_draw_image', lambda c, b, s, d, *_: self.images.append((b, rect(s), rect(d))))
-        fw.mock('canvas_draw_text_in_rect', lambda c, s, n, r, *_: self.texts.append(
-            (''.join(map(chr, (C.c_uint * n).from_address(s))), rect(r), self.fonts[-1][1])))
-        fw.mock('canvas_set_font', lambda c, face, px, *_: self.fonts.append((C.string_at(face).decode() if face else '', px)))
-        fw.mock('canvas_measure_text', lambda c, s, n, *_: n * self.fonts[-1][1] * .75)
-        fw.mock('canvas_set_fill_color', lambda c, colour, *_: self.fills.append(colour & 0xffffffff))
-        fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: self.rects.append((self.fills[-1], *(C.c_int(v).value for v in (x, y, w, h)))))
-
-
 # The pages' pieces, shared with photos.c and navigation.c
-
-def bar_title(fw, ui, scratch, width):
-    """Classic's bar title, width px: a caption of n characters measures 10 n px."""
-    bar = ui.make(0, 'hscroll_label', 0, 0, width, 30)
-    C.c_void_p.from_address(C.addressof(fw.var('st', C.c_char)) + scratch['bar_title']).value = bar
-    fw.mock('widget_get_canvas', lambda *_: 0x1234)
-    fw.mock('canvas_measure_text', lambda c, s, n, *_: float(n * 10))
-
 
 def page_title(fw, body, caption, n):
     return fw.fn('page_title', C.c_void_p, C.c_void_p, C.c_char_p, C.c_int)(body, caption, n)
 
 
-def test_minimal_s_page_title_is_its_own_row(fw):
-    t = themed(fw, MINIMAL)
+def test_a_page_title_is_its_own_row(fw):
+    t = themed(fw)
     ui = Ui(fw)
     title = page_title(fw, ui.make(0, 'view'), b'Albums', 3)
     assert ui.at(title) == (t['page_x'], 0, 375 - 2 * t['page_x'], t['page_title_h']) and ui[title].text == 'Albums'
     assert ui[title].visible and not ui[title].name  # nothing for a bar to read
-
-
-@pytest.mark.parametrize('rows, width, hidden', ((3, 200, True), (3, 40, False), (0, 200, False)))
-def test_classic_s_bar_holds_the_caption_unless_it_is_all_the_page_says_or_won_t_fit(fw, scratch, rows, width, hidden):
-    t = themed(fw, CLASSIC)
-    ui = Ui(fw)
-    bar_title(fw, ui, scratch, width)
-    title = page_title(fw, ui.make(0, 'view'), b'Albums', rows)
-    assert ui[title].name == '_page_title' and ui[title].text == 'Albums'  # what the bar reads
-    assert ui[title].visible == (not hidden)
-    if not hidden:  # the page's first line, a row high, in the page's text column
-        x, y, w, h = ui.at(title)
-        assert (x, y, h) == (fw.fn('page_x', C.c_int)(), 0, t['page_row']) and x + w == 375 - x
 
 
 def page_list_or(fw, page, body, name, none, n, item_h=48):
@@ -3599,23 +3309,20 @@ def page_list_or(fw, page, body, name, none, n, item_h=48):
         page, body, name, none, n, item_h)
 
 
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC))
-def test_an_empty_page_says_so_and_a_bar_still_reads_its_name(fw, theme):
-    themed(fw, theme)
+def test_an_empty_page_says_so(fw):
+    themed(fw)
     ui = Ui(fw)
     page = ui.make(0, 'window')
     body = ui.make(page, 'view')
     page_list_or(fw, page, body, b'Photos', b'No photos', 0)
     labels = ui.of('hscroll_label', body)
     assert [ui[w].text for w in labels if ui[w].visible] == ['No photos']
-    read = [ui[w].text for w in labels if ui[w].name == '_page_title' and not ui[w].visible]
-    assert read == (['Photos'] if theme == CLASSIC else [])
     assert ui.at(ui.of('list_view', body)[0])[3] == 0  # no rows
 
 
 @pytest.mark.parametrize('n, rows', ((3, 3), (30, None)))
 def test_a_page_list_s_rows_run_from_its_title_to_the_page_s_bottom_or_its_last_row(fw, n, rows):
-    t = themed(fw, MINIMAL)
+    t = themed(fw)
     ui = Ui(fw)
     page = ui.make(0, 'window')
     body = ui.make(page, 'view')
@@ -3632,9 +3339,8 @@ def page_row_detail(fw, view, index, caption, detail, click=0x1234, into=False):
     return fw.fn(name, C.c_void_p, C.c_void_p, C.c_int, C.c_char_p, C.c_char_p, C.c_void_p)(view, index, caption, detail, click)
 
 
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC))
-def test_a_row_with_a_detail_puts_its_caption_over_it_in_the_page_s_text_column(fw, theme):
-    t = themed(fw, theme)
+def test_a_row_with_a_detail_puts_its_caption_over_it_in_the_page_s_text_column(fw):
+    t = themed(fw)
     ui = Ui(fw)
     item = page_row_detail(fw, ui.make(0, 'scroll_view'), 2, b'Song', b'3 plays')
     h = t['page_detail']
@@ -3648,53 +3354,43 @@ def test_a_row_with_a_detail_puts_its_caption_over_it_in_the_page_s_text_column(
     grey = ui[detail].props['style:normal:text_color'] & 0xffffffff
     r, g, b, a = (grey >> s & 255 for s in (0, 8, 16, 24))
     assert a == 255 and r == g == b < 255  # stock's second line: an opaque grey, dimmer than the caption's white
-    assert ui[item].name == ('_page_tall' if t['sep'] else '')  # its separators' row
 
 
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC))
-def test_an_empty_detail_centres_the_caption_above_the_theme_s_separators(fw, theme):
-    t = themed(fw, theme)
+def test_an_empty_detail_leaves_the_caption_where_it_stands_over_one(fw):
+    themed(fw)
     ui = Ui(fw)
     item = page_row_detail(fw, ui.make(0, 'scroll_view'), 0, b'Song', b'')
     over = ui.of('hscroll_label', page_row_detail(fw, ui.make(0, 'scroll_view'), 0, b'Song', b'3 plays'))[0]
     caption, detail = ui.of('hscroll_label', item)
-    h, sep = t['page_detail'], len(t['sep'])
-    _, y, _, ch = ui.at(caption)
-    assert ui.at(caption)[::2] == ui.at(over)[::2]  # the same text column
-    if sep:
-        assert 2 * y + ch == h - sep  # centred in the row above its separators
-    else:
-        assert ui.at(caption) == ui.at(over)  # where it stands over a detail
+    assert ui.at(caption) == ui.at(over)  # the same text column, where it stands over a detail
     assert ui[detail].text == ''  # kept for whoever writes it
 
 
 CHEVRON_GLYPH = 322  # row_into: stock's list_into glyph spans x 322 to 332 on a full-width row, as on the Library's
 
 
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC))
-def test_a_row_into_another_page_ends_its_labels_before_the_chevron(fw, theme):
-    t = themed(fw, theme)
+def test_a_row_into_another_page_ends_its_labels_before_the_chevron(fw):
+    t = themed(fw)
     ui = Ui(fw)
     view = ui.make(0, 'scroll_view')
     item = page_row_detail(fw, view, 1, b'Albums', b'', into=True)
-    h, sep, x = t['page_detail'], len(t['sep']), fw.fn('page_x', C.c_int)()
+    h, x = t['page_detail'], fw.fn('page_x', C.c_int)()
     caption, detail = ui.of('hscroll_label', item)
     (cx, cy, cw, ch), (dx, _, dw, _) = ui.at(caption), ui.at(detail)
-    assert cx == dx == x and 2 * cy + ch == h - sep  # centred in the row (above any separators), beside the chevron
+    assert cx == dx == x and 2 * cy + ch == h  # centred in the row, beside the chevron
     assert cw == dw > 0 and x + cw <= CHEVRON_GLYPH  # both labels end before its glyph
     chevron, = ui.of('image', item)
     vx, vy, vw, vh = ui.at(chevron)
     assert vx <= CHEVRON_GLYPH and CHEVRON_GLYPH + 10 <= vx + vw <= 375 and (vy, vh) == (0, h)  # the glyph in it, a row high
-    assert ui[chevron].image == 'list_into' and ui[chevron].visible == (not t['chevron_sel'])  # else the selection's
+    assert ui[chevron].image == 'list_into' and ui[chevron].visible
     fw.fn('page_row_into', None, C.c_void_p, C.c_int, C.c_char_p, C.c_void_p)(view, 2, b'Songs', 0)
     row = ui[view].kids[-1]
     lx, ly, lw, lh = ui.at(ui.of('hscroll_label', row)[0])
     assert ui.at(row)[3] == t['page_row'] and (lx, ly, lh) == (x, 0, t['page_row']) and 0 < lw <= CHEVRON_GLYPH - x
 
 
-@pytest.mark.parametrize('theme', (MINIMAL, CLASSIC))
-def test_a_level_slides_in_from_the_side_it_comes_from_where_the_theme_moves_levels(fw, theme):
-    t = themed(fw, theme)
+def test_a_level_slides_in_from_the_side_it_comes_from_where_the_theme_moves_levels(fw):
+    t = themed(fw)
     ui = Ui(fw)
     lv = ui.make(0, 'list_view', 30, 48, 375, 200)
     view = ui.make(lv, 'scroll_view')
@@ -3721,8 +3417,8 @@ class Th(C.Structure):
                 ('hold_k', C.c_int), ('arch', C.c_float), ('seen_arch', C.c_float)]
 
 
-def captions(fw, theme, scoped=0, albums=(('Abbey', 'Beatles'), ('Help', 'Beatles'))):
-    t = themed(fw, theme)
+def captions(fw, scoped=0, albums=(('Abbey', 'Beatles'), ('Help', 'Beatles'))):
+    t = themed(fw)
     ui = Ui(fw)
     recs = [Rec(n, artist=a) for n, a in albums]
     deque_of(fw, recs)
@@ -3736,34 +3432,27 @@ def captions(fw, theme, scoped=0, albums=(('Abbey', 'Beatles'), ('Help', 'Beatle
 
 
 def test_the_captions_name_the_centre_album_and_its_artist(fw):
-    _, ui, c, titles = captions(fw, MINIMAL)
+    _, ui, c, titles = captions(fw)
     titles(1)
     assert (ui[c.name].text, ui[c.artist].text) == ('Help', 'Beatles') and c.titled == 2
     assert ui[c.name].props['xoffset'] == 0 and ui[c.artist].props['xoffset'] == 0
     ui[c.name].text = 'stale'
     titles(1)
     assert ui[c.name].text == 'stale'  # once each time it changes
-    assert 'style:normal:font_name' not in ui[c.name].props  # Minimal's captions keep the style's face
+    assert 'style:normal:font_name' not in ui[c.name].props  # the captions keep the style's face
 
 
 @pytest.mark.parametrize('scoped, card', ((ARTIST_ALBUMS, 'All albums'), (2, 'Sort: Rating')))
 def test_the_card_after_the_albums_is_named_for_what_it_does(fw, scoped, card):
-    _, ui, c, titles = captions(fw, MINIMAL, scoped)
+    _, ui, c, titles = captions(fw, scoped)
     c.sort = SORT_RATING
     titles(2)
     assert (ui[c.name].text, ui[c.artist].text) == (card, '')
 
 
-def test_classic_s_captions_are_in_now_playing_s_face(fw):
-    t, ui, c, titles = captions(fw, CLASSIC)
-    titles(0)
-    for w in (c.name, c.artist):
-        assert ui[w].props['style:normal:font_name'] == 'classic-light' and ui[w].props['style:normal:font_size'] == t['font_px[ROLE_NP]']
-
-
 @pytest.mark.parametrize('state', ('covers', 'thumb', 'tracks', 'gone'))
 def test_the_captions_catch_up_with_the_frame_after_the_paint(fw, state):
-    _, ui, c, titles = captions(fw, MINIMAL)
+    _, ui, c, titles = captions(fw)
     fw.var('fx', Fx).c = 1
     c.title_timer = 7
     if state == 'thumb':
@@ -3774,251 +3463,6 @@ def test_the_captions_catch_up_with_the_frame_after_the_paint(fw, state):
         c.slide = 0
     assert fw.fn('coverflow__retitle', C.c_int, C.c_void_p)(None) == 0 and not c.title_timer
     assert ui[c.name].text == ('Help' if state == 'covers' else None)
-
-
-# The flip's panel paint, shared with navigation.c's hold menu
-
-@pytest.mark.parametrize('light', (0, 1))
-def test_the_panel_s_paper_header_shadow_and_border(fw, light):
-    themed(fw, CLASSIC, LIGHT=str(light))
-    canvas = Canvas(fw)
-    paint = fw.fn('coverflow_panel_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_int)
-    paint(canvas.p, 40, 9, 57, 285, 0)
-    paper, *head = canvas.rects
-    assert paper[1:] == (40, 9, BACK_W, 285) and paper[0] >> 24 == 255 and bool(paper[0] & 0xffffff) == bool(light)
-    assert [r[1:] for r in head] == [(40, 9 + j, BACK_W, 1) for j in range(57)]
-    assert len({r[0] >> 24 for r in head}) == 1  # one alpha all the way down
-    assert all(r[0] >> 16 & 255 > max(r[0] >> 8 & 255, r[0] & 255) for r in head)  # a blue: RGBA8888, b the third byte
-    for s in (0, 8, 16):  # lighter row by row
-        assert [r[0] >> s & 255 for r in head] == sorted(r[0] >> s & 255 for r in head)
-    assert head[-1][0] != head[0][0]
-    canvas.rects.clear()
-    paint(canvas.p, 40, 9, 57, 285, 1)
-    shadow, border = canvas.rects[:8], canvas.rects[8:]
-    assert [r[1:] for r in shadow] == [(40, 9 + 55 + j, BACK_W, 1) for j in range(8)]  # over the header's foot and the rows
-    alpha = [r[0] >> 24 for r in shadow]
-    assert all(not r[0] & 0xffffff for r in shadow) and alpha[0] == alpha[-1] == 0 and max(alpha) > 0
-    assert [r[1:] for r in border] == [(39, 8, BACK_W + 2, 1), (39, 9 + 285, BACK_W + 2, 1), (39, 9, 1, 285), (40 + BACK_W, 9, 1, 285)]
-    assert len({r[0] for r in border}) == 1 and border[0][0] >> 24 == 255  # one opaque colour all round
-    assert (border[0][0] & 255 > 0x80) == bool(light)
-
-
-# The album panel's rows: the title runs to the length's text, not to the box reserved for it
-
-def panel_row(fw, text, canvas=1):
-    """panel_fit on two fake widgets, the length's box 66 wide (88 from an hour) and the title's 194; a character measures 10 px."""
-    wide = (C.c_uint * (len(text) + 1))(*map(ord, text))
-    title, time = bytearray(0x80), bytearray(0x80)
-    for w, (width, height) in ((title, (194, 45)), (time, (88 if len(text) > 5 else 66, 45))):
-        C.c_int.from_buffer(w, O['W_W']).value, C.c_int.from_buffer(w, O['W_H']).value = width, height
-    bufs = {C.addressof((C.c_char * 0x80).from_buffer(w)): w for w in (title, time)}
-    fw.mock('widget_get_canvas', lambda *a: 0x1000 * canvas)
-    fw.mock('widget_get_text', lambda *a: C.addressof(wide))
-    fw.mock('canvas_measure_text', lambda c, s, n, *a: 10.0 * n)
-    fit = fw.fn('coverflow__panel_fit', None, C.c_void_p, C.c_void_p, C.c_uint)
-    fit(C.addressof((C.c_char * 0x80).from_buffer(title)), C.addressof((C.c_char * 0x80).from_buffer(time)), len(text))
-    return list(bufs.values()), fw.calls('widget_resize'), fw.calls('widget_move_resize'), title, time
-
-
-@pytest.mark.parametrize('text,w', [('4:01', 40), ('14:57', 50), ('1:02:03', 70)])
-def test_a_panel_title_runs_to_its_length_s_own_text(fw, text, w):
-    _, resize, move, title, time = panel_row(fw, text)
-    gap, box = 8, w + 4  # hscroll_label paints in its width less two 2 px margins, and scrolls a text wider than that
-    assert [a[1:3] for _, a in resize] == [(BACK_W - 12 - box - gap - 12, 45)]  # from x 12, ending gap before the box
-    assert [a[1:5] for _, a in move] == [(BACK_W - 12 - box, 0, box, 45)]  # the length stays at the right margin
-
-
-def test_a_panel_length_too_wide_for_its_reserve_keeps_it(fw):
-    _, resize, move, *_ = panel_row(fw, '10:00:00')  # 80 px and its margins against the 88 px reserve: 84 fits
-    assert [a[3] for _, a in move] == [84]
-    _, resize, move, *_ = panel_row(fw, '100:00:00')  # 90 px: left alone
-    assert len(resize) == 1 and len(move) == 1
-
-
-def test_a_panel_row_keeps_its_reserve_with_no_canvas(fw):
-    _, resize, move, *_ = panel_row(fw, '4:01', canvas=0)
-    assert not resize and not move
-
-
-# Classic's landing (coverflow_land.c): its state from the click to the hand-over, on the device path. test/coverflow.py
-# runs it from the panel's click on the host; here the tick and the paint over Now Playing's window, with the C's own
-# buffers (calloc'd: land_end frees them).
-
-from test_nav_loop import Clock, Flip, Land  # noqa: E402
-import test_nav_paint  # noqa: E402  its theme(): the settings the C reads
-
-W_W, W_H, CANVAS_LCD, LCD_FILL_COLOR, REC_PATH = O['W_W'], O['W_H'], O['CANVAS_LCD'], O['LCD_FILL_COLOR'], O['REC_PATH']
-FLIP_H, BACK_W, BACK_H = 294, 294, 285
-RET_REPEAT = 8
-
-
-def test_the_landing_turns_from_its_click_until_its_motion_ends(fw):
-    clock = Clock(fw, 1000)
-    land, flip = fw.var('coverflow_land__land', Land), fw.var('fl', Flip)
-    turning, landing, end = fw.fn('coverflow_turning', C.c_int), fw.fn('coverflow_landing', C.c_int), fw.fn('coverflow_land__land_end', None)
-    assert not turning() and not landing()
-    flip.dir = 1
-    assert turning() and not landing()
-    flip.dir = 0
-    land.front, land.ms = libc.calloc(4, 1), -1  # clicked, no paint yet
-    assert turning() and landing()
-    land.ms, land.t0, land.len = 0, 1000, 400
-    clock.now = 1399
-    assert turning()
-    clock.now = 1400
-    assert not turning() and landing()  # held
-    land.frame = libc.calloc(0x48, 1)
-    end()
-    assert not landing() and len(fw.calls('bitmap_destroy')) == 1
-    end()
-    assert len(fw.calls('bitmap_destroy')) == 1  # nothing left to free
-
-
-class Run:
-    """A landing past its press, over Now Playing's window win: the tick and the paint, the clock, the queue's song."""
-    def __init__(self, fw, mcl, path=b'/mnt/mmc/a.flac'):
-        test_nav_paint.theme(fw, test_nav_paint.CLASSIC)
-        self.fw, self.clock = fw, Clock(fw, 1000)
-        self.land = land = fw.var('coverflow_land__land', Land)
-        self.win, self.art, self.px = C.create_string_buffer(0x100), C.create_string_buffer(0x100), (C.c_uint * (375 * FLIP_H))()
-        struct.pack_into('<ii', self.art, W_W, 178, 218)
-        self.lcd, self.canvas = C.create_string_buffer(0x200), C.create_string_buffer(0x100)
-        struct.pack_into('<Q', self.canvas, CANVAS_LCD, C.addressof(self.lcd))
-        struct.pack_into('<I', self.lcd, LCD_FILL_COLOR, 0x12345678)
-        self.path, self.rec = C.create_string_buffer(path), C.create_string_buffer(0x100)
-        struct.pack_into('<Q', self.rec, REC_PATH, C.addressof(self.path))
-        land.from_[:] = [40, 9, BACK_W, BACK_H]
-        land.to[:] = [16, 22, 178]
-        land.len, land.travel, land.out_ms, land.np_at, land.np_ms = 400, 55, 110, 90, 100
-        land.win, land.art = C.addressof(self.win), C.addressof(self.art)
-        land.frame, land.back, land.front = libc.calloc(0x48, 1), libc.calloc(BACK_W * BACK_H, 4), libc.calloc(160 * 160, 4)
-        land.path, land.ms, land.at = fw.fn('coverflow_land__song_key', C.c_uint, C.c_void_p)(self.rec), -1, 1000
-        self.top, self.pressed, self.timer = land.win, 0, 7
-        fw.mock('window_manager_get_top_window', lambda *_: self.top)
-        fw.mock('window_manager_get_pointer_pressed', lambda *_: self.pressed)
-        fw.mock('timer_add', lambda *_: self.timer)
-        fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = 1  # the queue: one song, the landing's
-        fw.mock('fw_deque_size', lambda *_: 1)
-        fw.mock('fw_deque_at', lambda *_: C.addressof(self.rec))
-        fw.mock('bitmap_lock_buffer_for_write', lambda *_: C.addressof(self.px))
-        fw.mock('bitmap_lock_buffer_for_read', lambda *_: C.addressof(self.px))
-        fw.mock('bitmap_get_line_length', lambda *_: 375 * 4)
-        self.tick_fn = fw.fn('coverflow_land__land_tick', C.c_int, C.c_void_p)
-        self.paint_fn = fw.fn('land_paint', None, C.c_void_p, C.c_void_p)
-
-    def tick(self, at):
-        self.clock.now = at
-        return self.tick_fn(None)
-
-    def run_to(self, at):  # the motion's ticks on time, every 16 ms, to at: the last one's return
-        ret = None
-        while self.clock.now < at:
-            ret = self.tick(min(self.clock.now + 16, at))
-        return ret
-
-    def paint(self, at=None, w=None):
-        if at is not None:
-            self.clock.now = at
-        draws, fills = len(self.fw.calls('canvas_draw_image')), len(self.fw.calls('canvas_fill_rect'))
-        self.paint_fn(w or self.land.win, C.addressof(self.canvas))
-        return len(self.fw.calls('canvas_draw_image')) - draws, len(self.fw.calls('canvas_fill_rect')) - fills
-
-    def invalidated(self):
-        return self.fw.calls('widget_invalidate_force')[-1][1][:2]
-
-
-def test_the_landing_runs_from_its_first_paint_and_hands_over(fw, mcl):
-    run = Run(fw, mcl)
-    land, win = run.land, run.land.win
-    assert run.tick(1500) == RET_REPEAT  # no paint yet: it waits
-    assert run.paint(w=C.addressof(run.art)) == (0, 0)  # only its window's paint
-    assert run.paint(2000) == (1, 0) and land.t0 == 2000 and land.got == 1  # ms 0, opaque: the whole frame
-    assert run.tick(2016) == RET_REPEAT and run.invalidated() == (win, 0) and land.back
-    assert run.run_to(2120) == RET_REPEAT and run.invalidated() == (win, 0) and not land.back  # veiled; face up
-    assert run.paint() == (1, 1)  # the veil and the face: the art's box is land_art's, under the page dots
-    assert run.run_to(2216) == RET_REPEAT and run.paint() == (1, 0)
-    assert run.run_to(2300) == RET_REPEAT and run.invalidated()[1]  # only the face's boxes now
-    assert run.run_to(2400) == 0 and land.timer == 7 and land.got == 2  # landed: the hold's tick
-    assert run.paint() == (0, 0)  # nothing over Now Playing's children: the landed frame is land_art's
-    assert run.tick(2450) == RET_REPEAT  # Now Playing's art not this song's yet
-    assert run.tick(4400) == 0 and not land.front and run.invalidated() == (C.addressof(run.art), 0)
-
-
-def test_a_late_tick_slows_the_landing(fw, mcl):  # more than two ticks late: one tick on from the frame, t0 slid
-    run = Run(fw, mcl)
-    land = run.land
-    run.paint(2000)
-    assert run.tick(2050) == RET_REPEAT and (land.ms, land.t0) == (16, 2034)
-    assert run.tick(2066) == RET_REPEAT and (land.ms, land.t0) == (32, 2034)
-    assert run.tick(2098) == RET_REPEAT and (land.ms, land.t0) == (64, 2034)  # two ticks: its own step
-    assert run.tick(2198) == RET_REPEAT and (land.ms, land.t0) == (80, 2118)
-    assert run.run_to(2517) == RET_REPEAT and land.ms == 399
-    assert run.tick(2518) == 0 and land.got == 2 and land.t0 == 2118  # landed at the slid t0's 400
-    assert run.tick(4517) == RET_REPEAT and run.tick(4518) == 0 and not land.front  # the hold: its own 2000 from there
-
-
-@pytest.mark.parametrize('case', ['pressed', 'top', 'song', 'cue', 'none', 'dark', 'no_hold_timer'])
-def test_the_landing_ends_at_once(fw, mcl, case):
-    run = Run(fw, mcl)
-    if case == 'dark':
-        assert run.tick(2999) == RET_REPEAT and run.tick(3000) == 0 and not run.land.front  # no first paint within LAND_FIRST_PAINT_MS
-        return
-    run.paint(1000)
-    if case == 'no_hold_timer':
-        run.timer = 0
-        assert run.run_to(1400) == 0 and not run.land.front
-        return
-    run.pressed = case == 'pressed'
-    run.top = 0 if case == 'top' else run.top
-    if case == 'song':
-        run.path.value = b'/mnt/mmc/b.flac'
-    if case == 'cue':  # the next track of a CUE image: the same path
-        struct.pack_into('<i', run.rec, O['REC_CUE_START'], 240)
-    if case == 'none':
-        fw.mock('fw_deque_size', lambda *_: 0)
-    assert run.tick(1100) == 0 and not run.land.front and run.invalidated() == (run.land.win or C.addressof(run.win), 0)
-
-
-@pytest.mark.parametrize('over, acts', [(None, True), ('window', False), ('dialog', True)])
-def test_a_return_under_a_page_not_yet_taking_keys_is_dropped(fw, over, acts):
-    """keyup: a page opened over Cover Flow's (Now Playing from a pick) takes keys only from its open event, after the
-    pass's input. A Return before then still comes to Cover Flow's page, which drops it: it would turn the panel back
-    unseen. Under a dialog or a toast the Return is Cover Flow's, as on its own."""
-    ui, c, flip = Ui(fw), cf(fw), fw.var('fl', Flip)
-    c.page, flip.panel = ui.make(0, 'window'), ui.make(0, 'view')
-    ui.top = ui.make(0, over) if over else c.page
-    e = (C.c_int * 16)()
-    e[O['EVENT_KEY'] // 4] = O['KEY_RETURN']
-    assert fw.fn('coverflow__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, e) == 11  # RET_STOP
-    assert bool(ui.timer(address(fw, 'coverflow__flip_close'))) == acts
-
-
-def test_the_landing_goes_with_its_window(fw, mcl):
-    run = Run(fw, mcl)
-    gone = fw.fn('coverflow_land__land_gone', C.c_int, C.c_void_p, C.c_void_p)
-    assert gone(C.addressof(run.art), None) == 0 and run.land.front  # another window's
-    assert gone(C.addressof(run.win), None) == 0 and not run.land.front
-
-
-def test_the_landing_s_art_is_drawn_in_the_art_s_own_paint(fw, mcl):
-    """land_art, from coverflow_slant: the art's box in the paper (Now Playing's own art not shown), once landed the
-    landed frame at the art's place; what Now Playing paints after the art (the page dots) stays on top."""
-    run = Run(fw, mcl)
-    art, land = run.fw.fn('land_art', None, C.c_void_p, C.c_void_p), run.land
-    fills = lambda: [c[1][1:5] for c in fw.calls('canvas_fill_rect')]
-    art(land.win, C.addressof(run.canvas))
-    assert not fills() and not fw.calls('canvas_draw_image')  # another widget's paint
-    run.paint(2000)
-    run.run_to(2200)
-    before = len(fw.calls('canvas_draw_image'))
-    art(land.art, C.addressof(run.canvas))
-    assert fills()[-1] == (0, 0, 178, 218) and len(fw.calls('canvas_draw_image')) == before  # in the motion: paper
-    run.run_to(2400)
-    rects = []  # its src and dst, read while they live (dst is on land_art's stack)
-    fw.mock('canvas_draw_image', lambda c, b, src, dst, *_: rects.append([list((C.c_int * 4).from_address(r)) for r in (src, dst)]))
-    art(land.art, C.addressof(run.canvas))
-    assert fills()[-1] == (0, 0, 178, 218) and land.got == 2
-    assert rects == [[list(land.box), [0, 0, 178, 218]]] and list(land.box) == [16, 22, 178, 218]
 
 
 @pytest.mark.parametrize('n', (1, 2, 5, 80, 160))

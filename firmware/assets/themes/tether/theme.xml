@@ -1,8 +1,9 @@
-<!-- Theme: Tether (IPOD/THEME 4): Minimal made denser for the Q2's 375 x 320 panel at about 236 ppi, where a pixel is
-     0.11 mm. Lists hold five 52 px rows (5.6 mm, still a fingertip across the full width) where Minimal holds four
-     72 px ones; covers are 40 px. Its own pages and prompts are the flat look's, as Modern's. One accent, tangerine,
-     marks what is new, playing or in progress. -->
-<theme format="1" id="tether" name="Tether" index="4" extends="minimal">
+<!-- Theme: Tether, the firmware's one look, dense for the Q2's 375 x 320 panel at about 236 ppi, where a pixel is
+     0.11 mm. Lists hold five 52 px rows (5.6 mm, still a fingertip across the full width); covers are 40 px. Its own
+     pages and prompts are the flat look's. One accent, tangerine, marks what is new, playing or in progress. Its
+     numbers (Home rows, the progress bar, the scheme colours, Cover Flow's caption) come from stock/demo/offsets.inc
+     via tools/theme.py ROLE_MACROS. -->
+<theme format="1" id="tether" name="Tether">
   <!-- The tether set: a 24 px bar over a 296 px window, and every list page a 36 px header under it (navigation.c
        list_head): its page's title, a back mark, and where the selection is. Plain rows are
        52 px with a 48 px body: stock's 24 px title box at 4, its 16 px second line at 28. Album rows are 56 px with a
@@ -23,28 +24,12 @@
             stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="20" list_end="260" np_flat="1"
             crown_left="162" crown_right="213" crown_bare="1" batt_w="22" batt_h="12"/>
   <geometry set="tether"/>
-  <colorSchemes accents="tangerine graphite crimson tidal champagne cobalt plum ivory green"/>
-  <!-- The selection is a grey card under the rows' own white ink in every accent: the accent marks what is new,
-       playing or in progress, not where the wheel is -->
-  <colorScheme grey="1" fill="#26262a"/>
-  <colorScheme name="crimson" raw_red="1"/>
-  <colorScheme name="ivory" card="1"/>
-  <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
-  <option setting="time_title" preset="on"/>
-  <option key="SHOWQ2POD" label="Show Wordmark" default="On" preset="Off"><value label="Off"/><value label="On"/></option>
-  <option setting="light" preset="off" keep="auto"/>
-  <option setting="accent" key="TETHER_ACCENT" default="tangerine" preset="tangerine"/>
-  <option setting="corners" preset="round"/>
-  <option setting="home" preset="split"/>
-  <option setting="shortcut" preset="podcasts"/>  <!-- Home's PODCASTS row, after LIBRARY (home.shortcut) -->
-  <option setting="battery" preset="both"/>  <!-- the level as a number before the icon (bar.battery.lead) -->
-  <option setting="np_layout"/>
-  <!-- Classic's own option, the same key: Split's pane shows what the selected row holds -->
-  <option key="ROWPREVIEW" label="Row Preview" default="On" preset="On"><value label="Off"/><value label="On"/></option>
-  <!-- A card theme (Q2 Theme Studio) restyles the ipod set alone, so it leaves this one's colours be -->
-  <view name="card"><element name="theme" colors="0"/></view>
-  <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
-  <view name="list"><element name="icons" mono="0" badge_muted="0"/>
+  <!-- The accent, the one ACCENTS row the firmware draws in. The selection is a grey card under the rows' own white
+       ink: the accent marks what is new, playing or in progress, not where the wheel is -->
+  <colorScheme accent="tangerine" fill="#26262a"/>
+  <view name="bar"><element name="battery" lead="1" px="12"/></view>  <!-- the level as a number before the icon -->
+  <!-- Lists keep stock's coloured icon discs: a colour per kind of row reads faster at this size -->
+  <view name="list">
     <!-- the card a capsule 10 px in from the sides and 2 px from the row's top and bottom, radius 16; titles 16 px,
          second lines 13 px; a quiet 7 x 12 `>` ending 14 px inside the card; a 3 px thumb at x 366 on the glass's
          straight edge, its track y 84 to 236 -->
@@ -53,7 +38,7 @@
     <!-- a cover 20 px in, its text 12 px after it, both lines ending 12 px before the `>`, on every row with one -->
     <element name="art" x="20" text_x="72" text_end="332" every="1"/>
     <element name="chevron" flat="1"/>
-    <element name="scrollbar" w="3" right="6" top="84" bottom="236" min="18" light.thumb="#6e6e73" dark.thumb="#6e6e73"/>
+    <element name="scrollbar" w="3" right="6" top="84" bottom="236" min="18" thumb="#6e6e73"/>
     <!-- whole rows above list_end, the next one named in a 26 px pill at y 288, centred, at most 220 wide -->
     <element name="chin" top="288"/>
     <!-- the Library's icons 32 px tiles in a colour per row, a white line drawing on each, its counts after the names -->
@@ -66,32 +51,45 @@
     <element name="podcasts" pages="1"/>
   </view>
   <view name="settings"><element name="rows" top="36"/></view>
-  <!-- Split's pane follows the selected row: a #161618 card (the pale grey on paper), a D from x 178 whose right corners
-       are the glass's own at 8 px in (home.pane.glass), its contents centred: the Library's four newest covers, Now
-       Playing's cover and song, the other rows an icon tile, name and line. The menu's 38 px rows are centred on the
-       glass's middle line, each row's dot on the curve 18 px inside the glass (home.rows.glass).
-       The Shortcut's row (Podcasts) follows the Library's; Folder's is off Home -->
+  <!-- Split's pane follows the selected row: a #161618 card, a D from x 178 whose right corners are the glass's own at
+       8 px in (home.pane.glass), its contents centred: the Library's four newest covers, Now Playing's cover and song,
+       the other rows an icon tile, name and line. The menu's 38 px rows, in capitals, are centred on the glass's
+       middle line, each row's dot on the curve 18 px inside the glass (home.rows.glass).
+       The Shortcut's row follows the Library's; Folder's is off Home -->
   <view name="home">
-    <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
-             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17"
-             card="1" glass="1"/>
-    <element name="rows" glass="1"/>
+    <element name="pane" stops="#161618 0, #161618 100" icon_x="43" icon_y="67" note_x="40" note_y="57"
+             count_y="185" count_w="182" count_px="17" card="1" glass="1"/>
+    <element name="rows" caps="1" glass="1"/>
     <element name="shortcut" after_library="1"/><element name="folder" hidden="1"/>
   </view>
-  <!-- Now Playing's ground the cover's colour, toned dark behind the white text -->
+  <!-- Now Playing's ground the cover's colour, toned dark behind the white text; the count carries the format.
+       The battery on the bar, a 176 px cover centred under it, the title and artist centred under the cover, a swipe
+       there trading them for Like, Shuffle, Repeat and Up next; the bar and its times on the glass's straight foot,
+       the volume in their place while the wheel turns it (np_column.c). No page dots, no More (Hold Play) -->
   <view name="playing"><element name="count" format="1"/><element name="art" ground="1"/>
-    <!-- the battery on the bar, a 176 px cover centred under it, the title and artist centred under the cover, a swipe
-         there trading them for Like, Shuffle, Repeat and Up next; the bar and its times on the glass's straight foot,
-         the volume in their place while the wheel turns it (np_column.c). No page dots, no More (Hold Play) -->
-    <element name="column" flat="1"/><element name="album" caps="0"/></view>
-  <!-- Its own pages and prompts in the flat look (src/ui/theme/flat.c), as Modern's -->
-  <!-- ... and Quick Settings as Wi-Fi and Sync tiles, four round buttons and the brightness and volume sliders, the wheel
-       moving a focus ring between them -->
-  <view name="pages"><element name="own" painter="flat" art_final="1"/><element name="quick" tiles="1"/></view>
+    <element name="column" flat="1"/></view>
+  <!-- Cover Flow's shelf: where the side covers stand is the iPod preset of #329's Cover Flow Parameter Lab, its
+       units times 0.16 (docs/internals.md#coverflow-depth); the rest takes CF_* (ROLE_MACROS). At speed
+       (arch_at to arch_full albums/s, Fast Navigation off) the covers within arch_span of the middle bend into the
+       lab's arch, forming over arch_in ms and relaxing over arch_out, the covers following the wheel by arch_tau ms.
+       The thumb: the wheel holds the covers (docs/internals.md#coverflow-thumb); these are its numbers, to retune on
+       the wheel. A spin goes by letters, one each jump_ticks of travel (0: never). With Fast Navigation off, after
+       jump_ms at jump_at ticks/s or more, they are named on the moving row, jump_pace apart, until the thumb slows or
+       turns back; on, after big_jump_ms at big_jump_at, a faster spin as a false start costs more, they last until the
+       thumb lifts: the row comes in over enter_albums, slides from letter to letter (slide_ms) and folds out once
+       within fold_near of the letter. -->
+  <view name="coverflow">
+    <element name="shelf" eye="256" tilt="90" x1="128" xs="35" z1="77" zs="0" horizon="64" swing="2"
+             arch_at="8" arch_full="16" arch_span="500" arch_in="100" arch_out="62" arch_tau="56"
+             thumb="1" ticks_turn="36" ticks_album="7" fast_at="23" fast_full="90" top_speed="20" track="30"
+             snap="25" spin="130" far_left="250" detent="80" hold_ms="5000" stop_ms="60" stop_left="60" rate_up="120"
+             rate_down="50" back="50" dead="1" contact_ms="40" aim_snap="30" lead_from="25" lead_full="100" lead_ms="45"
+             row_shift="20" row_from="100" row_full="300" row_shrink="8" row_flat="200" row_out="33" row_edge="160"
+             row_width="40" row_key="72" jump_ms="700" jump_ticks="5" jump_at="32" jump_pace="140"
+             big_jump_at="75" big_jump_ms="240" enter_albums="8" slide_ms="160" fold_near="50"/>
+  </view>
   <!-- the toast takes the bar's place while it shows, 4 px down: one line a 24 px capsule, wrapped lines 16 px apart in a
        box rounded 20, 13 px text, as wide as its text and at most 236, inside the glass's top corners -->
-  <view name="dialog"><element name="confirm" painter="flat"/><element name="toast" y="4" px="13" w="236" pill="24"/>
+  <view name="dialog"><element name="toast" y="4" px="13" w="236" pill="24"/>
     <element name="hold" sheet="1"/></view>  <!-- the hold menu: a sheet from the bottom over the dimmed page -->
-  <view name="bar"><element name="battery" lead="1" px="12"/></view>
-  <view name="volume"><element name="panel" painter="flat"/></view>
 </theme>

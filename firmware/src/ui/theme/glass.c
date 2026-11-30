@@ -17,8 +17,8 @@
 #define CROWN_ICON 13 /* tools/art.py CROWN_ICON: the sync mark's icon */
 #define CROWN_GAP 3   /* ... and its number after it */
 
-/* final, [0] dark, [1] light: the pill's ground and its title */
-static const unsigned chin_s1[2] = { 0x161618, 0xf2f2f7 }, chin_t2[2] = { 0xa1a1a6, 0x6e6e73 };
+/* final: the pill's ground and its title */
+static const unsigned chin_s1 = 0x161618, chin_t2 = 0xa1a1a6;
 
 /* The surface clipped to its whole rows this paint (glass_clip), the clip it had, and the row the
  * pill names; the crown's sync mark as last painted and the link's state it was set for. */
@@ -152,7 +152,7 @@ void glass_chin(widget_t *w, canvas_t *canvas) {
     if (t[0] == 0x25b6 && t[1] == ' ') t += 2;
     while (t[n] && n < sizeof s / sizeof *s - 1) s[n] = t[n], ++n;
     s[n] = 0;
-    int light = ipod_light(), room = CHIN_W - 2 * CHIN_PAD - CHIN_DOWN - CHIN_GAP;
+    int room = CHIN_W - 2 * CHIN_PAD - CHIN_DOWN - CHIN_GAP;
     int now = !tk_strcmp(widget_get_prop_str(label, "style", ""), "s_scrlabel_red24l") ||
               widget_get_prop_int(label, "_q2_now", 0) == 1;
     canvas_set_font(canvas, (const char *)0, CHIN_PX);
@@ -163,13 +163,12 @@ void glass_chin(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     rect_t pill = { (375 - cw) / 2 - I(canvas, CANVAS_X), theme()->chin_top - I(canvas, CANVAS_Y),
                     cw, CHIN_H };
-    flat_box(canvas, &pill, RGBA(chin_s1[light]), CHIN_H / 2);
-    paint_art(w, canvas, light ? FLAT_ART "chin_down_l" : FLAT_ART "chin_down", pill.x + CHIN_PAD,
-              pill.y + (CHIN_H - 6) / 2);
+    fill_box(canvas, &pill, RGBA(chin_s1), CHIN_H / 2);
+    paint_art(w, canvas, FLAT_ART "chin_down", pill.x + CHIN_PAD, pill.y + (CHIN_H - 6) / 2);
     int r[4] = { pill.x + CHIN_PAD + CHIN_DOWN + CHIN_GAP, pill.y, tw, CHIN_H }; /* rect_t */
     final_text(canvas, (const char *)0, s, r, CHIN_PX,
-               0xff000000u | (now ? flip_if(light, accent_tone(TONE_RED)) : chin_t2[light]));
-    stock_canvas_set_fill_color(canvas, fill);
+               0xff000000u | (now ? accent_tone(TONE_RED) : chin_t2));
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* The crown's sync mark's number, "42%", into s; its length */
@@ -214,11 +213,9 @@ void bar_crown_paint(widget_t *w, canvas_t *canvas) {
         unsigned px = theme()->batt_px ? theme()->batt_px : BATT_PX;
         int r[4] = { CROWN_ICON + CROWN_GAP, 0, I(w, W_W) - CROWN_ICON - CROWN_GAP + 2,
                      I(w, W_H) }; /* rect_t */
-        if (n)
-            final_text(canvas, (const char *)0, s, r, px,
-                       0xff000000u | flip_if(ipod_light(), accent_tone(TONE_RED)));
+        if (n) final_text(canvas, (const char *)0, s, r, px, 0xff000000u | accent_tone(TONE_RED));
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* The bare crown (Geometry.crown_bare): the bar's widgets off-screen, still stock's, and the bar
@@ -255,7 +252,7 @@ static struct {
     widget_t *clock, *view;
 } gb __attribute__((section(".scratch")));
 
-int glass_bare(void) { return st.bar_crown && bar_geom_val(V_CROWN_BARE); }
+int glass_bare(void) { return st.bar_crown && geom_val(V_CROWN_BARE); }
 
 /* The page the bar is over: the front window, dialogs (a toast, the volume, the hold sheet) left
  * out */
@@ -376,9 +373,8 @@ void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, i
                 unsigned marks) {
     if (!P(canvas, CANVAS_LCD)) return;
     if (with_time && !gb.clock) head_key(); /* finds the clock */
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), raw = ui_ink_raw(1);
-    int light = ipod_light();
-    unsigned ink = light ? 0x1c1c1e : 0xf5f5f7, key = bar_battery_key(), time[16], pct[8], tn = 0;
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    unsigned ink = 0xf5f5f7, key = bar_battery_key(), time[16], pct[8], tn = 0;
     const unsigned *t = with_time && gb.clock ? widget_get_text(gb.clock) : (void *)0;
     while (t && t[tn] && tn < 15) time[tn] = t[tn], ++tn;
     time[tn] = 0;
@@ -416,8 +412,7 @@ void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, i
                                                    : (const char *)0;
         if (mode) paint_art(w, canvas, mode, rx, hy);
     }
-    ui_ink_raw(raw);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* From ringnav_paint_bg: the bare crown's view_glass (tools/ipod.py crown), the bar's width and
@@ -438,11 +433,11 @@ void glass_bar(widget_t *bar, canvas_t *canvas) {
         return;
     if (clip[3] == h) gb.key = bar_key(), gb.head = head_key();
     canvas_set_clip_rect(canvas, clip);
-    bar_rect(canvas, RGBA(kind == BAR_NP ? np_paper : flat_page()), 0, 0, I(bar, W_W), h);
+    bar_rect(canvas, RGBA(kind == BAR_NP ? np_paper : 0), 0, 0, I(bar, W_W), h);
     if (kind == BAR_HOME)
         corners_fill(canvas, &pane_d, home_pane_rgb(), pane_radii);
     else if (kind == BAR_NP)
         glass_head(canvas, bar, I(bar, W_W) / 2, BAR_HEAD_Y, np_paper, 0, np_column_on());
     canvas_set_clip_rect(canvas, old);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }

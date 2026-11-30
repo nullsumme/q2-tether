@@ -12,7 +12,6 @@ from test_language import COPY, lang, lines  # noqa: F401  (lang: the fixture)
 from test_nav_loop import Clock
 from test_nav_painters import style_ink
 
-THEMES = ['0', '1', '2', '3']  # THEME's stored values: Minimal, Classic, Modern, Classic Modern
 STOCK = ('img_screensaver', 'view_timeinfo', 'clock_time', 'clock_date', 'label_battery', 'img_battery', 'pgbar_battery',
          'view_shade', 'view_playinfo', 'img_playcover', 'scrlabel_title', 'scrlabel_artist', 'img_slide')
 HIDDEN = ('view_timeinfo', 'clock_time', 'clock_date', 'label_battery', 'img_battery', 'pgbar_battery', 'view_shade', 'img_slide')
@@ -40,10 +39,10 @@ class Glance:
     """At a Glance's lock window: stock's widgets by name (test_lockscreen's Window), the labels it adds named as
     ADDED, and the queue: `queue` songs, at `pos`, each on `album` (its record's own tag: the player has parsed no
     other file's)."""
-    def __init__(self, fw, mcl, picture=b'screensaver_default', theme='0', queue=0, pos=0, album=b'Blue Train',
+    def __init__(self, fw, mcl, picture=b'screensaver_default', queue=0, pos=0, album=b'Blue Train',
                  played=(65, 200), lit=1, info=1, **config):
         self.fw, self.mcl, self.low = fw, mcl, Low()
-        Config(fw, LOCKLAYOUT='1', THEME=theme, **config)
+        Config(fw, LOCKLAYOUT='1', **config)
         fw.var('fw_ctx_g_screensaver_picture', C.c_char * 256).value = picture
         fw.var('g_backlight_status', C.c_ubyte).value = lit
         self.timers = Timers(fw)
@@ -147,8 +146,8 @@ def poll(fw):
 
 
 class Lcd:
-    """A canvas with its LCD, and the boxes fill_box fills: their rects, and their colours as they reach the screen
-    (after ui_ink), and radius."""
+    """A canvas with its LCD, and the boxes fill_box fills: their rects, their colours as they reach the screen, and
+    radius."""
     def __init__(self, fw):
         self.canvas = block(fw, size=0x100)
         self.lcd = block(fw, size=0x200)
@@ -174,17 +173,15 @@ WANT = {'view_playinfo': (0, 76, 375, 150), 'img_playcover': (36, 8, 124, 124), 
         'count': (249, 104, 90, 22), 'day': (169, 25, 170, 20), 'date': (169, 44, 170, 20), 'battery': (169, 6, 170, 20)}
 
 
-@pytest.mark.parametrize('theme', THEMES)
-def test_every_theme_lays_the_window_out_alike(fw, mcl, now, theme):
-    g = Glance(fw, mcl, theme=theme, queue=3, pos=1)
+def test_the_window_is_laid_out_over_stock_s(fw, mcl, now):
+    g = Glance(fw, mcl, queue=3, pos=1)
     boxes = g.boxes()
     assert {k: boxes[k] for k in WANT} == WANT and boxes['time'][:2] == (36, 16)
     assert g.views['slider'] == (36, 234, 303)
 
 
-@pytest.mark.parametrize('theme', THEMES)
-def test_stock_s_clocks_battery_shade_and_hint_hide(fw, mcl, now, theme):
-    g = Glance(fw, mcl, theme=theme)
+def test_stock_s_clocks_battery_shade_and_hint_hide(fw, mcl, now):
+    g = Glance(fw, mcl)
     hidden = {name for name, args in g.win.calls('widget_set_visible') if args[0] == 0}
     assert set(HIDDEN) <= hidden and 'img_screensaver' not in hidden
 
@@ -225,14 +222,13 @@ def test_a_clock_that_can_t_be_read_shows_dashes(fw, mcl, now):
     assert (g.text('time'), g.text('ampm'), g.text('day'), g.text('date')) == ('--:--', '', '', '')
 
 
-@pytest.mark.parametrize('battery, shown', [('0', 0), ('1', 1)])
-def test_the_battery_percent_follows_the_battery_setting(fw, mcl, now, battery, shown):
-    """Stock's percent, which it writes in its hidden view_timeinfo, shows over the weekday; Battery: Icon hides it."""
-    g = Glance(fw, mcl, queue=1, BATTERY=battery)
+def test_the_battery_percent_shows_over_the_weekday(fw, mcl, now):
+    """Stock's percent, which it writes in its hidden view_timeinfo, shows over the weekday."""
+    g = Glance(fw, mcl, queue=1)
     g.texts[g['label_battery']] = '85%'
     tick(fw)
     assert g.text('battery') == '85%'
-    assert [a[0] for n, a in g.win.calls('widget_set_visible') if n == 'battery'][-1] == shown
+    assert [a[0] for n, a in g.win.calls('widget_set_visible') if n == 'battery'][-1] == 1
 
 
 def test_a_paint_of_another_widget_is_not_its(fw, mcl, now):
@@ -306,10 +302,9 @@ def ground(fw, g):
     return seen, lcd.boxes
 
 
-@pytest.mark.parametrize('theme', THEMES)
-def test_cover_colour_is_the_cover_s_average_darkened(fw, mcl, now, theme):
+def test_cover_colour_is_the_cover_s_average_darkened(fw, mcl, now):
     cover = Cover(fw)
-    bitmaps, g = cover_window(fw, mcl, cover, theme=theme)
+    bitmaps, g = cover_window(fw, mcl, cover)
     assert bitmaps.made == {} and (cover.loads, cover.unloads) == (1, 1)  # no blur bitmap made
     assert ground(fw, g) == ([], [((0, 0, 375, 320), DARK_TONE, 0)])
 
@@ -333,29 +328,20 @@ def test_blurred_cover_makes_its_bitmap_only_then_and_frees_it_with_the_window(f
     assert bitmaps.destroyed == [blur]
 
 
-def test_light_mode_tints_the_cover_pale(fw, mcl, now):
-    cover = Cover(fw)
-    _, g = cover_window(fw, mcl, cover, LIGHT='1')
-    paper = fw.fn('flat_page', C.c_uint)()
-    want = sum(((v + 3 * (paper >> s & 255)) // 4) << s for v, s in ((200, 16), (100, 8), (50, 0)))
-    assert ground(fw, g)[1] == [((0, 0, 375, 320), rgba(want), 0)]
 
 
 INKS = {'scrlabel_title': 255, 'scrlabel_artist': 255, 'album': 209, 'place': 209, 'count': 209, 'time': 255, 'ampm': 255,
         'day': 255, 'date': 255, 'battery': 209}  # each label's alpha beside the small clock
 
 
-@pytest.mark.parametrize('theme', THEMES)
 @pytest.mark.parametrize('background, queue', [('0', 1), ('1', 1), ('2', 1), ('1', 0)])
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_every_label_is_the_slider_s_ink_and_reads_on_its_ground(fw, mcl, now, st, theme, background, queue, light):
+def test_every_label_is_the_slider_s_ink_and_reads_on_its_ground(fw, mcl, now, st, background, queue):
     """Each label's stored colour as stock's style lookup answers it while the label paints (ringnav_style_color):
-    white on the dark half's ground, the theme's own ink on Light Mode's pale one, on each of Background's grounds
-    behind the song and, with no queue, round the large clock."""
-    bitmaps, g = cover_window(fw, mcl, Cover(fw), theme=theme, queue=queue, LOCKGROUND=background, LIGHT=light)
+    white on each of Background's grounds behind the song and, with no queue, round the large clock."""
+    bitmaps, g = cover_window(fw, mcl, Cover(fw), queue=queue, LOCKGROUND=background)
     seen, boxes = ground(fw, g)
     under = bitmaps.pixels(seen[0][0])[0][0] if seen else boxes[0][1]
-    ink = fw.fn('flip_if', C.c_uint, C.c_int, C.c_uint)(int(light), 0xffffff)
+    ink = 0xffffff
     want = {**INKS, **({} if queue else {'day': 220, 'battery': 220})}
     drawn = {}
     for name in want:
@@ -366,30 +352,6 @@ def test_every_label_is_the_slider_s_ink_and_reads_on_its_ground(fw, mcl, now, s
     assert abs(bright(ink) - bright(under)) > 3 * 0x60
 
 
-@pytest.mark.parametrize('background', ['0', '2'])
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_half_turning_under_the_window_tones_the_ground_again(fw, mcl, now, st, background, light):
-    """The half turns (Light Mode's Auto, at 7:00 or 19:00) with the window up, its song and cover the same: the next
-    look samples the ground again, toned for the new half, and repaints, so a label's ink, the hook's for that half,
-    still reads on it."""
-    cover = Cover(fw)
-    bitmaps, g = cover_window(fw, mcl, cover, LOCKGROUND=background, LIGHT=str(1 - light))
-    tick(fw)
-    loads, paints = cover.loads, len(fw.calls('widget_invalidate_force'))
-    st('light').value = light
-    tick(fw)
-    assert cover.loads == loads + 1 and len(fw.calls('widget_invalidate_force')) == paints + 1
-    seen, boxes = ground(fw, g)
-    under = bitmaps.pixels(seen[0][0])[0][0] if seen else boxes[0][1]
-    paper = fw.fn('flat_page', C.c_uint)()
-    tint = sum(((v + 3 * (paper >> s & 255)) // 4) << s for v, s in ((200, 16), (100, 8), (50, 0)))
-    assert under == (rgba(tint) if light else DARK_TONE)
-    st('paint_w', C.c_void_p).value = g['time']
-    ink = style_ink(fw, g.win.props('widget_set_prop_int', 'time')['style:normal:text_color'] & 0xffffffff)
-    bright = lambda c: sum(c >> s & 255 for s in (0, 8, 16))
-    assert abs(bright(ink) - bright(under)) > 3 * 0x60
-    tick(fw)
-    assert cover.loads == loads + 1  # the same half: kept
 
 
 def test_a_cover_that_can_t_be_read_is_the_plain_ground_and_not_read_again(fw, mcl, now):
@@ -426,45 +388,37 @@ def test_no_queue_reads_no_cover(fw, mcl, now):
     assert cover.loads == 0 and bitmaps.made == {}
 
 
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_a_picture_has_a_flat_band_behind_the_clock(fw, mcl, now, light):
+def test_a_picture_has_a_flat_band_behind_the_clock(fw, mcl, now):
     Bitmaps(fw)
-    g = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT=light)
-    paper = fw.fn('flat_page', C.c_uint)()
+    g = Glance(fw, mcl, picture=WALLS[AURORA])
     seen, boxes = ground(fw, g)
-    assert len(seen) == 1 and boxes == [((0, 0, 375, 88), rgba(paper, 200 if light == '1' else 88), 0)]
+    assert len(seen) == 1 and boxes == [((0, 0, 375, 88), rgba(0, 88), 0)]  # black, see-through
 
 
-# Slide to unlock: flat in every theme; Classic Slider's grey one and its shine on the words alone.
+# Slide to unlock: flat; Classic Slider's grey one and its shine on the words alone.
 
 WORDS_X = 72 + (303 - 72 - 4 - 150) // 2  # right of the knob's rest, the words 150 px wide (canvas_measure_text)
 
 
-@pytest.mark.parametrize('theme', THEMES)
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_the_slider_is_flat_in_the_theme_s_ink_and_on_colour(fw, mcl, now, theme, light):
-    g = Glance(fw, mcl, theme=theme, queue=1, LIGHT=light)
-    ink = fw.fn('flip_if', C.c_uint, C.c_int, C.c_uint)(int(light), 0xffffff)
+def test_the_slider_is_flat_in_the_labels_ink_and_the_on_colour(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1)
+    ink = 0xffffff
     on = fw.fn('flat_on', C.c_uint)()
     lcd = Lcd(fw)
     lcd.paint(fw, g['slider'])
     assert lcd.boxes[:2] == [((0, 0, 303, 48), rgba(ink, 0x30), 24), ((4, 4, 66, 40), rgba(on), 20)]
     assert all(radius == 0 for _, _, radius in lcd.boxes[2:])  # the arrow: a shaft and a head
     assert lcd.texts[0] == ('slide to unlock', WORDS_X, 12, rgba(ink, 140))
-    assert not fw.fn('ui_ink_raw', C.c_uint, C.c_uint)(0)  # put back after the paint
 
 
-@pytest.mark.parametrize('theme', THEMES)
 @pytest.mark.parametrize('saved', [None, '0', '1'])
-def test_classic_slider_is_off_until_set_and_alike_in_every_theme(fw, mcl, now, theme, saved):
-    g = Glance(fw, mcl, theme=theme, queue=1, **({} if saved is None else {'LOCKSLIDER': saved}))
+def test_classic_slider_is_off_until_set(fw, mcl, now, saved):
+    g = Glance(fw, mcl, queue=1, **({} if saved is None else {'LOCKSLIDER': saved}))
     assert len(g.timers.of(fw, 'shine')) == (saved == '1')
 
 
-@pytest.mark.parametrize('theme', THEMES)
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_classic_slider_is_the_grey_slider_in_every_theme_and_half(fw, mcl, now, theme, light):
-    g = Glance(fw, mcl, theme=theme, queue=1, LIGHT=light, LOCKSLIDER='1')
+def test_classic_slider_is_the_grey_slider(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='1')
     lcd = Lcd(fw)
     lcd.paint(fw, g['slider'])
     assert lcd.boxes[:6] == [((0, 0, 303, 48), rgba(0xffffff, 51), 11), ((1, 1, 301, 46), rgba(0, 48), 10),
@@ -614,11 +568,10 @@ def flip(fw, g, ms, at=200):
     return run(fw, g, 'fade_step')
 
 
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_the_clock_held_a_second_flips_through_the_plain_ground(fw, mcl, now, light):
-    """No picture: the flipped view is the large clock on the plain ground, the veil that colour."""
+def test_the_clock_held_a_second_flips_through_the_plain_ground(fw, mcl, now):
+    """No picture: the flipped view is the large clock on the plain ground, the veil that colour, black."""
     ms = Clock(fw, 5000)
-    g = Glance(fw, mcl, queue=1, LIGHT=light)
+    g = Glance(fw, mcl, queue=1)
     fronted(fw)
     touch(fw, DOWN, 100, 40)
     (_, _, hold), = [t for t in g.timers.added if t[0] in g.timers.of(fw, 'turn')]
@@ -628,11 +581,11 @@ def test_the_clock_held_a_second_flips_through_the_plain_ground(fw, mcl, now, li
     ms.now += 80
     assert run(fw, g, 'fade_step') == RET_REPEAT
     Lcd(fw).paint(fw, g['veil'])
-    assert veil[0] == rgba(fw.fn('flat_page', C.c_uint)(), 127)
+    assert veil[0] == rgba(0, 127)
     ms.now += 120
     run(fw, g, 'fade_step')
     assert g.boxes()['time'][1] == 50  # turned: the large clock
-    assert ground(fw, g)[1] == [((0, 0, 375, 320), rgba(fw.fn('flat_page', C.c_uint)()), 0)]
+    assert ground(fw, g)[1] == [((0, 0, 375, 320), rgba(0), 0)]
 
 
 def test_a_late_fade_step_still_turns(fw, mcl, now):

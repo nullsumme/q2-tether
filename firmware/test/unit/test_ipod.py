@@ -16,7 +16,7 @@ import ipod
 import theme
 from test_build import image
 
-CLASSIC_LIGHT, CLASSIC_LIGHT_TEXT = (theme.sets(theme.builtins()[1])[s] for s in ('classic-light', 'classic-light-text'))  # Classic's sets: its theme.xml
+TETHER = theme.geometry(theme.builtin())  # Tether's set: its theme.xml
 
 
 def w(name, *children, kind='view', at=None, **props):
@@ -277,6 +277,16 @@ def test_status_bar_crown_left_group_must_fit():
         ipod.status_bar(bar(), dataclasses.replace(CROWN, crown_left=ipod.STATUS_MARGIN + ipod.CROWN_SYNC_W + 6 + 19))
 
 
+def test_status_bar_tethers_bare_crown():
+    """Tether's crown is bare: every widget off-screen, stock still updating them, and a view where glass_bar paints."""
+    root = bar()
+    ipod.status_bar(root, TETHER)
+    n = named(root)
+    assert TETHER.crown_bare == 1 and n['view_left'][1][0] == n['view_right'][1][0] == -400
+    assert n['view_glass'][:3] == ['view', [0, 0, 375, TETHER.bar], {'name': 'view_glass'}]
+    assert n['label_clock'][1] == [-200 - ipod.CLOCK_MIN, 0, ipod.CLOCK_MIN, TETHER.bar]
+
+
 @pytest.mark.parametrize('widest', ['BATT_PCT_W', 'BATT_H_W', 'BATT_INSIDE_W'])
 def test_status_bar_battery_exactly_fits(monkeypatch, widest):
     room = ipod.BATT_ROOM
@@ -357,45 +367,6 @@ def test_playing_page_moves_controls_beside_the_art(page):
     assert n['img_playmode'][1] == [x - ipod.NP_ICON - 6, y, ipod.NP_ICON, ipod.NP_ICON]
     assert [c[2].get('name') for c in n['view_album'][3]] == ['img_cover', 'img_playstate', 'scrlabel_title', 'scrlabel_artist',
                                                               'label_ipod_album', 'img_playmode', 'img_fav']
-
-
-CARD_WIDGETS = [(m[1], m[2], set(m[3].split(' | ')), int(m[4]), [int(v) for v in m.groups()[4:]]) for m in re.finditer(
-    r'^CARD_WIDGET\((CARD_\w+), "(\w+)", ([A-Z_ |]+), (\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+)\)$',
-    (ipod.ROOT/'src/ui/theme/card_widgets.inc').read_text(), re.M)]
-
-
-def test_card_widgets_match_the_layout(page):
-    """src/ui/theme/card_widgets.inc, a card theme's rows (the Studio's catalogue on Q2 Pod): a Now Playing row is a widget
-    of the set-0 page, its box its parent's laid-out size (view_album fills slide_view; the place ends at More) and
-    holding the widget, its text size the built one (the album's Minimal's capitals); a lock row is a widget
-    lockscreen.c looks up, its box the screen; Home's rows are the main list's, last and in its order (card_rules.c's
-    HOME), each a view whose first child is its label, at Minimal's capitals' size. A box exactly where a move or size
-    is taken."""
-    root, n = page
-    parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
-    lock = (ipod.ROOT/'src/ui/lockscreen/lockscreen.c').read_text()
-    home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
-    assert len(CARD_WIDGETS) == 26 and CARD_WIDGETS[0][1] == 'img_cover'  # card_rules.c's ART
-    assert [name for page_id, name, *_ in CARD_WIDGETS[-6:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
-    for page_id, name, acts, font, box in CARD_WIDGETS:
-        assert (box != [0] * 4) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
-        if page_id == 'CARD_HOME':
-            assert home[name][3][0][0] == 'hscroll_label' and font == ipod.O['HOME_CAPS_PX'], name
-            # the Shortcut row's label is the Shortcut's; Settings is always there
-            assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_shortcut': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
-            continue
-        if page_id == 'CARD_LOCK':
-            assert f'"{name}"' in lock and box in ([0] * 4, [0, 0, 375, 320]), name
-            continue
-        x, y, w, h = n[name][1]
-        if box != [0] * 4:
-            up = 'slide_view' if parent[name] == 'view_album' else parent[name]
-            room = n[up][1][2:] if name != 'label_ipod_pos' else [n['img_more'][1][0], n[up][1][3]]
-            assert box == [0, 0, *room] and x + w <= box[2] and y + h <= box[3], name
-        built = n[name][2].get('style:normal:font_size')
-        if built:
-            assert font == (ipod.O['NP_CAPS_PX'] if name == 'label_ipod_album' else int(built)), name
-    assert parent['label_ipod_pos'] == 'view_buttons' and n['slide_view'][1][2:] == [375, 186]
 
 
 def test_playing_page_text_column(page):
@@ -505,53 +476,6 @@ def test_playing_page_flat():
                                                'slide_view_view', 'slider_play', 'img_repeata', 'img_repeatb', 'image_wait']
 
 
-def test_playing_page_classic_ipod():
-    """Classic (np_ipod): the art NP_IPOD_ART, up in the top row beside More, its box taking its reflection's
-    room, the swipeable pages with it, their other content and the dots where they were on screen; More the
-    window's last child, over the pages; "3 of 12" under the album; the times beside a bar narrowed for them,
-    in the Classic face, centred on its rows, restacked over the art's page."""
-    g = dataclasses.replace(ipod.SET0, np_ipod=1, bar=26)  # Classic's bar: its art comes down off the glass
-    root, base = playing(), playing()
-    ipod.playing_page(root, g)
-    ipod.playing_page(base, dataclasses.replace(g, np_ipod=0))
-    ipod.encode(root)
-    n, b, (x, _, w_, _) = named(root), named(base), ipod.with_geometry(g).NP_BAR
-    lift, view, cover = ipod.NP_IPOD_LIFT, n['slide_view_view'][1], n['img_cover'][1]
-    assert view[1] == b['slide_view_view'][1][1] - lift
-    top = g.bar + view[1] + cover[1] - ipod.inc('NP_IPOD_ART_DROP')  # on screen: NP_IPOD_ART_DROP under the first row whose corner clears the glass
-    assert cover[0] == ipod.NP_MARGIN and cover[2:] == [ipod.NP_IPOD_ART, ipod.NP_IPOD_ART + ipod.NP_REFLECT]
-    assert cover[1] > 0 and ipod.corner_x(top, 0) <= cover[0] < ipod.corner_x(top - 1, 0)
-    assert n['slide_view'][1][3] == cover[1] + cover[3] <= view[3]
-    for k in ('label_lyricmsg', 'view_lrc', 'slide_indicator1'):
-        assert n[k][1][1] == b[k][1][1] + lift, k
-    # the info page's rows, from the top row's end (the page's lift) to the dots, clear of the glass: each of stock's
-    # labels the name, left, and a <name>_value beside it, right-aligned and ellipsized, its right edge mirroring x
-    info, row = n['view_info'][3], ipod.NP_DOTS_Y // 2
-    ix = max(g.text_x, ipod.corner_x(g.bar + ipod.NP_TOP, row), ipod.corner_x(g.bar + ipod.NP_TOP + row, row))
-    assert [c[2]['name'] for c in info] == ['label_a', 'label_b', 'label_a_value', 'label_b_value']
-    assert [c[1] for c in info] == [[ix, lift + row * i, ipod.NP_INFO_NAME_W, row] for i in range(2)] + [
-        [ix + ipod.NP_INFO_NAME_W, lift + row * i, 375 - 2 * ix - ipod.NP_INFO_NAME_W, row] for i in range(2)]
-    assert lift + 2 * row <= n['slide_indicator1'][1][1] and all(c[2]['style:normal:text_align_h'] == 'left' for c in info[:2])
-    assert all(c[0] == 'hscroll_label' and c[2]['style'] == 's_scrlabel_white20l' and c[2]['ellipses'] == 'true' for c in info[:2])
-    assert all(c[0] == 'hscroll_label' and c[2]['style'] == 's_scrlabel_white20r' and c[2]['ellipses'] == 'true' for c in info[2:])
-    assert [c[1] for c in b['view_info'][3]] == [[5 + (375 - 225) // 2, 6, 7, 8], [10 + (375 - 225) // 2, 6, 7, 8]]  # the others' lines
-    assert n['view_lrc'][2]['self_layout'] == f'default(x=0,y={lift},w=375,h=178)'
-    assert root[3][-1] is n['img_more'] and n['img_more'][1] == b['img_more'][1]
-    after = [c[2].get('name') for c in root[3]][root[3].index(n['slide_view_view']) + 1:][:2]
-    assert after == ['label_playtime', 'label_ipod_remain']  # over the art's reflection
-    title, album, pos = n['scrlabel_title'][1], n['label_ipod_album'][1], n['label_ipod_pos'][1]
-    assert n['label_ipod_pos'] in n['view_album'][3] and pos[0] - 2 == album[0] == title[0] == cover[0] + cover[2] + 12  # its text under theirs
-    assert view[1] + title[1] >= n['img_more'][1][3] - 2 and pos[1] == album[1] + 28
-    assert pos[1] + pos[3] < n['img_fav'][1][1] + (ipod.NP_ICON - 28) // 2
-    play, remain, bar = n['label_playtime'], n['label_ipod_remain'], ipod.inc('NP_BAR_IPOD')
-    assert play[1][0] == ipod.corner_x(g.bar + play[1][1], play[1][3]) and x + w_ == 375 - x and w_ >= 170  # the times' rows clear the glass
-    assert play[1][3] == ipod.NP_IPOD_TIME_H and play[1][2] == remain[1][2] == ipod.NP_IPOD_TIME_WS[0]
-    assert play[1][0] + play[1][2] + ipod.NP_IPOD_TIME_GAP == x and remain[1][0] == x + w_ + ipod.NP_IPOD_TIME_GAP
-    assert 0 <= 2 * (n['slider_play'][1][1] + (ipod.NP_TOUCH - bar) // 2) + bar - (2 * play[1][1] + play[1][3]) <= 1  # centred, or half a row high
-    assert play[2]['style:normal:font_name'] == ipod.CLASSIC_LIGHT_FONT_NAME == remain[2]['style:normal:font_name']
-    assert play[2]['style:normal:text_align_h'] == 'right' and remain[2]['style:normal:text_align_h'] == 'left'
-
-
 def test_playing_page_final_order(page):
     root, _ = page
     assert [c[2].get('name') for c in root[3]] == ['view_buttons', 'label_playtime', 'label_playlen', 'label_ipod_remain',
@@ -599,91 +523,6 @@ def test_playing_page_three_lyric_lines_just_fit(monkeypatch):
     slot = 178 // 3
     monkeypatch.setitem(ipod.O, 'LYRIC_SLOT', slot)
     ipod.playing_page(playing())
-
-
-def stock_page():
-    slider = dict(SLIDER)
-    root = w('playing_page',
-             w('slide_view_view', w('slide_view', w('view_lrc', self_layout='default(x=0,y=0,w=100%,h=178)'),
-                                    w('label_lyricmsg', at=[0, 73, 225, 28]), w('scroll_lrc', self_layout='default(x=0,y=0,w=-10,h=-20)'),
-                                    at=[0, 0, 225, 198])),
-             w('scrlabel_title'), w('scrlabel_artist'),
-             w('img_cover', at=[18, 0, 188, 188]), w('img_playstate', at=[52, 34, 120, 120]),
-             w('view_buttons', w('img_return', self_layout='default(x=5,y=-5,w=90,h=60)'), w('img_spectrum'), w('img_fav', draw_type='center'),
-               w('img_more', self_layout='default(x=285,y=-5,w=90,h=60)'), w('img_vu'), w('img_playmode', at=[285, 135, 90, 60], draw_type='center', other='kept')),
-             w('label_playtime'), w('label_playlen'), w('img_repeata'), w('img_repeatb'), w('image_wait'),
-             w('slider_play', kind='slider', **slider))
-    for name, (stock, _) in ipod.PLAYING_STOCK_BOXES.items():  # as stock V1.36 lays them out
-        named(root)[name][1] = list(stock)
-    return root
-
-
-@pytest.fixture
-def audited(monkeypatch):
-    def install(root):
-        data = ipod.encode(root)
-        monkeypatch.setitem(ipod.UI_ASSETS, ipod.PLAYING_PAGE, ipod.sha(data))
-        return data
-    return install
-
-
-def test_playing_stock(audited):
-    n = named(ipod.decode(ipod.playing_stock(audited(stock_page()))))
-    assert n['scroll_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=100%)'
-    assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=-20)'
-    assert n['label_lyricmsg'][2]['self_layout'] == 'default(x=0,y=73,w=100%,h=28)'
-    assert n['img_cover'][1] == [22, 8, 180, 180] and n['img_playstate'][1] == [52, 38, 120, 120]
-    assert n['img_playmode'][1] == [375 - 2 - 86, 129, 86, 73]
-    assert n['img_playmode'][2] == {'name': 'img_playmode', 'draw_type': 'center', 'other': 'kept'}
-    assert n['img_fav'][1] == [2, 132, 86, 73]
-    assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_fav', 'img_more', 'img_playmode']  # no spectrum, no VU
-    assert all('self_layout' not in n[name][2] for name in ('img_return', 'img_more'))
-    assert {name: n[name][1] for name in ipod.PLAYING_STOCK_BOXES if name not in ('img_fav', 'slider_play')} == {
-        'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60], 'label_playtime': [52, 266, 48, 14], 'label_playlen': [288, 266, 48, 14],
-        'slide_view_view': [80, 0, 225, 290], 'img_repeata': [50, 250, 3, 10], 'img_repeatb': [50, 250, 3, 10], 'image_wait': [165, 70, 54, 54]}
-    assert n['slider_play'][1] == [50, 208 + 41 + 6 - ipod.NP_TOUCH // 2, 290, ipod.NP_TOUCH]
-    assert n['slider_play'][2]['bar_size'] == str(ipod.NP_BAR[3])
-
-
-def test_playing_stock_is_audited(audited):
-    audited(stock_page())
-    with pytest.raises(ValueError, match=r'^playing_page.bin: unaudited UI asset$'):
-        ipod.playing_stock(b'other')
-
-
-@pytest.mark.parametrize('name,index,value,message', [
-    ('playing_page', 'name', 'x', 'Unexpected stock Now Playing'),
-    ('slide_view', 'width', 224, 'Unexpected stock Now Playing'),
-    ('scroll_lrc', 'self_layout', 'default(x=1,y=0,w=-10,h=-20)', 'Unexpected lyrics scroll view'),
-    ('slide_view_view', 'width', 224, 'Unexpected stock slide_view_view'),
-    ('view_buttons', 'children', 1, 'Unexpected Now Playing buttons'),
-    ('view_buttons', 'children', 4, 'Unexpected Now Playing buttons'),
-    *((name, 'geometry', [box[0] + 1, *box[1:]], f'Unexpected stock {name}') for name, (box, _) in ipod.PLAYING_STOCK_BOXES.items()),
-    ('slide_view', 'geometry', [0, 0, 225, 199], 'Unexpected stock lyrics page'),
-    ('view_lrc', 'self_layout', 'x', 'Unexpected stock lyrics page'),
-    ('label_lyricmsg', 'geometry', [0, 74, 225, 28], 'Unexpected stock lyrics page'),
-    ('label_lyricmsg', 'self_layout', 'x', 'Unexpected stock lyrics page'),
-    ('img_cover', 'geometry', [18, 1, 188, 188], 'Unexpected stock cover'),
-    ('img_playstate', 'geometry', [52, 35, 120, 120], 'Unexpected stock cover'),
-    ('img_fav', 'draw_type', 'x', 'Unexpected stock heart or play mode'),
-    ('img_playmode', 'draw_type', 'x', 'Unexpected stock heart or play mode'),
-    ('img_playmode', 'style:normal:x_offset', '12', 'Unexpected stock heart or play mode'),
-    ('img_playmode', 'style:normal:y_offset', '0', 'Unexpected stock heart or play mode'),
-    ('slider_play', 'style:normal:y_offset', '7', 'Unexpected stock progress bar'),
-])
-def test_playing_stock_wants_the_stock_page(audited, name, index, value, message):
-    root = stock_page()
-    node = named(root)[name]
-    if index == 'width':
-        node[1][2] = value
-    elif index == 'geometry':
-        node[1] = value
-    elif index == 'children':
-        del node[3][value]
-    else:
-        node[2][index] = value
-    with pytest.raises(ValueError, match=f'^{message}$'):
-        ipod.playing_stock(audited(root))
 
 
 def cover():
@@ -887,12 +726,13 @@ def test_ipod_home_art_fills_the_client_height():
     assert root[3][0][1] == [0, 0, 375, 294]
 
 
-def test_classic_light_home_rows_are_32():
-    root = home(); ipod.ipod_home(root, g=CLASSIC_LIGHT); n = named(root)
-    assert n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 6 * 32] and n['list_view_home'][2]['item_height'] == '32'
+def test_tether_home_rows_are_its_home_row():
+    h = TETHER.home_row
+    root = home(); ipod.ipod_home(root, g=TETHER); n = named(root)
+    assert h == 38 and n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 6 * h] and n['list_view_home'][2]['item_height'] == str(h)
     rows = named(n['list_view_home'])  # the carousel's cards take the same names
-    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, 32 * i, 375, 32] for i in range(6)]
-    assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 2 * 32] and n['list_view_homeset'][2]['item_height'] == '32'
+    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, h * i, 375, h] for i in range(6)]
+    assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 2 * h] and n['list_view_homeset'][2]['item_height'] == str(h)
     root = home(); ipod.ipod_home(root); assert named(root)['list_view_home'][2]['item_height'] == '39'
 
 
@@ -907,103 +747,6 @@ def test_status_bar_wants_the_stock_height():
     root = bar(); root[1][3] = 32
     with pytest.raises(ValueError, match='^Unexpected status bar height$'):
         ipod.status_bar(root)
-
-
-# Classic's bar, from the spec's rules: bar text at bar_px (21 px, caps on rows 6 to 16), centred on the rows
-# above the bar's two lines; title and clock share one box height and y (-1, the baseline at row 17); the
-# title's text starts where the glass ends at the caps' top, g.bar_title_w wide; stock's hscroll_label keeps 2 px
-# each side of the box, so the box is 4 wider; the clock is centred on the screen.
-def test_fallback_scale_matches_the_faces():  # theme_font's bold.ttf, at the Classic face's cap height: stb's scale, a font's ascent - descent its size
-    from fontTools.ttLib import TTFont
-    def cap(path):
-        f = TTFont(path, lazy=True)
-        return f['OS/2'].sCapHeight / (f['hhea'].ascent - f['hhea'].descent)
-    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (ipod.ROOT/'src/ui/text/script.c').read_text())
-    assert pct
-    assert int(pct[1]) == round(100*cap(ipod.ROOT/'assets/fonts/texgyreheros-bold.otf')/cap(ipod.ROOT/'assets/fonts/LiberationSans-Bold.ttf')) == 83
-
-
-def test_status_metrics_centre_the_caps_in_the_classic_light_bar():
-    g = CLASSIC_LIGHT
-    m = ipod.status_metrics(g, ipod.CLASSIC_LIGHT_FONT_SRC)
-    assert m['px'] == g.bar_px == 21 and m['cap'] == 11 and m['cap_top'] == 6 and m['label_y'] == -1
-    assert m['inset'] == ipod.corner_inset(6) + ipod.BAR_PAD == 59  # BAR_PAD clear of the glass at the caps' top
-    assert m['clock_text'] == 64 and classic_light_text_w('12:59 PM') <= 64  # its numbers only: Minimal's and Classic's keep CLOCK_TEXT
-    assert ipod.CLOCK_TEXT == 70
-    assert m['title'] == [57, -1, 109, g.bar - 1]  # text on columns 59 to 164; the widest clock beside a title, 23:59 or 11:59 (37 px), starts at 169
-    assert m['title'][0] + m['title'][2] - 2 < (375 - classic_light_text_w('23:59')) / 2  # the title's text ends left of the clock's ink
-    assert 2 * m['clock'][0] + m['clock'][2] == 375 and m['title'][1::2] == m['clock'][1::2] == [m['label_y'], g.bar - 1]
-    # what a title fits: Local Songs and Now Playing, whole
-    assert classic_light_text_w('Local Songs') <= m['title'][2] - 4 and classic_light_text_w('Now Playing') <= m['title'][2] - 4
-
-
-def classic_light_text_w(text):  # text's advance in the Classic face at the bar's px (stb scales ascent - descent to the size)
-    from fontTools.ttLib import TTFont
-    f = TTFont(ipod.CLASSIC_LIGHT_FONT_SRC, lazy=True)
-    cmap = f.getBestCmap()
-    return sum(f['hmtx'][cmap[ord(c)]][0] for c in text) * CLASSIC_LIGHT.bar_px / (f['hhea'].ascent - f['hhea'].descent)
-
-
-def test_classic_light_status_bar_has_a_title_and_no_idle_mark():
-    root = bar(); ipod.status_bar(root, g=CLASSIC_LIGHT); n = named(root)
-    m = ipod.status_metrics(CLASSIC_LIGHT, ipod.CLASSIC_LIGHT_FONT_SRC)
-    assert n['label_title'][1] == m['title'] and n['label_clock'][1] == m['clock'] and 'label_idle' not in n
-    assert [root[1][3], n['view_left'][1][3], n['view_right'][1][3], n['img_state'][1][3]] == [26, 22, 22, 22]
-    for name in ('label_title', 'label_clock'):
-        assert {n[name][2][f'style:{s}:{k}'] for s in ('normal', 'disable', 'focused') for k in ('font_size', 'font_name')} \
-            == {str(CLASSIC_LIGHT.bar_px), ipod.CLASSIC_LIGHT_FONT_NAME}
-    assert n['view_left'][3] == [] and n['view_left'][2]['children_layout'].endswith(f'xm={m["inset"]},s={ipod.inc("STATUS_GAP")})')
-
-
-# Right of the centred clock, left to right: Bluetooth, Wi-Fi, the play state and the battery, the battery body
-# ending where the glass does at its top row, on every page, Home's own list too: no second play state. No EQ.
-def test_classic_light_status_bar_battery_and_play_state_right():
-    root = bar(); ipod.status_bar(root, g=CLASSIC_LIGHT); n = named(root)
-    assert [c[2]['name'] for c in n['view_right'][3]] == ['img_bt', 'img_wifi', 'img_state', *ipod.STATUS_RIGHT[2:], 'label_eq']
-    assert 'img_home_state' not in n
-    assert n['view_right'][2]['children_layout'].endswith(f'xm=60,s={ipod.inc("STATUS_GAP")})')  # the nub ends at x 314
-    assert 375 - ipod.corner_inset(5) - 1 - (314 - ipod.inc('BATT_NUB_W')) == ipod.BAR_PAD  # the body's top-right pixel, row 5, clear of the glass; the nub's rows lower still
-    assert [c[2]['name'] for c in root[3] if c[1][0] == -200] == ipod.STATUS_HIDDEN  # only these parked
-
-
-# Classic shows no EQ: its label, which stock still shows each second, floats above the bar, out of the row's
-# layout, at the column the right group's room starts on, where the title's reach ends (np_bar.c bar_title).
-def test_classic_light_status_bar_shows_no_eq():
-    root = bar(); ipod.status_bar(root, g=CLASSIC_LIGHT); n = named(root)
-    m, eq = ipod.status_metrics(CLASSIC_LIGHT, ipod.CLASSIC_LIGHT_FONT_SRC), n['label_eq']
-    x = n['view_right'][1][0] + eq[1][0]
-    assert eq[2]['floating'] == 'true' and eq[1][1] + eq[1][3] < 0
-    assert x == 222 and x >= 375 / 2 + m['clock_text'] / 2 + ipod.CLASSIC_LIGHT_CLOCK_GAP  # the widest clock, CLASSIC_LIGHT_CLOCK_GAP clear
-
-
-# Where the row layout puts the icons: right-aligned from the group's margin, the slot 29 (its soft edge, the body,
-# the nub), hidden children taking no room. Bluetooth's and Wi-Fi's canvases are stock's; their ink lands on the
-# columns and rows Classic's look states, and with the play state hidden they close up on the battery.
-def test_classic_light_status_bar_icons_on_their_columns():
-    root = bar(); ipod.status_bar(root, g=CLASSIC_LIGHT); n = named(root)
-    view = n['view_right']
-    assert view[1][1::2] == [0, 22]  # the 16 px canvases at y 3, centred on the battery's row 11; the payload moves Bluetooth a row down, Wi-Fi a row up (bar.icons)
-    assert n['img_state'][2].get('floating') is None
-    def lay(*names):
-        x, out = 315, {}
-        for name in reversed(names):
-            w = 29 if name == 'view_battery' else n[name][1][2]
-            x -= w
-            out[name] = (x, x + w)
-            x -= ipod.inc('STATUS_GAP')
-        return out
-    full = lay('img_bt', 'img_wifi', 'img_state', 'view_battery')
-    assert full['img_bt'][1] == 242 and {k: v for k, v in full.items() if k != 'img_bt'} == {
-        'view_battery': (286, 315), 'img_state': (264, 282), 'img_wifi': (246, 260)}
-    assert full['img_bt'][1] - ipod.BT_REACH == 232  # Bluetooth's ink
-    bare = lay('img_bt', 'img_wifi', 'view_battery')
-    assert bare['img_wifi'] == (268, 282) and bare['img_bt'][1] - ipod.BT_REACH == 254
-
-
-def test_classic_light_status_bar_battery_must_fit():
-    ipod.status_bar(bar(), g=CLASSIC_LIGHT)  # 61 of 93
-    with pytest.raises(ValueError, match=r'^Status bar battery needs 94px of 93px$'):
-        ipod.status_bar(bar(), g=dataclasses.replace(CLASSIC_LIGHT, batt_w=CLASSIC_LIGHT.batt_w + 33))
 
 
 def test_playing_page_follows_the_bar():
@@ -1026,14 +769,14 @@ def test_patch_asset_rows_and_lists_follow_the_geometry(monkeypatch):
     assert n['list_view'][1] == [0, 0, 375, 290] and n['row'][1][3] == 72 and n['art'][1][1] == 8
 
 
-# Streaming follows Row Art: 52 px rows under classic-light, 28 under classic-light-text, SET0's settings rows as before.
+# Streaming's rows are the set's stream_row: 52 px under Tether, SET0's settings rows as before.
 # The list keeps the settings lists' box: a set with list_end's takes the window.
 def test_stream_page_rows_per_set(monkeypatch):
     page = w('stream_page', w('view_navbar', at=[0, 0, 370, 50]),
              w('list_view', kind='list_view', at=[0, 50, 375, 240], default_item_height=str(ipod.SET_STOCK_ROW)), kind='window')
     data = ipod.encode(page)
     monkeypatch.setitem(ipod.UI_ASSETS, 'stream_page.bin', ipod.sha(data))
-    for g, row, h in ((ipod.SET0, ipod.SET_ROW, ipod.SET_ROWS * ipod.SET_ROW), (CLASSIC_LIGHT, 52, 294), (CLASSIC_LIGHT_TEXT, 32, 294)):
+    for g, row, h in ((ipod.SET0, ipod.SET_ROW, ipod.SET_ROWS * ipod.SET_ROW), (TETHER, 52, 260)):
         assert g.stream_row == row
         n = named(ipod.decode(ipod.patch_asset('stream_page.bin', data, g=g)))
         assert n['list_view'][2]['default_item_height'] == str(row) and n['list_view'][1][3] == h, g.name
@@ -1137,45 +880,14 @@ def test_set_assets_set0_is_empty(fake_assets):
     assert ipod.set_assets(lambda p: p.encode(), ipod.SET0) == {}
 
 
-def test_classic_light_sets():
-    # Classic: a 26 px bar, 32 px text rows, 52 px art rows with the art 1:1 (Row Art off: 32, no art),
-    # and text pages without artwork.
-    n, t = CLASSIC_LIGHT, CLASSIC_LIGHT_TEXT
-    assert (n.bar, n.pitch, n.body, n.art_pitch, n.art_body, n.art, n.art_inset, n.text_art, n.text_art_inset) == (26, 32, 32, 52, 52, 52, 0, 0, 0)
-    assert (n.song_pitch, n.song_body, n.song_title24_y, n.song_meta_y) == (52, 52, 1, 29) == (t.song_pitch, t.song_body, t.song_title24_y, t.song_meta_y)
-    assert dataclasses.replace(t, name='classic-light', art=52, art_pitch=52, art_body=52, art_title24_y=1, art_meta_y=29, stream_row=52) == n
-    assert (n.title24_y, n.title_y, n.meta_y, n.count_y, n.art_title24_y, n.art_meta_y, t.art_title24_y, t.art_meta_y) == (4, 6, 8, 8, 1, 29, 4, 8)
-    assert (n.set_row, n.set_top, n.set_rows, n.set_icon) == (32, 0, 9, 0) == (t.set_row, t.set_top, t.set_rows, t.set_icon)
-    assert ipod.immediate_values(n)['scroll'] == 262
-
-
-# Library as a Home list: a hidden list holds an empty scroll view the Library page's constructor finds by name, as high as
-# the window; the Library row's image is renamed, so stock's name match binds it nowhere and the payload does. The Carousel's
-# card keeps stock's. A set without home_lib keeps stock's binding.
-def test_home_library_list():
-    root = home(); ipod.ipod_home(root, g=CLASSIC_LIGHT); rows = named(root[3][1])
-    lib = root[3][3]
-    assert lib[2]['name'] == 'list_view_homelib' and lib[2]['visible'] == 'false' and lib[1][3] == 294
-    assert lib[3][0][2]['name'] == 'scroll_view_localmusic' and lib[3][0][3] == [] and lib[3][0][2]['yslidable'] == 'true'
-    assert 'img_library' in rows and 'img_localmusic' not in rows
-    assert 'img_localmusic' in named(root[3][4])  # the carousel's
-    root = home(); ipod.ipod_home(root); rows = named(root[3][1])
-    assert 'list_view_homelib' not in named(root) and 'img_library' not in rows and 'img_localmusic' in rows
-
-
-# Songs' action bar under Classic: a row of the set's action_row, the list and the empty panel under it, and stock's recreated
-# scroll bar spans that (the payload shapes what stock builds in it, navigation.c action_row). A set without action_row keeps
-# stock's 50 px bar.
-def test_songs_action_row(monkeypatch):
-    path = 'localmusic/allmusic_page.bin'
-    page = w('allmusic_page', w('view_navbar', at=[0, 0, 375, 50]), w('view_navbar_allplay', at=[0, 50, 375, 50]),
-             w('view', at=[0, 100, 375, 193]), w('table_view', kind='table_view', at=[0, 100, 375, 190]), kind='window')
-    data = ipod.encode(page); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))
-    assert n['view_navbar_allplay'][1] == [0, 0, 375, 32] and n['table_view'][1] == [0, 32, 375, 262] and n['view'][1][1] == 32
-    assert ipod.immediate_values(CLASSIC_LIGHT)['scroll'] == 262 and ipod.immediate_values(ipod.SET0)['scroll'] == 240
-    n = named(ipod.decode(ipod.patch_asset(path, data)))
-    assert n['view_navbar_allplay'][1] == [0, 0, 375, 50]
+def test_tether_set():
+    # Tether: a 24 px bar, 52 px text rows with 40 px art, 56 px art rows, two-line Songs rows, five 52 px settings rows
+    # under the 36 px header (assets/themes/tether/theme.xml)
+    t = TETHER
+    assert (t.bar, t.pitch, t.body, t.art_pitch, t.art_body, t.art, t.art_inset, t.text_art, t.text_art_inset) == (24, 52, 48, 56, 52, 40, 6, 40, 4)
+    assert (t.song_pitch, t.song_body, t.song_title24_y, t.song_meta_y) == (52, 48, 4, 28)
+    assert (t.set_row, t.set_top, t.set_rows, t.set_icon, t.stream_row, t.head) == (52, 36, 5, 36, 52, 36)
+    assert ipod.immediate_values(t)['scroll'] == 320 - t.bar - 50
 
 
 def album_page():
@@ -1186,30 +898,19 @@ def album_page():
     return page
 
 
-# An album's Play All bar is the same plain row as Songs' under Classic, its songs right under it. A set without action_row
-# keeps stock's 50 px bar.
-def test_album_action_row(monkeypatch):
-    path = 'localmusic/albuminfo_page.bin'
-    data = ipod.encode(album_page()); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))
-    assert n['view_navbar_allplay'][1] == [0, 0, 375, 32] and n['list_view'][1] == [0, 32, 375, 262]
-    n = named(ipod.decode(ipod.patch_asset(path, data)))
-    assert n['view_navbar_allplay'][1] == [0, 0, 375, 50] and n['list_view'][1][:2] == [0, 50]
-
-
 def test_settings_lists_follow_the_set(monkeypatch):
-    # Settings lists hold the set's rows from its top: SET0 four 68 px rows from 8, Classic's whole window of 32 px rows from 0.
+    # Settings lists hold the set's rows from its top: SET0 four 68 px rows from 8, Tether's 52 px rows under its header.
     path = 'systemset/sysset_page.bin'
     page = w('sysset_page', w('view_navbar', at=[0, 0, 375, 50]),
              w('list_view', kind='list_view', at=[0, 50, 375, 240], default_item_height='78'), kind='window')
     data = ipod.encode(page); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    for g, box, row in ((ipod.SET0, [0, 8, 375, 272], '68'), (CLASSIC_LIGHT, [0, 0, 375, 294], '32')):
+    for g, box, row in ((ipod.SET0, [0, 8, 375, 272], '68'), (TETHER, [0, 36, 375, 260], '52')):
         n = named(ipod.decode(ipod.patch_asset(path, data, g=g)))
         assert n['list_view'][1] == box and n['list_view'][2]['default_item_height'] == row and 'item_height' not in n['list_view'][2]
 
 
-# Stock's own list pages, each as its bin has it, under Classic: the rows of 78 take the approved pitch, by the one rule (stock_row), and the toolbars go. SET0 gets the bin back, byte for byte.
-STOCK_ROW_REVERSED = dataclasses.replace(CLASSIC_LIGHT, stock_row=78, stock_body=70, stock_title_y=11, stock_title_h=20)
+# Stock's own list pages, each as its bin has it, under Tether: the rows of 78 take the approved pitch, by the one rule (stock_row). SET0 gets the bin back, byte for byte.
+STOCK_ROW_REVERSED = dataclasses.replace(TETHER, stock_row=78, stock_body=70, stock_title_y=11, stock_title_h=20)
 
 
 def stock_list_page(name, *rows):
@@ -1229,39 +930,32 @@ def audited_rows(monkeypatch, path, page):
 
 
 @pytest.mark.parametrize('path', ['playermore_page.bin', 'updatemusic_page.bin'])
-def test_stock_lists_take_settings_rows(monkeypatch, path):
+def test_stock_lists_take_the_stock_row(monkeypatch, path):
+    # a toolbar stock titles as the page opens stays stock's; the list keeps its box (test_a_header_set_keeps_stock_s_toolbar_at_its_height
+    # has one the asset titles)
     label = w('hscroll_label_1', kind='hscroll_label', at=[10, 25, 266, 20])
     row = w('list_item_1', w('button_1', label, kind='button', at=[20, 0, 335, 70]), kind='list_item', at=[0, 0, 0, 78])
     data = audited_rows(monkeypatch, path, stock_list_page(path[:-4], row))
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))
-    assert n['view_navbar'][2]['visible'] == n['view_navbar'][2]['enable'] == 'false'
-    assert n['list_view'][1] == [0, 0, 375, 294] and n['list_view'][2]['default_item_height'] == '32' and 'item_height' not in n['list_view'][2]
-    assert n['hscroll_label_1'][1] == [10, 0, 266, 70]  # takes the row, whose font a 20 px box wouldn't hold
-    assert 'anim_hint' not in ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT))[2]
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=STOCK_ROW_REVERSED)))  # the rule reversed: stock's pitch, the toolbar still hidden
-    assert n['view_navbar'][2]['visible'] == 'false' and n['list_view'][2]['default_item_height'] == '78' and n['list_view'][1] == [0, 0, 375, 294]
+    n = named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))
+    assert n['view_navbar'][1] == [0, 0, 375, 50] and 'visible' not in n['view_navbar'][2]
+    assert n['list_view'][1] == [0, 50, 375, 210] and n['list_view'][2]['default_item_height'] == '52' and 'item_height' not in n['list_view'][2]
+    assert 'anim_hint' not in ipod.decode(ipod.patch_asset(path, data, g=TETHER))[2]
+    assert ipod.patch_asset(path, data, g=STOCK_ROW_REVERSED) == data  # the rule reversed: stock's pitch, the bin back
 
 
-def test_queue_under_the_bar(monkeypatch):
-    path = 'playerqueue_page.bin'
-    data = audited_rows(monkeypatch, path, stock_table_page('playerqueue_page'))
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))
-    assert n['view_navbar'][2]['visible'] == 'false' and n['table_view'][1] == [0, 0, 375, 294]
-    assert n['table_client'][2]['row_height'] == '32' and n['table_client'][1][2] == 375
-
-
-@pytest.mark.parametrize('path', ['playerjumpinfo_page.bin', 'specfolder_page.bin'])
+@pytest.mark.parametrize('path', ['playerqueue_page.bin', 'playerjumpinfo_page.bin', 'specfolder_page.bin'])
 def test_stock_tables_keep_their_toolbar_and_boxes(monkeypatch, path):
-    page = stock_table_page(path[:-4], w('startscan_view', at=[0, 210, 375, 60]))
+    page = stock_table_page(path[:-4], *([] if path == 'playerqueue_page.bin' else [w('startscan_view', at=[0, 210, 375, 60])]))
     data = audited_rows(monkeypatch, path, page)
-    n = named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))
-    assert 'visible' not in n['view_navbar'][2] and n['table_view'][1] == [0, 50, 375, 190] and n['startscan_view'][1] == [0, 210, 375, 60]
-    assert n['table_client'][2]['row_height'] == '32'
-    assert ipod.patch_asset(path, data, g=STOCK_ROW_REVERSED) == ipod.encode(ipod.decode(data))
+    n = named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))
+    assert 'visible' not in n['view_navbar'][2] and n['table_view'][1] == [0, 50, 375, 190]
+    assert path == 'playerqueue_page.bin' or n['startscan_view'][1] == [0, 210, 375, 60]
+    assert n['table_client'][2]['row_height'] == '52' and n['table_client'][1][2] == 365
+    assert ipod.patch_asset(path, data, g=STOCK_ROW_REVERSED) == data
 
 
 def test_toolbar_switch_pages(monkeypatch):
-    # Lock Screen is a settings list, and the Sleep Timer's panel makes room for the row its switch becomes. Crossfade's page keeps its toolbar. SET0's keep theirs and their rows.
+    # Lock Screen, the Sleep Timer and Crossfade keep their switch in stock's toolbar, and their rows and panels, under every set.
     lock, sleep, boot = 'systemset/screensaver_page.bin', 'systemset/sleepshutdown_page.bin', 'playset/bootvol_page.bin'
     pages = {lock: stock_list_page('screensaver_page'),
              sleep: w('sleepshutdown_page', w('view_navbar', at=[0, 0, 375, 50]), w('view_sleep', at=[0, 50, 375, 240]), kind='window'),
@@ -1270,16 +964,11 @@ def test_toolbar_switch_pages(monkeypatch):
     for path, page in pages.items():
         monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(ipod.encode(page)))
     data = {path: ipod.encode(page) for path, page in pages.items()}
-    n = named(ipod.decode(ipod.patch_asset(lock, data[lock], g=CLASSIC_LIGHT)))
-    assert n['view_navbar'][2]['visible'] == 'false' and n['list_view'][1] == [0, 0, 375, 294] and n['list_view'][2]['default_item_height'] == '32'
-    assert named(ipod.decode(ipod.patch_asset(lock, data[lock], g=STOCK_ROW_REVERSED)))['list_view'][2]['default_item_height'] == '78'
-    n = named(ipod.decode(ipod.patch_asset(sleep, data[sleep], g=CLASSIC_LIGHT)))
-    assert n['view_navbar'][2]['visible'] == 'false' and n['view_sleep'][1] == [0, 32, 375, 240] and 28 + 240 <= 294
-    assert 'visible' not in named(ipod.decode(ipod.patch_asset(boot, data[boot], g=CLASSIC_LIGHT)))['view_navbar'][2]
-    for path in (lock, sleep, boot):
-        n = named(ipod.decode(ipod.patch_asset(path, data[path])))
-        assert 'visible' not in n['view_navbar'][2] and n[{lock: 'list_view', sleep: 'view_sleep', boot: 'view_bootvol'}[path]][1][1] == 50
-    assert named(ipod.decode(ipod.patch_asset(lock, data[lock])))['list_view'][2]['default_item_height'] == '78'
+    for g in (ipod.SET0, TETHER):
+        for path in (lock, sleep, boot):
+            n = named(ipod.decode(ipod.patch_asset(path, data[path], g=g)))
+            assert 'visible' not in n['view_navbar'][2] and n[{lock: 'list_view', sleep: 'view_sleep', boot: 'view_bootvol'}[path]][1][1] == 50
+        assert named(ipod.decode(ipod.patch_asset(lock, data[lock], g=g)))['list_view'][2]['default_item_height'] == '78'
 
 
 def test_search_rows_are_stocks_under_set0():
@@ -1288,25 +977,24 @@ def test_search_rows_are_stocks_under_set0():
     for group in ipod.AUDIT['immediates']:
         if group['value'] in want:
             assert all(int(word, 16) & 0xffff == want[group['value']] for _, word in group['sites']), group['value']
-    assert (CLASSIC_LIGHT.search_row, CLASSIC_LIGHT.search_body, CLASSIC_LIGHT.search_art, CLASSIC_LIGHT.search_title_h, CLASSIC_LIGHT.search_meta_h) == (52, 52, 0, 28, 20)
-    assert CLASSIC_LIGHT.search_title_y + CLASSIC_LIGHT.search_title_h <= CLASSIC_LIGHT.search_body and CLASSIC_LIGHT.search_meta_y + CLASSIC_LIGHT.search_meta_h <= CLASSIC_LIGHT.search_body
+    assert TETHER.search_title_y + TETHER.search_title_h <= TETHER.search_body and TETHER.search_meta_y + TETHER.search_meta_h <= TETHER.search_body
 
 
 def test_stock_rows_are_stocks_under_set0():
     values = ipod.immediate_values(ipod.SET0)
-    assert (values['stock_row'], values['stock_body'], values['stock_title_y'], values['stock_title_h']) == (78, 70, 11, 20) and ipod.SET0.toolbar == 1
+    assert (values['stock_row'], values['stock_body'], values['stock_title_y'], values['stock_title_h']) == (78, 70, 11, 20)
     for group in ipod.AUDIT['immediates']:
         if group['value'] in ('stock_row', 'stock_body', 'stock_title_y', 'stock_title_h'):
             assert all(int(word, 16) & 0xffff == values[group['value']] for _, word in group['sites'])
-    assert (CLASSIC_LIGHT.stock_row, CLASSIC_LIGHT.stock_body, CLASSIC_LIGHT.toolbar) == (32, 32, 0)
-    assert CLASSIC_LIGHT.stock_title_h >= 27 and CLASSIC_LIGHT.stock_title_y + CLASSIC_LIGHT.stock_title_h <= CLASSIC_LIGHT.stock_body  # the box holds the row's font
+    assert (TETHER.stock_row, TETHER.stock_body, TETHER.stock_title_y, TETHER.stock_title_h) == (52, 48, 14, 20)
+    assert TETHER.stock_title_y + TETHER.stock_title_h <= TETHER.stock_body  # the box holds the row's font
 
 
 def test_lists_beside_settings_rows_take_item_height(monkeypatch):
-    # A library list with the set's settings row height is told apart by its item_height (Classic only).
+    # A library list with the set's settings row height is told apart by its item_height (Tether's: its text rows are its settings rows' 52).
     path = 'localmusic/albuminfo_page.bin'
     data = ipod.encode(album_page()); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    assert named(ipod.decode(ipod.patch_asset(path, data, g=CLASSIC_LIGHT)))['list_view'][2]['item_height'] == '32'
+    assert named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))['list_view'][2]['item_height'] == '52'
     assert 'item_height' not in named(ipod.decode(ipod.patch_asset(path, data)))['list_view'][2]
 
 
@@ -1354,30 +1042,6 @@ def test_patch_code():
     assert ipod.patch_code(data, dict(SYMBOLS)) == [{'address': hex(at), 'original': hex(old), 'patched': hex(new), 'purpose': why}
                                                      for at, old, new, why in patches]
     assert [struct.unpack_from('<I', data, at - 0x3ff000)[0] for at, *_ in patches] == [new for _, _, new, _ in patches]
-
-
-def test_classic_times_fit():
-    """Classic's times: each length class's widest remaining time fits its box at NP_IPOD_TIME_PX, in the model
-    status_metrics uses (stb scales a font so that ascent - descent is its size; advances, no kerning), every
-    digit tried; NP_IPOD_TIME_PX is the largest whose line fits the box's height, NP_IPOD_TIME_H."""
-    from fontTools.ttLib import TTFont
-    f = TTFont(ipod.CLASSIC_LIGHT_FONT_SRC, lazy=True)
-    asc, desc, cmap = f['hhea'].ascent, f['hhea'].descent, f.getBestCmap()
-    width = lambda text, px: math.ceil(sum(f['hmtx'][cmap[ord(c)]][0] for c in text) * px / (asc - desc))
-    px, box = ipod.NP_IPOD_TIME_PX, ipod.inc('NP_IPOD_TIME_H')
-    assert (px, ipod.NP_IPOD_TIME_WS) == (21, [35, 43, 56]) == (px, ipod.time_widths(ipod.CLASSIC_LIGHT_FONT_SRC))
-    for w, longest in zip(ipod.NP_IPOD_TIME_WS, ('9:59', '59:59', '9:59:59')):
-        for d in '0123456789':
-            assert width('-' + re.sub(r'\d', d, longest), px) <= w and width(re.sub(r'\d', d, longest), px) <= w
-    assert width('-1:02:03', px) == ipod.NP_IPOD_TIME_W and px <= box < px + 1
-
-
-def test_classic_time_classes():
-    """The bar between the fitted boxes (np_bar.c ipod_bar_x): the boxes' outer edges and the gap kept, centred;
-    the build's the widest, the under-10:00 class's, so a long track's only narrows it."""
-    edge = ipod.inc('NP_IPOD_BAR_X') - ipod.NP_IPOD_TIME_GAP - ipod.NP_IPOD_TIME_WS[0]
-    bars = [(edge + w + ipod.NP_IPOD_TIME_GAP, 375 - 2 * (edge + w + ipod.NP_IPOD_TIME_GAP)) for w in ipod.NP_IPOD_TIME_WS]
-    assert edge == 23 and bars == [(66, 243), (74, 227), (87, 201)] and bars[0][0] == ipod.with_geometry(CLASSIC_LIGHT).NP_BAR_X
 
 
 # Artist detail: stock's tabs carry literal Chinese text in every language; they take the string table's keys,
@@ -1816,11 +1480,8 @@ def test_patch_word_wants_the_stock_instruction():
 # A set with a header (Tether's head): a page whose toolbar hides has its list under it, Play All's bar too; a page that keeps
 # stock's toolbar has it the header's height, its title and back mark hidden for the header to draw, its buttons kept, and
 # what was under it moved up, a list to stock's end taking the window's foot. SET0's pages are as before.
-TETHER = theme.sets(next(t for t in theme.builtins() if t['id'] == 'tether'))['tether']
-
-
 def test_tether_s_header():
-    assert (TETHER.head, TETHER.set_top, TETHER.toolbar) == (36, 36, 1) and ipod.SET0.head == 0
+    assert (TETHER.head, TETHER.set_top, TETHER.text_x) == (36, 36, 20) and ipod.SET0.head == 0
     assert TETHER.set_top + TETHER.set_rows * TETHER.set_row == 320 - TETHER.bar  # five settings rows fill the window
 
 

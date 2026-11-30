@@ -1,5 +1,5 @@
-"""The flat look's prompts (dialog.confirm painter flat, Modern's): the confirm's cells, track and words. Classic's are
-test_nav_painters'. The hold menu a round card; the toast stays stock's under Modern."""
+"""The flat look's prompts, Tether's: the confirm's cells, track and words; the hold menu a sheet from the bottom, with
+its Tether group; the toast a capsule in the bar's place."""
 import ctypes as C
 import struct
 
@@ -8,15 +8,13 @@ import pytest
 import test_nav_hold as hold_
 from test_nav_hold import recs, ui  # noqa: F401 (fixtures)
 from conftest import rgba
-from test_nav_painters import MODERN, SETS, Canvas, Confirm, Scheme, Ui, g, layout, paint_bg, theme  # noqa: F401 (layout: a fixture)
-
-MODERN_SET = next((i for i, s in enumerate(SETS) if s.name == 'modern'), 0)
+from test_nav_painters import TETHER_SET, Canvas, Confirm, Ui, g, paint_bg, theme
 
 
-def modern(fw, st, light=0, **config):
-    """test_nav_painters' classic, under Modern."""
-    theme(fw, MODERN, LIGHT=str(light).encode(), **config)
-    st('geom').value = MODERN_SET
+def tether(fw, st, **config):
+    """Tether on its own set, the backlight on and no USB link."""
+    theme(fw, **config)
+    st('geom').value = TETHER_SET
     for flag, value in (('g_backlight_status', 1), ('g_usblink_status', 0)):
         g(fw, flag, value)
     return Ui(fw)
@@ -27,7 +25,7 @@ def flat_on(fw):
 
 
 def test_the_flat_confirm_s_cells_are_side_by_side_8_apart(fw, st):
-    confirm = Confirm(fw, modern(fw, st))
+    confirm = Confirm(fw, tether(fw, st))
     confirm.paint()
     (x0, y0, w0, h0), (x1, y1, w1, h1) = confirm.cancel.box, confirm.enter.box
     assert (y0, h0) == (y1, h1) == (250, 36) and x1 == x0 + w0 + 8  # the page form's row, a gap between
@@ -36,10 +34,9 @@ def test_the_flat_confirm_s_cells_are_side_by_side_8_apart(fw, st):
     assert (confirm.cancel.box, confirm.enter.box) == ((x0, y0, w0, h0), (x1, y1, w1, h1))  # dressed once
 
 
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_flat_page_form_lays_paper_and_each_cell_its_own_pill(fw, st, layout, light):
-    confirm = Confirm(fw, modern(fw, st, light))
-    paper = rgba((0, Scheme(fw, layout).paper)[light])  # Modern's one row holds the light half's paper
+def test_the_flat_page_form_lays_paper_and_each_cell_its_own_pill(fw, st):
+    confirm = Confirm(fw, tether(fw, st))
+    paper = rgba(0)  # the page's black
     canvas = confirm.paint()
     x0, y0, w0, h0 = confirm.cancel.box
     x1, _, w1, _ = confirm.enter.box
@@ -49,9 +46,8 @@ def test_the_flat_page_form_lays_paper_and_each_cell_its_own_pill(fw, st, layout
     assert canvas.restored()
 
 
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_flat_cell_that_holds_is_flat_in_what_is_on(fw, st, light):
-    confirm = Confirm(fw, modern(fw, st, light))
+def test_the_flat_cell_that_holds_is_flat_in_what_is_on(fw, st):
+    confirm = Confirm(fw, tether(fw, st))
     canvas = confirm.paint()
     mid = lambda cell: canvas.px[cell.box[0] + cell.box[2] // 2, cell.box[1] + cell.box[3] // 2]
     edge = lambda cell: canvas.px[cell.box[0] + cell.box[2] // 2, cell.box[1] + 2]
@@ -62,23 +58,20 @@ def test_the_flat_cell_that_holds_is_flat_in_what_is_on(fw, st, light):
     assert mid(confirm.enter) == rgba(flat_on(fw)) != mid(confirm.cancel)
 
 
-@pytest.mark.parametrize('light', [0, 1])
-@pytest.mark.parametrize('accent', [b'1', b'4'])  # Crimson, Tidal: a dark and a bright fill
-def test_the_flat_cells_words_have_no_shadow(fw, st, light, accent):
-    """White on the held cell, dark on a bright fill; the half's ink on the other; final in either half."""
-    confirm = Confirm(fw, modern(fw, st, light, ACCENT=accent))
+def test_the_flat_cells_words_have_no_shadow(fw, st):
+    """White on the held cell, dark on a bright fill; the ink, white, on the other; final."""
+    confirm = Confirm(fw, tether(fw, st))
     canvas = confirm.paint()
     final = rgba
     held = 0x1c1c1e if fw.fn('bright_tone', C.c_int, C.c_uint)(flat_on(fw)) else 0xffffff
     drawn = {t: (r, c) for t, r, c in canvas.texts}
     assert len(canvas.texts) == 2 and drawn['Cancel'][0] == confirm.cancel.box and drawn['OK'][0] == confirm.enter.box
-    assert (drawn['Cancel'][1], drawn['OK'][1]) == (final(held), final((0xffffff, 0x1c1c1e)[light]))
+    assert (drawn['Cancel'][1], drawn['OK'][1]) == (final(held), final(0xffffff))
 
 
-@pytest.mark.parametrize('light', [0, 1])
-def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
-    """The toast's dark box in either half, final (flat_box), its words white and final too."""
-    ui = modern(fw, st, light)
+def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st):
+    """The toast's dark box, final (fill_box), its words white and final too."""
+    ui = tether(fw, st)
     seen = {}
 
     def open_dialog(name, prompt, *_):
@@ -95,43 +88,11 @@ def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
     ((bx, by, bw, bh), color, radius), = boxes
     assert color == 0xee2b2b2b and radius == 12 and 2 * bx + bw == 375  # navigation.h TOAST_RGBA, centred
     assert all(bx <= x and x + w <= bx + bw and by <= y and y + h <= by + bh for x, y, w, h in cells)
-    held = 0x1c1c1e if fw.fn('bright_tone', C.c_int, C.c_uint)(flat_on(fw)) else 0xffffff  # Graphite's silver: dark
+    held = 0x1c1c1e if fw.fn('bright_tone', C.c_int, C.c_uint)(flat_on(fw)) else 0xffffff  # tangerine: dark
     assert (inks['Cancel'], inks['Delete']) == (rgba(held), rgba(0xffffff))  # the other cell white on the dark box
 
 
 SHEET_OPS = 320 - 8 - 33 - 4 - 54 - 32  # queue_menu.c's: the sheet's top at y 32, its options ending by y 279
-
-
-def modern_hold(fw, ui, st, recs, mcl, light=0):
-    """Now Playing's hold menu under Modern: (the hold, its navbar's box, its list's box, the canvas after both paints)."""
-    theme(fw, MODERN, LIGHT=str(light).encode())  # read before use_set marks the config read
-    hold_.use_set(st, hold_.MINIMAL)  # Modern's geometry set, Minimal's
-    st('theme').value = MODERN
-    hold = hold_.Hold(fw, ui, st, recs, mcl).now_playing([hold_.song(recs, i) for i in range(3)])
-    hold.hold()
-    hold.menu()
-    canvas = Canvas(fw)
-    for paint in ('ringnav_paint_bg', 'ringnav_paint'):
-        fw.fn(paint, C.c_int, C.c_void_p, C.c_void_p)(hold.dialog, canvas.addr)
-    box = lambda name: ui.nodes[ui.lookup(hold.dialog, name, 1)].rect()
-    return hold, box('view_navbar'), box('list_view'), canvas
-
-
-def test_modern_s_hold_menu_is_a_round_card_its_rows_capped_by_the_glass(fw, ui, st, recs, mcl):
-    """Cover Flow's panel's width, centred under the bar: a 44 px header, the theme's 48 px rows, as many as clear
-    the glass's corners with HOLD_FOOT of paper under them (four), the rest scrolling, as Classic's past six."""
-    hold, nav, lst, canvas = modern_hold(fw, ui, st, recs, mcl)
-    rows = [ui.nodes[item].rect() for item in ui.kids(hold.view())]
-    assert len(rows) == len(hold_.PLAYING_ROWS) > 4 and all((x, w, h) == (0, 294, 48) for x, _, w, h in rows)
-    assert [y for _, y, _, _ in rows] == [48 * i for i in range(len(rows))]  # each a row of the scroll, none dropped
-    assert nav[0::2] == (40, 294) and nav[3] == 44 and lst == (40, nav[1] + 44, 294, 4 * 48)
-    foot = lst[1] + lst[3] + 10  # HOLD_FOOT
-    assert foot <= 308  # its ring's last row, foot: the glass hides 38 px there (tools/ipod.py corner_inset), the ring is at 39
-    paper = [c for (x, y), c in canvas.px.items() if 40 + 12 <= x < 334 - 12 and nav[1] <= y < foot]
-    assert paper and set(paper) <= {0xff000000, rgba(0x38383a)}  # the dark half's paper, the line under the header
-    assert canvas.row(nav[1] + 43, 52, 322) == [rgba(0x38383a)] * 270 and canvas.row(nav[1] - 1, 60, 314) == [rgba(0x38383a)] * 254
-    assert canvas.row(foot, 60, 314) == [rgba(0x38383a)] * 254  # the hairline a pixel outside the card
-    assert not canvas.boxes and canvas.restored()
 
 
 def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui, st, recs, mcl):
@@ -139,9 +100,8 @@ def test_tethers_hold_menu_is_a_sheet_from_the_bottom_over_a_dimmed_page(fw, ui,
     as the screen less those: a 54 px head, 4 px under it the options, 40 px rows, as many px of them as keep the
     sheet's top at y 32 (SHEET_OPS), then 33 px of the sheet; the page dimmed first; each option's label after its
     icon's column."""
-    theme(fw, 4)
-    hold_.use_set(st, hold_.MINIMAL)
-    st('theme').value = 4
+    theme(fw)
+    hold_.use_set(st, hold_.TETHER)
     hold = hold_.Hold(fw, ui, st, recs, mcl).now_playing([hold_.song(recs, i) for i in range(3)])
     hold.hold()
     hold.menu()
@@ -175,9 +135,8 @@ def tether_hold(fw, ui, st, recs, mcl, managed, removing=()):
     """A hold under Tether with the desktop's files and folders (q2link's managed list, card paths past /mnt/mmc/) and
     the remove requests the sheet asked for. q2link lists a file's folders too (link_core.c link_managed): given here as
     paths ending in /."""
-    theme(fw, 4)
-    hold_.use_set(st, hold_.MINIMAL)
-    st('theme').value = 4
+    theme(fw)
+    hold_.use_set(st, hold_.TETHER)
     hold = hold_.Hold(fw, ui, st, recs, mcl)
     files = hold.card.files
     files['/mnt/data/tether'] = b''
@@ -379,30 +338,6 @@ def test_a_managed_folders_sheet_asks_for_the_folder(fw, ui, st, recs, mcl):
     assert b'"type": "keep_request", "path": "Music/Jazz/"' in hold.card.files['/mnt/data/tether/journal']
 
 
-def test_modern_s_hold_card_in_the_light_half_is_its_paper(fw, ui, st, recs, mcl):
-    hold, nav, lst, canvas = modern_hold(fw, ui, st, recs, mcl, light=1)
-    paper = fw.fn('flat_page', C.c_uint)() | 0xff000000
-    assert canvas.row(nav[1] + 20, 60, 314) == [paper] * 254 and canvas.row(nav[1] + 43, 60, 314) == [rgba(0xd1d1d6)] * 254
-
-
-def test_modern_s_play_mode_choices_are_the_card_s_rows(fw, ui, st, recs, mcl):
-    """Repeat's six choices, four showing: the rest a wheel away."""
-    hold, nav, lst, canvas = modern_hold(fw, ui, st, recs, mcl)
-    hold.pick('Repeat')
-    rows = [ui.nodes[i].rect() for i in ui.kids(hold.view())]
-    assert len(rows) == 6 and all((x, w, h) == (0, 294, 48) for x, _, w, h in rows)
-    assert ui.nodes[ui.lookup(hold.dialog, 'list_view', 1)].rect()[3] == 4 * 48
-
-
-def test_modern_keeps_stocks_toast(fw, ui, st, recs, mcl):
-    """As on main, where Modern's dialogs were stock's: no toast box."""
-    canvas = Canvas(fw)
-    theme(fw, MODERN)
-    toast = Ui(fw).window('msginfo_dialog', kind='dialog')
-    paint_bg(fw, toast, canvas)
-    assert '_toast' not in toast.props and not canvas.boxes
-
-
 @pytest.mark.parametrize('text', ['Done', 'x' * 40])
 def test_tethers_toast_takes_the_bars_place_a_capsule_inside_the_glass(fw, ui, st, recs, mcl, text):
     """dialog.toast.y, .px, .w and .pill: the bar's strip cleared to the page, which hides the crown; the box 4 px down,
@@ -410,7 +345,7 @@ def test_tethers_toast_takes_the_bars_place_a_capsule_inside_the_glass(fw, ui, s
     in a 1 px ring; its line 4 px under its top, as wide as the wrapped lines (16 px in from the widest box's sides);
     the window clear."""
     canvas = Canvas(fw)
-    theme(fw, 4)
+    theme(fw)
     t = Ui(fw)
     toast = t.window('msginfo_dialog', kind='dialog')
     label = t.add('hscroll_label', toast, (0, 140, 375, 30))
@@ -420,43 +355,3 @@ def test_tethers_toast_takes_the_bars_place_a_capsule_inside_the_glass(fw, ui, s
     assert bar[:3] == (0, 0, 375) and (y, h, r) == (4, 24, 12) and inner == (x + 1, 5, w - 2, 22) and ri == 11
     assert w == min(10 * len(text) + 28, 236) and abs(2 * x + w - 375) <= 1
     assert label.box[:3] == ((375 - 204) // 2, 4 + 4, 204) and toast.props['style:normal:bg_color'] == 0
-
-
-def classic_modern_hold(fw, ui, st, recs, mcl, light=0):
-    """Now Playing's hold menu under Classic Modern, on Classic's set, as modern_hold's."""
-    theme(fw, 3, LIGHT=str(light).encode())
-    hold_.use_set(st, hold_.CLASSIC)
-    st('theme').value = 3
-    hold = hold_.Hold(fw, ui, st, recs, mcl).now_playing([hold_.song(recs, i) for i in range(3)])
-    hold.hold()
-    hold.menu()
-    canvas = Canvas(fw)
-    for paint in ('ringnav_paint_bg', 'ringnav_paint'):
-        fw.fn(paint, C.c_int, C.c_void_p, C.c_void_p)(hold.dialog, canvas.addr)
-    box = lambda name: ui.nodes[ui.lookup(hold.dialog, name, 1)].rect()
-    return hold, box('view_navbar'), box('list_view'), canvas
-
-
-def test_classic_modern_s_hold_menu_is_the_card_on_classic_s_32_px_rows(fw, ui, st, recs, mcl):
-    """The card, header, foot and ring as Modern's, on Classic's rows: six of 32 px fit where Modern's four of 48 do."""
-    hold, nav, lst, canvas = classic_modern_hold(fw, ui, st, recs, mcl)
-    rows = [ui.nodes[item].rect() for item in ui.kids(hold.view())]
-    assert len(rows) == len(hold_.PLAYING_ROWS) and all((x, w, h) == (0, 294, 32) for x, _, w, h in rows)
-    assert nav[0::2] == (40, 294) and nav[3] == 44 and lst == (40, nav[1] + 44, 294, min(6, len(rows)) * 32)
-    assert lst[1] + lst[3] + 10 <= 308  # HOLD_FOOT clear of the glass's corner, as Modern's
-
-
-@pytest.mark.parametrize('flat', ['Modern', 'Classic Modern'])
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_flat_hold_card_s_title_reads_on_its_paper(fw, ui, st, recs, mcl, flat, light):
-    """The title's white is stock's raw colour, which the style hook flips at each paint: the half's dark ink on the
-    light paper, white on the dark."""
-    hold = (modern_hold if flat == 'Modern' else classic_modern_hold)(fw, ui, st, recs, mcl, light)[0]
-    title = ui.lookup(hold.dialog, 'scrlabel_title', 1)
-    stored = ui.nodes[title].props['style:normal:text_color'] & 0xffffffff
-    st('paint_w', C.c_void_p).value = title
-    fw.mock('tk_str_end_with', lambda s, end, *_: C.string_at(s).endswith(C.string_at(end)))
-    c = C.c_uint(stored)
-    fw.fn('ringnav_style_color', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p, C.c_uint)(C.byref(c), None, b'text_color', 0)
-    drawn = c.value & 0xffffff
-    assert (max(drawn >> s & 255 for s in (0, 8, 16)) <= 0x20) if light else drawn == 0xffffff, hex(drawn)

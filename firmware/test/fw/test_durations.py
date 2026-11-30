@@ -625,7 +625,7 @@ def test_a_clean_end_waits_about_five_seconds_for_a_wedged_file(fw):
     assert len(fw.calls('fw_usleep')) == 500 and not fw.calls('fw_pthread_join') and state.running
 
 
-# Minimal's and Modern's text track list: one row height a list, as stock's layouter forces item_height on each row.
+# The text track list: one row height a list, as stock's layouter forces item_height on each row.
 # Scan Song Durations off: none, though Long Songs measured them.
 @pytest.mark.parametrize('end,switch,want', [(200, 1, [('One', '03:20'), ('Two', '')]), (0, 1, [('One', None), ('Two', None)]),
                                              (200, 0, [('One', None), ('Two', None)])])
@@ -653,12 +653,12 @@ def test_a_track_list_with_any_length_gives_every_row_the_detail_height(fw, ui, 
     assert len(details) == (2 if want[0][1] else 0) and all(d in centre for d in details)  # under its centred title
 
 
-# Minimal's and Modern's album over its songs: each row's artist (the album artist when the album has one, else the
-# song's own) then its length, and two short rules either side of the name; Classic's rows as before, no rules.
-def album_list(fw, ui, song, tracks, theme, album_artist=None, title=b'Blue', canvas=True):
+# The album over its songs: each row's artist (the album artist when the album has one, else the song's own) then its
+# length, and two short rules either side of the name.
+def album_list(fw, ui, song, tracks, album_artist=None, title=b'Blue', canvas=True):
     from test_coverflow import Cf, themed
     Files(fw)
-    themed(fw, theme)
+    themed(fw)
     directory = fw.var('fw_ctx_tools_pdeq_directory', C.c_uint)
     fw.mock('getMusicByAlbum', lambda *_: ui.deques[directory.value].extend(tracks) or len(tracks))
     fw.mock('widget_get_canvas', lambda *_: 0x1000 if canvas else 0)
@@ -693,13 +693,12 @@ def rules(fw, ui, page):
     return [(moves[w], ui.props[(w, 'style:normal:bg_color')]) for n, w in sorted(named.items()) if w not in ui.hidden]
 
 
-@pytest.mark.parametrize('theme', [0, 2])  # Minimal, Modern
-def test_a_centred_album_list_shows_each_song_s_artist_and_length(fw, ui, song, stock_clock, st, style, theme):
+def test_a_centred_album_list_shows_each_song_s_artist_and_length(fw, ui, song, stock_clock, st, style):
     st('scan_durations').value, st('pod_read').value = 1, 1
     C.c_short.from_address(C.addressof(fw.var('cfs', C.c_char)) + style['name_px']).value = 26
     tracks = [song(b'/m/a.flac', b'One', b'Band', track=1, end=200), song(b'/m/b.flac', b'Two', b'Band', track=2),
               song(b'/m/c.flac', b'Three', track=3, end=200)]
-    page, rows, heights, c = album_list(fw, ui, song, tracks, theme)
+    page, rows, heights, c = album_list(fw, ui, song, tracks)
     assert rows == [('One', 'Band · 03:20'), ('Two', 'Band'), ('Three', '03:20')]
     assert heights == {fw.fn('page_h', C.c_int, C.c_int)(64)}
     x = fw.fn('page_x', C.c_int)()
@@ -722,10 +721,9 @@ def test_a_centred_album_list_shows_each_song_s_artist_and_length(fw, ui, song, 
     assert [k for k in ui.kids[page] if ui.name.get(k, '').startswith('title_rule')] == pair
 
 
-@pytest.mark.parametrize('theme', [0, 2])
-def test_a_centred_album_list_with_no_artist_or_length_keeps_single_rows(fw, ui, song, stock_clock, st, theme):
+def test_a_centred_album_list_with_no_artist_or_length_keeps_single_rows(fw, ui, song, stock_clock, st):
     st('scan_durations').value = 0
-    page, rows, heights, _ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', end=200)], theme)
+    page, rows, heights, _ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', end=200)])
     assert rows == [('One', None)] and heights == {fw.fn('page_h', C.c_int, C.c_int)(48)}
 
 
@@ -733,16 +731,15 @@ def test_a_song_with_no_artist_shows_its_length_alone(fw, ui, song, stock_clock,
     st('scan_durations').value, st('pod_read').value = 1, 1
     one = song(b'/m/a.flac', b'One', end=200)
     C.c_uint64.from_address(one + O['REC_ARTIST']).value = 0  # NULL, not ''
-    _, rows, heights, _ = album_list(fw, ui, song, [one], 2)
+    _, rows, heights, _ = album_list(fw, ui, song, [one])
     assert rows == [('One', '03:20')] and heights == {fw.fn('page_h', C.c_int, C.c_int)(64)}
 
 
 # Without lengths the rows stay one line, as many songs on a screen as before: no artist, the rules still drawn.
-@pytest.mark.parametrize('theme', [0, 2])
-def test_without_lengths_the_rows_stay_one_line_with_no_artist(fw, ui, song, stock_clock, st, theme):
+def test_without_lengths_the_rows_stay_one_line_with_no_artist(fw, ui, song, stock_clock, st):
     st('scan_durations').value = 0
     tracks = [song(b'/m/a.flac', b'One', b'Band', end=200), song(b'/m/b.flac', b'Two', b'Band')]
-    page, rows, heights, _ = album_list(fw, ui, song, tracks, theme, b'Band')
+    page, rows, heights, _ = album_list(fw, ui, song, tracks, b'Band')
     assert rows == [('One', None), ('Two', None)] and heights == {fw.fn('page_h', C.c_int, C.c_int)(48)}
     assert len(rules(fw, ui, page)) == 2
 
@@ -751,22 +748,12 @@ def test_without_lengths_the_rows_stay_one_line_with_no_artist(fw, ui, song, sto
 def test_a_compilation_shows_each_song_s_artist_unless_the_album_has_one(fw, ui, song, stock_clock, st, album_artist, want):
     st('scan_durations').value, st('pod_read').value = 1, 1
     tracks = [song(b'/m/a.flac', b'One', b'X', end=200), song(b'/m/b.flac', b'Two', b'Y', end=200)]
-    _, rows, heights, _ = album_list(fw, ui, song, tracks, 2, album_artist)
+    _, rows, heights, _ = album_list(fw, ui, song, tracks, album_artist)
     assert [d for _, d in rows] == [f'{w} · 03:20' for w in want] and heights == {fw.fn('page_h', C.c_int, C.c_int)(64)}
 
 
 @pytest.mark.parametrize('title,canvas', [(b'A' * 34, True), (b'Blue', False)])  # scrolls, or no canvas: no rules
 def test_no_title_rules_for_a_name_that_scrolls_or_no_canvas(fw, ui, song, stock_clock, st, title, canvas):
     st('scan_durations').value = 0
-    page, *_ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', b'X')], 2, title=title, canvas=canvas)
+    page, *_ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', b'X')], title=title, canvas=canvas)
     assert not rules(fw, ui, page)
-
-
-@pytest.mark.parametrize('theme', [1, 3])  # Classic, Classic Modern
-@pytest.mark.parametrize('switch,want,h', [(1, [('One', '03:20'), ('Two', '')], 64), (0, [('One', None), ('Two', None)], 48)])
-def test_classic_s_album_list_shows_no_artist_and_no_rules(fw, ui, song, stock_clock, st, theme, switch, want, h):
-    st('scan_durations').value, st('pod_read').value = switch, 1
-    tracks = [song(b'/m/a.flac', b'One', b'Band', track=1, end=200), song(b'/m/b.flac', b'Two', b'Band', track=2)]
-    page, rows, heights, _ = album_list(fw, ui, song, tracks, theme, b'Band')
-    assert rows == want and heights == {fw.fn('page_h', C.c_int, C.c_int)(h)}
-    assert not fw.calls('widget_get_canvas') and not rules(fw, ui, page)

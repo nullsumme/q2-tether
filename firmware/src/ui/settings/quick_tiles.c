@@ -75,7 +75,10 @@ static struct {
     unsigned link;
 } qt __attribute__((section(".scratch")));
 
-int quick_tiles(void) { return flat_pages() && theme()->qs_tiles; }
+/* Stock's button images that show it on, NUL-separated (named_in) */
+#define QS_LIT                                                                                     \
+    "drop_wifiopen\0drop_btopen\0drop_keylockopen\0drop_highgain\0drop_lo\0drop_usbaudio\0"        \
+    "drop_usbdac\0"
 
 static int top_y(void) { return BAR_ROWS; }
 static rect_t tile_rect(int i) {
@@ -330,7 +333,7 @@ void tiles_scrub(widget_t *w, canvas_t *canvas, int ox, int oy) {
  * focused tile or button, or takes or lets go its slider; Return lets a slider go (else it closes
  * the page, as before). */
 int tiles_key(widget_t *top, unsigned key) {
-    if (!quick_tiles() || !top) return 0;
+    if (!top) return 0;
     int i = qt.focus;
     if (key == KEY_RETURN) {
         if (!qt.grab) return 0;
@@ -403,7 +406,7 @@ int tiles_swipe_y(void) { return top_y() + QSL_Y; }
 /* quick_poll's, the page on top: a volume changed elsewhere (a headset's keys), or the link's
  * state, drawn again */
 void tiles_poll(widget_t *top) {
-    if (quick_tiles() && (qt.drawn != g_volume || qt.link != link_serial())) {
+    if (qt.drawn != g_volume || qt.link != link_serial()) {
         qt.drawn = g_volume;
         qt.link = link_serial();
         widget_invalidate_force(top, (void *)0);

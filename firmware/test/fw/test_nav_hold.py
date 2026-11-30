@@ -1,5 +1,5 @@
 """The Play/Pause hold (navigation.c's keylong) and what it reaches: queue_menu.c's queue menu (docs/internals.md#queue-menu) and
-playlists.c's playlist editor, Playlists' More page and Classic's Playlists rows, then the UI loop's polls that keep
+playlists.c's playlist editor, Playlists' More page and the playlist page, then the UI loop's polls that keep
 a place, a listen and the state record (resume, library_lists.c's Most Played, scrobbling, and system.c's charge
 limit, watchdog and q2-state)."""
 import ctypes as C
@@ -30,12 +30,11 @@ REC_TYPE, REC_TRACK, REC_DISC, REC_CUE_START, REC_CUE_END = (O[k] for k in ('REC
 TIMER_CTX, INPUT_KEYS, INPUT_KEY_SIZE, INPUT_KEY_TIME = O['TIMER_CTX'], O['INPUT_KEYS'], O['INPUT_KEY_SIZE'], O['INPUT_KEY_TIME']
 PLAYLIST_ADD_MODE, G_ALLSELECT_FLAG = O['PLAYLIST_ADD_MODE'], O['G_ALLSELECT_FLAG']
 STOP = 11
-PLAYLIST_PICK, PLAYLIST_KEYUP = 0x4b4840, 0x4f2394  # playlists.c's stock handlers
+PLAYLIST_PICK = 0x4b4840  # playlists.c's stock handler
 PL_SELECT_ALL, PL_NEW, PL_EDIT, PL_IMPORT, PL_EXPORT, PL_DELETE, PL_DONE = range(7)
 PL_STOCK = [0x4b46a4, 0x4b45a4, 0x4b44d4, 0x4b5e18, 0x4b5c70, 0x4b5b08, 0x4b45ec]  # pl_stock[]: stock's own handlers
-PL_MARK_X = 333
-SETS = host.tools_theme.geometry_sets(host.tools_theme.builtins())
-THEMES = host.tools_theme.builtins()
+THEMES = [host.tools_theme.builtin()]  # the one theme, Tether
+SETS = host.tools_theme.geometry_sets(THEMES[0])
 
 
 def cstr(address):
@@ -444,14 +443,13 @@ def stock_globals():
 
 
 def use_set(st, name):
-    """The theme whose geometry set is name, as theme_boot leaves st.geom and st.theme."""
+    """The geometry set name, as theme_boot leaves st.geom, the settings read."""
     at = [g.name for g in SETS].index(name)
-    st('theme').value = next(i for i, t in enumerate(THEMES) if SETS.index(host.tools_theme.geometry(t)) == at)
-    st('geom').value, st('settings_read').value = at, 1  # read: the config's THEME would set it again
+    st('geom').value, st('settings_read').value = at, 1
     return SETS[at]
 
 
-CLASSIC, MINIMAL = 'classic-light', 'ipod'
+TETHER = host.tools_theme.geometry(THEMES[0]).name  # the set Tether boots
 
 
 class Table:
@@ -570,7 +568,7 @@ class Editor:
 @pytest.fixture
 def editor(fw, ui, recs, st):
     e = Editor(fw, ui, recs)
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     assert e.open(1, None) == 0
     return e
 
@@ -654,7 +652,7 @@ def test_cancel_keeps_the_song(editor):
 
 def test_the_last_song_removed_leaves_the_selection_on_the_list(fw, ui, recs, st):
     e = Editor(fw, ui, recs, songs=('a',))
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     e.open(1, None)
     e.pick('One')
     e.pick('Remove from Playlist')
@@ -803,7 +801,7 @@ def test_add_songs_lists_500_songs_then_a_row_that_searches(fw, ui, recs, st):
     """Every row is built at once, and the wheel walks at most ringnav's MAX_ENTRIES (512): the first 500 songs,
     then a last row the wheel still reaches, which opens the Search box as row 0 does."""
     editor = Editor(fw, ui, recs, songs=('b', 'c'))  # without One, the first song not listed
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     assert editor.open(1, None) == 0
     editor.table.library *= 120  # 600 songs
     editor.pick('Add Songs')
@@ -875,22 +873,12 @@ def test_an_out_of_range_pick_does_nothing(editor, ui):
     assert editor.fw.fn('playlists__ple_run', C.c_int, C.c_void_p)(None) == 0 and editor.rows() == rows
 
 
-def test_classic_editor_moves_only_the_selected_rows_title(fw, ui, recs, st):
+def test_add_songs_title_names_the_playlist(fw, ui, recs, st):
     e = Editor(fw, ui, recs)
-    use_set(st, CLASSIC)
-    e.open(1, None)
-    focus = [a[0] for _, a in fw.calls('hscroll_label_set_only_focus') if a[1] == 1]
-    assert focus == [ui.kids(item)[0] for item in ui.kids(e.view())] and len(focus) == 5
-
-
-@pytest.mark.parametrize('theme', [MINIMAL, CLASSIC])
-def test_add_songs_title_names_the_playlist_unless_the_bar_holds_it(fw, ui, recs, st, theme):
-    """A bar that holds the page's caption (Classic's) has room for the task's name alone."""
-    e = Editor(fw, ui, recs)
-    use_set(st, theme)
+    use_set(st, TETHER)
     e.open(1, None)
     e.pick('Add Songs')
-    assert e.title().startswith('Add Songs') and ('Road Trip' in e.title()) == (theme == MINIMAL)
+    assert e.title().startswith('Add Songs') and 'Road Trip' in e.title()
 
 
 # The side buttons move the selected song: phase 1 the press, 2 its release, 3 stock's long press.
@@ -1006,7 +994,7 @@ def pitch(st):
 
 
 def test_more_adds_edit_playlist_after_delete_at_the_same_spacing(fw, ui, st):
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     more = More(fw, ui, pitch(st))
     assert more.more(more.win, 1) == 0x55 and ui.nodes[more.win].props['_playlist'] == 1
     item, button, icon, label = more.edit()
@@ -1017,7 +1005,7 @@ def test_more_adds_edit_playlist_after_delete_at_the_same_spacing(fw, ui, st):
 
 
 def test_mores_delete_says_playlist_and_keeps_its_translation_key(fw, ui, st):
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     more = More(fw, ui, pitch(st))
     more.more(more.win, 1)
     label = ui.nodes[more.rows[1][2]]
@@ -1025,7 +1013,7 @@ def test_mores_delete_says_playlist_and_keeps_its_translation_key(fw, ui, st):
 
 
 def test_edit_playlist_from_more_opens_the_editor_on_that_playlist(fw, ui, st, recs):
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     editor = Editor(fw, ui, recs)
     more = More(fw, ui, pitch(st))
     more.more(more.win, 1)
@@ -1033,26 +1021,12 @@ def test_edit_playlist_from_more_opens_the_editor_on_that_playlist(fw, ui, st, r
     assert ui.nodes[ui.top()].name == 'playlistedit_page' and editor.rows()[2:] == ['One', 'Two', 'Three']
 
 
-def test_classic_more_rows_lose_their_icons_and_line_up_at_the_text_column(fw, ui, st):
-    geometry = use_set(st, CLASSIC)
-    more = More(fw, ui, pitch(st))
-    more.more(more.win, 1)
-    item, button, icon, label = more.edit()
-    rows = [(r[1], r[2]) for r in more.rows] + [(icon, label)]
-    assert not any(ui.nodes[i].visible for i, _ in rows)
-    assert {ui.nodes[lb].rect()[0] for _, lb in rows} == {geometry.text_x}
-    assert all(ui.nodes[ui.nodes[lb].parent].rect()[2] == 375 for _, lb in rows)  # each button the row's width
-    chevrons = [[k for k in ui.kids(r) if ui.nodes[k].kind == 'image'] for r in (more.rows[0][0], more.rows[1][0], item)]
-    assert [len(c) for c in chevrons] == [1, 0, 1] and not any(ui.nodes[c[0]].visible for c in chevrons if c)
-    assert ui.nodes[item].rect()[1] == 2 * more.pitch  # no toolbar above the rows
-
-
 def test_more_of_no_page_is_stocks(fw, ui):
     fw.mock('stock_playlistsmore_trampoline', lambda *_: 7)
     assert fw.fn('ringnav_playlistsmore', C.c_int, C.c_void_p, C.c_void_p)(None, 1) == 7 and not ui.nodes[ui.wm].children
 
 
-# Classic's Playlists (pl_*, ringnav_playlist).
+# The playlist page (ringnav_playlist).
 class Playlists:
     """Stock's playlist_page as its init and every rebuild (stock_playlist_trampoline) leave it: the toolbar
     (view_navbar), its title and the buttons bound to stock's handlers; the list (scroll_view): Import and Export's
@@ -1125,68 +1099,25 @@ class Playlists:
 
 
 @pytest.fixture
-def classic(fw, ui, recs, st, stock_globals):
-    use_set(st, CLASSIC)
+def playlists(fw, ui, recs, st, stock_globals):
+    use_set(st, TETHER)
     return lambda **kw: Playlists(fw, ui, recs, **kw)
 
 
-def test_classic_playlists_rows_are_new_edit_then_the_playlists_with_their_counts(classic, ui):
-    p = classic()
-    assert p.ring(p.win) == 0x31
-    assert p.shown() == [('New Playlist…',), ('Select Playlists…',), ('Gym', '12 Songs'), ('Road Trip', '1 Song'),
-                         ('Sleep', '0 Songs')]
-    assert p.title() == 'Playlists' and not ui.lookup(p.win, '_pl_none', 0)
-
-
-def test_classic_playlist_rows_lose_their_art_and_keep_their_dots_column(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    button = p.playlist(0)
-    art, info, dots, mark = ui.kids(button)
-    assert not ui.nodes[art].visible and ui.nodes[dots].visible and ui.nodes[dots].image == 'unselect'
-    assert ui.nodes[ui.nodes[button].parent].props['_pl_row'] == 1
-    assert ui.nodes[info].rect()[0] + ui.nodes[info].rect()[2] <= PL_MARK_X <= sum(ui.nodes[dots].rect()[::2])
-
-
-def test_classic_playlists_hide_stocks_tiles_and_bind_their_own_keys(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    assert not ui.nodes[ui.kids(p.view)[0]].visible  # Import and Export's tiles: the rows click them
-    assert ui.handlers(p.win, EVT_KEY_UP) == [ui.fn('pl_keyup')] and ui.fn('pl_gone') in ui.handlers(p.win, EVT_DESTROY)
-    assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [ui.fn('pl_pick')] for i in range(3))  # one: AWTK runs the newest first
-
-
-def test_an_empty_list_says_so_and_offers_import(classic, ui):
-    p = classic(counts=())
-    p.ring(p.win)
-    assert p.shown() == [('New Playlist…',), ('Import Playlists',)]
-    none = ui.lookup(p.win, '_pl_none', 0)
-    assert ui.nodes[none].text == 'No Playlists' and ui.nodes[none].visible
-
-
-def test_the_picker_offers_new_playlist_and_no_dots(classic, ui):
-    p = classic(add=1)
-    p.ring(p.win)
-    assert p.shown() == [('New Playlist…',), ('Gym', '12 Songs'), ('Road Trip', '1 Song'), ('Sleep', '0 Songs')]
-    assert ui.nodes[p.win].props['_pl_mode'] == 1
-    assert not any(ui.nodes[ui.lookup(p.playlist(i), f'img_more{i}', 0)].visible for i in range(3))
-    assert not ui.handlers(p.win, EVT_KEY_UP)
-
-
-def test_each_page_keeps_the_add_mode_it_opened_with(classic, ui):
-    p = classic(add=1)
+def test_each_page_keeps_the_add_mode_it_opened_with(playlists, ui):
+    p = playlists(add=1)
     p.ring(p.win)
     C.c_int.from_address(PLAYLIST_ADD_MODE).value = 0  # a picker over it closed
     p.ring(p.win)
-    assert C.c_int.from_address(PLAYLIST_ADD_MODE).value == 1 and p.shown()[0] == ('New Playlist…',)
+    assert C.c_int.from_address(PLAYLIST_ADD_MODE).value == 1 and ui.nodes[p.win].props['_pl_mode'] == 1
 
 
 @pytest.mark.parametrize('left', [1, 2])
-def test_a_covers_centre_opens_its_playlist_whatever_mode_a_picker_left(classic, ui, fw, left):
+def test_a_covers_centre_opens_its_playlist_whatever_mode_a_picker_left(playlists, ui, fw, left):
     """Cover Flow's Centre (playlist_open) runs stock's row click, which reads its one add mode global: an Add to
     Playlist picker over the covers leaves it at 1 (a song's hold) or 2 (Now Playing's), which would add to the
     playlist; the page's own mode, the list's 0, goes back first."""
-    p = classic()
+    p = playlists()
     p.ring(p.win)
     for i in range(3):
         ui.nodes[p.playlist(i)].name = str(i)  # stock names a row by its place in the live list
@@ -1197,104 +1128,6 @@ def test_a_covers_centre_opens_its_playlist_whatever_mode_a_picker_left(classic,
     assert clicks == [(p.playlist(1), 0)]
 
 
-def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    ui.click(p.action('Select Playlists…'))
-    assert not ui.dispatched
-    ui.due('pl_due')
-    target, kind = ui.dispatched[0]
-    assert kind == EVT_CLICK and ui.handlers(target, EVT_CLICK) == [PL_STOCK[PL_EDIT]]
-
-
-def test_the_last_row_clicked_in_a_pass_runs(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    ui.click(p.action('Select Playlists…'))
-    ui.click(p.action('New Playlist…'))
-    ui.due()
-    assert [ui.handlers(t, EVT_CLICK) for t, _ in ui.dispatched] == [[PL_STOCK[PL_NEW]]]
-
-
-def test_a_row_run_after_the_page_went_does_nothing(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    ui.click(p.action('New Playlist…'))
-    ui.window('home_page')
-    ui.due()
-    assert not ui.dispatched
-
-
-def select_mode(p, ui, fw):
-    """Select Playlists… as stock's handler takes it: g_navbar_status 1, the rows rebuilt with their marks."""
-    def edit(w, e, *_):
-        fw.var('g_navbar_status', C.c_ubyte).value = 1
-        p.ring(p.win)
-    fw.mock('stock_dispatch_trampoline', edit)
-    ui.click(p.action('Select Playlists…'))
-    ui.due('pl_due')
-
-
-def test_edit_playlists_shows_select_modes_rows(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    assert p.shown() == [('Select All',), ('Gym', '12 Songs'), ('Road Trip', '1 Song'), ('Sleep', '0 Songs'),
-                         ('Import Playlists',), ('Done',)]
-    assert p.title() == 'Select Playlists' and ui.nodes[p.win].props['_pl_marks'] == 1
-    assert ui.nodes[p.view].props['_ringnav_index'] == 1  # Select All's first playlist
-
-
-def recount(p, ui):
-    """A playlist row's click: stock's pick (a stub: the marks are p.marked), then the rows count them."""
-    stock_handler(PLAYLIST_PICK, 0)
-    ui.click(p.playlist(0), 0)
-
-
-@in_fork
-def test_marks_offer_export_and_delete_with_their_count(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    p.marked |= {0, 2}
-    recount(p, ui)
-    assert p.shown()[-3:] == [('Export 2 Playlists',), ('Delete 2 Playlists…',), ('Done',)]
-    assert p.title() == '2 Selected'
-    p.marked = {1}
-    recount(p, ui)
-    assert p.shown()[-3:] == [('Export 1 Playlist',), ('Delete 1 Playlist…',), ('Done',)] and p.title() == '1 Selected'
-
-
-@in_fork
-def test_select_all_reads_deselect_all_once_all_are(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    C.c_ubyte.from_address(G_ALLSELECT_FLAG).value = 1
-    recount(p, ui)
-    assert p.shown()[0] == ('Deselect All',)
-
-
-def test_done_leaves_select_mode_for_the_list_on_edit(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    fw.var('g_navbar_status', C.c_ubyte).value = 0  # stock's Done
-    p.ring(p.win)
-    assert p.shown()[:2] == [('New Playlist…',), ('Select Playlists…',)] and ui.nodes[p.win].props['_pl_marks'] == 0
-    assert p.title() == 'Playlists'
-
-
-@in_fork
-def test_a_mark_outside_select_mode_changes_nothing(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    rows = p.shown()
-    p.marked = {0}
-    recount(p, ui)
-    assert p.shown() == rows
-
-
 @pytest.mark.parametrize('failing', ['select id from playlist', 'select count(*)'])
 def test_a_new_playlist_whose_lookup_fails_is_not_made(fw, failing):
     seen = []
@@ -1303,106 +1136,9 @@ def test_a_new_playlist_whose_lookup_fails_is_not_made(fw, failing):
     assert seen[-1] == 'rollback' and not any(q.startswith('insert') for q in seen)
 
 
-def test_return_in_select_mode_is_done(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    seen = []
-    fw.mock('stock_dispatch_trampoline', lambda w, e, *_: seen.append(ui.handlers(w, EVT_CLICK)))
-    assert ui.key(p.win, KEY_RETURN) == STOP
-    ui.due('pl_due')
-    assert seen == [[PL_STOCK[PL_DONE]]]
-
-
-def test_import_in_select_mode_clicks_stocks_tile(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    seen = []
-    fw.mock('stock_dispatch_trampoline', lambda w, e, *_: seen.append(ui.handlers(w, EVT_CLICK)))
-    ui.click(p.action('Import Playlists'))
-    ui.due('pl_due')
-    assert seen == [[PL_STOCK[PL_IMPORT]]]
-
-
-def test_leaving_the_page_in_select_mode_leaves_select_mode(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    select_mode(p, ui, fw)
-    ui.close(p.win)
-    assert fw.var('g_navbar_status', C.c_ubyte).value == 0
-
-
-def test_leaving_the_page_otherwise_leaves_stocks_mode_alone(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    fw.var('g_navbar_status', C.c_ubyte).value = 2
-    ui.close(p.win)
-    assert fw.var('g_navbar_status', C.c_ubyte).value == 2
-
-
-@in_fork
-def test_return_outside_select_mode_is_stocks(classic, ui):
-    p = classic()
-    p.ring(p.win)
-    log = stock_handler(PLAYLIST_KEYUP, 9)
-    assert ui.key(p.win, KEY_RETURN) == 9 and log[0] == p.win and not ui.timers
-
-
-@in_fork
-@pytest.mark.parametrize('add, status, x, passed', [
-    (0, 0, PL_MARK_X, PL_MARK_X),       # the dots' column: More, as stock's
-    (0, 0, PL_MARK_X - 1, 0),           # left of it: the playlist opens
-    (0, 1, 100, 100),                   # select mode: stock's mark, where it was
-    (1, 0, PL_MARK_X + 10, 0),          # the picker has no More: a pick
-])
-def test_a_playlist_rows_tap_is_more_only_on_its_dots(classic, ui, fw, add, status, x, passed):
-    p = classic(add=add)
-    p.ring(p.win)
-    fw.var('g_navbar_status', C.c_ubyte).value = status
-    log = stock_handler(PLAYLIST_PICK, 0)
-    button = p.playlist(0)
-    assert ui.handlers(button, EVT_CLICK)[0] == ui.fn('pl_pick')
-    ui.click(button, x)
-    assert log[0] == button and log[2] == passed
-
-
-@in_fork
-def test_the_lit_rows_tap_opens_even_on_the_dots(classic, ui, st):
-    p = classic()
-    p.ring(p.win)
-    log = stock_handler(PLAYLIST_PICK, 0)
-    button = p.playlist(0)
-    st('sel_accent', C.c_void_p).value = ui.nodes[button].parent
-    ui.click(button, PL_MARK_X + 5)
-    assert log[2] == 0
-
-
 class Menu(C.Structure):
     _fields_ = [('w', C.c_void_p), ('at', C.c_void_p * 512), ('id', C.c_int * 512), *((k, C.c_int) for k in
                 'n kind rows row height ctx cols'.split()), ('scope', C.c_uint)]
-
-
-def menu(fw, rows):
-    """The C's own menu (g_menu, which fw.var checks the mirror against), holding rows."""
-    m = fw.var('g_menu', Menu)
-    m.n = len(rows)
-    for i, b in enumerate(rows):
-        m.at[i], m.id[i] = b, i
-    return m
-
-
-def test_a_fresh_classic_list_starts_on_its_first_playlist(classic, ui, fw):
-    p = classic()
-    p.ring(p.win)
-    m = menu(fw, [ui.kids(item)[0] for item in ui.kids(p.view) if ui.nodes[item].visible])
-    first = fw.fn('pl_first', C.c_int, C.POINTER(Menu), C.c_int)
-    assert first(m, 0) == 2 and first(m, 3) == 3  # below New and Edit; a playlist stays
-
-
-def test_a_list_with_no_actions_first_starts_where_it_is(fw, ui):
-    m = menu(fw, [ui.child(ui.child(0, 'list_item'), 'button') for _ in range(2)])
-    assert fw.fn('pl_first', C.c_int, C.POINTER(Menu), C.c_int)(m, 0) == 0
 
 
 # Go to Album and Go to Artist (qm_goto), and the classinfo they borrow.
@@ -1556,7 +1292,7 @@ class Hold:
 
 @pytest.fixture
 def hold(fw, ui, st, recs, mcl):
-    use_set(st, MINIMAL)
+    use_set(st, TETHER)
     return Hold(fw, ui, st, recs, mcl)
 
 
@@ -1991,31 +1727,6 @@ def test_a_choice_picked_is_played_and_ticked_next_time(hold, recs, ui, fw):
     assert ticked_rows(ui, hold.view()) == ['Repeat All']
 
 
-def test_classic_draws_the_menu_as_the_flip_panel_centred_under_the_bar(fw, ui, st, recs, mcl):
-    geometry = use_set(st, CLASSIC)
-    hold = Hold(fw, ui, st, recs, mcl).now_playing([song(recs, i) for i in range(3)])
-    hold.hold()
-    rows = hold.menu()
-    nav, lv = ui.lookup(hold.dialog, 'view_navbar', 1), ui.lookup(hold.dialog, 'list_view', 1)
-    nx, ny, nw, nh = ui.nodes[nav].rect()
-    lx, ly, lw, lh = ui.nodes[lv].rect()
-    row = THEMES[st('theme').value]['page_row']
-    assert (lx, ly, lw) == (nx, ny + nh, nw) and lh == min(len(rows), 6) * row  # past six rows it scrolls
-    assert abs((ny - geometry.bar) - (320 - ly - lh)) <= 1  # as much clear above as below
-    assert not ui.nodes[ui.lookup(nav, 'img_return', 1)].visible
-    assert all(ui.nodes[item].rect()[3] == row for item in ui.kids(hold.view()))
-
-
-def test_classic_draws_a_choice_as_the_panel_too(fw, ui, st, recs, mcl):
-    use_set(st, CLASSIC)
-    hold = Hold(fw, ui, st, recs, mcl).now_playing([song(recs, i) for i in range(3)])
-    hold.hold()
-    hold.menu()
-    hold.pick('Group by: Album')
-    lv = ui.lookup(hold.dialog, 'list_view', 1)
-    assert ui.nodes[lv].rect()[3] == 2 * THEMES[st('theme').value]['page_row']
-
-
 def test_add_to_playlist_opens_the_picker_guarded_by_the_menus_record(hold, recs, ui, st, fw):
     hold.now_playing([song(recs, i) for i in range(3)])
     picker = []
@@ -2031,7 +1742,7 @@ def test_add_to_playlist_opens_the_picker_guarded_by_the_menus_record(hold, recs
 
 
 def test_the_pickers_rows_are_rebound_to_the_guard_after_each_rebuild(fw, ui, st, recs, mcl, stock_globals):
-    use_set(st, CLASSIC)
+    use_set(st, TETHER)
     p = Playlists(fw, ui, recs, add=1)
     st('qm_playlist', C.c_void_p).value = p.win
     p.ring(p.win)
@@ -2476,19 +2187,6 @@ def test_a_scan_starting_as_the_last_song_lands_holds_the_adds_end(hold, recs, u
     assert passes(ui) == 1 and ui.toasts == ['Added to Playlist']
 
 
-def test_classics_bar_reads_the_pickers_title_as_it_changes(fw, ui, st, recs, mcl):
-    """Classic hides the navbar: its bar is the title on show, written with the label, not at the bar's next paint."""
-    use_set(st, CLASSIC)
-    hold = Hold(fw, ui, st, recs, mcl)
-    rows, headers, lists = added(hold, recs, ui, fw, [song(recs, i, track=i + 1) for i in range(2)])
-    st('bar_title', C.c_void_p).value = bar = ui.child(0, 'label')
-    lists.full = True
-    ui.click(rows[0])
-    assert ui.nodes[bar].text == 'Working…'
-    passes(ui)
-    assert ui.nodes[bar].text == 'local_playlist' and ui.toasts == ['Could not save playlist']
-
-
 @pytest.mark.parametrize('how', ['covered', 'sliding'])
 @pytest.mark.parametrize('rearm', [True, False])
 def test_the_adds_end_waits_for_the_picker_on_top_and_still(hold, recs, ui, st, fw, how, rearm):
@@ -2581,7 +2279,11 @@ def test_a_picker_closed_under_the_adds_toast_is_not_closed_again(hold, recs, ui
     during_the_toast(ui, lambda: ui.close(win))
     pick(ui, rows[0])
     assert ui.toasts == ['Added to Playlist'] and win not in [a[0] for _, a in fw.calls('window_close')]
-    assert [a[0] & 0xffffffff for _, a in fw.calls('fw_deque_destroy')].count(songs) == 1 and not ui.errors
+    # the songs' deque destroyed once since it was made (Deques hands a destroyed deque's id out again, and the
+    # menu made and freed one of its own before)
+    calls = [(n, a[0] & 0xffffffff) for n, a in fw.calls() if n in ('fw_deque_init', 'fw_deque_destroy')]
+    made = max(i for i, c in enumerate(calls) if c == ('fw_deque_init', songs))
+    assert calls[made:].count(('fw_deque_destroy', songs)) == 1 and not ui.errors
 
 
 def test_a_second_pick_under_the_adds_toast_adds_nothing(hold, recs, ui, st, fw):
@@ -2832,13 +2534,6 @@ def test_a_hold_on_a_page_with_no_list_is_stocks(hold, ui, fw):
     assert hold.hold() == 0x77 and not ui.timers
 
 
-def test_classic_swallows_a_hold_with_no_menu(fw, ui, st, recs, mcl):
-    use_set(st, CLASSIC)
-    hold = Hold(fw, ui, st, recs, mcl)
-    ui.window('notes_page')
-    assert hold.hold() == STOP and not fw.calls('stock_keylong_trampoline') and st('qm_press', C.c_ulonglong).value == 0x51
-
-
 def test_another_key_held_is_stocks(hold, recs, fw):
     hold.now_playing([song(recs, i) for i in range(3)])
     fw.mock('stock_keylong_trampoline', lambda *_: 0x77)
@@ -2884,36 +2579,6 @@ def test_a_second_click_before_the_run_is_dropped(hold, recs, ui, fw):
     ui.click(ui.find(hold.view(), 'View Queue'))
     ui.due('qm_run')
     assert [a[1] for _, a in fw.calls('batch_add_file')] == [0xf00a] and 'playerqueue_page' not in ui.went
-
-
-# Quick Settings' wheel: a held Play/Pause switches it between brightness and volume.
-def test_a_hold_in_quick_settings_switches_the_wheel(fw, ui, st):
-    ui.window('statusbar_dialog')
-    keylong = fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)
-    event = C.create_string_buffer(0x40)
-    struct.pack_into('<i', event, EVENT_KEY, KEY_PLAY)
-    assert keylong(None, event) == STOP and keylong(None, event) == STOP
-    assert [(a[0], cstr(a[1]), cstr(a[2])) for _, a in fw.calls('write_int_config')] == [(1, 'Q2POD', 'QSVOLUME'), (0, 'Q2POD', 'QSVOLUME')]
-    assert not fw.calls('stock_keylong_trampoline')
-
-
-def test_a_hold_in_quick_settings_names_the_wheel_in_a_toast(fw, ui):
-    ui.window('statusbar_dialog')
-    keylong = fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)
-    event = C.create_string_buffer(0x40)
-    struct.pack_into('<i', event, EVENT_KEY, KEY_PLAY)
-    keylong(None, event)
-    keylong(None, event)
-    assert ui.toasts == ['Wheel: Volume', 'Wheel: Brightness'] and not fw.calls('label_create')
-
-
-def test_quick_settings_wheel_starts_from_the_saved_choice(fw, ui):
-    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_: C.memmove(out, b'1\0', 2))
-    ui.window('statusbar_dialog')
-    event = C.create_string_buffer(0x40)
-    struct.pack_into('<i', event, EVENT_KEY, KEY_PLAY)
-    fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)(None, event)
-    assert [a[0] for _, a in fw.calls('write_int_config')] == [0]
 
 
 # A press whose release never reached the window manager (stale_heal) and a pull-down left open (quick_poll).

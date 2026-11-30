@@ -132,55 +132,32 @@ names=[c[0] for c in m.calls]
 bg,border=names.index('stock_paint_bg'),names.index('stock_paint')
 assert all(bg<i<border for i,n in enumerate(names) if n=='canvas_fill_rounded_rect')
 assert not m.bands and not m.strokes and m.global_alpha==0
-# Minimal: one off-white card over the full surface width, square (Corners: Square, no key).
-[card]=m.rounded; inset=O['SEL_INSET']
-assert card['kind']=='fill' and card['rect']==(0,0,240,48) and card['radius']==0
-assert card['color']==color_t(0xeeeeec) and card['clip']==(0,0,240,96)
+inset=O['SEL_INSET']
 assert m.clip==(0,0,240,240) and m.lcd_colors()==LCD_COLORS
 assert not any(m.get(e+O['W_FOCUS'])&0x80 for e in entries); passed()
-# Corners: Rounded insets it SEL_INSET from each side, a pill.
-k=Machine(); k.config['ROUNDED']='1'; kw,_=k.page_list(5,extent=1000); k.paint(kw)
+# The card is inset SEL_INSET from each side, a pill.
+k=Machine(); kw,_=k.page_list(5,extent=1000); k.paint(kw)
 assert [(c['rect'],c['radius']) for c in k.rounded]==[((inset,0,240-2*inset,48),24)]
 # A left image the round end would cut shrinks it; hidden (Folder's multi-select check) it doesn't.
 for visible,radius in ((1,2),(0,24)):
-    k=Machine(); k.config['ROUNDED']='1'; kw,es=k.page_list(5,extent=1000)
+    k=Machine(); kw,es=k.page_list(5,extent=1000)
     check=k.node('image','img_choice',visible=visible); k.nodes[es[0]]['children']=[check]
     for o,v in zip(('W_X','W_Y','W_W','W_H'),(8,0,50,48)): k.word(check+O[o],v)
     k.paint(kw); assert [c['radius'] for c in k.rounded]==[radius],(visible,k.rounded)
-# Theme: Modern draws the accent's bar (its highlight, then Graphite's flat fill) instead, full
-# width; under Corners: Rounded the same inset pill, each band a chord of a 48px circle at either end.
-k=Machine(); k.config['THEME']='2'; kw,_=k.page_list(5,extent=1000); k.paint(kw)
-assert [b[:3] for b in k.bands]==[(0,j,240) for j in range(48)]
-k=Machine(); k.config.update(THEME='2',ROUNDED='1'); kw,_=k.page_list(5,extent=1000); k.paint(kw)
-want=[]
-for band_y in range(48):
-    n,frac=chord(band_y,48)
-    color=color_t(ACCENTS[0][4 if band_y==0 else 0])
-    want.append((inset+n,band_y,240-2*inset-2*n,1,color))
-    if frac:
-        edge=(color&0xffffff)|((16-frac)*17<<24)
-        want.extend([(inset+n-1,band_y,1,1,edge),(240-inset-n,band_y,1,1,edge)])
-assert [b[:5] for b in k.bands]==want
-# Coverage and geometry mirror at both ends and across the horizontal centre.
-assert [b[:4] for b in k.bands if b[1]==0]==[(inset+20,0,240-2*inset-40,1),(inset+19,0,1,1),(240-inset-20,0,1,1)]
-passed()
 # Cards stay two pixels inside all three columns, including scrolled first/last rows.
-for modern in (0,1):
-    for offset in (0, 24):
-        for selected in range(6):
-            g=Machine(); g.config.update(THEME=str(2*modern),ACCENT='2'); gw=g.page('album_page'); tiles=[g.entry(gw,(i//3)*48) for i in range(6)]
-            g.nodes[gw]['children']=tiles
-            for i,t in enumerate(tiles): g.word(t+O['W_X'],80*(i%3)); g.word(t+O['W_W'],80)
-            g.word(gw+O['W_H'],96); g.word(gw+O['SCROLL_Y'],offset)
-            g.paint(gw)
-            g.nodes[gw]['_ringnav_index']=selected
-            g.paint(gw)
-            x,y,width,height=g.rounded[-1]['rect']
-            assert g.selected(gw)==selected, (offset,selected,g.selected(gw),g.rounded)
-            assert (x,width,height)==(80*(selected%3)+2,76,44)
-            assert y==48*(selected//3)-g.get(gw+O['SCROLL_Y'])+2
-            assert g.rounded[-1]['radius']==0  # Corners: Square
-            assert g.rounded[-1]['color']==color_t(ACCENTS[2][0] if modern else O['MINIMAL_FILL']); passed()
+for offset in (0, 24):
+    for selected in range(6):
+        g=Machine(); gw=g.page('album_page'); tiles=[g.entry(gw,(i//3)*48) for i in range(6)]
+        g.nodes[gw]['children']=tiles
+        for i,t in enumerate(tiles): g.word(t+O['W_X'],80*(i%3)); g.word(t+O['W_W'],80)
+        g.word(gw+O['W_H'],96); g.word(gw+O['SCROLL_Y'],offset)
+        g.paint(gw)
+        g.nodes[gw]['_ringnav_index']=selected
+        g.paint(gw)
+        x,y,width,height=g.rounded[-1]['rect']
+        assert g.selected(gw)==selected, (offset,selected,g.selected(gw),g.rounded)
+        assert (x,width,height)==(80*(selected%3)+2,76,44)
+        assert y==48*(selected//3)-g.get(gw+O['SCROLL_Y'])+2; passed()
 # Touch mode draws nothing; the wheel brings the bar back.
 c=Machine(); cw,_=c.page_list(5,extent=1000); c.paint(cw)
 c.touch(); c.paint(cw); assert not c.drawn() and c.clip==(0,0,240,240)
@@ -194,16 +171,10 @@ s.word(syms['system_bar'],bar)
 def bg(w): return s.call(address=HOOKS['widget_on_paint_background'][0],args=(w,s.canvas,0,0),gap=0)
 assert bg(bar)==0 and [b[:5] for b in s.bands]==[(0,0,375,30,color_t(O['BAR_COLOR']))]
 assert s.lcd_colors()==LCD_COLORS; passed()
-for light,color in (('0',O['BAR_COLOR']),('1',O['LIGHT_BAR'])):  # Modern's black, as Minimal's; an iPod's grey in Light Mode
-    k=Machine(); k.config.update(THEME='2',LIGHT=light); kb=k.node('system_bar','system_bar'); k.word(syms['system_bar'],kb)
-    k.word(kb+O['W_PARENT'],k.wm); k.word(kb+O['W_W'],375); k.word(kb+O['W_H'],30)
-    k.call(address=HOOKS['widget_on_paint_background'][0],args=(kb,k.canvas,0,0))
-    assert [b[:5] for b in k.bands]==[(0,0,375,30,color_t(color))],light
-passed()
 # A pressed grid tile (the album grid's three 110 px buttons in a table_row) greys its selection
-# card inside the tile, rounded under Rounded Corners; the row draws nothing, the tile no stock box.
-for rounded in ('0','1'):
-    t=Machine(); t.config['ROUNDED']=rounded
+# card inside the tile, rounded; the row draws nothing, the tile no stock box.
+for rounded in ('1',):
+    t=Machine()
     tiles=[t.node('button','button1',style='s_btn_listitem') for _ in range(3)]
     row=t.node('table_row','table_row',tiles,style='s_tablerow_black'); t.word(row+O['W_W'],365); t.word(row+O['W_H'],160)
     for x,b in zip((14,132,250),tiles):
@@ -227,25 +198,7 @@ def writes(): return [c for c in s.calls if c[0]=='widget_set_text_utf8']
 def reads(): return [c for c in s.calls if c[0] in ('time@GLIBC_2.0','localtime_r')]
 def minute(ms=1000): s.advance(ms)
 s.advance(0); assert clock()=='6:14 PM'; passed()  # the gradient check's paint above started it
-# Time in Title off: the bar names the page in front (Now Playing, or stock's title in its hidden
-# navbar, a settings page's unnamed first child); a pop-up leaves it; a shown navbar or no title is the clock.
-t,label,show,page=title_machine(TIMETITLE='0'); time=show(page(None))
-assert time=='6:14 PM' and show(page('Albums'))=='Albums' and t.nodes[label].get('style:normal:font_name','default')=='default'
-assert show(page('Display',name=''))=='Display' and show(t.node('dialog','volume_dialog'))=='Display' and show(t.node('keyboard','kb_default'))=='Display'
-assert show(t.node('window','coverflow_page'))=='Cover Flow'
-assert show(page('Bootvol',shown=1))==time and show(page('Empty'))=='Empty' and show(page(''))==time and show(page(None))==time; passed()
-show(page('Albums')); assert t.wrote; show(t.top); assert not t.wrote; passed()  # only a new title is written
-t.clock=(6,15); t.advance(61000); assert t.nodes[label]['text']=='Albums'  # the clock's minute leaves a title alone
-assert show(page(None))=='6:15 AM'; passed()
-# ... and Home is named as Classic's bar names it, Q2 Pod, or nothing with Show Wordmark off: no clock either way.
-assert show(t.node('window','home_page'))=='Q2 Pod' and show(t.node('dialog','volume_dialog'))=='Q2 Pod' and show(page(None))=='6:15 AM'
-t,label,show,page=title_machine(TIMETITLE='0',SHOWQ2POD='0'); home=t.node('window','home_page')
-assert show(page('Albums'))=='Albums' and show(home)=='' and t.wrote; show(home); assert not t.wrote and t.nodes[label]['text']==''
-t.clock=(6,15); t.advance(61000); assert t.nodes[label]['text']=='' and show(page(None))=='6:15 AM'
-t,label,show,page=title_machine(SHOWQ2POD='0'); assert show(t.node('window','home_page'))=='6:14 PM'; passed()  # on, Home's clock
-t,label,show,page=title_machine(TIMETITLE='0',THEME='2'); assert show(page('Albums'))=='Albums' and t.nodes[label]['style:normal:font_name']=='bold'
-assert show(page(None))=='6:14 PM' and t.nodes[label]['style:normal:font_name']=='default'; passed()
-t,label,show,page=title_machine(); assert show(page('Albums'))=='6:14 PM'; passed()  # the clock unless chosen
+t,label,show,page=title_machine(); assert show(page('Albums'))=='6:14 PM'; passed()  # the clock: Time in Title
 for h,mi,want in ((0,0,'12:00 AM'),(0,5,'12:05 AM'),(9,7,'9:07 AM'),(11,59,'11:59 AM'),(12,0,'12:00 PM'),
                   (12,59,'12:59 PM'),(13,0,'1:00 PM'),(23,59,'11:59 PM')):
     s.clock=(h,mi); minute(); assert clock()==want,(h,mi,clock())
@@ -282,14 +235,14 @@ for pg in pages:
     assert clock()=='7:30 AM' and not writes() and not reads()
 passed()
 s.clock=(19,31); s.top=pages[-1]; minute(); assert clock()=='7:31 PM' and len(writes())==1; passed()
-# The codec badge and the Battery setting (bar_sync, on each bar paint): stock sets img_bt's image
+# The codec badge and the battery (bar_sync, on each bar paint): stock sets img_bt's image
 # each second; a new badge shows CODEC_MS, fades out and BT_GLYPH fades in over CODEC_STEPS steps
-# each way, and BT_GLYPH then replaces the badge stock sets again. The battery shows the icon, the
-# percentage or both in view_battery, and the icon while the group's ink would reach past BATT_ROOM.
+# each way, and BT_GLYPH then replaces the badge stock sets again. The battery shows the percentage
+# and the icon in view_battery, and the icon alone while the group's ink would reach past BATT_ROOM.
 # The percentage is sized to its digits once the first paint measured them (10 px each here).
 def battery_checks():
-    def battery_bar(mode,**config):
-        b=Machine(); b.config={'BATTERY':str(mode),**config}
+    def battery_bar(**config):
+        b=Machine(); b.config=dict(config)
         level=b.node('progress_bar','progress_battery',value=50)
         w={n:b.node(t,n,list(c),visible=v,**kw) for n,t,c,v,kw in (
             ('img_bt','image',(),1,dict(image='bar_ldac')),('img_wifi','image',(),1,{}),
@@ -306,7 +259,7 @@ def battery_checks():
         return b,bar,w,paint
     def shown(b,w): return [n for n in ('img_battery','label_battery','view_battery') if b.nodes[w[n]]['visible']]
     def alpha(b,w): return b.get(w['img_bt']+0x34)&255
-    b,bar,w,paint=battery_bar(1); paint()
+    b,bar,w,paint=battery_bar(); paint()
     # LDAC's badge (36px of ink) and Wi-Fi leave no room for the percentage: the icon, until it fades.
     assert b.nodes[w['img_bt']]['image']=='bar_ldac' and alpha(b,w)==255 and shown(b,w)==['view_battery'] and len(b.timers)==1
     b.advance(O['CODEC_MS']-1); paint(); assert b.nodes[w['img_bt']]['image']=='bar_ldac' and alpha(b,w)==255
@@ -315,7 +268,7 @@ def battery_checks():
         b.advance(O['CODEC_STEP_MS'] if steps else 1); steps.append((alpha(b,w),b.nodes[w['img_bt']]['image']))
     n=O['CODEC_STEPS']
     assert steps==[(255*abs(n-k)//n,'bar_ldac' if k<n else O_GLYPH) for k in range(1,2*n+1)] and not b.timers, steps
-    paint(); assert shown(b,w)==['view_battery'] and b.get(w['view_battery']+O['W_W'])==O['BATT_PCT_W']; passed()
+    paint(); assert shown(b,w)==['view_battery']; passed()
     # Stock's next tick sets the badge again: the glyph goes straight back, with no new fade.
     b.nodes[w['img_bt']]['image']='bar_ldac'; paint()
     assert b.nodes[w['img_bt']]['image']==O_GLYPH and not b.timers and shown(b,w)==['view_battery']; passed()
@@ -325,10 +278,10 @@ def battery_checks():
     # Bluetooth off ends the flash; a reconnect with the same codec flashes again.
     b.nodes[w['img_bt']]['visible']=0; paint(); assert not b.timers and alpha(b,w)==255
     b.nodes[w['img_bt']]['visible']=1; paint(); assert len(b.timers)==1; passed()
-    # Icon + Percent: the outline, nub and level in one colour, canvas state restored; charging
-    # is a full BATT_CHARGE_RGB icon, low the accent's red tone; the slot repaints only when one
-    # of them changes (bar_repaint).
-    b,bar,w,paint=battery_bar(2); b.nodes[w['img_bt']]['visible']=0
+    # The outline, nub and level in one colour, canvas state restored; charging is a full
+    # BATT_CHARGE_RGB icon, low the accent's red tone; the slot repaints only when one of them
+    # changes (bar_repaint).
+    b,bar,w,paint=battery_bar(); b.nodes[w['img_bt']]['visible']=0
     lcd=lambda: (b.lcd_colors(),b.get(b.lcd+O['LCD_TEXT_COLOR']),b.get(b.canvas+O['CANVAS_ALIGN_V']),b.get(b.canvas+O['CANVAS_ALIGN_H']))
     b.nodes[w['label_battery']]['text']='50%'
     paint(); assert shown(b,w)==['view_battery']; before=lcd()
@@ -351,42 +304,9 @@ def battery_checks():
                   (2,y+2,fill,bh-4,color_t(rgb))]
         assert [x[:5] for x in bands]==expected
         assert [(l['text'],l['rect'],l['color'],l['font'],l['align']) for l in letters]==[(text+'%',(bw+O['BATT_NUB_W']+O['BATT_GAP'],0,pct,30),color_t(rgb),('default',O['BATT_PX']),(1,1))]
-    # Modern, as Minimal: the level white, green only while charging (full), red when low.
-    b,bar,w,paint=battery_bar(0,THEME='2'); b.nodes[w['img_bt']]['visible']=0
-    for image,fill in (('bar_battery',0xffffff),('bar_lowcharge',O['BATT_LOW_RGB'])):
-        b.nodes[w['img_battery']]['image']=image; b.nodes[w['label_battery']]['text']='50%'
-        paint(); paint(w['view_battery']); paint(); b.bands=[]; paint(w['view_battery'])
-        assert b.bands[-1][2:5]==((O['BATT_BODY_W']-4)*50//100,O['BATT_BODY_H']-4,color_t(fill)),b.bands[-1]
     passed()
-    # Percent: the digits alone, in a slot their width, the charge colour, after the first paint.
-    b,bar,w,paint=battery_bar(1); b.nodes[w['img_bt']]['visible']=0
-    for image,value,rgb in (('bar_battery',100,0xffffff),('bar_battery',88,0xffffff),('bar_charge',7,O['BATT_CHARGE_RGB'])):
-        b.nodes[w['img_battery']]['image']=image; b.nodes[w['label_battery']]['text']=f'{value}%'
-        paint(); paint(w['view_battery']); paint(); before=lcd(); bands,letters=slot()
-        pct=10*len(str(value))+10
-        assert b.get(w['view_battery']+O['W_W'])==pct and not bands
-        assert [(l['text'],l['rect'],l['color']) for l in letters]==[(f'{value}%',(0,0,pct,30),color_t(rgb))]
-
-    # Percent Inside: compact rounded body and dark digits, including 100, in every state.
-    for theme in (0,2):
-        b,bar,w,paint=battery_bar(3); b.config['THEME']=str(theme)
-        b.nodes[w['img_bt']]['visible']=0
-        for image,rgb in (('bar_battery',0xffffff),('bar_charge',O['BATT_CHARGE_RGB']),('bar_lowcharge',O['BATT_LOW_RGB'])):
-            for value in (0,1,9,10,99,100):
-                b.nodes[w['img_battery']]['image']=image
-                b.nodes[w['label_battery']]['text']=f'{value}%'
-                paint(); before=lcd(); bands,letters=slot()
-                bw,bh,nh=O['BATT_INSIDE_W'],O['BATT_INSIDE_H'],O['BATT_NUB_H']; y=(30+1-bh)//2
-                assert b.get(w['view_battery']+O['W_W'])==bw+O['BATT_NUB_W']
-                assert [x[:5] for x in bands]==[(bw,y+(bh-nh)//2,O['BATT_NUB_W'],nh,color_t(rgb))]
-                assert [(r['kind'],r['rect'],r['color'],r['radius']) for r in b.rounded]==[('fill',(0,y,bw,bh),color_t(rgb),3)]
-                assert [(l['text'],l['rect'],l['color'],l['font'],l['align']) for l in letters]==[(str(value),(2,y+O['BATT_INSIDE_TEXT_DY'],bw-4,bh),color_t(0),('default',O['BATT_INSIDE_PX']),(1,1))]
-    # Percent Inside fits beside the widest codec and Wi-Fi.
-    b,bar,w,paint=battery_bar(3); b.nodes[w['label_battery']]['text']='100%'
-    b.nodes[w['img_bt']]['image']='bar_aptxhd'
-    paint(); assert b.get(w['view_battery']+O['W_W'])==O['BATT_INSIDE_W']+O['BATT_NUB_W']
     # A crowded codec temporarily uses the small icon and recovers without a level change.
-    b,bar,w,paint=battery_bar(2); b.nodes[w['label_battery']]['text']='100%'
+    b,bar,w,paint=battery_bar(); b.nodes[w['label_battery']]['text']='100%'
     b.nodes[w['img_bt']]['image']='bar_aptxhd'
     paint(); assert b.get(w['view_battery']+O['W_W'])==O['BATT_BODY_W']+O['BATT_NUB_W']
     b.advance(O['CODEC_MS'])
@@ -394,24 +314,18 @@ def battery_checks():
     b.calls=[]; paint()
     assert b.get(w['view_battery']+O['W_W'])>O['BATT_BODY_W']+O['BATT_NUB_W']+O['BATT_GAP']
     assert ('widget_invalidate_force',bar) in [c[:2] for c in b.calls]
-    for invalid in ('4','9','-1','33','bad',''):
-        b,bar,w,paint=battery_bar(invalid); paint()
-        assert b.get(w['view_battery']+O['W_W'])==O['BATT_BODY_W']+O['BATT_NUB_W']
-
-    for mode in range(4):
-        for bt in (0,1):
-            for wifi in (0,1):
-                b,bar,w,paint=battery_bar(mode)
-                b.nodes[w['img_bt']].update(visible=bt,image=O_GLYPH)
-                b.nodes[w['img_wifi']]['visible']=wifi
-                b.nodes[w['label_battery']]['text']='100%'
-                paint()
-                assert shown(b,w)==['view_battery']
-                assert b.get(w['view_battery']+O['W_W'])==(O['BATT_PCT_W'] if mode==1 else (O['BATT_INSIDE_W'] if mode==3 else O['BATT_BODY_W'])+O['BATT_NUB_W']+(O['BATT_GAP']+O['BATT_PCT_W'] if mode==2 else 0))
+    for bt in (0,1):
+        for wifi in (0,1):
+            b,bar,w,paint=battery_bar()
+            b.nodes[w['img_bt']].update(visible=bt,image=O_GLYPH)
+            b.nodes[w['img_wifi']]['visible']=wifi
+            b.nodes[w['label_battery']]['text']='100%'
+            paint()
+            assert shown(b,w)==['view_battery']
+            assert b.get(w['view_battery']+O['W_W'])==O['BATT_BODY_W']+O['BATT_NUB_W']+O['BATT_GAP']+O['BATT_PCT_W']
     passed()
-    # The slot takes its row's height, which the icons centre on (Classic's 22 px row under its 26 px bar), not the
-    # bar's: 22, then 30 again.
-    b,bar,w,paint=battery_bar(1); row=b.get(w['view_battery']+O['W_PARENT'])
+    # The slot takes its row's height, which the icons centre on, not the bar's: 22, then 30 again.
+    b,bar,w,paint=battery_bar(); row=b.get(w['view_battery']+O['W_PARENT'])
     for row_h in (22,30):
         b.word(row+O['W_H'],row_h); b.word(w['view_battery']+O['W_H'],0); paint()
         assert b.get(w['view_battery']+O['W_H'])==row_h
@@ -485,11 +399,9 @@ w2,es2=m.page_list(10,extent=1000,name='allmusic_page')
 assert m.paint(w2)==0 and m.selected(w2)==5 and m.get(w2+O['SCROLL_Y'])==204
 assert m.sel()==(0,36,240,48)
 assert m.confirm()==11 and m.dispatched()[0][1]==es2[5]; passed()
-# The theme's recall: Minimal glides its 300 ms; Classic's list shows the remembered row at once.
-for setup,ms in (([],300),([classic_light],0)):
-    SETUP[:]=setup
-    try: rm,_,_=walk(10,5,name='allmusic_page')
-    finally: SETUP.clear()
+# The theme's recall: the remembered row glides in.
+for ms in (300,):
+    rm,_,_=walk(10,5,name='allmusic_page')
     rw,_=rm.page_list(10,extent=1000,name='allmusic_page'); rm.calls=[]
     assert rm.paint(rw)==0 and rm.selected(rw)==5 and rm.get(rw+O['SCROLL_Y'])==204
     assert rm.moved()[0][0]==('scroll_view_scroll_delta_to' if ms else 'scroll_view_set_offset') and rm.nodes[rw].get('glide_ms',0)==ms
@@ -595,13 +507,10 @@ for start in (0,0xfffffff0):
             assert m.get(w+O['SLIDE_INDEX'])==settled and not m.slides
             passed()
 # The theme's carousel and Photos viewer steps: a glide takes its kind's ms and easing, fast ticks too.
-# Classic's are 200 and 120 ms, sin_inout; another theme's rows are read the same way.
 def step_ticks(m,w,*ticks):
     for gap,ms,e in ticks:
         m.slide_easing=e; assert m.call(gap=gap)==11 and slide(m,w)[3]==ms
         assert m.get(m.get(w+O['SLIDE_ANIMATOR'])+O['ANIM_EASING'])==m.call(address=syms['easing_get'],args=(e,0,0,0),gap=0)
-m=classic_light_new(Machine); w=m.page('home_page','slide_menu'); step_ticks(m,w,(0,200,8),(50,120,8))
-m=classic_light_new(Machine); w=m.page('photos_page','slide_menu'); step_ticks(m,w,(0,200,8),(50,120,8))
 m=Machine(); w=m.page('home_page','slide_menu'); set_motion(m,'step',250,2); set_motion(m,'step_fast',170,4)
 step_ticks(m,w,(0,250,2),(50,170,4)); passed()
 # A step's ms of 0 is an immediate move: no animator, a running one gone, the index there at once.
@@ -762,11 +671,9 @@ assert m.get(w+O['TABLE_ANIMATOR'])==0
 m.confirm(); assert m.clicks==[es[1]] and m.clicks[0] not in old
 passed()
 
-# The theme's end bump: Minimal's 6 px, and on Classic's list the wheel at the end moves nothing.
-for setup,px in (([],6),([classic_light],0)):
-    SETUP[:]=setup
-    try: m,w,es=walk(6,5,height=96,extent=288,name='playlist_page')
-    finally: SETUP.clear()
+# The theme's end bump: the wheel at the end nudges the selection.
+for px in (6,):
+    m,w,es=walk(6,5,height=96,extent=288,name='playlist_page')
     assert m.call(gap=100)==11 and m.selected(w)==5
     m.paint(w,gap=0); assert m.sel()[1]==48-px
 passed()
@@ -826,8 +733,8 @@ for cls in (0xf003,0xff10):
 # selected and the card is on it; a tap selects its tile; the album comes back with a recreated page. Pools of four
 # 48 px rows, rebound as they scroll.
 ti=O['TILE_INSET']
-for theme in ('0','1','2'):
-    m,w,rs=album_grid(10); m.config['THEME']=theme; m.paint(w); assert m.selected(w)==0
+for _ in range(1):
+    m,w,rs=album_grid(10); m.paint(w); assert m.selected(w)==0
     def ticks(key,n): return [(m.call(key),m.selected(w),m.get(w+O['TABLE_TOP']))[1:] for _ in range(n)]
     assert ticks(O['KEY_NEXT'],4)==[(1,0),(2,0),(3,12),(4,12)]
     m.paint(w); assert m.rounded[-1]['rect']==(14+118+ti,48-12+ti,110-2*ti,48-2*ti),m.rounded[-1]
@@ -1016,338 +923,64 @@ for stale in (False,True):
     assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
     assert m.added==([] if stale else ['B']); passed()
 
-# Classic's Playlists: rows over stock's own page. Stock's toolbar builder, row builder, row click and
-# its handlers run for real; each hidden widget's click runs its real handlers, nested, as stock's dispatch.
-NEW,EDIT='New Playlist…','Select Playlists…'
 
-# The list: stock's rows two lines high, its tile row and toolbar hidden; New Playlist and Edit
-# Playlists head it, each 32 px; the bar says Playlists; none of select mode's rows show.
-m=ClassicPlaylistMachine(); kids=m.rebuild()
-assert m.rows()==[NEW,EDIT]+LISTS and m.bar()=='Playlists'
-assert m.nodes[kids[0]]['visible']==0 and m.nodes[m.nav]['visible']==0
-assert [m.row_text(r) for r in kids[1:4]]==['Select All',NEW,EDIT]
-for row,text in zip(kids[4:7],LISTS):
-    button=m.nodes[row]['children'][0]; info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info')
-    title,second=m.nodes[info]['children']
-    assert m.get(row+O['W_H'])==52 and m.get(button+O['W_H'])==52 and m.get(button+O['W_W'])==375
-    assert m.nodes[row]['name']==('' if text==LISTS[-1] else '_page_tall')
-    # A label draws nothing in a box shorter than its font: 28 and 17 px under Classic.
-    assert m.nodes[second]['text']=='3 Songs' and m.get(title+O['W_H'])==28 and m.get(second+O['W_H'])==18
-    assert signed(m.get(title+O['W_Y']))==-1 and m.get(second+O['W_Y'])==28 and m.get(info+O['W_X'])==20 and m.get(info+O['W_W'])==289
-    more=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_more'))
-    assert m.nodes[more]['visible']==1 and m.get(more+O['W_X'])==321 and m.nodes[more]['image']=='unselect'
-action=[r for r in kids if m.row_text(r)==NEW][0]
-assert m.get(action+O['W_H'])==32 and m.get(m.nodes[m.nodes[action]['children'][0]]['children'][0]+O['W_H'])==32>=27
-# ... the separators: every shown row but the list's last.
-assert [m.nodes[r]['name'] for r in kids if m.nodes[r]['visible']]==['_page_tall']*4+['']; passed()
-
-# New Playlist and Select Playlists head the list; the page opens on its first playlist below them, as stock's and the
-# iPod's lists of playlists alone do. The wheel reaches them, and Centre reaches stock's own handlers.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); assert m.selected(m.view)==2 and m.rows()[2]=='List 0'
-cpm_wheel(m,O['KEY_NEXT'],2); assert m.selected(m.view)==4
-cpm_wheel(m,O['KEY_PREV'],3); assert m.selected(m.view)==1 and not m.dialogs
-cpm_wheel(m,O['KEY_PREV']); assert m.selected(m.view)==0
-cpm_centre(m); assert m.dialogs==['dialog/addplaylist_dialog'] and m.navbar()==0
-cpm_wheel(m,O['KEY_NEXT']); cpm_centre(m); assert m.navbar()==1 and m.dialogs==['dialog/addplaylist_dialog']; passed()
-# ... an empty list opens on New Playlist.
-m=ClassicPlaylistMachine(0); m.rebuild(); m.paint(m.view); assert m.selected(m.view)==0; passed()
-
-# Select Playlists is stock's select mode with its toolbar hidden: Select All first, Import and Done last, the bar's own
-# word; the selection goes on the first playlist. Return leaves the mode, not the page, and stock's rows come back.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); cpm_wheel(m,O['KEY_PREV']); cpm_centre(m)
-assert m.navbar()==1 and m.marks==[0,0,0] and m.nodes[m.nav]['visible']==0
-assert m.rows()==['Select All']+LISTS+['Import Playlists','Done'] and m.bar()=='Select Playlists' and m.selected(m.view)==1
-button=m.row_button('List 0'); choice=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_choice'))
-info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info')
-assert m.nodes[choice]['visible']==1 and m.get(choice+O['W_X'])==333 and m.get(info+O['W_X'])==20 and m.get(info+O['W_W'])==309
-f,ctx=m.handler(m.top,O['EVT_KEY_UP']); assert f!=0x4f2394
-ev=m.alloc(0x40); m.word(ev,O['EVT_KEY_UP']); m.word(ev+O['EVENT_KEY'],O['KEY_RETURN'])
-assert m.call(address=f,args=(ctx,ev,0,0),gap=0,clear=False)==11; m.advance(0,clear=False)
-assert m.navbar()==0 and m.top in m.stack and m.rows()==[NEW,EDIT]+LISTS and m.bar()=='Playlists' and m.selected(m.view)==2
-# ... and out of it, Return is stock's: the page closes.
-assert m.call(address=f,args=(ctx,ev,0,0),gap=0,clear=False)==11 and any(c[0]=='q:window_close' or c[0]=='window_close' for c in m.calls); passed()
-
-# Marks name their count: Export and Delete appear once one is marked, the selection stays on its row as they do.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); m.tap(m.row_button(EDIT)); m.stack_rows(); m.paint(m.view)
-cpm_wheel(m,O['KEY_NEXT']); assert m.selected(m.view)==2
-cpm_centre(m); assert m.marks==[0,1,0] and m.bar()=='1 Selected' and m.selected(m.view)==2
-assert m.rows()==['Select All']+LISTS+['Import Playlists','Export 1 Playlist','Delete 1 Playlist…','Done']
-m.tap(m.row_button('List 0')); assert m.marks==[1,1,0] and m.bar()=='2 Selected' and m.rows()[-3:-1]==['Export 2 Playlists','Delete 2 Playlists…']
-# ... and a mark taken back takes its rows with it: none marked, no Export or Delete (the count ran before the mark).
-m.tap(m.row_button('List 0')); m.tap(m.row_button('List 1')); assert m.marks==[0,0,0] and m.bar()=='Select Playlists'
-assert m.rows()[-2:]==['Import Playlists','Done']
-m.tap(m.row_button('List 1')); m.tap(m.row_button('List 0')); assert m.marks==[1,1,0] and m.bar()=='2 Selected'
-m.tap(m.row_button('Select All')); assert m.marks==[1,1,1] and m.bar()=='3 Selected' and m.rows()[-2]=='Delete 3 Playlists…'
-# ... and then reads Deselect All, which clears them: stock's toggle on g_allselect_flag.
-assert m.rows()[0]=='Deselect All' and m.u.mem_read(O['G_ALLSELECT_FLAG'],1)==b'\1'
-m.tap(m.row_button('Deselect All')); assert m.marks==[0,0,0] and m.bar()=='Select Playlists' and m.rows()[-2:]==['Import Playlists','Done']
-assert m.rows()[0]=='Select All'
-# ... every row marked by hand sets the flag too, so it reads Deselect All and clears them.
-for name in LISTS: m.tap(m.row_button(name))
-assert m.marks==[1,1,1] and m.rows()[0]=='Deselect All'
-m.tap(m.row_button('Deselect All')); assert m.marks==[0,0,0] and m.rows()[0]=='Select All'; passed()
-
-# Export in select mode reaches stock's handler, marked: exportPlayList's first argument 0 and the marks kept.
-m=ClassicPlaylistMachine(); m.rebuild(); m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('List 1'))
-m.tap(m.row_button('Export 1 Playlist'))
-assert m.confirms and m.exports==[(0,[0,1,0])] and not m.deletes
-# A dialog's close is stock's mode's end: its foreground handler rebuilds, and the rows follow.
-m.answer=0; assert m.call(address=m.REBUILD_DONE,args=(m.top,0,0,0),gap=0,clear=False)==0; m.stack_rows()
-assert m.navbar()==0 and m.rows()==[NEW,EDIT]+LISTS and m.bar()=='Playlists'
-# ... and Export all goes through Select All.
-m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('Select All')); m.answer=10; m.tap(m.row_button('Export 3 Playlists'))
-assert m.exports[-1]==(0,[1,1,1]); passed()
-
-# Delete takes stock's confirm, once: Cancel deletes nothing, and OK deletes the marked. A row scrolled past or a selection
-# moved can't reach it: each row clicks its own action, and a turn of the wheel cancels a pending Centre.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); m.tap(m.row_button(EDIT)); m.stack_rows(); m.paint(m.view)
-m.tap(m.row_button('List 2')); m.stack_rows(); m.paint(m.view)
-assert m.rows()[-2]=='Delete 1 Playlist…'
-cpm_wheel(m,O['KEY_NEXT'],5); assert m.selected(m.view)==6   # Delete's row
-m.call(O['KEY_CENTER']); m.call(O['KEY_PREV'],gap=10); m.advance(O['DOUBLE_CLICK_MS'],clear=False); m.advance(0,clear=False); m.paint(m.view)
-assert not m.confirms and not m.deletes and m.selected(m.view)==5  # Export's row, never fired
-cpm_wheel(m,O['KEY_PREV'],3); assert m.selected(m.view)==2
-cpm_centre(m); assert m.marks==[0,1,1] and not m.confirms and not m.deletes  # the row's mark, nothing more
-m.answer=0; m.tap(m.row_button('Delete 2 Playlists…')); assert len(m.confirms)==1 and not m.deletes
-m.answer=10; m.tap(m.row_button('Delete 2 Playlists…')); assert len(m.confirms)==2 and m.deletes==[[0,1,1]]; passed()
-
-# Import is inside Select Playlists, and on an empty list a row of its own beside New Playlist, over a label that holds its font.
-m=ClassicPlaylistMachine(0); kids=m.rebuild()
-assert m.rows()==[NEW,'Import Playlists'] and m.nodes[m.row_button(NEW)]['visible']
-note=next(k for k in m.nodes[m.top]['children'] if m.nodes[k]['name']=='_pl_none')
-assert m.nodes[note]['text']=='No Playlists' and m.nodes[note]['visible']==1 and m.get(note+O['W_H'])==32>=27 and m.get(note+O['W_Y'])==124
-m.tap(m.row_button('Import Playlists')); assert m.confirms and any(c[0]=='importPlayList' for c in m.calls)
-m.lists('Made'); m.rebuild(); assert m.rows()==[NEW,EDIT,'Made'] and m.nodes[note]['visible']==0
-m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('Import Playlists')); assert any(c[0]=='importPlayList' for c in m.calls); passed()
-
-# The picker: no toolbar, the list's rows without dots, New Playlist first (no Edit), opening on the first playlist,
-# and a tap where dots would be picks, never More.
-m=ClassicPlaylistMachine(3,1); kids=m.rebuild(); m.paint(m.view)
-assert m.rows()==[NEW]+LISTS and m.bar()=='Playlists' and m.selected(m.view)==1
-assert [m.nodes[r]['name'] for r in kids]==['_page_tall']*3+['']
-button=m.row_button('List 1'); more=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_more'))
-assert m.nodes[more]['visible']==0
-f,ctx=m.handler(button,O['EVT_CLICK']); assert f!=m.STOCK_PICK
-m.tap(m.row_button(NEW)); assert m.dialogs==['dialog/addplaylist_dialog']
-ev=m.alloc(0x30); m.word(ev,O['EVT_CLICK']); m.word(ev+O['EVENT_X'],300)
-m.mock('tk_thread_create','tk_thread_start','widget_set_enable')
-m.call(address=f,args=(ctx,ev,0,0),gap=0,clear=False); assert not m.mores and any(c[0]=='tk_thread_create' for c in m.calls); passed()
-
-# A playlist row's click runs pl_pick alone, which counts the marks after stock's: every dress is on stock's fresh rows,
-# PLAYLIST_PICK their one.
-m=ClassicPlaylistMachine(); m.rebuild(); m.rebuild()
-for t in LISTS: assert [f for e,f,c in m.nodes[m.row_button(t)]['handlers'] if e==O['EVT_CLICK']]==[payload_syms['pl_pick']]
-passed()
-# A row's More: in the normal list a tap on the dots is stock's, and the hold finds the row by them; a row of ours has no
-# menu, so its hold does nothing under Classic (never Play/Pause).
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view)
-ev=m.alloc(0x30); m.word(ev,O['EVT_CLICK']); m.word(ev+O['EVENT_X'],300)
-m.nested(0x4b4840,m.row_button('List 2'),ev,0,0); assert m.mores==[2]
-m.press(100); assert m.hold()==11 and m.nodes[m.top]['name']=='sortselect_dialog' and m.labels()[-1]=='More\u2026'
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); cpm_wheel(m,O['KEY_PREV'],2)
-assert m.selected(m.view)==0
-m.press(200); before=m.top; assert m.hold()==11 and m.top==before; passed()
-
-# Dots and tick: the theme's own, in the row's coordinates, grey, none on the band (its chevron's): 18 px across, centred in the row.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); assert m.selected(m.view)==2
-for t,dots in (('List 0',[]),('List 1',[(16,24,4,4),(23,24,4,4),(30,24,4,4)])):
-    more=next(k for k in m.nodes[m.row_button(t)]['children'] if m.nodes[k]['name'].startswith('img_more'))
-    m.call(address=HOOKS['widget_on_paint_background'][0],args=(more,m.canvas,0,0),gap=0)
-    m.rounded=[]; m.call(address=HOOKS['widget_on_paint_border'][0],args=(more,m.canvas,0,0),gap=0,clear=False)
-    assert [r['rect'] for r in m.rounded]==dots, t
-passed()
-m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('List 1'))
-choice=next(k for k in m.nodes[m.row_button('List 1')]['children'] if m.nodes[k]['name'].startswith('img_choice'))
-assert m.nodes[choice]['image']=='select' and m.marks==[0,1,0]
-m.call(address=HOOKS['widget_on_paint_border'][0],args=(choice,m.canvas,0,0),gap=0)
-assert [c[2:] for c in m.calls if c[0]=='canvas_fill_rect'][0]==(18,22); passed()
-
-# The list's `>` sits in stock's More hit (x from 286): a tap left of the dots' column at the edge (x from 333), the `>`'s
-# with it, opens the playlist, the dots are More; in select mode any tap marks. The picker draws no `>`: a pick adds and closes.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); assert m.icons
-for x in (330,300):
-    m.calls.clear(); m.tap(m.row_button('List 2'),x); assert not m.mores and any(c[0]=='navigator_to_with_context' for c in m.calls), x
-m.tap(m.row_button('List 2'),340); assert m.mores==[2]
-# ... the band's row draws its `>` and no dots: a tap there opens to the edge, its More is the hold's
-assert m.selected(m.view)==2; m.calls.clear(); m.tap(m.row_button('List 0'),340)
-assert m.mores==[2] and any(c[0]=='navigator_to_with_context' for c in m.calls)
-m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('List 2'),330); assert m.mores==[2] and m.marks==[0,0,1]
-m=ClassicPlaylistMachine(3,1); m.rebuild(); m.icons=[]; m.paint(m.view); assert not m.icons; passed()
-
-# A page destroyed in select mode (held Return to Home) clears stock's flag; one destroyed outside it leaves the flag alone.
-m=ClassicPlaylistMachine(); m.rebuild()
-gone=[(f,ctx) for t,f,ctx in m.nodes[m.top]['handlers'] if t==O['EVT_DESTROY']]; assert len(gone)==1; f,ctx=gone[0]
-m.byte(syms['g_navbar_status'],1); m.call(address=f,args=(ctx,0,0,0),gap=0,clear=False); assert m.navbar()==1
-m.byte(syms['g_navbar_status'],0); m.tap(m.row_button(EDIT)); m.stack_rows(); assert m.navbar()==1
-m.call(address=f,args=(ctx,0,0,0),gap=0,clear=False); assert m.navbar()==0; passed()
-
-# Return in select mode: the latest click of a pass wins (Done over a Delete just tapped), and without Done's target it is stock's.
-m=ClassicPlaylistMachine(); m.rebuild(); m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('List 1'))
-ev=m.alloc(0x30); m.word(ev,O['EVT_CLICK']); m.on_click(m.row_button('Delete 1 Playlist…'),ev)
-f,ctx=m.handler(m.top,O['EVT_KEY_UP']); key=m.alloc(0x40); m.word(key,O['EVT_KEY_UP']); m.word(key+O['EVENT_KEY'],O['KEY_RETURN'])
-assert m.call(address=f,args=(ctx,key,0,0),gap=0,clear=False)==11; m.advance(0,clear=False)
-assert not m.confirms and not m.deletes and m.navbar()==0 and m.rows()==[NEW,EDIT]+LISTS
-m.tap(m.row_button(EDIT)); m.stack_rows()
-for w,v in m.nodes.items():  # stock's Done gone from every widget it was bound to
-    if (O['EVT_CLICK'],0x4b45ec) in [h[:2] for h in v.get('handlers',())]: m.word(m.get(m.get(w+O['W_EMITTER']))+12,0)
-assert m.call(address=f,args=(ctx,key,0,0),gap=0,clear=False)==11 and any(c[0] in ('q:window_close','window_close') for c in m.calls); passed()
-
-# Stock's relayout of a playlist row (its own layouter, compact_row_layout) keeps pl_fit's places.
-m=ClassicPlaylistMachine(); m.rebuild(); button=m.row_button('List 1')
-info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info'); title,second=m.nodes[info]['children']
-more=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_more'))
-assert m.get(m.get(button+O['W_CHILDREN_LAYOUT'])+O['CHILDREN_LAYOUT_VTABLE'])!=O['DEFAULT_LAYOUT_VTABLE']
-native_row_layout(m,button)
-assert (m.get(info+O['W_X']),m.get(info+O['W_W']),m.get(more+O['W_X']),m.get(more+O['W_W']))==(20,289,321,50)
-assert signed(m.get(title+O['W_Y']))==-1 and m.get(second+O['W_Y'])==28; passed()
-
-# Each playlist row's art (playlist_art.c), under Row Art alone (Classic's): stock's 52 px image takes the playlist's
-# small art by name once its file is made, stock's placeholder till then. The songs are read once a rebuild; a build
-# finished asks again for its playlist's rows alone (an ask can queue a failed one anew); the page closed stops the
-# builds and the rows hear no more.
+# Playlists' rows keep 1.7.6's: stock's placeholder, no row art asked, read or stopped; and the Add to Playlist
+# picker shares the page and stays as it is.
 PL_ART=lambda cd: f'file:///mnt/mmc/.coverflow/pl_{cd}_0000abcd_s.jpg'
-m=ClassicPlaylistMachine(rowart='1'); m.art={11:PL_ART(11)}; m.rebuild()
-buttons=[m.row_button(name) for name in LISTS]
-assert [m.nodes[pl_art_of(m,b)]['image'] for b in buttons]==['playlist_default',PL_ART(11),'playlist_default']
-assert m.refreshes==1 and m.asks==[(10,'List 0',1),(11,'List 1',1),(12,'List 2',1)]
-m.asks=[]; m.art[12]=PL_ART(12); pl_ready(m,12)
-assert m.asks==[(12,'List 2',1)] and m.nodes[pl_art_of(m,buttons[2])]['image']==PL_ART(12) and m.refreshes==1
-m.asks=[]; pl_ready(m,99); assert not m.asks  # a playlist no longer listed
-# ... a playlist emptied, or left with albums without art: its re-ask finds none, and its row shows the placeholder, not
-# the old 2x2.
-del m.art[12]; pl_ready(m,12); assert m.nodes[pl_art_of(m,buttons[2])]['image']=='playlist_default'
-m.art[12]=PL_ART(12); pl_ready(m,12); assert m.nodes[pl_art_of(m,buttons[2])]['image']==PL_ART(12)
-# ... the image cache dropped (Light Mode, Corners, Theme: image_manager_unload_all): the rows hold names, not bitmaps, so
-# stock's image paint loads each again by name; a rebuild names them again.
-assert not [c for c in m.calls if c[0] in ('widget_load_image','image_manager_unload_all','image_manager_unload_bitmap_by_name')]
-m.rebuild(); assert [m.nodes[pl_art_of(m,m.row_button(name))]['image'] for name in LISTS]==['playlist_default',PL_ART(11),PL_ART(12)]
-f,ctx=m.handler(m.top,O['EVT_DESTROY']); m.call(address=f,args=(ctx,0,0,0),gap=0,clear=False)
-assert m.stops==1; m.asks=[]; pl_ready(m,12); assert not m.asks; passed()
-# ... Import, which writes every song it reads, stops the builds before stock's import runs; its rebuild asks again.
-m=ClassicPlaylistMachine(rowart='1'); m.rebuild(); m.tap(m.row_button(EDIT)); m.stack_rows(); stops=m.stops
-m.tap(m.row_button('Import Playlists')); assert m.stops==stops+1 and any(c[0]=='importPlayList' for c in m.calls); passed()
-# Minimal and Modern, which have no Row Art, keep 1.7.6's rows: stock's placeholder, nothing asked, read or stopped;
-# and the Add to Playlist picker shares the page and stays as it is.
-for theme,mode in (('0',0),('2',0),('0',1),('0',2)):
-    CONFIG.update(THEME=theme); m=PlaylistMachine(0,mode); CONFIG.clear(); pl_art_lists(m,3); m.art={11:PL_ART(11)}; kids=m.rebuild()
+for mode in (0,1,2):
+    m=PlaylistMachine(0,mode); pl_art_lists(m,3); m.art={11:PL_ART(11)}; kids=m.rebuild()
     assert [m.nodes[pl_art_of(m,m.nodes[r]['children'][0])]['image'] for r in kids[-3:]]==['playlist_default']*3
     assert not m.asks and not m.refreshes and not [h for h in m.nodes[m.top].get('handlers',()) if h[0]==O['EVT_DESTROY']]; passed()
-# Classic with Row Art on: a playlist's row is an album row, its art at x 22 and 52 px, the text from 80 to the dots'
-# column; the dots, and select mode's marks, where they were.
-m=ClassicPlaylistMachine(rowart='1'); m.art={11:PL_ART(11)}; m.rebuild()
-assert m.rows()==[NEW,EDIT]+LISTS and m.asks==[(10,'List 0',1),(11,'List 1',1),(12,'List 2',1)]
-for name,image in zip(LISTS,('playlist_default',PL_ART(11),'playlist_default')):
-    button=m.row_button(name); art=pl_art_of(m,button); info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info')
-    more=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_more'))
-    assert m.nodes[art]['visible'] and m.nodes[art]['image']==image and [m.get(art+O[k]) for k in ('W_X','W_Y','W_W','W_H')]==[22,0,52,52]
-    assert (m.get(info+O['W_X']),m.get(info+O['W_W']),m.get(more+O['W_X']),m.nodes[more]['visible'])==(80,229,321,1)
-m.art[12]=PL_ART(12); pl_ready(m,12); assert m.nodes[pl_art_of(m,m.row_button('List 2'))]['image']==PL_ART(12)
-native_row_layout(m,m.row_button('List 1')); info=next(k for k in m.nodes[m.row_button('List 1')]['children'] if m.nodes[k]['name']=='view_info')
-assert (m.get(info+O['W_X']),m.get(info+O['W_W']))==(80,229)
-m.tap(m.row_button(EDIT)); m.stack_rows(); button=m.row_button('List 0'); art=pl_art_of(m,button)
-choice=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name'].startswith('img_choice'))
-info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info')
-assert m.nodes[art]['visible'] and m.get(art+O['W_X'])==22 and m.get(choice+O['W_X'])==333 and (m.get(info+O['W_X']),m.get(info+O['W_W']))==(80,249); passed()
-# ... the picker keeps its text rows; with Row Art off, the rows are as they were (the tests above), their art hidden
-# and none built for them.
-for mode,rowart in ((1,'1'),(0,'0')):
-    m=ClassicPlaylistMachine(3,mode,rowart); m.art={11:PL_ART(11)}; m.rebuild()
-    for name in LISTS:
-        button=m.row_button(name); info=next(k for k in m.nodes[button]['children'] if m.nodes[k]['name']=='view_info')
-        assert not m.nodes[pl_art_of(m,button)]['visible'] and (m.get(info+O['W_X']),m.get(info+O['W_W']))==(20,289)
-    assert not m.asks and not m.refreshes; passed()
 
 # Stock's add mode is one global, left by a picker however it closes: a page coming back rebuilds as what it opened as.
-for cls in (PlaylistMachine,ClassicPlaylistMachine):
+for cls in (PlaylistMachine,):
     m=cls(3,0); kids=m.rebuild(); home=m.top; shown=len(kids)
     picker=m.node('window','playlist_page',[m.node('scroll_view','scroll_view')]); m.word(m.nodes[picker]['children'][0]+O['W_PARENT'],picker)
     m.word(m.mode,1); m.top,m.view=picker,m.nodes[picker]['children'][0]
-    if cls is ClassicPlaylistMachine: m.nav=m.node('view','view_navbar',visible=0); m.nodes[picker]['children'].insert(0,m.nav)
-    kids=m.rebuild(); assert m.get(m.mode)==1 and len(kids)==3+(cls is ClassicPlaylistMachine)
+    kids=m.rebuild(); assert m.get(m.mode)==1 and len(kids)==3
     m.top,m.view=home,m.nodes[home]['children'][-1]
-    if cls is ClassicPlaylistMachine: m.nav=m.nodes[home]['children'][0]
     kids=m.rebuild(); assert m.get(m.mode)==0 and len(kids)==shown; passed()
 
 # Playlist View: Cover Flow (Display, PLAYLISTCF): the page opens unseen (opacity 0, no slide) and its playlists go to
 # Cover Flow on the next pass (coverflow_playlists, test/coverflow.py), the page shown under them for their Return; once
 # per page, so coming back to it shows the list. Library's row, Home's list and shortcut 7 all open it through this
 # rebuild. Off, the Add to Playlist picker, no playlists, or the page gone or covered first: the list, as before. Every
-# theme, Row Art or not: the covers are the playlists' art.
+# time: the covers are the playlists' art.
 pl_veiled=lambda m: m.u.mem_read(m.top+0x34,1)[0]==0 and m.nodes[m.top]['anim_hint']==''
 pl_shown=lambda m: m.u.mem_read(m.top+0x34,1)[0]==0xff and m.nodes[m.top]['anim_hint']==PL_HINT
-for base,theme,kw in ((PlaylistMachine,None,{}),(PlaylistMachine,'2',{}),(ClassicPlaylistMachine,None,{}),(ClassicPlaylistMachine,None,{'rowart':'1'})):
-    m=pl_cf(base,theme=theme,**kw); m.rebuild()
+for base in (PlaylistMachine,):
+    m=pl_cf(base); m.rebuild()
     assert pl_veiled(m) and not m.handed and m.refreshes==1; m.advance(0,clear=False)  # one read of the songs, rows and covers
-    assert bool(m.asks)==bool(kw),(base,theme,m.asks)  # the rows' art under Row Art alone
-    assert m.handed==[['List 0','List 1']] and pl_shown(m),(base,theme)
+    assert not m.asks,(base,m.asks)  # no row art
+    assert m.handed==[['List 0','List 1']] and pl_shown(m),base
     m.rebuild(); m.advance(0,clear=False); assert len(m.handed)==1 and pl_shown(m); passed()  # back on the page: the list
-for base in (PlaylistMachine,ClassicPlaylistMachine):
+for base in (PlaylistMachine,):
     for count,mode,on in ((2,0,'0'),(2,1,'1'),(2,2,'1'),(0,0,'1')):
         m=pl_cf(base,count,mode,on); m.rebuild(); m.advance(0,clear=False)
         assert not m.handed and pl_shown(m),(base,count,mode,on); passed()
 m=pl_cf(PlaylistMachine); m.rebuild()
 f,ctx=m.handler(m.top,O['EVT_DESTROY']); m.call(address=f,args=(ctx,0,0,0),gap=0,clear=False)
-m.advance(0,clear=False); assert not m.handed and m.stops==1; passed()  # Minimal's page: the covers' builds stop too
+m.advance(0,clear=False); assert not m.handed and m.stops==1; passed()  # the covers' builds stop too
 # ... or another window over it by the next pass: no covers, the page shown under it.
 m=pl_cf(PlaylistMachine); m.rebuild(); page=m.top; m.top=m.node('window','other_page'); m.stack.append(m.top)
 m.advance(0,clear=False); m.top=page; assert not m.handed and pl_shown(m); passed()
-# Centre on a playlist under Minimal and Modern (coverflow.c): a click at x 0 on its row on the Playlists page under
+# Centre on a playlist (coverflow.c): a click at x 0 on its row on the Playlists page under
 # the covers, which stay; its list opens over them, so Return comes back to them, as from an album. The row is found
 # by the playlist's cd_num: the list may have been read again, reordered, since the covers copied it.
-for base in (PlaylistMachine,ClassicPlaylistMachine):
+for base in (PlaylistMachine,):
     m=pl_cf(base,count=3,on='0'); m.rebuild(); page=pl_under(m); m.clicks=[]; xs=[]
     m.on_click=lambda w,e,f=m.on_click: (xs.append(m.get(e+O['EVENT_X'])),f and f(w,e))
     m.call(address=payload_syms['playlist_open'],args=(page,10,0,0),gap=0,clear=False)  # List 0, now the third row
     assert [m.nodes[c]['name'] for c in m.clicks]==['2'] and xs==[0],(base,m.clicks); passed()
-# ... stock's own row click, run from under the covers, opens the playlist as a tap on the page itself does.
-opens=lambda m: [(c[0],m.text(c[1])) for c in m.calls if c[0]=='navigator_to_with_context']
-picked=lambda m: m.get(syms['g_local_classinfo_save']+4)  # the cd_num of the playlist stock opens
-m=pl_cf(ClassicPlaylistMachine,count=3,on='0'); m.rebuild(); pl_under(m); m.top=m.stack[-2]; m.stack.pop()
-m.calls.clear(); m.tap(m.row_button('List 0')); tapped=opens(m)
-assert tapped==[('navigator_to_with_context','localmusic/allmusic_page')] and picked(m)==10,(tapped,picked(m))
-m=pl_cf(ClassicPlaylistMachine,count=3,on='0'); m.rebuild(); page=pl_under(m); m.calls.clear()
-m.call(address=payload_syms['playlist_open'],args=(page,10,0,0),gap=0,clear=False); m.advance(0,clear=False)
-assert opens(m)==tapped and picked(m)==10 and m.top==m.stack[-1] and m.nodes[m.top]['name']=='coverflow_page',(opens(m),tapped); passed()
-# ... with stock's add mode left at 1 (a song's Add to Playlist picker over the covers) or 2 (Now Playing's, left with
-# Return), still the open: the page's own mode, 0, goes back before stock's click reads it, which would add instead.
-for left in (1,2):
-    m=pl_cf(ClassicPlaylistMachine,count=3,on='0'); m.rebuild(); page=pl_under(m); m.calls.clear(); m.word(m.mode,left)
-    m.call(address=payload_syms['playlist_open'],args=(page,10,0,0),gap=0,clear=False); m.advance(0,clear=False)
-    assert opens(m)==tapped and picked(m)==10 and m.get(m.mode)==0,(left,opens(m),picked(m)); passed()
-# ... stock finds the row by the playlist's place in the live list, in name order, and the page's rows are the list as it
-# was built: one past them (a playlist added since sorts in, a song's Add to Playlist → New under the covers, and pushes
-# the last ones past) has no row there, and the covers close, for the page to build its rows again as it comes to the
-# front. Appended last, the new one is that one.
-m=pl_cf(PlShut,count=3,on='0'); m.rebuild(); page=pl_under(m); m.calls.clear()
-made=m.song('Made',4); m.word(made+O['REC_TITLE'],m.string('Made')); m.word(made+O['REC_DISC'],13)
-m.word(syms['p_deque_playlist'],m.deque(m.items(m.get(syms['p_deque_playlist']))+[made]))
-m.call(address=payload_syms['playlist_open'],args=(page,13,0,0),gap=0,clear=False); m.advance(0,clear=False)
-assert m.shut==1 and not opens(m),(m.shut,opens(m)); passed()
-# ... sorted in first, the new one opens from the first row, and the last of the old ones, now past the rows, closes them.
-m=pl_cf(PlShut,count=3,on='0'); m.rebuild(); page=m.top; m.top=m.node('window','coverflow_page'); m.stack.append(m.top)
-made=m.song('Made',4); m.word(made+O['REC_TITLE'],m.string('Made')); m.word(made+O['REC_DISC'],13)
-m.word(syms['p_deque_playlist'],m.deque([made]+m.items(m.get(syms['p_deque_playlist']))))
-m.calls.clear(); m.call(address=payload_syms['playlist_open'],args=(page,13,0,0),gap=0,clear=False); m.advance(0,clear=False)
-assert m.shut==0 and opens(m)==tapped and picked(m)==13,(m.shut,opens(m),picked(m))
-m.calls.clear(); m.call(address=payload_syms['playlist_open'],args=(page,12,0,0),gap=0,clear=False); m.advance(0,clear=False)
-assert m.shut==1 and not opens(m),(m.shut,opens(m)); passed()
 
 # Back from an opened playlist keeps its row: opening one writes the browsing state the other lists' memory hashes.
-for cls in (PlaylistMachine,ClassicPlaylistMachine):
+for cls in (PlaylistMachine,):
     m=cls(3,0); kids=m.rebuild(); m.paint(m.view)
     for _ in range(2): m.call(O['KEY_NEXT'])
-    m.paint(m.view); row=m.selected(m.view); assert row==2+2*(cls is ClassicPlaylistMachine)
+    m.paint(m.view); row=m.selected(m.view); assert row==2
     m.u.mem_write(syms['g_local_classinfo_save']+4,b'\x07\0\0\0'); m.word(syms['g_class_type'],0xff13)
     kids=m.rebuild(); m.paint(m.view); assert m.selected(m.view)==row; passed()
 
-# Classic: a recreated page comes back on the remembered playlist by its name, New and Edit above it and a playlist
-# added before it shifting it down; the picker keeps its own.
-m=ClassicPlaylistMachine(); m.rebuild(); m.paint(m.view); cpm_wheel(m,O['KEY_NEXT']); assert m.rows()[m.selected(m.view)]=='List 1'
-m.lists('Added',*LISTS)
-page=m.node('window','playlist_page',[m.node('scroll_view','scroll_view')]); m.word(m.nodes[page]['children'][0]+O['W_PARENT'],page)
-m.nav=m.node('view','view_navbar',visible=0); m.nodes[page]['children'].insert(0,m.nav)
-m.stack[-1]=m.top=page; m.view=m.nodes[page]['children'][-1]; m.rebuild(); m.paint(m.view)
-assert m.rows()==[NEW,EDIT,'Added']+LISTS and m.rows()[m.selected(m.view)]=='List 1'; passed()
 
 # Short press toggles once; a hold opens one menu titled by its row, its release is swallowed and
 # the next short press toggles again. A repeated long event of the same press opens nothing.
@@ -2039,13 +1672,6 @@ m.call(); m.paint(view); assert m.selected(view)==1 and m.rounded[0]['rect'][1]>
 # multi-select hides its own.
 m.touch(); m.paint(view); assert m.icons==bar() and m.selected(view)==1; passed()
 m.byte(syms['g_navbar_status'],1); m.paint(view); assert not m.icons and not loaded(m); passed()
-# Modern: Home's accent bar spans the list and the chevron rides it alone.
-m=Machine(); m.config['THEME']='2'; view,imgs=home_list(m); click_target(m,imgs[2]); m.clip=(0,0,375,320)
-m.paint(view)
-cbar=lambda: [(HOME_LIST_W-half+O['HOME_CHEVRON_SHIFT'],m.sel()[1]+SET0.home_row//2,(0,0,HOME_LIST_W,7*SET0.home_row))]
-assert m.sel()==(0,0,HOME_LIST_W,SET0.home_row) and m.icons==cbar() and not m.rounded
-assert m.bands[1][4]==color_t(ACCENTS[0][0]) and loaded(m)==['list_into'] and m.clip==(0,0,375,320)
-m.call(); m.paint(view); assert m.selected(view)==1 and m.sel()[1]>0 and m.icons==cbar(); passed()
 # Playlists: every row follows the scroll, clipped to the viewport; the half-width
 # Import/Export tiles get none.
 m=Machine(); w,es=m.page_list(10,height=96,extent=480,name='playlist_page'); window(m,'playlist_page',w)
@@ -2081,26 +1707,22 @@ assert not any(m.get(c+O['W_Y']) for v in views for c in m.nodes[v]['children'] 
 title=named(m,bar,'label_clock'); x,w=m.get(title+O['W_X']),m.get(title+O['W_W'])
 left,right=(cells[len(m.nodes[views[0]]['children'])-1],cells[len(m.nodes[views[0]]['children'])])
 assert left[0]+left[1]<=x and x+w<=right[0] and x+w/2==375/2, (left,right,x,w); passed()
-# Each Battery mode (bar_sync shows one of the three): the layout skips the hidden two, the
-# battery ends at the icons' margin, a percentage's text clears the corner there, and with
-# the plain Bluetooth glyph and Wi-Fi the group's ink stays CLOCK_GAP clear of the widest clock.
+# The battery (bar_sync shows view_battery, the percentage and the icon): the layout skips the
+# hidden two, the battery ends at the icons' margin, and with the plain Bluetooth glyph and Wi-Fi
+# the group's ink stays CLOCK_GAP clear of the widest clock.
 batt=[named(m,bar,n) for n in ('img_battery','label_battery','view_battery')]
-for mode,want in enumerate((10,O['BATT_PCT_W'],O['BATT_BODY_W']+O['BATT_NUB_W']+O['BATT_GAP']+O['BATT_PCT_W'])):
+for mode,want in ((2,O['BATT_BODY_W']+O['BATT_NUB_W']+O['BATT_GAP']+O['BATT_PCT_W']),):
     for i,b in enumerate(batt): m.nodes[b]['visible']=int(i==mode)
     cells=laid_out(); bt=cells[len(m.nodes[views[0]]['children'])]
     assert cells[-1][0]+cells[-1][1]==375-STATUS_MARGIN and cells[-1][1]==want, (mode,cells)
-    if mode==1: assert corner_x((30-O['BATT_PCT_PX'])//2,O['BATT_PCT_PX'])<=STATUS_MARGIN
     ink=bt[0]+bt[1]-O['BT_REACH']
     assert ink>=375/2+CLOCK_TEXT/2+CLOCK_GAP and 375-STATUS_MARGIN-ink<=O['BATT_ROOM'], (mode,cells)
 passed()
 
-# Cycle the live Battery setting with the actual parent row layouter. Icon
-# remains visible after Icon + Percent, so a width change must reposition it.
-m.config={'BATTERY':'0'}
+# The live bar with the actual parent row layouter.
 m.word(bar+O['W_PARENT'],m.wm); m.word(syms['system_bar'],bar)
 m.nodes[named(m,bar,'img_bt')]['visible']=0
 m.nodes[named(m,bar,'img_wifi')]['visible']=0
-slot=named(m,bar,'view_battery')
 m.nodes[named(m,bar,'label_battery')]['text']='50%'
 def paint_live_bar():
     m.call(address=HOOKS['widget_on_paint_background'][0],args=(bar,m.canvas,0,0),gap=0)
@@ -2132,15 +1754,6 @@ m.word(0xa50084,2); m.nodes[eq]['visible']=1; m.nodes[state]['visible']=0
 assert m.call(address=HOOKS['systembar_showface'][0],args=(bar,0,0,0),gap=0)==0
 assert ('stock_showface',bar) in [c[:2] for c in m.calls] and m.nodes[state]['visible']==1 and m.nodes[state]['image']=='bar_play'
 passed()
-for mode in (1,2,3,0,1,2,3,0):
-    m.call(address=payload_syms['setting_click'],args=(2,m.event,0,0),gap=0)
-    m.calls=[]; paint_live_bar(); m.advance(0,clear=False)
-    assert ('widget_invalidate_force',bar) in [c[:2] for c in m.calls]  # the whole bar, after the frame
-    if mode != 1:
-        assert m.nodes[slot]['visible']
-        assert m.get(slot+O['W_W'])==(O['BATT_INSIDE_W'] if mode==3 else O['BATT_BODY_W'])+O['BATT_NUB_W']+(O['BATT_GAP']+O['BATT_PCT_W'] if mode==2 else 0)
-        assert signed(m.get(views[1]+O['W_X']))+signed(m.get(slot+O['W_X']))+m.get(slot+O['W_W'])==375-STATUS_MARGIN
-passed()
 
 # Fast-scroll letter (iPod): once the wheel ramp moves more than one row per detent on a long list,
 # the selected row's first character (a-z upper-cased, leading spaces skipped) is drawn centred over
@@ -2154,7 +1767,7 @@ for virtual in (False,True):
     assert m.call(gap=100)==11 and m.selected(w)==slow+2; m.paint(w,gap=0)     # step 2
     assert m.letters==[dict(text='R',rect=box,color=0xffffffff,font=('default',O['LETTER_PX']),align=(1,1),
                             clip=(0,0,240,96))]
-    fills=[r for r in m.rounded if r['kind']=='fill' and r['color']!=color_t(0xeeeeec)]  # not Minimal's selection card
+    fills=[r for r in m.rounded if r['kind']=='fill' and r['rect']==box]  # not the selection card
     assert fills==[dict(kind='fill',rect=box,bg=0,color=O['LETTER_ALPHA']<<24|O['FILL_RGB'],
                         radius=O['LETTER_RADIUS'],width=None,clip=(0,0,240,96))]
     assert canvas_state(m)==before; passed()
@@ -2202,11 +1815,10 @@ m.db.executemany('insert into playlist values(?,?)',[(103,0),(101,0),(102,0),(10
 m.call(address=HOOKS['toolsQueryDbTable'][0],args=(m.string('/mnt/data/database.db'),m.string('select * from playlist where id > 100 and cd_num=0'),123,1),gap=0)
 assert m.sql.endswith('order by id asc') and m.results==[(101,0),(102,0),(103,0)]; passed()
 
-# Minimal: the art itself follows the playing track, when Home or the status bar paints, in
+# Home: the art itself follows the playing track, when Home or the status bar paints, in
 # the right panel beside the Split list: the Coverflow thumbnail until the player has parsed this
 # track, then the player's cover. Nothing loads or draws for Now Playing.
-theme='0'
-CONFIG.clear(); CONFIG.update(THEME=theme); m=CoverflowMachine(); m.open(); m.top=m.home; CONFIG.clear()
+m=CoverflowMachine(); m.open(); m.top=m.home
 bar=m.node('window','system_bar'); m.word(syms['system_bar'],bar)
 for w in (bar,m.home): m.word(w+O['W_PARENT'],m.wm)
 SPLIT=O['HOME_SPLIT_W']; PW=375-SPLIT
@@ -2254,12 +1866,6 @@ def drifts(): return [t for t in m.timers.values() if t[1]==payload_syms['home_d
 m.advance(O['DRIFT_TICK_MS']); art_image(m.home); assert not drifts()
 assert cover(300,300)==fit(); art_image(m.home); m.advance(O['DRIFT_TICK_MS']); assert not drifts() and cover(300,300)==fit()
 passed()
-# Full: the art is hidden on the panel and never pans.
-CONFIG.clear(); CONFIG.update(HOME='1'); m=CoverflowMachine(); m.open(); m.top=m.home; CONFIG.clear()
-m.image_size=(300,300); m.byte(syms['g_playcover_type'],1); m.u.mem_write(syms['g_lastcover_url'],b'/p/A\0')
-for _ in range(3): m.call(address=HOOKS['widget_on_paint_background'][0],args=(m.home,m.canvas,0,0))
-assert not [t for t in m.timers.values() if t[1]==payload_syms['home_drift']] and not m.nodes[m.art]['visible']
-assert [signed(m.get(m.art+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==[SPLIT,0,PW,290]; passed()
 
 # Now Playing: stock init runs first, then "n of m", the album and "-remaining" (slider max less
 # value, in seconds) fill in; later paints rewrite a label only when its source changed.
@@ -2322,43 +1928,6 @@ m.word(O['MCL_POS'],1); cover_is(b'/p/B',1); assert art_pass()==(reload,'file://
 m.word(O['MCL_POS'],2); cover_is(b'/p/C',3); assert art_pass()==(reload,'play_defaultcover')
 cover_is(b'/p/C',4); m.byte(syms['g_backlight_status'],0); assert art_pass()[0]==[]
 m.byte(syms['g_backlight_status'],1); assert art_pass()==(reload,'file:///tmp/externpic.jpg'); passed()
-# Minimal (docs/ipod.md#now-playing): the album is drawn in capitals over its transparent label;
-# nothing else is drawn and the text keeps the asset's places. Classic draws nothing.
-def minimal_np(theme):
-    CONFIG.clear(); CONFIG.update(THEME=theme); m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'; CONFIG.clear()
-    for i,r in enumerate(m.items(m.get(syms['mcl_pdeqplaylist']))):
-        m.word(r+O['REC_PATH'],m.string(('/p/a.mp3','/p/b.FLAC','/p/c')[i])); m.word(r+O['REC_ALBUM'],m.string('Kid A'))
-    title,artist=m.node('hscroll_label','scrlabel_title'),m.node('hscroll_label','scrlabel_artist')
-    album=m.node('label','label_ipod_album')
-    for w,y in ((title,55),(artist,87),(album,111)):
-        for k,v in (('W_X',194),('W_Y',y),('W_W',165),('W_H',20)): m.word(w+O[k],v)
-    page=m.node('view','view_album',[title,artist,album]); slide=m.node('slide_view','slide_view'); m.word(slide+O['W_H'],186)
-    box=m.node('view','slide_view_view',[slide,page]); m.word(box+O['W_Y'],40)
-    win=m.node('window','playing_page',[box,m.node('slider','slider_play',max=225,value=100),m.node('label','label_ipod_remain')])
-    for w,parent in ((title,page),(artist,page),(album,page),(page,box),(slide,box),(box,win),(win,m.wm)): m.word(w+O['W_PARENT'],parent)
-    m.top=win; m.call(address=playing,args=(win,7,0,0),gap=0)
-    minimal=theme=='0'
-    assert [m.get(w+O['W_Y']) for w in (title,artist,album)]==[55,87,111]
-    assert m.u.mem_read(album+0x34,1)==bytes([0 if minimal else 255])
-    def border(w): m.letters=[]; m.call(address=HOOKS['widget_on_paint_border'][0],args=(w,m.canvas,0,0),gap=0); return m.letters
-    letters=border(page)+border(win)
-    if not minimal: assert not letters; passed(); return
-    assert ''.join(l['text'] for l in letters)=='KID A' and len({l['y'] for l in letters})==1
-    assert letters[0]['x']==194+O['NP_CAPS_INSET']
-    assert {l['color'] for l in letters}=={color_t(O['NP_ALBUM_RGB'])} and m.font==('default',O['NP_CAPS_PX']); passed()
-    # Wider than its label (5 letters, 58 px, in 40 past the inset), the album holds, scrolls 2 px a step to its
-    # end, holds there, then starts over; the canvas gets its clip back.
-    m.timers.clear() # stock's own, not emulated
-    m.word(album+O['W_W'],40+O['NP_CAPS_INSET']); border(page); assert len(m.timers)==1
-    def x(): return border(page)[0]['x']
-    x0=194+O['NP_CAPS_INSET']
-    m.advance(1499); assert x()==x0
-    m.advance(1); assert ('widget_invalidate_force',album) in [c[:2] for c in m.calls] and x()==x0-2
-    m.advance(50*8); assert x()==x0-18
-    m.advance(1499); assert x()==x0-18
-    clip=m.clip; m.advance(1); assert x()==x0 and m.clip==clip
-    m.word(album+O['W_W'],165); x(); m.advance(1500); assert not m.timers and x()==x0; passed()
-for theme in ('0','1'): minimal_np(theme)
 
 # The visualizer page: a paint while not settled (a window still over Now Playing, closing) looks
 # again VIS_RETRY_MS later and repaints the page once settled; at rest (nothing heard for 1.5 s, not
@@ -2449,67 +2018,31 @@ b.nodes[img]['image']='default_bigcover'; assert fit()==bc_mv and geo(img)==sq; 
 # the band from the progress bar to the times: black, the track, a white fill to the volume and
 # "Volume N". Its slider and label hide, the slider moved onto the band so stock's invalidation
 # repaints it. Over any other window it draws a compact panel.
-# The page's bar is the Theme's: Minimal's 4px line, Modern's 8px capsule (np_theme) in its default Graphite,
-# Classic's iPod bar (ipod_bar): the accent's band and the track's rows, mirrored under it.
-for theme,bh,fill in (('0',4,O['MINIMAL_FILL']),('1',O['NP_BAR_IPOD'],ACCENTS[4][2]),('2',8,ACCENTS[0][2])):
-  CONFIG.clear(); CONFIG.update(THEME=theme)
-  m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
-  slider,elapsed,remain=m.node('slider','slider_play',max=225,value=100,bar_size=4),m.node('label','label_playtime'),m.node('label','label_ipod_remain')
-  win=m.node('window','playing_page',[slider,elapsed,remain]); m.word(win+O['W_PARENT'],m.wm); m.top=win
-  def put(w,*g):
-      for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
-  put(win,0,30,375,290); put(slider,24,240,327,30); put(elapsed,16,265,80,16)
-  m.word(syms['system_bar'],m.node('window','system_bar'))
-  assert m.call(address=playing,args=(win,7,0,0),gap=0)==0
-  sv,lv=m.node('slider','slider_vol',max=100,value=40),m.node('label','label_vol')
-  for w in (sv,lv): m.nodes[w]['visible']=0  # hidden by the asset before any paint
-  dlg=m.node('dialog','volume_dialog',[sv,lv]); m.word(dlg+O['W_PARENT'],m.wm); put(dlg,0,0,375,320)
-  def paint(w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0))
-  def did(n): return [c[1:] for c in m.calls if c[0]==n]
-  band=(0,270,375,30+265+16-270); bar=(24,270+(30-bh)//2,327,bh)
-  m.nodes[m.wm]={'children':[win,dlg]}; m.top=dlg; paint(dlg)
-  assert [m.nodes[w]['visible'] for w in (sv,lv,slider,elapsed)]==[0,0,1,1]
-  assert [signed(m.get(sv+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==list(band)
-  assert m.nodes[slider]['bar_size']==bh and m.nodes[slider]['style:pressed:round_radius']==bh//2
-  fills=[b[:5] for b in m.bands]
-  def ipod_rows(top):  # Classic: the band, the track and a column at each end, a row each, down through the reflection
-      on=327*40//100; rows=fills[1:]
-      assert not m.rounded and {(b[0],b[2]) for b in rows}=={(24,on),(24+on,327-on),(24,1),(24+326,1)},rows
-      assert sorted({b[1] for b in rows})==list(range(top,top+bh+O['SCRUB_REFLECT_ROWS'])),rows
-  if theme=='1': assert fills[0]==(*band,color_t(0)),fills; ipod_rows(bar[1])
-  else:
-      assert fills==[(*band,color_t(0))],fills  # then the capsule, as the progress bar
-      assert [(r['rect'],r['radius'],r['color']) for r in m.rounded]==[(bar,bh//2,color_t(O['TRACK_COLOR'])),((24,bar[1],327*40//100,bh),bh//2,color_t(fill))],m.rounded
-  assert [(t['text'],t['rect'],t['font'][1]) for t in m.letters]==[('Volume 40',(0,295,375,16),O['NP_TIMES_PX'])]; passed()
-  if theme=='1':  # Classic's times beside the bar, an iPod classic's: paper over the times alone, the bar the volume,
-      # the speakers (tools/art.py) where the times' text sat, no number; the slider over those rows
-      put(elapsed,16,247,50,21); put(remain,309,248,50,20); m.image_size=(8,13); m.calls=[]
-      m.bands.clear(); m.rounded.clear(); m.letters.clear(); m.image_draws.clear(); paint(dlg); fills=[b[:5] for b in m.bands]
-      assert fills[:2]==[(16,277,50,21,color_t(0)),(309,278,50,20,color_t(0))],fills; del fills[0]; ipod_rows(bar[1])
-      top,end=min(277,bar[1]),max(277+21,bar[1]+bh+O['SCRUB_REFLECT_ROWS'])  # the times' boxes and the bar with its reflection
-      assert [signed(m.get(sv+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==[0,top,375,end-top] and not m.letters
-      assert loaded(m)==['classic_light_vol_lo','classic_light_vol_hi']  # the speakers centred on the bar's rows
-      assert [d for _,d in m.image_draws]==[(58,bar[1]+(bh-13)//2,8,13),(309,bar[1]+(bh-13)//2,8,13)]; passed()
-      put(elapsed,16,265,80,16); m.image_size=(50,50)
+m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
+slider,elapsed,remain=m.node('slider','slider_play',max=225,value=100,bar_size=4),m.node('label','label_playtime'),m.node('label','label_ipod_remain')
+win=m.node('window','playing_page',[slider,elapsed,remain]); m.word(win+O['W_PARENT'],m.wm); m.top=win
+def put(w,*g):
+    for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
+put(win,0,30,375,290); put(slider,24,240,327,30); put(elapsed,16,265,80,16)
+m.word(syms['system_bar'],m.node('window','system_bar'))
+assert m.call(address=playing,args=(win,7,0,0),gap=0)==0
+sv,lv=m.node('slider','slider_vol',max=100,value=40),m.node('label','label_vol')
+for w in (sv,lv): m.nodes[w]['visible']=0  # hidden by the asset before any paint
+dlg=m.node('dialog','volume_dialog',[sv,lv]); m.word(dlg+O['W_PARENT'],m.wm); put(dlg,0,0,375,320)
+def paint(w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0))
+def did(n): return [c[1:] for c in m.calls if c[0]==n]
+band=(0,270,375,30+265+16-270)
+m.nodes[m.wm]={'children':[win,dlg]}; m.top=dlg; paint(dlg)
+assert [m.nodes[w]['visible'] for w in (sv,lv,slider,elapsed)]==[0,0,1,1]
+assert [signed(m.get(sv+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==list(band)
+assert [b[:5] for b in m.bands][:1]==[(*band,color_t(0))]
+assert [(t['text'],t['rect'],t['font'][1]) for t in m.letters]==[('Volume 40',(0,295,375,16),O['NP_TIMES_PX'])]; passed()
 assert len(m.timers)==1; poll=next(iter(m.timers))
 m.advance(O['VOL_POLL_MS']); assert not did('widget_invalidate_force') and poll in m.timers  # unchanged: nothing
 m.nodes[sv]['value']=41; m.advance(O['VOL_POLL_MS'])  # changed: the whole dialog repaints
 assert [c[0] for c in did('widget_invalidate_force')]==[dlg]; passed()
 m.nodes[sv]['value']=100; paint(dlg)
 assert m.rounded[-1]['rect'][2]==327 and m.letters[0]['text']=='Volume 100' and len(m.timers)==1; passed()
-# The remaining time repaints after the frame whose paint wrote it (remain_due, #116) only where the times sit
-# beside the bar, outside the slider's per-second repaint: Classic's iPod page. Under it (Minimal), no extra frame.
-for theme,ty,want in (('1',247,1),('0',265,0)):  # Minimal's last: its panel over another window follows
-  CONFIG.clear(); CONFIG.update(THEME=theme)
-  m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
-  slider,elapsed,remain=m.node('slider','slider_play',max=225,value=100,bar_size=4),m.node('label','label_playtime'),m.node('label','label_ipod_remain')
-  win=m.node('window','playing_page',[slider,elapsed,remain]); m.word(win+O['W_PARENT'],m.wm); m.top=win
-  put(win,0,30,375,290); put(slider,24,240,327,30); put(elapsed,16,ty,50,21)
-  m.word(syms['system_bar'],m.node('window','system_bar'))
-  assert m.call(address=playing,args=(win,7,0,0),gap=0)==0
-  m.nodes[m.wm]={'children':[win]}; m.nodes[slider]['value']=101; paint(win)  # a second on: the paint writes it
-  assert m.nodes[remain]['text']=='-2:04' and len([t for t in m.timers.values() if t[1]==payload_syms['remain_due']])==want,theme; passed()
-CONFIG.clear()
 
 m.nodes[m.wm]['children']=[win]; m.top=win; m.advance(O['VOL_POLL_MS']); assert not m.timers; passed()  # closed: it stops
 # Over any other window (Quick Settings included) a rounded panel in the fast-scroll letter's
@@ -2526,67 +2059,16 @@ assert not m.bands and [(t['text'],t['rect'],t['font'][1]) for t in m.letters]==
 m.nodes[sv2]['value']=1; paint(dlg2)  # a sliver is still a round dot
 assert m.rounded[2]['rect']==(*bar[:2],BH,BH),m.rounded; passed()
 R=O['LETTER_RADIUS']; assert math.hypot(80-(X+R),Y+H-R-240)+R<=80  # its rounded corner clears the glass's
-# Classic's times beside the bar fit the track's length (ipod_times): the build's "-9:59" boxes and its widest bar under
-# 10:00, "-9:59:59" ones and 201 px from an hour, the boxes' outer edges and the gap kept. The page opens fitted;
-# a seek keeps the class; a new length refits off the paint that saw it (np_fit_due), each widget repainted where it
-# was and where it goes. The volume over it takes the bar's current width, a speaker in each box; an A-B marker's x,
-# stock's on the boot set's bar, is the same share of the fitted one (ringnav_ab_x).
-CONFIG.clear(); CONFIG.update(THEME='1')
-m=ABMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'; m.handlers[0x53b9d8]='ab:x'
-slider,elapsed,remain=m.node('slider','slider_play',max=7200,value=100,bar_size=4),m.node('label','label_playtime'),m.node('label','label_ipod_remain')
-win=m.node('window','playing_page',[slider,elapsed,remain]); m.word(win+O['W_PARENT'],m.wm); m.top=win
-BX,TW,GAP,TY=O['NP_IPOD_BAR_X'],O['NP_IPOD_TIME_W1'],O['NP_IPOD_TIME_GAP'],O['NP_IPOD_BAR_Y']-(O['NP_IPOD_TIME_H']-O['NP_BAR_IPOD']+1)//2
-def lay(tw):
-    x=BX-TW+tw
-    return {elapsed:(x-GAP-tw,TY,tw,21),remain:(375-x+GAP,TY,tw,21),slider:(x,233,375-2*x,44)}
-def geo(w): return tuple(signed(m.get(w+O[k])) for k in ('W_X','W_Y','W_W','W_H'))
-def refit():  # the widgets moved, each invalidated just before and after its move: where it was and where it goes
-    c=[x[:2] for x in m.calls if x[0] in ('widget_invalidate_force','widget_move_resize')]
-    moved=[(i,w) for i,(n,w) in enumerate(c) if n=='widget_move_resize']
-    assert all(0<i<len(c)-1 and c[i-1]==c[i+1]==('widget_invalidate_force',w) for i,w in moved),c
-    return [w for _,w in moved]
-put(win,0,30,375,290)
-for w,g in lay(TW).items(): put(w,*g)
-for n,v in (('np_bar_x',BX),('np_bar_w',375-2*BX)):  # Classic's boot set: row 0 stands in for it (st.geom 0)
-    m.u.mem_write(payload_syms['boot_values']+2*VALUE_NAMES.index(n),struct.pack('<H',v))
-m.word(syms['system_bar'],m.node('window','system_bar'))
-assert m.call(address=playing,args=(win,7,0,0),gap=0)==0  # a two-hour track: the build's 243 px bar narrows at once
-assert {w:geo(w) for w in lay(TW)}==lay(O['NP_IPOD_TIME_W']) and lay(TW)[slider][:3:2]==(66,243) and lay(O['NP_IPOD_TIME_W'])[slider][:3:2]==(87,201)
-assert refit()==[elapsed,remain,slider]
-m.nodes[m.wm]={'children':[win]}; m.calls=[]; paint(win); assert not m.timers or payload_syms['np_fit_due'] not in [t[1] for t in m.timers.values()]
 from build import AB_X_CALLS  # the placement's three calls of the x go through ringnav_ab_x
-assert [struct.unpack_from('<I',demo,fileoff(demo,a))[0] for a in AB_X_CALLS]==[jal(payload_syms['ringnav_ab_x'])]*3
-def ab_x(x): m.ab=x; m.calls=[]; r=signed(m.call(address=payload_syms['ringnav_ab_x'],args=(77,0,0,0),gap=0)); assert m.calls[0]==('ab_x',77); return r
-assert [ab_x(x) for x in (BX,BX+89,BX+242,0)]==[87,87+89*201//243,87+242*201//243,0]  # 0: no point to mark
-m.nodes[slider]['max']=225; m.calls=[]; paint(win)  # a 3:45 track: mid-paint nothing moves
-assert geo(slider)==lay(O['NP_IPOD_TIME_W'])[slider] and payload_syms['np_fit_due'] in [t[1] for t in m.timers.values()]
-m.advance(0); assert {w:geo(w) for w in lay(TW)}==lay(TW) and refit()==[elapsed,remain,slider]
-assert ab_x(BX+89)==BX+89; passed()  # the build's bar: stock's own
-sv,lv=m.node('slider','slider_vol',max=100,value=40),m.node('label','label_vol')
-dlg=m.node('dialog','volume_dialog',[sv,lv]); m.word(dlg+O['W_PARENT'],m.wm); put(dlg,0,0,375,320)
-m.nodes[m.wm]={'children':[win,dlg]}; m.top=dlg; m.image_size=(8,13); m.bands.clear(); m.image_draws.clear(); m.calls=[]; paint(dlg)
-fills=[b[:5] for b in m.bands]; on=243*40//100
-assert fills[:2]==[(23,TY+30,35,21,color_t(0)),(317,TY+30,35,21,color_t(0))],fills
-assert {(b[0],b[2]) for b in fills[2:]}=={(66,on),(66+on,243-on),(66,1),(66+242,1)},fills  # the bar between the speakers, as wide as the page's
-assert [d[0] for _,d in m.image_draws]==[23+35-8,317],m.image_draws; passed()
-m.nodes[m.wm]={'children':[win]}; m.top=win; m.image_size=(50,50)
-m.nodes[slider]['value']=200; m.calls=[]; paint(win); m.advance(0); assert geo(slider)==lay(TW)[slider] and not refit()  # a seek
-m.nodes[slider]['max']=7200; m.calls=[]; paint(win)  # a two-hour track again: mid-paint nothing moves
-assert geo(slider)==lay(TW)[slider] and payload_syms['np_fit_due'] in [t[1] for t in m.timers.values()]
-m.advance(0); assert {w:geo(w) for w in lay(TW)}==lay(O['NP_IPOD_TIME_W']) and geo(slider)[2]==201
-assert refit()==[elapsed,remain,slider]
-m.nodes[slider]['max']=0; m.calls=[]; paint(win); m.advance(0); assert geo(slider)==lay(O['NP_IPOD_TIME_W'])[slider] and not refit()  # unknown: kept
-m.nodes[slider]['max']=700; paint(win); m.advance(0); assert {w:geo(w) for w in lay(TW)}==lay(O['NP_IPOD_TIME_W2']) and geo(slider)[:3:2]==(74,227); passed()
-CONFIG.clear()
+assert [struct.unpack_from('<I',demo,fileoff(demo,a))[0] for a in AB_X_CALLS]==[jal(payload_syms['ringnav_ab_x'])]*3; passed()
 
-# Classic's volume, slider pages and rating: windows as stock's loader hands them over.
+# Windows as stock's loader hands them over.
 def place(m,w,*g):
     for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
 def bg(m,w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0),gap=0)
 def bare(m): m.bands=[]; m.letters=[]; m.rounded=[]; m.image_draws=[]; m.image_loads=[]; m.calls=[]
-CAPTION=('Press Centre When Finished',(0,229,375,32),('classic-light',31),0x59000000)
-def vol_np(light='1',remain=1,theme='1',**config):
-    SETUP[:]=[lambda k:(k.config.update(THEME=theme,LIGHT=light,**config),k)]
+def vol_np(remain=1,**config):
+    SETUP[:]=[lambda k:(k.config.update(**config),k)]
     try: q=LoadQueue(queue=3,pos=1)
     finally: SETUP.clear()
     q.handlers[playing+12]='stock_playing'
@@ -2600,770 +2082,26 @@ def vol_np(light='1',remain=1,theme='1',**config):
     q.nodes[q.wm]={'children':[q.win,q.dlg]}; q.top=q.dlg; q.mock('window_close')
     ui_loaded(q,'dialog/volume_dialog',q.dlg)
     return q
-# Classic, the volume panel over Quick Settings: gloss, 17 rows, speakers, no number; the same over search_dialog.
-for over,light in (('statusbar_dialog','1'),('search_dialog','1'),('statusbar_dialog','0')):
-    vp=vol_np(light); vol_closed(vp); other=vp.node('dialog',over); vp.word(other+O['W_PARENT'],vp.wm)
-    vp.nodes[vp.wm]['children']=[vp.win,other,vp.dlg]; vp.top=vp.dlg; bare(vp); bg(vp,vp.dlg)
-    ring,rest=round_box(vp.bands,27,255,321,50,13); assert set(ring)=={color_t(CL_BAR_LINE[light])}  # the 1 px ring round it, corners antialiased
-    _,barrows=round_box(rest,28,256,319,48,12)
-    assert [b[:4] for b in barrows if b[2]==243]==[(68,271+i,243,1) for i in range(17)] and [b[:4] for b in barrows if b[2]==97]==[(68,271+i,97,1) for i in range(17)] and not vp.letters and not vp.rounded
-    assert [vp.nodes[w]['visible'] for w in (vp.elapsed,vp.remain)]==[1,1] and wbox(vp,vp.sv)==(28,256,319,48)
-    assert [d[1][:2] for d in vp.image_draws]==[(20,250),(52,273),(317,273)] and art_at(vp)[0][0]=='classic_light_panel_shadow'; passed()  # the panel's soft shadow first, under its ring
-# ... another accent fills with its band, as Now Playing's bar does (ipod_bar); Classic Blue keeps the rows above.
-for light in ('1','0'):
-    vp=vol_np(light,CLASSIC_LIGHT_ACCENT='3'); vol_closed(vp); other=vp.node('dialog','statusbar_dialog'); vp.word(other+O['W_PARENT'],vp.wm)
-    vp.nodes[vp.wm]['children']=[vp.win,other,vp.dlg]; vp.top=vp.dlg; bare(vp); bg(vp,vp.dlg)
-    _,rest=round_box(vp.bands,27,255,321,50,13); _,barrows=round_box(rest,28,256,319,48,12)
-    fill=[b[4] for b in barrows if b[2]==97]
-    assert len(fill)==17 and fill[0]==color_t(theme_builtins()[1]['schemes'][3]['sel'][0][1]) and len(set(fill))>1,(light,fill); passed()
-# Classic's bar on Now Playing (ipod_bar), each half: Classic Blue's own fill, another accent's band; last, a column at
-# each end in the track's bottom line, the left one over the fill, fading into the paper under the bar.
-classic=theme_builtins()[1]; blue=next(i for i,s in enumerate(classic['schemes']) if s.get('label'))
-for light,track in (('1',classic['light']['np_track']),('0',classic['np_track'])):
-  for accent,fill in ((str(blue),classic['np_fill']),('3',classic['schemes'][3]['sel'])):
-    vp=vol_np(light,CLASSIC_LIGHT_ACCENT=accent); bare(vp); bg(vp,vp.dlg)
-    rows=[b[:5] for b in vp.bands if b[3]==1 and b[2] in (1,97,146) or b[2]==1 and b[3]==20]; rr=O['SCRUB_REFLECT_ROWS']; rh=20+rr
-    ends=rows[2*rh:]  # each end column's 20 rows one fill (its stops one colour), then its reflection's rows
-    assert [b[2] for b in rows]==[97]*rh+[146]*rh+[1]*2*(1+rr) and rows[0][:2]==(66,250),rows
-    assert (rows[0][4],rows[19][4])==(color_t(fill[0][1]),color_t(fill[-1][1])),(light,accent,rows[:20])
-    assert [b[:4] for b in ends]==[(x,y,1,h) for x in (66,308) for y,h in [(250,20)]+[(270+k,1) for k in range(rr)]],ends
-    assert ends[0][4]==color_t(track[-1][1]) and [b[4] for b in ends[:1+rr]]==[b[4] for b in ends[1+rr:]] and ends[1][4]!=ends[0][4]; passed()
-# Quick Settings under Classic, the dialog as its asset leaves it and stock's init left it.
-QS_ICONS=('img_wifiswitch','img_btswitch','img_lock','img_gain','img_usbmode','img_po','img_playset','img_sysset')
-QS_IMAGES=('drop_wifi','drop_bt','drop_keylock','drop_lowgain','drop_usbdac','drop_po','drop_playset','drop_sysset')
-QS_LABELS=(('label_wifi','WiFi'),('label_bt','BT'),('label_lock','Off'),('label_gain','Low'),('label_usbmode','USB'),('label_outputway','Output Options'),('label_playset','Play'),('label_sysset','Set'))
-QS_GROUND={'1':0x63717b,'0':0x1c1c1c}  # Home's pane
-QS_TILE={(0,'1'):(0xe9ebee,0xd3d6dc,0x9ba2aa),(0,'0'):(0x333333,0x333333,0x333333),(1,'1'):(0x207cde,0x207cde,0x125cb0),(1,'0'):(0x207cde,0x207cde,0x207cde)}  # (on, half): fill's top, its foot, the border
-def qs_new(light='1',theme='1',**config):
-    SETUP[:]=[lambda k:(k.config.update(THEME=theme,LIGHT=light,**config),k)]
-    try: q=LoadQueue()
-    finally: SETUP.clear()
-    q.mock('dialog_quit','widget_dispatch_event_to_target_recursive'); q.image_size=(60,60)
-    q.budget=900000  # the page paints eight tiles, each a border box and its fill in it, row by row, each row's corners a pixel at a time
-    q.handlers[int(manifest['patch_symbols']['stock_quicksettings_trampoline'],16)]='stock_quicksettings'
-    q.btns=[q.node('image',n,image=i) for n,i in zip(QS_ICONS,QS_IMAGES)]
-    q.labels=[q.node('label',n,text=t) for n,t in QS_LABELS]
-    q.menu=q.node('view','view_menu',[*q.btns,*q.labels]); place(q,q.menu,0,20,375,224)
-    for i,w in enumerate(q.btns): place(q,w,QS_X[i%4]+3,118*(i//4),60,60); q.byte(w+0x34,255)  # the page says each icon's x, whatever stock's is
-    for i,w in enumerate(q.labels): place(q,w,(30,115,199,283)[i%4]-10,118*(i//4)+66,80,40)  # stock's columns
-    q.slider=q.node('slider','slider_backlight',min=1,max=10,value=4); place(q,q.slider,68,0,239,48)
-    q.suns=[q.node('image','image0'),q.node('image','image1')]
-    q.view=q.node('view','view_backlight',[q.slider,*q.suns]); place(q,q.view,0,256,375,48)
-    q.win=q.top=q.node('dialog','statusbar_dialog',[q.menu,q.view]); place(q,q.win,0,0,375,320); parents(q,q.win); q.word(q.win+O['W_PARENT'],q.wm)
-    q.nodes[q.wm]={'children':[q.win]}; q.word(syms['system_bar'],q.node('window','system_bar'))
-    q.call(address=HOOKS['dialog_statusbar_dialog_init'][0],args=(q.win,0,0,0),gap=0)
-    return q
-def qs_paint(q): bare(q); bg(q,q.win); return qs_arts(q)
-def qs_scrub(q):
-    bare(q); bg(q,q.slider); q.call(address=HOOKS['widget_on_paint_border'][0],args=(q.slider,q.canvas,0,0),gap=0)
-    return [(n,(x+68,y+256)) for n,(x,y) in qs_arts(q)],[(b[0]+68,b[1]+256,*b[2:]) for b in q.bands]
-# The page's 320 rows, Home's pane in the half (its stops one colour: one fill), eight tiles at their places, the one on (USB) blue, each glyph in its ink
-# over it; stock's images hidden and still tappable; final colours.
-for light in '01':
-    q=qs_new(light); arts=qs_paint(q)
-    assert q.bands[0][:5]==(0,0,375,320,color_t(QS_GROUND[light]))
-    assert qs_tiles(q,q.bands[1:])==[qs_want(QS_TILE[i==4,light]) for i in range(8)]
-    assert arts==[('classic_light_'+n+qs_ink(i==4,light),QS_AT[i]) for i,n in enumerate(QS_IMAGES)]
-    assert wbox(q,q.menu)==(0,0,375,244) and [wbox(q,w) for w in q.btns]==[(*a,60,60) for a in QS_AT]
-    assert all(q.u.mem_read(w+0x34,1)[0]==0 and q.nodes[w].get('visible',1) for w in q.btns)
-    assert qs_event(q,q.btns[0],O['EVT_CLICK'])==0 and any(c[0]=='stock_dispatch' for c in q.calls)
-    assert q.lcd_colors()==LCD_COLORS; passed()
-# Each state: the name is read from stock's image on each paint, for all 18, and the on ones are Classic Blue's blue.
-q=qs_new()
-LIT={'wifiopen','btopen','keylockopen','highgain','lo','usbaudio','usbdac'}
-for n in ('wifi','wifiopen','bt','btopen','keylock','keylockopen','lowgain','lowgaindisable','highgain','highgaindisable','lo','po','sa','usbstorage','usbaudio','usbdac','playset','sysset'):
-    q.nodes[q.btns[0]]['image']='drop_'+n; assert qs_paint(q)[0]==('classic_light_drop_'+n+qs_ink(n in LIT,'1'),(31,20))
-    assert qs_tiles(q,q.bands[1:])[0]==qs_want(QS_TILE[n in LIT,'1']),n; passed()
-# Another accent: on is its red tone, flat, as Minimal's lit discs; the light half's border a quarter darker. Graphite's silver
-# takes the dark glyph (_l) in the dark half and flips dark, under white, in the light one; a hue keeps white.
-for preset,light,want,glyph in (('0','0',0xd8d8d8,'_l'),('0','1',0x272727,''),('3','0',ACCENTS[3][3],''),('3','1',ACCENTS[3][3],'')):
-    q=qs_new(light,CLASSIC_LIGHT_ACCENT=preset); q.nodes[q.btns[0]]['image']='drop_wifiopen'  # 0: Graphite's row
-    arts=qs_paint(q); assert arts[0]==('classic_light_drop_wifiopen'+glyph,(31,20))
-    assert qs_tiles(q,q.bands[1:])[0]==qs_want((want,want,qs_quarter(want) if light=='1' else want)),(preset,light); passed()
-# Pressed: every button's fill and border darken a sixth under the finger, until the release; its hold is as today.
-for i,w in enumerate(q.btns):
-    q=qs_new(); w=q.btns[i]; q.calls=[]; qs_down(q,w)
-    assert ('widget_invalidate_force',w) in [c[:2] for c in q.calls]
-    arts=qs_paint(q); tiles=qs_tiles(q,q.bands[1:]); want=[QS_TILE[j==4,'1'] for j in range(8)]
-    assert tiles==[qs_want(map(qs_dark,c) if j==i else c) for j,c in enumerate(want)] and arts==[('classic_light_'+n+qs_ink(j==4,'1'),QS_AT[j]) for j,n in enumerate(QS_IMAGES)]
-    q.calls=[]; qs_event(q,w,O['EVT_POINTER_UP_BEFORE']); assert ('widget_invalidate_force',w) in [c[:2] for c in q.calls]
-    assert qs_tiles(q,(qs_paint(q),q.bands)[1][1:])==[qs_want(c) for c in want] and bool(q.timers)==False; passed()
-q=qs_new(); qs_down(q,q.btns[0]); qs_event(q,q.btns[0],O['EVT_POINTER_ABORT']); qs_paint(q); assert qs_tiles(q,q.bands[1:])[0]==qs_want(QS_TILE[0,'1']); passed()
-q=qs_new(); qs_down(q,q.btns[2]); assert not q.timers; q.advance(O['RATE_HOLD_MS']); assert not q.opened; passed()  # Lock has no hold
-q=qs_new(); qs_down(q,q.btns[0]); q.advance(O['RATE_HOLD_MS'])
-assert q.opened==[('systemset/wifi_page',None)] and [c[1:3] for c in q.calls if c[0]=='dialog_quit']==[(q.win,0)]
-# ... the window gone, a late release touches nothing of it.
-f,ctx=q.handler(q.win,O['EVT_WINDOW_CLOSE']); q.call(address=f,args=(ctx,q.event,0,0),event_type=O['EVT_WINDOW_CLOSE'],gap=0)
-q.calls=[]; qs_event(q,q.btns[0],O['EVT_POINTER_UP_BEFORE']); assert not [c for c in q.calls if c[0]=='widget_invalidate_force']; passed()
-# A label's box holds its font and its lines: 18 for 17, Output Options' in 32. Its own ink is clear: the page draws each line 14 rows apart, white in either half, no shadow.
-for light in '10':
-    q=qs_new(light); qs_paint(q)
-    assert [wbox(q,w) for w in q.labels]==[(a[0]-10,a[1]+64,80,32 if n=='label_outputway' else 18) for a,(n,t) in zip(QS_AT,QS_LABELS)]
-    assert all(q.nodes[w]['style:normal:font_size']==17 and q.nodes[w]['style:normal:font_name']=='classic-light' and q.nodes[w]['style:normal:text_color']==0 and q.nodes[w]['style:normal:text_align_h']=='center' for w in q.labels)
-    want=[d for a,(n,t) in zip(QS_AT,QS_LABELS) for d in qs_lines(a,t,('Output','Options') if n=='label_outputway' else None)]
-    assert [(l['text'],l['rect'],l['color']) for l in q.letters]==want and {l['font'] for l in q.letters}=={('classic-light',17)} and all(l['rect'][3]>l['font'][1] for l in q.letters)
-    assert canvas_state(q)[:1]==(LCD_COLORS,); passed()
-# ... a repaint doesn't restyle the labels; a text that stops wrapping gets the one-line box; one the face hasn't takes the fallback's, and back.
-q=qs_new(); qs_paint(q); q.calls=[]; bg(q,q.win); assert not [c for c in q.calls if c[0] in ('widget_move_resize','widget_set_prop_str')]
-q.nodes[q.labels[5]]['text']='LO'; qs_paint(q); assert wbox(q,q.labels[5])==(105,202,80,18) and [l['text'] for l in q.letters][5]=='LO'; passed()
-q.nodes[q.labels[5]]['text']='Выход'; qs_paint(q); assert q.nodes[q.labels[5]]['style:normal:font_name']=='bold' and q.letters[5]['font'][0]=='bold' and q.letters[5]['rect'][3]>q.letters[5]['font'][1]
-q.nodes[q.labels[5]]['text']='LO'; qs_paint(q); assert q.nodes[q.labels[5]]['style:normal:font_name']=='classic-light' and q.nodes[q.labels[5]]['style:normal:font_size']==17; passed()
-# ... a word too long for the box breaks where it stops fitting.
-q.nodes[q.labels[5]]['text']='Outputoptions'; qs_paint(q); assert [l['text'] for l in q.letters][5:7]==['Outputop','tions']; passed()
-# Brightness: stock's bar clear, its suns hidden; the track at 275, 11 rows; 4 of 1..10 filled to 79; the knob centred on the fill's end; the wheel moves it, and repaints all the knob reaches.
-q=qs_new(); arts,bands=qs_scrub(q)
-assert all(q.nodes[q.slider][f'style:{s}:{c}_color']==0 for s in ('normal','pressed','over','focused') for c in ('fg','bg')) and [q.nodes[w]['visible'] for w in q.suns]==[0,0]
-assert arts==[('classic_light_sun_small',(35,272)),('classic_light_sun_big',(321,269)),('classic_light_drop_track',(68,275)),('classic_light_drop_knob',(68+79-11-3,269-3))]
-track,rest=round_box(bands,68,275,239,11,6); assert (track[0],track[10])==(color_t(0x0a0a0a),color_t(0x3a3c40))
-fill,_=round_box(rest,68,275,79,11,6); assert (fill[0],fill[10])==(color_t(0x8cc4f8),color_t(0x165fc0)) and q.lcd_colors()==LCD_COLORS; passed()
-# ... another accent fills flat in its light tone, as Minimal's fill; Classic Blue keeps the stops above.
-for preset,light in (('3','0'),('3','1'),('0','0')):
-    q=qs_new(light,CLASSIC_LIGHT_ACCENT=preset); arts,bands=qs_scrub(q); fill,_=round_box(round_box(bands,68,275,239,11,6)[1],68,275,79,11,6)
-    assert set(fill)=={color_t(ACCENTS[int(preset)][2])},(preset,light); passed()
-assert q.call()==11 and q.nodes[q.slider]['value']==5; arts,bands=qs_scrub(q); assert arts[-1][1]==(68+106-14,266); round_box(round_box(bands,68,275,239,11,6)[1],68,275,106,11,6); passed()
-for kind in (O['EVT_VALUE_CHANGING'],O['EVT_VALUE_CHANGED']):
-    f,ctx=q.handler(q.slider,kind); q.calls=[]; q.call(address=f,args=(ctx,q.event,0,0),event_type=kind,gap=0); assert ('widget_invalidate_force',q.view) in [c[:2] for c in q.calls]; passed()
-# Nothing crosses the glass: buttons, labels, suns, knob at both ends.
-def clear_glass(x,y,w,h):
-    R=O['GLASS_R']; return all(not (cx<R or cx>375-R) or not (cy<R or cy>320-R) or (cx-(R if cx<R else 375-R))**2+(cy-(R if cy<R else 320-R))**2<=R*R for cx in (x,x+w) for cy in (y,y+h))
-q=qs_new(); qs_paint(q); assert all(clear_glass(*wbox(q,w)) for w in q.btns+q.labels)
-assert clear_glass(35,272,16,16) and clear_glass(321,269,22,22); passed()
-for value,end,part in ((1,54,0),(10,293,239)):
-    q=qs_new(); q.nodes[q.slider]['value']=value; arts,bands=qs_scrub(q)
-    _,rest=round_box(bands,68,275,239,11,6); assert arts[-1][1]==(end,266) and clear_glass(end+3,269,23,23) and (round_box(rest,68,275,part,11,6)[1]==[] if part else not rest); passed()
-# The letter under Classic: final colours in both halves, the theme's font, 60 px; canvas state restored.
-for light in '01':
-    for virtual in (False,True):
-        m,w,rs,es=letter_machine(virtual,THEME='1',LIGHT=light); before=canvas_state(m)
-        for _ in range(4): assert m.call(gap=100)==11; bare(m); m.paint(w,gap=0)
-        assert [(l['text'],l['color'],l['font']) for l in m.letters]==[('R',0xffffffff,('classic-light',60))]
-        assert [r['color'] for r in m.rounded if r['kind']=='fill' and r['radius']==O['LETTER_RADIUS']]==[0xd9000000|O['FILL_RGB']] and m.letters[0]['rect'][2:]==(80,80)
-        assert canvas_state(m)==before and (m.call(address=payload_syms['ui_ink'],args=(0xff2b2b2b,0,0,0),gap=0)&0xffffffff==0xff2b2b2b)==(light=='0'); passed()  # later draws flip again
-# ... Cover Flow's too.
-for light in '01':
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]
-    try: m=CoverflowMachine(albums=19)
-    finally: SETUP.clear()
-    for r,name in zip(m.albums,['A1','A2','A3','D1','D2','D3']+[f'G{i}' for i in range(1,12)]+['Z1','Z2']): m.word(r+O['REC_ALBUM'],m.string(name))
-    m.mock('strstr@GLIBC_2.0'); m.open()
-    for _ in range(15): assert m.call(gap=50)==11
-    bare(m); m.paint(m.slide,gap=0)
-    assert [(l['text'],l['color'],l['font']) for l in m.letters if l['text']=='Z']==[('Z',0xffffffff,('classic-light',60))]
-    assert [r['color'] for r in m.rounded if r['kind']=='fill' and r['radius']==O['LETTER_RADIUS']]==[0xd9000000|O['FILL_RGB']]; passed()
-# Minimal: stock's images, stock's bar, the letter as today.
-for theme in '0':
-    q=qs_new('1',theme); arts=qs_paint(q); arts2,bands=qs_scrub(q)
-    assert not arts and not arts2 and all(q.u.mem_read(w+0x34,1)[0]==255 for w in q.btns) and wbox(q,q.menu)==(0,20,375,224) and wbox(q,q.labels[0])==(20,66,80,40)
-    assert q.nodes[q.suns[0]].get('visible',1) and q.nodes[q.slider]['style:normal:fg_color']!=0 and not q.letters; passed()
-    assert all(q.nodes[q.slider][f'style:{s}:icon']==0 for s in ('normal','pressed','over','focused','disable')); passed()  # nor stock's knob
-    qs_down(q,q.btns[0]); assert not qs_paint(q); passed()
-def slider_win(m,name,slider,view,label,ends,y=0,**kw):
-    s=m.node('slider',slider,**kw); lab=m.node('label',label,text='5'); l,r=(m.node('image',n) for n in ends)
-    dec,add=m.node('image','img_dec'),m.node('image','img_add')
-    v=m.node('view',view,[lab,s,l,r,dec,add]); nav=m.node('view','view_navbar',visible=0)
-    win=m.node('window',name,[nav,v]); parents(m,win); m.word(win+O['W_PARENT'],m.wm)
-    place(m,win,0,26,375,294); place(m,v,0,y,375,240); place(m,s,31,60,313,70); place(m,lab,100,15,175,32)
-    m.top=win; m.nodes[m.wm]={'children':[win]}; ui_loaded(m,name,win); return win,s,v,lab,nav,l,r,dec,add
-def slider_new(*a,light='1',**kw):
-    m=LoadPlain(); m.config.update(THEME='1',LIGHT=light); return (m,*slider_win(m,*a,**kw))
-# A slider page under Classic (Brightness): flat page, band, suns; the track and fill on their 8 rows; 4 of 1..10.
-bk,bwin,bsl,bsl_view,blab,bnav,bl,br,bdec,badd=slider_new('backlight_page','slider_backlight','view_backlight','label_backlight',('img_left','img_right'),min=1,max=10,value=4)
-bare(bk); bg(bk,bwin); bandrows,rest=round_box(bk.bands[1:],28,129,322,46,8)
-assert page_fill(bk)
-assert art_at(bk)==[('classic_light_band_shadow',(21,124)),('classic_light_band_top',(28,129)),('classic_light_band_foot',(28,167)),('classic_light_sun_small',(48,144)),('classic_light_sun_big',(311,141))]
-assert not triangle(bk) and shadows(bk)==[CAPTION]  # no triangle here; the caption's shadow, behind its label
-assert bandrows[0]==color_t(0x6a707a) and bandrows[45]==color_t(0x181b21) and not rest  # its rim is the two images
-assert bk.lcd_colors()==LCD_COLORS
-assert wbox(bk,bsl)==(81,117,204,70) and wbox(bk,bsl_view)==(0,0,375,294)
-assert not any(bk.nodes[w]['visible'] for w in (bl,br,bdec,badd,blab)) and bk.nodes[bwin]['children'] and named(bk,bwin,'img_add')==badd  # kept by name
-cap=named(bk,bwin,'caption'); assert wbox(bk,cap)==(0,228,375,32) and bk.nodes[cap]['text']=='Press Centre When Finished' and bk.nodes[cap]['style:normal:font_size']==31 and bk.nodes[cap]['style:normal:font_name']=='classic-light'
-assert bk.nodes[cap]['style:normal:text_color']&0xffffffff==color_t(0)  # the light half's style hook flips it back to white
-assert all(bk.nodes[bsl][f'style:{s}:border_color']==0 and bk.nodes[bsl][f'style:{s}:icon']==0 for s in ('normal','pressed','over','disable','focused'))  # stock's slider draws its knob in this colour and the theme's icon over it, none with neither
-bk.bands=[]; bk.call(address=HOOKS['widget_on_paint_border'][0],args=(bsl,bk.canvas,0,0),gap=0); slider=bk.bands
-assert [b[:4] for b in slider[:8]]==[(1,31,202,1),*[(0,31+i,204,1) for i in range(1,7)],(1,38,202,1)]
-assert slider[0][4]==color_t(0x2f4052) and slider[7][4]==color_t(0x26333f) and slider[8][:4]==(1,31,66,1) and slider[8][4]==color_t(0xf7ffff) and slider[15][4]==color_t(0xc6cbcf)
-assert slider[9][2]==68 and bk.nodes[bsl_view]['visible']==1; passed()
-# Minimal's page stays stock's, where the load leaves it, and Modern's is the flat look's (scenarios/flat_pages.py), but
-# either's slider is a plain one too: no knob.
-for th in ('0','2'):
-    pm=LoadPlain(); pm.config.update(THEME=th); pwin,psl,*_=slider_win(pm,'backlight_page','slider_backlight','view_backlight','label_backlight',('img_left','img_right'),min=1,max=10,value=4)
-    assert all(pm.nodes[psl][f'style:{s}:icon']==0 for s in ('normal','pressed','over','disable','focused'))
-    assert wbox(pm,psl)==((31,60,313,70) if th=='0' else (33,115,309,70)) and ('style:normal:border_color' in pm.nodes[psl])==(th=='2'); passed()
-bd,bdwin,*_=slider_new('backlight_page','slider_backlight','view_backlight','label_backlight',('img_left','img_right'),light='0',min=1,max=10,value=4); bare(bd); bg(bd,bdwin); assert shadows(bd)==[CAPTION] and page_fill(bd,0,0x1c1c1c); passed()  # black in the dark half too
-# ... paints from what it recorded: no string compare or widget look-up on its way.
-bare(bk); bg(bk,bwin); assert not {'widget_lookup','tk_strcmp'}&slider_paint_calls(bk); passed()
-bk.nodes[bsl]['min']=bk.nodes[bsl]['max']=5; bk.bands=[]; bk.call(address=HOOKS['widget_on_paint_border'][0],args=(bsl,bk.canvas,0,0),gap=0); assert len(bk.bands)==8; passed()  # max<=min: no fill
-# ... the page and its slider go with the window: nothing paints for them after it.
-f,ctx=next((f,c) for t,f,c in bk.nodes[bwin]['handlers'] if t==O['EVT_DESTROY']); bk.call(address=f,args=(ctx,bk.event,0,0),gap=0)
-bare(bk); bk.call(address=HOOKS['widget_on_paint_border'][0],args=(bsl,bk.canvas,0,0),gap=0); bg(bk,bwin); assert not bk.bands and not bk.image_draws; passed()
-# Max Volume at 50%: the bar high in the band, the triangle at the fill's end (window-local y); no other page draws one.
-mv,mwin,mv_slider,mv_view,mlab,_,_,_,_,_=slider_new('maxvol_page','slider_maxvol','view_maxvol','label_vol',('img_volleft','img_volright'),max=100,value=50)
-bare(mv); bg(mv,mwin); tri=[b for b in mv.bands if 155<=b[1]<=160 and b[2]<=10]
-assert wbox(mv,mv_slider)[1]==111 and [t[:2] for t in tri]==[(81+102-1,155),(81+102-1,156),(81+102-2,157),(81+102-3,158),(81+102-4,159),(81+102-5,160)]
-assert [t[2] for t in tri]==[2,2,4,6,8,10] and {t[4] for t in tri}=={color_t(0xffffff)} and [d[1][:2] for d in mv.image_draws]==[(21,124),(28,129),(28,167),(50,139),(311,139)] and mv.nodes[mlab]['visible']==0; passed()
-mv.nodes[mv_slider]['value']=0; bare(mv); bg(mv,mwin); assert [b[0] for b in mv.bands if 155<=b[1]<=160 and b[2]<=10][-1]==76; passed()  # it follows the value
-# ... past the slider's rect at its ends, so a step repaints the band, on a drag too: the triangle's whole reach is inside it.
-for kind in ('EVT_VALUE_CHANGING','EVT_VALUE_CHANGED'):
-    f,ctx=next((f,c) for t,f,c in mv.nodes[mv_slider]['handlers'] if t==O[kind]); mv.calls=[]; mv.call(address=f,args=(ctx,mv.event,0,0),gap=0)
-    assert dirty(mv,mwin)==[(28,129,322,46)]
-bx,by,bw,bh=dirty(mv,mwin)[0]
-for v in (0,100):
-    mv.nodes[mv_slider]['value']=v; bare(mv); bg(mv,mwin); assert len(triangle(mv))==6 and all(bx<=b[0] and b[0]+b[2]<=bx+bw and by<=b[1]<by+bh for b in triangle(mv))
-passed()
-def boot_page(light='1',on=1,ctx=None):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]
-    try: q=LoadQueue(queue=1)
-    finally: SETUP.clear()
-    win=q.ready=QueueMachine.bootvol(q); parents(q,win); q.word(win+O['W_PARENT'],q.wm); place(q,win,0,26,375,294)
-    q.bar_title=q.node('hscroll_label','label_title'); q.word(syms['system_bar'],q.node('window','system_bar',[q.bar_title]))
-    q.view=named(q,win,'view_bootvol'); q.nav=named(q,win,'view_navbar'); place(q,q.view,0,50,375,240); place(q,q.slider,31,60,313,70)
-    q.nodes[q.title]['text']='Default Volume'; q.nodes[q.switch]['image']='switch_on' if on else 'switch_off'; q.nodes[q.view]['visible']=on
-    q.below=q.top; q.stack=[q.top]; q.nodes[q.wm]=dict(type='window_manager',name='',children=[q.top,win],visible=1)
-    kids=q.nodes[q.nav]['children']; q.nodes[q.nav]['children']=[]; ui_loaded(q,'playset/bootvol_page',win); q.nodes[q.nav]['children']=kids; q.win=win  # stock's init fills the toolbar, after the load
-    if ctx is None: q.top=win; q.stack.append(win); return q
-    assert q.call(address=payload_syms['xfade_open'],args=(ctx,q.event,0,0),gap=0)==0 and q.top==win
-    return q
-# Default Volume: toolbar hidden, the title in the bar, the tray's hit dispatches stock's switch; off, no band.
-dv=boot_page(); win=dv.win
-assert dv.nodes[dv.nav]['visible']==0 and dv.nodes[dv.nav]['enable']==0 and named(dv,win,'img_bootswitch')==dv.switch and dv.nodes[dv.vol]['visible']==0
-hit=named(dv,win,'switch_hit'); assert wbox(dv,hit)==(125,28,125,44)
-f,ctx=next((f,c) for t,f,c in dv.nodes[hit]['handlers'] if t==O['EVT_CLICK']); dv.clicks=[]; dv.calls=[]
-assert dv.call(address=f,args=(ctx,dv.event,0,0),gap=0)==0 and dv.clicks==[dv.switch] and [c[1] for c in dv.calls if c[0]=='widget_invalidate_force']==[win]
-bare(dv); bg(dv,win); rows=dv.bands
-assert art_at(dv)==[('classic_light_tray_shadow',(117,22)),('classic_light_track_inset',(138,37)),('classic_light_lit_edge',(187,36)),('classic_light_band_shadow',(21,124)),('classic_light_band_top',(28,129)),('classic_light_band_foot',(28,167)),('classic_light_spk_quiet_w',(50,145)),('classic_light_spk_loud_w',(311,145))]
-assert wbox(dv,dv.slider)==(81,117,204,70) and dv.nodes[dv.bar_title]['text']=='Default Volume' and not triangle(dv)
-tray,rest=round_box(rows[1:],125,28,125,44,9); assert tray[0]==color_t(0x6a707a) and tray[-1]==color_t(0x1b1f26)  # the tray
-track,rest=round_box(rest,138,37,100,26,6); assert track[0]==color_t(0x07090d)  # the track
-_,rest=round_box(rest,188,37,50,26,6); round_box(rest,28,129,322,46,8)  # On lit, in the scheme's band; the band
-assert [(t['text'],t['rect'],t['font']) for t in dv.letters[:2]]==[('Off',(138,37,50,26),('classic-light',21)),('On',(188,37,50,26),('classic-light',21))] and shadows(dv)[2:]==[CAPTION]; passed()
-dv.nodes[dv.switch]['image']='switch_off'; bare(dv); bg(dv,win); _,rest=round_box(dv.bands[1:],125,28,125,44,9); _,rest=round_box(rest,138,37,100,26,6); round_box(rest,138,37,50,26,6); assert ('classic_light_lit_edge',(137,36)) in art_at(dv); passed()  # Off lit
-bare(dv); bg(dv,win); assert not {'widget_lookup','tk_strcmp'}&slider_paint_calls(dv) and not [c for c in dv.calls if c[0]=='widget_lookup' and dv.text(c[2])=='img_bootswitch']; passed()  # the switch as found at the first paint: no look-up after it
-dv.nodes[dv.view]['visible']=0; bare(dv); bg(dv,win)
-assert not any(b[1]>=129 for b in dv.bands) and len(dv.image_draws)==3 and dv.nodes[named(dv,win,'caption')]['visible']==1 and shadows(dv)[2:]==[CAPTION]; passed()  # stock hid the view: the tray and caption
-dv.nodes[dv.switch]['visible']=0; bare(dv); dv.clicks=[]; bg(dv,win); assert shadows(dv)==[CAPTION] and dv.call(address=f,args=(ctx,dv.event,0,0),gap=0)==0 and not dv.clicks; passed()  # no switch, no tray, no hit
-# Balance and Crossfade: the number's box, L and R; Crossfade's switch; Wheel Sensitivity has none, its keys as today.
-ba,bawin,bas,_,label_balance,_,_,_,_,_=slider_new('balance_page','slider_balance','view_balance','label_balance',('img_left','img_right'),min=-10,max=10,value=0)
-L,R=[next(c for c in ba.nodes[bawin]['children'] if ba.nodes[c].get('text')==t) for t in 'LR']
-BAND_ART=[('classic_light_band_shadow',(21,124)),('classic_light_band_top',(28,129)),('classic_light_band_foot',(28,167))]
-assert wbox(ba,label_balance)==(0,85,375,34) and ba.nodes[label_balance]['visible']==1 and ba.nodes[label_balance]['style:normal:font_size']==32 and ba.nodes[label_balance]['style:normal:font_name']=='classic-light'
-assert wbox(ba,L)==(50,139,20,26) and wbox(ba,R)==(306,139,20,26) and ba.nodes[L]['style:normal:font_size']==24==ba.nodes[R]['style:normal:font_size'] and wbox(ba,bas)==(81,117,204,70)
-bare(ba); bg(ba,bawin); assert art_at(ba)==BAND_ART and not triangle(ba); passed()
-# ... the text stock writes after the load picks the number's face at the next paint, and a paint that changes nothing writes nothing.
-for bn_text,bn_face,bn_px in (('Баланс','bold',27),('平衡','default',27),('L 3','classic-light',32)):
-    ba.nodes[label_balance]['text']=bn_text; bare(ba); bg(ba,bawin); assert (ba.nodes[label_balance]['style:normal:font_name'],ba.nodes[label_balance]['style:normal:font_size'])==(bn_face,bn_px),bn_text
-    bare(ba); bg(ba,bawin); assert not [c for c in ba.calls if c[0]=='widget_set_prop_str' and c[1]==label_balance]
-passed()
-xf0=boot_page(ctx=0); assert xf0.nodes[xf0.switch]['visible']==1 and xf0.nodes[xf0.vol]['visible']==1 and wbox(xf0,xf0.vol)==(0,85,375,34) and xf0.nodes[xf0.view]['visible']==1
-cap0=named(xf0,xf0.win,'caption'); assert xf0.nodes[cap0]['text']=='Press Centre to Turn On or Off'; bare(xf0); bg(xf0,xf0.win); assert shadows(xf0)[-1][0]=='Press Centre to Turn On or Off' and shadows(xf0)[-1][1:]==CAPTION[1:]
-bare(xf0); bg(xf0,xf0.win); assert xf0.nodes[xf0.bar_title]['text']=='Crossfade' and len(xf0.image_draws)==6 and [t['text'] for t in xf0.letters[:2]]==['Off','On'] and any(b[1]==129 for b in xf0.bands) and not triangle(xf0)  # no ends
-hit=named(xf0,xf0.win,'switch_hit'); f,ctx=next((f,c) for t,f,c in xf0.nodes[hit]['handlers'] if t==O['EVT_CLICK']); xf0.clicks=[]
-assert xf0.call(address=f,args=(ctx,xf0.event,0,0),gap=0)==0 and xf0.clicks==[xf0.switch]; passed()
-xf0.calls=[]; assert xf0.call(O['KEY_NEXT'])==11 and dirty(xf0,xf0.win)==[(125,28,125,44)]; passed()  # the wheel can turn it on: the tray repaints, and only it
-ns=boot_page(ctx=3); assert ns.nodes[named(ns,ns.win,'caption')]['text']=='Press Centre to Change Mode'; bare(ns); bg(ns,ns.win); assert shadows(ns)[-1][0]=='Press Centre to Change Mode'; passed()  # Centre cycles here
-wheel=boot_page(ctx=1); wsw=wheel.switch; assert wheel.nodes[wheel.title]['text']=='Wheel Sensitivity' and not wheel.nodes[wsw]['visible'] and wheel.nodes[wheel.vol]['visible']==1 and wheel.nodes[wheel.vol]['text']=='50%'
-bare(wheel); bg(wheel,wheel.win); assert art_at(wheel)==BAND_ART and shadows(wheel)==[CAPTION] and not triangle(wheel)
-wheel.calls=[]; assert wheel.call(O['KEY_NEXT'])==11 and wheel.nodes[wheel.vol]['text']=='60%' and not [c for c in wheel.calls if c[0]=='write_int_config'] and not dirty(wheel,wheel.win); passed()  # no tray; saved as the page closes
-# Classic's bar with a slider page under it. The slider pages and Set Time once had a dark bar of their own; the bar over them is the one every page has.
-def bar_setup(light='1',state=0,name='Balance'):
-    db=LoadPlain(); db.config.update(THEME='1',LIGHT=light); classic_light_boot(db)
-    if state: db.handlers.pop(syms['mclGetPlayStatus'],None); db.word(0xa50084,state)
-    title,clock=db.node('hscroll_label','label_title'),db.node('hscroll_label','label_clock')
-    bt,wifi,pct,slot,icon,st_=db.node('image','img_bt',image=O_GLYPH),db.node('image','img_wifi'),db.node('label','label_battery',text='50%',visible=1),db.node('view','view_battery'),db.node('image','img_battery',image='bar_battery'),db.node('image','img_state',visible=0)
-    right=db.node('view','view_right',[bt,wifi,st_,pct,slot,icon]); bar=db.node('system_bar','system_bar',[right,title,clock]); parents(db,bar); db.word(bar+O['W_PARENT'],db.wm); db.word(syms['system_bar'],bar)
-    place(db,bar,0,0,375,26); place(db,right,200,2,175,22); place(db,title,20,-1,104,25); place(db,st_,60,0,18,22); place(db,bt,10,1,16,16); place(db,wifi,30,-1,14,16)
-    db.style=db.alloc(); db.word(title+O['W_ASTYLE'],db.style)
-    win,_,_,_,nav,*_=slider_win(db,'balance_page','slider_balance','view_balance','label_balance',('img_left','img_right'),min=-10,max=10,value=0)
-    named_=db.node('hscroll_label','',text=name); db.nodes[nav]['children'].append(named_)
-    home=db.node('window','settings_page'); db.word(home+O['W_PARENT'],db.wm)
-    return db,bar,right,title,clock,bt,wifi,pct,slot,st_,win,home
-# Stock's title reads as the page's own name in English; another language's stays, and a paint writes nothing new.
-for tb_name,tb_want in (('Channel Balance','Balance'),('Баланс','Баланс')):
-    tb,tbbar,_,tbtitle,*_,tbwin,_=bar_setup(name=tb_name); bg(tb,tbwin); bg(tb,tbbar); assert tb.nodes[tbtitle]['text']==tb_want,tb.nodes[tbtitle]['text']
-    tb.calls=[]; bg(tb,tbbar); assert not [c for c in tb.calls if c[0]=='widget_set_text_utf8' and c[1]==tbtitle]
-passed()
-# Beside a bar's title, a 12-hour clock has the form and width of a 24-hour one: AM or PM would reach the title.
-cb,cbbar,_,_,cbclock,*_,cbhome=bar_setup(); cb.clock_minutes=True; cb.top=cbhome; cb.u.mem_write(syms['g_time24h_flag'],b'\0'); bg(cb,cbbar); cb.advance(1); assert cb.nodes[cbclock]['text']=='6:14',cb.nodes[cbclock]['text']; passed()
-# ... a clock written before the bar's title is found is written again, in the same minute.
-ck,ckbar,_,_,ckclock,*_,ckhome=bar_setup(); ck.clock_minutes=True; ck.top=ckhome; ck.u.mem_write(syms['g_time24h_flag'],b'\0'); ck_show=lambda: ck.call(address=payload_syms['clock_due'],args=(0,0,0,0),gap=0)
-ck_show(); assert ck.nodes[ckclock]['text']=='6:14 PM',ck.nodes[ckclock]['text']; bg(ck,ckbar); ck_show(); assert ck.nodes[ckclock]['text']=='6:14',ck.nodes[ckclock]['text']; passed()
-# Set Time and Set Date keep it: the title in its box, and no clock's text, so the date shows whole.
-tdb,tbar,_,ttitle,tclock,*_,thome=bar_setup(); tdb.top=thome; bg(tdb,tbar); assert tdb.nodes[tclock]['visible']==1 and wbox(tdb,ttitle)[0]==20
-tdb.top=tdb.node('window','manualtime_page'); tdb.word(tdb.top+O['W_PARENT'],tdb.wm); bg(tdb,tbar); assert wbox(tdb,ttitle)==(20,-1,104,25) and tdb.nodes[tclock]['visible']==1 and not tdb.nodes[tclock].get('text'); passed()  # no clock's text beside the date
-# A slider page too, playing: Classic's rows in the half, the title where its row has it, the clock, Bluetooth and Wi-Fi in their row, the theme's own play state and battery.
-db,dbar,dright,dtitle,dclock,dbt,dwifi,dpct,dslot,dst,dwin,dhome=bar_setup(state=2)
-assert db.nodes[dpct]['visible']==1
-for _ in range(2): bg(db,dwin); bg(db,dbar)
-db.bands=[]; cost=[0]; chook=db.u.hook_add(UC_HOOK_CODE,lambda *a: cost.__setitem__(0,cost[0]+1),begin=BASE,end=SCRATCH-1); bg(db,dbar); db.u.hook_del(chook); barrows=[b[:5] for b in db.bands if b[2]==375]; assert cost[0]<100000,cost
-assert barrows and barrows[0][4]==color_t(0xffffff) and color_t(0x1c1c1c) not in [b[4] for b in barrows] and wbox(db,dtitle)==(20,-1,104,25) and db.nodes[dtitle]['text']=='Balance'
-assert db.nodes[dclock]['visible']==1 and wbox(db,dbt)[0]==10 and wbox(db,dwifi)[0]==30 and db.nodes[dpct]['visible']==0 and wbox(db,dst)[2:]==(18,22)
-assert db.nodes[dst]['image']=='classic_light_play_l'; passed()
-db.word(0xa50084,3); bg(db,dbar); assert db.nodes[dst]['image']=='classic_light_pause_l'; passed()  # paused
-db.bands=[]; db.letters=[]; bg(db,dslot); assert (db.bands or db.letters) and (9,6,26,13) not in [b[:4] for b in db.bands]; passed()  # the theme's battery, not a flat white one
-# ... and it is painted the same over the page it came from.
-db.top=dhome; db.nodes[db.wm]={'children':[dhome]}; bg(db,dhome); bg(db,dbar)
-assert wbox(db,dtitle)==(20,-1,104,25) and db.nodes[dclock]['visible']==1 and wbox(db,dst)[2:]==(18,22)
-db.bands=[]; db.letters=[]; bg(db,dbar); assert [b[:5] for b in db.bands if b[2]==375]==barrows and not db.letters; passed()
-# Set Time and Set Date under Classic: stock's page, its selectors over the painted cells. time_form: its tree, loaded and
-# through stock's init; year, month, day, hour and minute as selector indexes; flag: g_time24h_flag.
-def time_form(flag=1,vals=(4,10,4,16,42),theme_='1',light='1'):
-    m=LoadPlain(); m.config.update(THEME=theme_,LIGHT=light); m.u.mem_write(syms['g_time24h_flag'],bytes([flag]))
-    names=('tselector_year','tselector_month','tselector_day','tselector_hour','tselector_min')
-    sels=[m.node('text_selector',n,options=o) for n,o in zip(names,(31,12,31,24,60))]
-    for s,v in zip(sels,vals): m.word(s+O['SELECTOR_INDEX'],v); m.byte(s+0x34,255)  # opacity
-    backs=[m.node('view','view_back') for _ in '12']; dot=m.node('image','img_dot')
-    pd=m.node('view','view',[backs[0],*sels[:3]]); pt=m.node('view','view',[backs[1],*sels[3:],dot])
-    slide=m.node('slide_view','slide_view',[m.node('view','view_date',[pd]),m.node('view','view_time',[pt])],value=0)
-    ind,ok=m.node('slide_indicator','slide_indicator'),m.node('button','btn_enter',text='OK'); m.byte(ok+0x34,255)
-    lab=m.node('label','title',text='Manual'); nav=m.node('view','view_navbar',[lab],visible=0)
-    body=m.node('view','slide_view_view',[slide,ind,ok]); win=m.node('window','manualtime_page',[nav,body])
-    parents(m,win); m.word(win+O['W_PARENT'],m.wm); place(m,win,0,26,375,294); place(m,body,0,0,375,240); place(m,slide,0,0,375,240); place(m,ok,44,181,287,40)
-    for s,g in zip(sels,((44,0,80,170),(182,0,55,170),(274,0,55,170),(61,0,100,170),(224,0,100,170))): place(m,s,*g)
-    m.top=win; m.nodes[m.wm]={'children':[win]}; ui_loaded(m,'systemset/manualtime_page',win)
-    m.handlers[int(manifest['patch_symbols']['stock_manualtime_trampoline'],16)]='stock_manualtime'
-    assert m.call(address=HOOKS['systemset_manualtime_page_init'][0],args=(win,0,0,0),gap=0)==0 and 'stock_manualtime' in [c[0] for c in m.calls]
-    m.win,m.sels,m.slide,m.ok,m.lab,m.pt=win,sels,slide,ok,lab,pt; return m
-def time_shown(m):  # one window paint: its letters by box; the images' places
-    bare(m); bg(m,m.win); return {l['rect']:l for l in m.letters}
-def tm_on_time(m): m.nodes[m.slide]['value']=1; return time_shown(m)
-tm_idx=lambda m,f: m.get(m.sels[f]+O['SELECTOR_INDEX'])
-tm_field=lambda m: m.nodes[m.win].get('_edit_field',0)
-tm_fire=lambda m,w: [m.call(address=f,args=(c,m.event,0,0),gap=0) for t,f,c in m.nodes[w]['handlers'] if t==O['EVT_VALUE_CHANGED']]
-TM_WHITE=color_t(0xffffff)
-# Set Time, 24-hour: the flat page, the clock's shadow and tm_art, the tray, two cells, the hour lit; Save in tm_place of OK. Window-local: the window is at y 26.
-tm=time_form(); tm_shown=tm_on_time(tm); tm_art=[tm.text(c[2]) for c in tm.calls if c[0]=='widget_load_image']
-assert page_fill(tm) and [d[1][:2] for d in tm.image_draws[0:2]]==[(58,166),(46,73)]
-assert tm_art[:4]==[f'classic_light_{n}' for n in ('clock_shadow','clock_chrome','tray_108','cell_lit_45')] and [d[1][:2] for d in tm.image_draws[2:5]]==[(204,97),(210,103),(267,103)]
-assert wbox(tm,tm.sels[3])==(214,107,45,42) and wbox(tm,tm.sels[4])==(271,107,45,42) and wbox(tm,tm.ok)==(0,244,375,26) and tm.nodes[tm.ok]['text']=='Save'
-assert tm_shown[(214,107,45,42)]['text']=='16' and tm_shown[(271,107,45,42)]['text']=='42' and tm_shown[(259,107,12,42)]['text']==':' and tm_shown[(0,244,375,26)]['text']=='Save'
-assert tm_shown[(0,245,375,26)]['color']==0x59000000 and tm_shown[(0,244,375,26)]['color']==(0xb8000000|TM_WHITE&0xffffff)
-assert tm_shown[(214,107,45,42)]['color']==TM_WHITE and all(tm.get(w+0x34)&255==0 for w in (*tm.sels,tm.ok))
-assert not tm.nodes[named(tm,tm.win,'img_dot')]['visible'] and not tm.nodes[named(tm,tm.win,'slide_indicator')]['visible'] and [n['visible'] for n in tm.nodes.values() if n.get('name')=='view_back']==[0,0]
-assert wbox(tm,named(tm,tm.win,'slide_view_view'))==(0,0,375,294) and tm.lcd_colors()==LCD_COLORS; passed()
-# The hands: at 16:42, hour 141 degrees, minute 252; nothing past the centre; the pivot over them; the fill's colour restored. Repainted only on a change.
-tm_ink=[b for b in tm.bands if b[4]&0xffffff==color_t(0x161b22)&0xffffff]; tm_runs=[[]]
-for b in tm_ink:
-    if tm_runs[-1] and b[1]<tm_runs[-1][-1][1]: tm_runs.append([])
-    tm_runs[-1].append(b)
-assert len(tm_runs)==3,len(tm_runs)  # hour, minute, the pivot's ring
-for tm_run,deg,tip in ((tm_runs[0],141,19*1.1),(tm_runs[1],252,28*1.1)):
-    back,far,wide=tm_hand(tm_run,deg); assert back>=-2 and abs(far-tip)<=1.2 and wide<=3.2,(deg,back,far,wide)
-assert all(b[3]==1 for b in tm_ink) and any(b[2]>1 for b in tm_runs[1]) and any(b[4]>>24 not in (0,255) for b in tm_runs[1])  # rows of end spans and a tm_run
-tm_white=[b for b in tm.bands if b[4]==TM_WHITE and b[0]>=96 and b[0]<=106 and 123<=b[1]<=133]; assert tm_white and tm.bands.index(tm_white[0])>tm.bands.index(tm_runs[2][0])
-bare(tm); tm.word(tm.sels[4]+O['SELECTOR_INDEX'],59); tm.nodes[tm.win]['_edit_field']=4; tm.calls=[]; assert tm.call()==11 and not [c for c in tm.calls if c[0] in ('widget_invalidate_force','timer_add')]  # at the end of its options
-tm.word(tm.sels[4]+O['SELECTOR_INDEX'],42); assert tm.call(O['KEY_PREV'])==11 and [c[1] for c in tm.calls if c[0]=='widget_invalidate_force']==[tm.win] and tm_idx(tm,4)==41; passed()
-tm.calls=[]; tm_on_time(tm); assert not [c for c in tm.calls if c[0] in ('timer_add','widget_invalidate_force','widget_set_text_utf8')]; passed()  # a paint writes nothing and asks for no other
-# Centre steps hour then minute; on minute it presses btn_enter once, saves through stock, and goes back; no OK stop.
-tm=time_form(); tm.nodes[tm.slide]['value']=1; tm.mock('navigator_back')
-assert tm.confirm()==11 and tm_field(tm)==4 and not tm.clicks
-assert tm.confirm()==11 and tm.clicks==[tm.ok] and [c[0] for c in tm.calls].count('navigator_back')==1 and tm_field(tm)==4
-tm=time_form(); tm.nodes[tm.slide]['value']=1; tm.nodes[tm.win]['_edit_field']=3; [tm.call(O['KEY_FWD_BTN']) for _ in range(3)]; assert tm_field(tm)==4 and not tm.clicks; assert tm.call(O['KEY_BACK_BTN'])==11 and tm_field(tm)==3; passed()
-# Twelve-hour: six fields; hour 16 shows 4 and PM; the wheel on the hour keeps the half; AM/PM toggles 16 to 4 either way; the selector stays 0..23; Centre on AM/PM saves.
-tm=time_form(0); tm_shown=tm_on_time(tm); tm_art=[tm.text(c[2]) for c in tm.calls if c[0]=='widget_load_image']
-assert 'classic_light_tray_165' in tm_art and wbox(tm,tm.sels[3])==(186,107,45,42) and wbox(tm,tm.sels[4])==(243,107,45,42)
-assert tm_shown[(186,107,45,42)]['text']=='4' and tm_shown[(243,107,45,42)]['text']=='42' and tm_shown[(300,107,45,42)]['text']=='PM' and tm_shown[(231,107,12,42)]['text']==':'
-tm_hit=[c for c in tm.nodes[tm.pt]['children'] if tm.nodes[c]['type']=='image' and tm.nodes[c]['name']!='img_dot'][0]; assert wbox(tm,tm_hit)==(300,107,45,42)
-assert tm.call()==11 and tm_idx(tm,3)==17
-tm.nodes[tm.win]['_edit_field']=5; assert tm.call()==11 and tm_idx(tm,3)==5 and tm_field(tm)==5
-tm_shown=time_shown(tm); assert tm_shown[(186,107,45,42)]['text']=='5' and tm_shown[(300,107,45,42)]['text']=='AM'
-assert tm.call(O['KEY_PREV'])==11 and tm_idx(tm,3)==17; assert tm.call(O['KEY_FWD_BTN'])==11 and tm_field(tm)==5
-f,ctx=next((f,c) for t,f,c in tm.nodes[tm_hit]['handlers'] if t==O['EVT_CLICK']); assert tm.call(address=f,args=(ctx,tm.event,0,0),gap=0)==0 and tm_idx(tm,3)==5
-tm.mock('navigator_back'); assert tm.confirm()==11 and tm.clicks==[tm.ok] and [c[0] for c in tm.calls].count('navigator_back')==1
-tm=time_form(0); tm.nodes[tm.slide]['value']=1; tm.nodes[tm.win]['_edit_field']=5; tm.nodes[tm.slide]['value']=0; assert tm.call()==11 and tm_idx(tm,0)==5 and tm_field(tm)==0; passed()  # a swipe off the time page takes the field with it
-# ... midnight and noon: 0 shows 12 AM, 12 shows 12 PM; 11 PM + 1 on the hour wraps to 12 PM, in its half; 12 AM - 1 to 11 AM.
-for h,txt,half in ((0,'12','AM'),(12,'12','PM'),(23,'11','PM'),(11,'11','AM')):
-    tm=time_form(0,vals=(4,10,4,h,0)); tm_shown=tm_on_time(tm); assert tm_shown[(186,107,45,42)]['text']==txt and tm_shown[(300,107,45,42)]['text']==half
-tm=time_form(0,vals=(4,10,4,23,0)); tm.nodes[tm.slide]['value']=1; assert tm.call()==11 and tm_idx(tm,3)==12
-tm=time_form(0,vals=(4,10,4,0,0)); tm.nodes[tm.slide]['value']=1; assert tm.call(O['KEY_PREV'])==11 and tm_idx(tm,3)==11; passed()
-# A drag: a step is a selector's row, 14 px, the finger's speed adding none; the cell takes the selection; a 12-hour hour stays in its half, as the wheel's.
-tm=time_form(0,vals=(4,10,4,23,0)); tm.nodes[tm.slide]['value']=1; tm.nodes[tm.win]['_edit_field']=5
-assert all(tm.nodes[c]['yspeed_scale']==0 and wbox(tm,c)[3]==42 for c in tm.sels)
-tm.word(tm.sels[3]+O['SELECTOR_INDEX'],4); tm_fire(tm,tm.sels[3]); assert tm_idx(tm,3)==16 and tm_field(tm)==3  # 11 PM + 5 over midnight: 4 PM
-tm.word(tm.sels[4]+O['SELECTOR_INDEX'],7); tm_fire(tm,tm.sels[4]); assert tm_field(tm)==4 and tm_idx(tm,3)==16
-tm.nodes[tm.win]['_edit_field']=5; assert tm.call()==11 and tm_idx(tm,3)==4 and tm_field(tm)==5; tm_fire(tm,tm.sels[3]); assert tm_idx(tm,3)==4 and tm_field(tm)==5  # AM/PM crosses, and keeps the selection
-tm.nodes[tm.win]['_edit_field']=3; assert tm.call()==11 and tm_idx(tm,3)==5; tm_fire(tm,tm.sels[3]); assert tm_idx(tm,3)==5 and tm_field(tm)==3  # the wheel's own change moves nothing
-tm.word(tm.sels[1]+O['SELECTOR_INDEX'],1); tm.word(tm.sels[2]+O['SELECTOR_INDEX'],27); tm_fire(tm,tm.sels[2]); assert tm_field(tm)==1; tm_fire(tm,tm.sels[1]); assert tm_field(tm)==1  # stock clamps the day under a dragged month: the month keeps it
-tm_fire(tm,tm.slide); assert tm_field(tm)==1; passed()  # a swipe between the pages is no drag
-tm=time_form(1,vals=(4,10,4,23,0)); tm.nodes[tm.slide]['value']=1; tm.word(tm.sels[3]+O['SELECTOR_INDEX'],4); tm_fire(tm,tm.sels[3]); assert tm_idx(tm,3)==4 and tm_field(tm)==3; passed()  # 24-hour has no half
-# Set Date: the tile, the tray, year 60 wide; Centre on day turns to the time page; the bar's title follows the selectors, written on a change and not in a paint.
-tm=time_form(); tm_shown=time_shown(tm); tm_art=[tm.text(c[2]) for c in tm.calls if c[0]=='widget_load_image']
-assert page_fill(tm) and tm_art[:4]==[f'classic_light_{n}' for n in ('tile','tray_164','cell_lit_60','cell_45')] and [d[1][:2] for d in tm.image_draws[0:5]]==[(34,72),(176,97),(182,103),(246,103),(295,103)]
-assert wbox(tm,tm.sels[0])==(186,107,60,42) and wbox(tm,tm.sels[1])==(250,107,45,42) and wbox(tm,tm.sels[2])==(299,107,45,42)
-assert tm_shown[(186,107,60,42)]['text']=='2026' and tm_shown[(250,107,45,42)]['text']=='11' and tm_shown[(299,107,45,42)]['text']=='05'
-assert tm_shown[(40,76,118,30)]['text']=='Nov' and tm_shown[(40,98,118,82)]['text']=='05' and tm_shown[(40,98,118,82)]['color']==color_t(0x1b2030) and tm_shown[(40,76,118,30)]['font'][1]==28 and tm_shown[(40,98,118,82)]['font'][1]==79
-assert tm.nodes[tm.lab]['text']=='Nov 5, 2026'
-for f in (1,2): assert tm.confirm()==11 and tm_field(tm)==f
-assert tm.nodes[tm.slide]['value']==0 and tm.confirm()==11 and tm_field(tm)==3 and tm.nodes[tm.slide]['value']==1
-tm.nodes[tm.slide]['value']=0; assert tm.call()==11 and tm_field(tm)==0 and tm_idx(tm,0)==5 and tm.nodes[tm.lab]['text']=='Nov 5, 2027'; passed()
-# ... a drag on a selector: month 2 with day 31, stock's own option change has clamped it; the title and tile take the clamped day.
-tm=time_form(vals=(4,1,27,16,42)); tm.nodes[tm.lab]['text']='old'; tm.calls=[]; tm_fire(tm,tm.sels[1])
-assert tm.nodes[tm.lab]['text']=='Feb 28, 2026' and [c[1] for c in tm.calls if c[0]=='widget_invalidate_force']==[tm.win]
-assert time_shown(tm)[(40,98,118,82)]['text']=='28'; passed()
-# ... stock's init comes first: the label it rebuilt is the one written, and the handlers follow stock's own.
-tm=time_form(); order=[c[0] for c in tm.calls]; assert order.index('stock_manualtime')<order.index('widget_set_text_utf8',order.index('stock_manualtime'))
-for w in (*tm.sels,tm.slide): assert any(t==O['EVT_VALUE_CHANGED'] for t,_,_ in tm.nodes[w]['handlers'])
-f,ctx=next((f,c) for t,f,c in tm.nodes[tm.win]['handlers'] if t==O['EVT_DESTROY']); tm.call(address=f,args=(ctx,tm.event,0,0),gap=0); bare(tm); bg(tm,tm.win); assert not tm.image_draws; passed()
-# A paint fits one call's budget at the dearest minutes, its hands included, and finds nothing by name: no lookup, and no compare the hook wouldn't make for any window.
-for tm_flag,tm_h,tm_m in ((1,6,33),(0,0,33)): tm=time_form(tm_flag,vals=(4,10,4,tm_h,tm_m)); tm_on_time(tm); assert tm.bands and tm.budget==100000
-tm_named=lambda m: [c[0] for c in m.calls if c[0] in ('widget_lookup','tk_strcmp')]
-for tm_flag,tm_page in ((1,1),(0,1),(1,0)):
-    tm=time_form(tm_flag); tm.nodes[tm.slide]['value']=tm_page; bare(tm); bg(tm,tm.win); tm_seen=tm_named(tm); assert tm.image_draws and 'widget_lookup' not in tm_seen
-    f,ctx=next((f,c) for t,f,c in tm.nodes[tm.win]['handlers'] if t==O['EVT_DESTROY']); tm.call(address=f,args=(ctx,tm.event,0,0),gap=0); bare(tm); bg(tm,tm.win); assert not tm.image_draws and tm_named(tm)==tm_seen
-passed()
-# Light and dark: the same page, final colours.
-for light in '01':
-    tm=time_form(light=light); tm_shown=tm_on_time(tm); assert tm_shown[(214,107,45,42)]['color']==TM_WHITE and tm_shown[(0,245,375,26)]['color']==0x59000000 and tm_shown[(0,244,375,26)]['color']==(0xb8000000|TM_WHITE&0xffffff)
-    assert tm.lcd_colors()==LCD_COLORS
-passed()
-# Boxes hold their fonts and nothing crosses the glass: on screen, y + 26. Save's box spans the screen: its tm_ink, centred, is what clears it.
-for x,y,w,h in ((211,130,108,48),(183,130,165,48),(183,130,164,48),(186,133,60,42),(300,133,45,42),(46,99,110,110),(58,192,86,26),(40,104,118,100),(162,270,50,26)):
-    assert corner_inset(y)<=x and corner_inset(y+h-1)<=x and x+w<=375-max(corner_inset(y),corner_inset(y+h-1)),(x,y,w,h)
-for tm_flag,tm_page in ((1,1),(0,1),(1,0)):
-    tm=time_form(tm_flag); tm.nodes[tm.slide]['value']=tm_page; tm_shown=time_shown(tm); assert all(r[3]>t['font'][1] for r,t in tm_shown.items())
-    assert {t['font'] for r,t in tm_shown.items() if r[3]==42}<={('classic-light',35),('classic-light',32),('classic-light',30)} and tm_shown[(0,244,375,26)]['font']==('classic-light',24)
-passed()
-# Minimal: five fields, the outline, the OK stop, stock's selectors and btn_enter where they were; nothing painted, no title written.
-for theme_ in '0':
-    tm=time_form(theme_=theme_); bare(tm); bg(tm,tm.win)
-    assert not tm.image_draws and tm.get(tm.sels[0]+0x34)&255==255 and tm.get(tm.ok+0x34)&255==255 and tm.nodes[tm.ok]['text']=='OK' and wbox(tm,tm.ok)==(44,181,287,40) and wbox(tm,tm.sels[0])==(44,0,80,170) and tm.nodes[tm.lab]['text']=='Manual'
-    tm.paint(tm.sels[0]); assert tm.rounded and not tm.image_draws
-    for f in range(1,6): assert tm.confirm()==11 and tm_field(tm)==f
-    assert not tm.clicks and tm.confirm()==11 and tm.clicks==[tm.ok]
-    tm=time_form(0,theme_=theme_); assert tm.confirm()==11 and tm_field(tm)==1 and [tm.call(O['KEY_FWD_BTN']) for _ in range(9)] and tm_field(tm)==5
-passed()
-# A label's box holds its font, and nothing crosses the glass: every rect above.
-RECTS=[(44,247,12,14),(318,247,22,14),(63,245,248,31),(68,271,243,17),(52,273,12,14),(317,273,22,14),(28,155,322,46),(36,201,306,1),(81,168,204,8),(81,174,204,8),(50,165,12,14),(311,165,22,14),(50,171,12,14),(311,171,22,14),(48,170,16,16),(311,167,22,22),(50,166,20,26),(306,166,20,26),
-       (125,54,125,44),(138,63,100,26),(278,7,10,11),(294,7,26,13),(320,11,2,5),(76,181,10,6),(280,181,10,6)]
-for x,y,w,h in RECTS: assert corner_inset(y)<=x and corner_inset(y+h-1)<=x and x+w<=375-max(corner_inset(y),corner_inset(y+h-1)),(x,y,w,h)
-for m_,w_ in ((bk,cap),(ba,label_balance),(ba,L),(ba,R),(xf0,xf0.vol)): assert wbox(m_,w_)[3]>=m_.nodes[w_]['style:normal:font_size']  # a label draws nothing in a shorter box
-assert all(t['rect'][3]>=t['font'][1] for m_ in (bk,dv,wheel) for t in m_.letters)
-bare(dv); dv.nodes[dv.switch]['image']='switch_on'; bg(dv,dv.win)
-for m_,dy in ((dv,26),(vp,0)):  # the images on the screen; the soft shadows' faint corners may pass under the glass, unseen
-    for name,(x,y) in art_at(m_):
-        w,h=art_size(name); assert name=='classic_light_slider_page' or (x>=0 and y+dy>=0 and x+w<=375 and y+dy+h<=320),name
-assert math.hypot(80-(28-1+13),256-1+50-13-240)+13<=80 and math.hypot(80-(35-1+13),118-1+112-13-240)<=80  # the panel's corners, its ring and R 12 in them
-cf=TTFont(CLASSIC_LIGHT_FONT_SRC,lazy=True); cs=31/(cf['hhea'].ascent-cf['hhea'].descent)
-for hint in ('Press Centre When Finished','Press Centre to Turn On or Off','Press Centre to Change Mode'): assert sum(cf['hmtx'][cf.getBestCmap()[ord(c)]][0] for c in hint)*cs<=375-2*corner_inset(256+22),hint  # the caption's ink, centred
-passed()
-# Minimal: every slider page and the volume exactly as today: no images, no band, no moved widget, the toolbar kept.
-for theme_ in '0':
-    for a in (('backlight_page','slider_backlight','view_backlight','label_backlight',('img_left','img_right')),('maxvol_page','slider_maxvol','view_maxvol','label_vol',('img_volleft','img_volright')),('balance_page','slider_balance','view_balance','label_balance',('img_left','img_right'))):
-        mn=LoadPlain(); mn.config.update(THEME=theme_); wn,sl,vw,lb,nv,*imgs=slider_win(mn,*a,max=100,value=50); kids=len(mn.nodes[wn]['children'])
-        bare(mn); mn.paint(wn); mn.call(address=HOOKS['widget_on_paint_border'][0],args=(sl,mn.canvas,0,0),gap=0)
-        assert not mn.image_draws and not [b for b in mn.bands if b[3]==1] and wbox(mn,sl)==(31,60,313,70) and wbox(mn,vw)==(0,0,375,240) and wbox(mn,lb)==(100,15,175,32)
-        assert kids==2 and all(mn.nodes[w]['visible']==1 for w in (lb,*imgs)) and 'handlers' not in mn.nodes[sl]
-    SETUP[:]=[lambda k:(k.config.update(THEME=theme_),k)]
-    try: q=LoadQueue(queue=1)
-    finally: SETUP.clear()
-    wn=q.ready=QueueMachine.bootvol(q); parents(q,wn); q.word(wn+O['W_PARENT'],q.wm); ui_loaded(q,'playset/bootvol_page',wn)
-    assert q.nodes[named(q,wn,'view_navbar')]['visible']==1 and named(q,wn,'switch_hit')==0 and named(q,wn,'caption')==0 and wbox(q,q.slider)[:2]==(0,0) and q.nodes[q.vol]['visible']==1
-passed()
-
-# Classic's confirm control, in final colours. Form A, the page: its paper under the bar, the prompt, a track at 258.
-CL_FONT='classic-light'
-CONFIRM_LIGHT=[0x7389a5,0x7b90a9,0x8094ac,0x8598af,0x8a9cb2,0x8fa0b5,0x94a4b9,0x98a8bc,0x9dacbf,0xa2b0c1,0xa5b2c3,0xa8b5c5,0xaab7c7,0xadb9c9,0xb0bccb,0xb3becd,0xb5c0ce,0xb7c1cf,0xb8c2d0,0xb9c3d1,0xbbc4d2,0xbcc5d3,0xbec7d4,0xbfc8d4,0xbfc8d4,0xc0c8d5,0xc0c8d5,0xbfc8d5,0xbfc7d4,0xbec7d4]
-def cl_cells(m,d):  # the asset's two rows, as stock binds them; the mock's text is as wide as the look's
-    m.char_px=52.6/6; m.image_size=(315,68)
-    cells=[m.entry(d,O['CONFIRM_TOP']+i*48) for i in range(2)]
-    for b,name,text in zip(cells,('img_cancel','img_enter'),('Cancel','OK')):
-        m.nodes[b].update(type='button',name=name,text=text); place(m,b,0,m.get(b+O['W_Y']),375,48)
-    return cells
-def cl_confirm(light='1',check=False):
-    m=Machine(); m.config['LIGHT']=light; classic_light_boot(m)
-    d=m.node('dialog','confirminfo_dialog'); m.word(d+O['W_PARENT'],m.wm); place(m,d,0,0,375,320); m.top=d; m.clip=(0,0,375,320)
-    cells=cl_cells(m,d); prompt=m.node('hscroll_label','',text='Shut Down?'); place(m,prompt,10,79,355,24)
-    m.nodes[d]['children']=[*cells,prompt]; kids=[prompt]
-    if check: box_=m.node('check_button','msg_delcheckbutton'); place(m,box_,10,124,355,24); m.nodes[d]['children'].append(box_); kids.append(box_)
-    parents(m,d); return (m,d,*cells,*kids)
-def texts(m): return [(l['text'],l['rect'],l['color']) for l in m.letters]
-cm,d,cancel,enter,prompt=cl_confirm(); cm.paint(d)
-assert wbox(cm,prompt)==(24,61,327,30) and (cm.nodes[prompt]['style:normal:font_name'],cm.nodes[prompt]['style:normal:font_size'])==(CL_FONT,28)
-assert cm.nodes[d]['style:normal:bg_color']==0 and (0,26,375,1,color_t(0xffffff)) not in [b[:5] for b in cm.bands] and (0,26,375,294,color_t(0xffffff)) in [b[:5] for b in cm.bands]
-rows=opaque(cm,258); trackrows,litrows=rows[:30],rows[30:60]; litw=max(b[2] for b in litrows)
-assert [b[4] for b in trackrows]==[color_t(c) for c in CONFIRM_LIGHT] and trackrows[0][1]==258 and trackrows[0][4]==color_t(0x7389a5) and trackrows[15][:4]==(105,273,165,1)
-assert litrows[0][:2]==(105+corner_in(6),258) and litw==89 and litrows[0][4]==color_t(0x08a6e7) and wbox(cm,cancel)==(105,258,89,30) and wbox(cm,enter)==(194,258,76,30)
-assert (0xb0ffffff in [b[4] for b in cm.bands if b[1]==288]) and all(c in [b[4] for b in cm.bands] for c in (0x1a000000,0x73ffffff,0x59000000,0x4dffffff)) and 0x44000000 not in [b[4] for b in cm.bands]
-white=color_t(0xffffff); assert texts(cm)==[('Cancel',(105,257,89,30),0x4d000000),('Cancel',(105,258,89,30),white),('OK',(194,257,76,30),0x4d000000),('OK',(194,258,76,30),white)] and {l['font'] for l in cm.letters}=={(CL_FONT,23)}
-assert cm.nodes[cancel]['style:normal:text_color']==0 and cm.nodes[cancel]['text']=='Cancel' and not cm.image_draws and cm.lcd_colors()==LCD_COLORS
-cm.calls=[]; cm.paint(d); assert not [c for c in cm.calls if c[0].startswith('widget_set_prop') and c[1] in (prompt,cancel,enter,d)] and not [c for c in cm.calls if c[0]=='widget_move_resize']; passed()
-# ... the lit cell's right edge, inset; its 4 px shade beyond it, strongest at the top, gone by the foot. Under both, the track's corner pixels at their coverage, and the overlays' too.
-assert [fill_at(cm,193,273)[-1]]==[0x4dffffff] and [fill_at(cm,194+c,258+2)[-1]>>24 for c in range(4)]==[47,33,20,6] and not fill_at(cm,194,258+29) and all(fill_at(cm,194,258+i)[-1]>>24>fill_at(cm,194,258+20)[-1]>>24 for i in (0,16))
-cover6=corner_cover(6); first=max(n for n in range(6) if 0<cover6[n]<255)
-assert cover6[first]<<24|color_t(0x7389a5)&0xffffff in fill_at(cm,105+first,258) and cover6[first]<<24|color_t(0x7389a5)&0xffffff in fill_at(cm,269-first,258)
-assert cover6[first]*0x1a//255<<24 in fill_at(cm,105+first,258) and cover6[first]*0x73//255<<24|0xffffff in fill_at(cm,105+first,258) and cover6[first]*0x59//255<<24 in fill_at(cm,105+first,287)
-assert cover6[first]*0xb0//255<<24|0xffffff in fill_at(cm,105+first,288); passed()
-# ... the wheel moves the lit cell to OK; Centre reaches stock's img_enter.
-assert cm.call()==11 and cm.selected(d)==1 and not cm.moved(); cm.paint(d)
-assert opaque(cm,258)[30+15][:3]==(194,273,76) and opaque(cm,258)[30][:2]==(194+corner_in(6),258) and [t[2] for t in texts(cm)][1::2]==[white,white]
-assert not [b for b in cm.bands if b[0]>=270 and b[3]==1 and 258<=b[1]<288 and b[4]>>24<0x40]  # nothing to its right to shade
-assert cm.confirm()==11 and cm.clicks==[enter]; passed()
-# ... dark half: the track's own stops, Cancel lit in the same blue; its text white, the other cell's #cfd6dc.
-dm,d0,_,_,_=cl_confirm('0'); dm.paint(d0); rows=opaque(dm,258)
-assert [rows[i][4] for i in (0,29)]==[color_t(0x14171c),color_t(0x191c21)] and rows[30][4]==color_t(0x08a6e7) and rows[30+15][2]==89
-assert (0,26,375,294,color_t(0)) in [b[:5] for b in dm.bands] and 0x29ffffff in [b[4] for b in dm.bands if b[1]==288] and 0x88000000 in [b[4] for b in dm.bands]
-assert [t[2] for t in texts(dm)][1::2]==[white,color_t(0xcfd6dc)] and [fill_at(dm,193,273)[-1]]==[0x4dffffff] and fill_at(dm,194,260)[-1]>>24==47 and 0x44000000 not in [b[4] for b in dm.bands]; passed()
-# ... with msg_delcheckbutton: Form A, and the checkbox's rect unchanged.
-km,dk,_,kenter,kp,kc=cl_confirm(check=True); km.paint(dk); assert wbox(km,kc)==(10,124,355,24) and wbox(km,kp)==(24,61,327,30) and opaque(km,258)[0][4]==color_t(0x7389a5) and km.nodes[kenter]['text']=='Delete' and km.nodes[kc]['visible']==1; passed()
-# ... the checkbox itself: stock's rings are emptied, so its box goes where the ring's 26 px slot does, centred with the 10 px spacer and text; a tick when checked. No theme but Classic.
-for half,ink in (('1',0),('0',0xffffff)):
-    km,dk,_,_,_,kc=cl_confirm(half,check=True); km.nodes[kc]['text']='Also delete source file'; km.paint(dk); x=10+(355-36-203)//2+3; y=124+12-10  # 203: the emulator's measure of the text
-    tick=lambda: [b for b in km.bands if b[:4]==(x+4+11,y+6,2,1) and b[4]==color_t(ink)]
-    box_rows=[b for b in km.bands if b[4]&0xffffff==color_t(ink)&0xffffff and x<=b[0]<x+20 and y<=b[1]<y+20]; assert {b[1] for b in box_rows}==set(range(y,y+20)) and not tick()
-    km.nodes[kc]['value']=1; km.paint(dk); assert tick()
-passed()
-# ... a theme only runs on its own set, so a failed boot reads as Minimal: no paper on this dialog, at the set's bar or inside it.
-def cl_confirm_failed():
-    m=Machine(); classic_light_boot(m,fail=lambda page:True); d=m.node('dialog','confirminfo_dialog'); m.word(d+O['W_PARENT'],m.wm); place(m,d,0,0,375,320); m.top=d; m.clip=(0,0,375,320)
-    cells=cl_cells(m,d); m.nodes[d]['children']=cells; parents(m,d); return m,d
-fm,fd=cl_confirm_failed(); fm.paint(fd); assert not [b for b in fm.bands if b[:2] in ((0,26),(0,30))]; passed()
-# Form A over Quick Settings: stock's bar goes over the paper, as nothing else draws it there. A prompt too wide for its box breaks at a space or comma, the rest on a label of its own a row
-# down, both drawing in their face; one that fits stays whole.
-fa,fd,*_,fp=cl_confirm(); fa.mock('widget_paint'); bar=fa.node('window','system_bar'); fa.word(syms['system_bar'],bar); fa.nodes[fp]['text']='Line Out sets max volume, continue?'; fa.char_px=12; fa.paint(fd)
-assert [c[1:3] for c in fa.calls if c[0]=='widget_paint']==[(bar,fa.canvas)]
-rest=[c for c in fa.nodes[fd]['children'] if fa.nodes[c].get('type')=='hscroll_label' and c!=fp]
-assert fa.nodes[fp]['text']=='Line Out sets max volume,' and len(rest)==1 and fa.nodes[rest[0]]['text']=='continue?',(fa.nodes[fp]['text'],rest)
-assert wbox(fa,fp)==(24,61,327,30) and wbox(fa,rest[0])==(24,91,327,30) and fa.nodes[rest[0]]['style:normal:font_name']=='classic-light' and fa.nodes[rest[0]]['style:normal:font_size']==28; passed()
-fb,fbd,*_,fbp=cl_confirm(); fb.paint(fbd); assert fb.nodes[fbp]['text']=='Shut Down?' and len(fb.nodes[fbd]['children'])==3; passed()
-# Form B: a row action's confirm, the flag set at its call: the tray at 254, its shadow image, the track in it; the second cell says Delete, Centre on it is stock's OK.
-class TrayMachine(PlaylistLifecycleMachine):
-    budget=200000  # the tray's paint, its rows and corners a pixel at a time: about 105k instructions
-    def hook(self,u,address,size,unused):
-        if self.handlers.get(address,'')=='c:navigator_to_with_context' and self.text(u.reg_read(REGS[0]))=='dialog/confirminfo_dialog':
-            page=self.top; d=self.tray=self.node('dialog','confirminfo_dialog'); self.word(d+O['W_PARENT'],self.wm); place(self,d,0,0,375,320); self.top=d
-            cells=cl_cells(self,d); prompt=self.tray_prompt=self.node('hscroll_label','',text='Delete Playlist?'); place(self,prompt,10,79,355,24)
-            self.nodes[d]['children']=[*cells,prompt]; parents(self,d); bare(self)
-            self.nested(HOOKS['widget_on_paint_background'][0],d,self.canvas,0,0)
-            self.tray_seen=(list(self.bands),list(self.image_draws),list(self.letters)); self.tray_bar=[c for c in self.calls if c[0]=='widget_paint']
-            # ... stock's own prompt over it while the call runs (a held power key) stays a question.
-            q2=self.node('dialog','confirminfo_dialog'); self.word(q2+O['W_PARENT'],self.wm); place(self,q2,0,0,375,320); self.top=q2; c2=cl_cells(self,q2); self.nodes[q2]['children']=c2; parents(self,q2)
-            self.nested(HOOKS['widget_on_paint_background'][0],q2,self.canvas,0,0); self.second=(wbox(self,c2[0])[1],self.nodes[c2[1]]['text']); self.top=page
-            self.returns(self.answer); return
-        super().hook(u,address,size,unused)
-# Form B in the dark half: both cells white, lit or not, as the light half and the look; Form A's unlit cell above stays #cfd6dc.
-CONFIG['LIGHT']='0'; tb=classic_light_new(TrayMachine); del CONFIG['LIGHT']; classic_light_boot(tb); tb.config['LIGHT']='0'; tb.answer=0; assert tb.delete()==0
-assert [l['color'] for l in tb.tray_seen[2]][1::2]==[color_t(0xffffff)]*2,[hex(l['color']) for l in tb.tray_seen[2]]; passed()
-tm=classic_light_new(TrayMachine); classic_light_boot(tm); tm.mock('widget_paint'); tm.word(syms['system_bar'],tm.node('window','system_bar')); tm.answer=0; assert tm.delete()==0
-assert tm.tray_bar==[]  # the tray sits over the page and its bar
-bands,draws,letters=tm.tray_seen; trayrows=[b for b in bands if b[4] in (color_t(0x6a707a),color_t(0x565c66)) or 254<=b[1]<306 and b[2]>=287 and b[4]>>24==0xff]
-assert draws[0][1]==(30,248,315,68) and trayrows[0][1]==254 and min(b[0] for b in trayrows)==38 and max(b[2] for b in trayrows)==299 and trayrows[0][4]==color_t(0x6a707a)
-assert tm.nodes[tm.tray]['style:normal:bg_color']==0 and tm.nodes[tm.tray_prompt]['visible']==0 and 0x66000000 in [b[4] for b in bands]
-[tcancel,tenter]=tm.nodes[tm.tray]['children'][:2]
-assert tm.nodes[tenter]['text']=='Delete' and wbox(tm,tcancel)[1]==wbox(tm,tenter)[1]==265 and wbox(tm,tcancel)[:1]==((375-wbox(tm,tcancel)[2]-wbox(tm,tenter)[2])//2,)
-well=[b for b in bands if b[4]>>24==0xff and 265<=b[1]<295 and b[2]<299 and b[0]>38]
-assert tm.second==(258,'OK')
-cover9=corner_cover(9); first=next(n for n in range(9) if 0<cover9[n]<255); assert (38+first,254,1,1,cover9[first]<<24|color_t(0x6a707a)&0xffffff) in [b[:5] for b in bands]  # the tray's corner, and over the track its inset's
-assert any(b[1]==265 and b[3]==1 and b[2]==1 and b[4]&0xffffff==0 and 0<b[4]>>24<0xce for b in bands)
-assert well[0][1]==265 and well[0][4]==color_t(0x07090d) and [l['text'] for l in letters][1::2]==['Cancel','Delete'] and letters[1]['color']==color_t(0xffffff)
-# ... and the flag ends with the call: the next prompt, a question, is the page.
-tm.top=dq=tm.node('dialog','confirminfo_dialog'); tm.word(dq+O['W_PARENT'],tm.wm); place(tm,dq,0,0,375,320); ce=cl_cells(tm,dq); tm.nodes[dq]['children']=ce; parents(tm,dq); tm.paint(dq); assert wbox(tm,ce[0])[1]==258 and tm.nodes[ce[1]]['text']=='OK'; passed()
-# Hold menu under Classic: Cover Flow's flip panel, centred under the bar and clear of the glass: a 44-row header holding the title, then
-# the theme's 32 px rows, six at most; opaque, with no dim. Its title loops as Now Playing's, with every label's holds.
-def hold_cl(light='1'):
-    CONFIG['LIGHT']=light; m=classic_light_new(QueueMachine); del CONFIG['LIGHT']; classic_light_boot(m)
-    m.press(6000); assert m.hold()==11; d=m.top; m.word(d+O['W_PARENT'],m.wm); place(m,d,0,0,375,320); parents(m,d); m.clip=(0,0,375,320); m.calls=[]
-    lst=named(m,d,'list_view'); place(m,m.view,0,0,294,wbox(m,lst)[3]); m.word(m.view+O['VIEW_CONTENT_H'],32*len(m.nodes[m.view]['children'])); return m,d,lst
-hm,hd,hl=hold_cl(); items=hm.nodes[hm.view]['children'][:]; nav=named(hm,hd,'view_navbar'); title=named(hm,nav,'scrlabel_title')
-assert wbox(hm,hl)==(40,99,294,192) and wbox(hm,nav)==(40,55,294,44) and len(items)==6
-assert [wbox(hm,i) for i in items]==[(0,32*k,294,32) for k in range(len(items))] and hm.nodes[nav].get('visible',1) and hm.nodes[named(hm,nav,'img_return')]['visible']==0
-assert hm.nodes[hd]['style:normal:bg_color']==0 and hm.nodes[hd]['highlight']=='' and hm.nodes[hl]['style:normal:bg_color']==0 and hm.nodes[nav]['style:normal:bg_color']==0
-assert wbox(hm,title)==(12,5,270,33) and (hm.nodes[title]['style:normal:font_name'],hm.nodes[title]['style:normal:font_size'])==(CL_FONT,31) and hm.nodes[title]['_final']&0xffffffff==0xffffffff
-assert hm.nodes[title]['loop']==1 and 'delay' not in hm.nodes[title] and 'lull' not in hm.nodes[title]  # every label's holds, not its own
-assert hold_panel(hm,hd,None)==55
-lab=[c for c in hm.nodes[items[0]]['children'] if hm.nodes[c]['type']=='hscroll_label'][0]
-assert wbox(hm,lab)==(12,0,270,32) and (hm.nodes[lab]['style:normal:font_name'],hm.nodes[lab]['style:normal:font_size'])==(CL_FONT,25) and 'style:normal:text_align_h' not in hm.nodes[lab] and '_final' not in hm.nodes[lab]
-hm.paint(hm.view); assert [b[1] for b in hm.bands if b[2]==294 and b[4]>>24==0xff][:1]==[0] and hm.lcd_colors()==LCD_COLORS
-assert not [b for b in hm.bands if b[4] in (0x24000000,0x33000000,0x21ffffff)]
-hd0,hd1,hl0=hold_cl(light='0'); assert hold_panel(hd0,hd1,0xff000000,'0')==55; passed()
-# ... a failed boot reads as Minimal: the menu keeps stock's own box, with none of the panel.
-CONFIG['LIGHT']='1'; fm=classic_light_new(QueueMachine); del CONFIG['LIGHT']; classic_light_boot(fm,fail=lambda page:True); fm.press(6000); assert fm.hold()==11; fd=fm.top; fm.word(fd+O['W_PARENT'],fm.wm); place(fm,fd,0,0,375,320); parents(fm,fd); fm.clip=(0,0,375,320); fl=named(fm,fd,'list_view')
-assert wbox(fm,fl)[:2]!=(40,99); fm.paint(fd); assert not [b for b in fm.bands if b[4]>>24==0xf0]
-ft=named(fm,fd,'scrlabel_title'); assert fm.nodes[ft]['loop']==1 and 'delay' not in fm.nodes[ft] and 'lull' not in fm.nodes[ft]; passed()  # its title as Now Playing's too
-# ... more than six rows: the list stops at 192 and scrolls; the sort list keeps its tick at the row's right.
-em=classic_light_new(QueueMachine,page='playing_page',pos=1); classic_light_boot(em); em.press(6000); assert em.hold()==11; ed=em.top; eitems=em.nodes[em.view]['children']
-assert len(eitems)>6 and wbox(em,named(em,ed,'list_view'))==(40,99,294,192) and [wbox(em,i)[1] for i in eitems]==[32*k for k in range(len(eitems))] and em.nodes[em.view]['virtual_h']==32*len(eitems)
-em.word(ed+O['W_PARENT'],em.wm); parents(em,ed); em.top=ed; place(em,em.view,0,0,294,192); em.word(em.view+O['VIEW_CONTENT_H'],32*len(eitems)); em.paint(em.view)
-for _ in range(7): assert em.call()==11
-top=em.get(em.view+O['SCROLL_Y']); assert em.selected(em.view)==7 and top>0; em.paint(em.view); assert [b[1] for b in em.bands if b[2]==294 and b[4]>>24==0xff][:1]==[224-top]
-em.release(); em.pick(8); em.advance(0); cd=em.top; citems=em.nodes[em.view]['children']; assert em.labels()[0]=='Play One Song' and [wbox(em,i)[1::2] for i in citems]==[(32*k,32) for k in range(6)] and wbox(em,named(em,cd,'list_view'))==(40,99,294,192)
-tick=[c for i in citems for c in em.nodes[i]['children'] if em.nodes[c]['type']=='image']; assert [em.nodes[c]['image'] for c in tick]==['select'] and wbox(em,tick[0])==(259,0,24,32); passed()
-# A toast: #2b2b2bee in both halves, 22 px, its box holding its font; 24 rows a further line.
-def toast_cl(light,name='msginfo_dialog',text='Update Library first'):
-    m=Machine(); m.config['LIGHT']=light; classic_light_boot(m); d=m.node('dialog',name); m.word(d+O['W_PARENT'],m.wm); place(m,d,0,0,375,320); m.top=d
-    label=m.node('hscroll_label','',text=text); place(m,label,10,140,355,24); m.nodes[d]['children']=[label]; parents(m,d); return m,d,label
-for light in '01':
-    t,td,label=toast_cl(light); bg(t,td); box_=[r for r in t.rounded if r['kind']=='fill']
-    assert [(r['rect'],r['radius'],r['color']) for r in box_]==[((65,138,244,39),12,0xee2b2b2b)] and t.nodes[td]['style:normal:bg_color']==0 and t.lcd_colors()==LCD_COLORS
-    assert wbox(t,label)==(22,145,331,24) and (t.nodes[label]['style:normal:font_name'],t.nodes[label]['style:normal:font_size'])==(CL_FONT,22) and wbox(t,label)[3]>22 and t.nodes[label]['style:normal:text_color']&0xffffffff==color_t(0xffffff if light=='0' else 0)
-    t.calls=[]; bg(t,td); assert not [c for c in t.calls if c[0]=='widget_move_resize' or c[0].startswith('widget_set_prop')]
-passed()
-# ... two lines; and a line too long for its label: the box stops at the label's width, its text scrolling inside.
-t,td,label=toast_cl('1'); line2=t.node('hscroll_label','',text='Short'); place(t,line2,10,170,355,24); t.nodes[td]['children'].append(line2); parents(t,td); bg(t,td); assert wbox(t,line2)==(22,169,331,24) and [r['rect'] for r in t.rounded if r['kind']=='fill']==[((65,138,244,63))]
-t,td,label=toast_cl('1',text='x'*40); bg(t,td); assert [r['rect'] for r in t.rounded if r['kind']=='fill']==[(22,138,331,39)] and wbox(t,label)[0::2]==(22,331); passed()
-# ... the paint of any other widget compares no names on the dialogs' account, past the one every theme's confirm_prompt makes.
-k=Machine(); classic_light_boot(k); win=k.node('window','some_page'); k.word(win+O['W_PARENT'],k.wm); v=k.node('view','some_view'); k.nodes[win]['children']=[v]; parents(k,win); k.top=win; bare(k); bg(k,v)
-seen=[k.text(c[2]) for c in k.calls if c[0]=='tk_strcmp']; assert seen.count('confirminfo_dialog')==1 and not {'msginfo_dialog','checkfw_dialog','showsn_dialog'}&set(seen); passed()
-# ... the update's dialog the same box; the serial's QR its box in the toast's colour, undimmed; neither page dims under them.
-for light in '01':
-    u,ud,ul=toast_cl(light,'checkfw_dialog','Updating'); bg(u,ud); assert [r['color'] for r in u.rounded if r['kind']=='fill']==[0xee2b2b2b] and wbox(u,ul)==(22,145,331,24)
-    class LoadDialog(UiLoad,Machine): pass
-    q_=LoadDialog(); q_.config['LIGHT']=light; classic_light_boot(q_); qd=q_.node('dialog','showsn_dialog',[q_.node('image','image_qrcode')]); parents(q_,qd); ui_loaded(q_,'dialog/showsn_dialog',qd); assert q_.nodes[qd]['highlight']==''
-    q_.word(qd+O['W_PARENT'],q_.wm); place(q_,qd,88,60,200,200); bg(q_,qd); assert q_.nodes[qd]['style:normal:round_radius']==12 and q_.nodes[qd]['style:normal:border_color']==0 and q_.nodes[qd]['style:normal:bg_color']&0xffffffff==(0xee000000|color_t(0xd4d4d4 if light=='1' else 0x2b2b2b)&0xffffff)
-passed()
-# Pressed rows: #cccccc and #333333, the whole row.
-for light,grey in (('1',0xffcccccc),('0',0xff333333)):
-    pm=Machine(); pm.config['LIGHT']=light; classic_light_boot(pm); row=pm.node('list_item'); pm.word(row+O['W_W'],375); pm.word(row+O['W_H'],28); b=pm.node('button','',style='s_btn_listitem',state_for_style='pressed'); pm.nodes[row]['children']=[b]; pm.word(b+O['W_PARENT'],row); pm.word(b+O['W_W'],375); pm.word(b+O['W_H'],28)
-    bg(pm,row); assert [(r['rect'],r['radius'],r['color']) for r in pm.rounded if r['kind']=='fill']==[((0,0,375,28),0,grey)]
-passed()
-# Nothing crosses the glass, read from what was painted: tray, its track, Form A's track, the toast, the hold menu's panel and its ring at its tallest.
-t,td,_=toast_cl('1'); bg(t,td)
-for x,y,w,h in (span(trayrows),span(well),span(trackrows),[r['rect'] for r in t.rounded if r['kind']=='fill'][0],(39,54,296,238)):
-    assert corner_inset(y)<=x and corner_inset(y+h-1)<=x and x+w<=375-max(corner_inset(y),corner_inset(y+h-1)),(x,y,w,h)
-passed()
-# Minimal: confirm rows, QM_ROW 66, the toast and the press as today, no images.
-for theme_ in '0':
-    def on(k): k.config.update(THEME=theme_)
-    SETUP[:]=[on]
-    try: qm=QueueMachine()
-    finally: SETUP.clear()
-    qm.press(6000); assert qm.hold()==11; its=qm.nodes[qm.view]['children']; assert [wbox(qm,i)[3] for i in its]==[66]*len(its) and qm.nodes[named(qm,qm.top,'view_navbar')]['visible']==1 and 'highlight' not in qm.nodes[qm.top]
-    fm=Machine(); fm.config['THEME']=theme_; fd=fm.node('dialog','confirminfo_dialog'); fm.word(fd+O['W_PARENT'],fm.wm); place(fm,fd,0,0,375,320); fm.top=fd; fm.clip=(0,0,375,320); fc=cl_cells(fm,fd); fm.nodes[fd]['children']=fc; parents(fm,fd); fm.paint(fd)
-    assert not fm.image_draws and wbox(fm,fc[1])[1]==O['CONFIRM_TOP']+48 and 'style:normal:bg_color' not in fm.nodes[fd] and not fm.letters
-    tt=Machine(); tt.config['THEME']=theme_; td=tt.node('dialog','msginfo_dialog',[tt.node('hscroll_label','',text='x')]); tt.word(td+O['W_PARENT'],tt.wm); place(tt,td,0,0,375,320); tt.top=td; bg(tt,td); assert not tt.rounded and 'style:normal:bg_color' not in tt.nodes[td]
-passed()
-
-# Classic's message screens: stock's Update Library dialog and USB mode, as the loader hands them over.
+# The message screens: stock's Update Library dialog and USB mode, as the loader hands them over.
 def msg_win(m,text):
     anim,msg,scan,btn=m.node('image_animation','img_animation'),m.node('label','label_msg',text=text),m.node('label','label_scanfolder'),m.node('button','btn_no',text='Cancel')
     win=m.node('dialog','updatemusic_dialog',[anim,msg,scan,btn]); parents(m,win); m.word(win+O['W_PARENT'],m.wm)
     place(m,win,0,0,375,320); place(m,btn,44,266,287,40); m.top=win; m.nodes[m.wm]={'children':[win]}; ui_loaded(m,'dialog/updatemusic_dialog',win)
     return win,anim,msg,scan,btn
-def msg_dialog(theme_='1',light='1',songs=704,whole=1,text='Updating No.0',counted=True):
-    m=MsgMachine(); m.songs=songs; m.config.update(THEME=theme_,LIGHT=light); m.byte(O['SCAN_WHOLE'],whole)
+def msg_dialog(songs=704,whole=1,text='Updating No.0',counted=True):
+    m=MsgMachine(); m.songs=songs; m.byte(O['SCAN_WHOLE'],whole)
     win,anim,msg,scan,btn=msg_win(m,text)
     if counted: m.counted()
     return m,win,anim,msg,scan,btn
-def usb_page(mode,theme_='1',light='1',y=26,machine=None):
-    m=(machine or MsgMachine)(); m.config.update(THEME=theme_,LIGHT=light); m.byte(syms['g_usbmode'],mode)
+def usb_page(mode,y=26,machine=None):
+    m=(machine or MsgMachine)(); m.byte(syms['g_usbmode'],mode)
     ret,img,info,charge,dacset=m.node('image','img_return'),m.node('image','img_usbmode'),m.node('hscroll_label','scrlabel_info'),m.node('image','img_daccharge'),m.node('image','img_dacset')
     win=m.node('window','usbmode_page',[ret,img,info,charge,dacset]); parents(m,win); m.word(win+O['W_PARENT'],m.wm)
     place(m,win,0,y,375,320-y); place(m,ret,20,0,80,60); place(m,charge,247,0,50,50); place(m,dacset,305,0,50,50); m.top=win; m.nodes[m.wm]={'children':[win]}; ui_loaded(m,'usbmode_page',win)
     return m,win,ret,img,info,charge,dacset
-# Update Library's dialog under Classic: the page, the icon and no bar of its own (it paints the real one, below); stock's picture and labels hidden, btn_no moved.
-for light in '10':
-    um,uwin,uanim,umsg,uscan,ubtn=msg_dialog(light=light); bare(um); bg(um,uwin); uhead,uline=named(um,uwin,'msg_heading'),named(um,uwin,'msg_line')
-    assert page_fill(um,26,0x63717b if light=='1' else 0x1c1c1c) and not [b for b in um.bands if b[1]<26]  # nothing of its own on the bar's rows
-    assert [um.nodes[w]['visible'] for w in (uanim,umsg,uscan)]==[0,0,0] and named(um,uwin,'btn_no')==ubtn and um.nodes[ubtn]['visible']==1
-    assert [um.text(c[2]) for c in um.calls if c[0]=='widget_load_image']==['classic_light_orb_note'] and um.image_draws[0][1][:2]==(129,38)
-    assert wbox(um,ubtn)==(127,248,121,34) and wbox(um,uhead)==(16,159,343,32) and um.nodes[uhead]['text']=='Updating Library' and wbox(um,uline)==(16,188,343,20)
-    assert um.nodes[uhead]['style:normal:font_size']==29 and um.nodes[uhead]['style:normal:font_name']=='classic-light' and um.nodes[uline]['style:normal:font_size']==18 and um.nodes[uline]['style:normal:font_name']=='default'
-    white=color_t(0 if light=='1' else 0xffffff)  # Light Mode's style hook flips it back
-    assert um.nodes[uhead]['style:normal:text_color']&0xffffffff==white and um.nodes[uline]['style:normal:text_color']&0xffffffff==white and um.nodes[uhead]['style:normal:text_align_h']=='center'
-    for state in ('normal','pressed','over','disable','focused'):
-        assert um.nodes[ubtn][f'style:{state}:bg_color']==0 and um.nodes[ubtn][f'style:{state}:font_size']==23 and um.nodes[ubtn][f'style:{state}:font_name']=='classic-light' and um.nodes[ubtn][f'style:{state}:text_color']&0xffffffff==white
-    assert [(t['text'],t['rect'],t['font'][1]) for t in um.letters]==[('Updating Library',(16,160,343,32),29),('0 of 704 songs',(16,189,343,20),18)]
-    cancel,rest=round_box([b for b in um.bands if 248<=b[1]<283],127,248,121,34,7)
-    assert cancel[0]==color_t(0x232c33) and cancel[33]==color_t(0x333c43)
-    assert [b[:5] for b in rest if b[1]==282 and b[2]>1]==[(127+corner_in(7),282,121-2*corner_in(7),1,0x26000000|0xffffff)] and um.lcd_colors()==LCD_COLORS; passed()
-# ... it covers the status bar, so it paints the real one after its page, as Search does, and the bar names it; any theme's look and battery are the bar's own.
-ur,urwin,*_=msg_dialog(); ur.mock('widget_paint'); urtitle=ur.node('hscroll_label','label_title'); urbar=ur.node('window','system_bar',[urtitle]); ur.word(urbar+O['W_PARENT'],ur.wm); ur.word(syms['system_bar'],urbar)
-bare(ur); bg(ur,urwin); assert [c[1:3] for c in ur.calls if c[0]=='widget_paint']==[(urbar,ur.canvas)] and ur.nodes[urtitle]['text']=='Update Library' and not [b for b in ur.bands if b[1]<26]; passed()
-# ... its count: "312 of 704 songs", the bar 229*312//704 wide; past the total, stock's text and no bar; a tap on Cancel reaches stock's handler.
-assert um.sqls[-1]=='select count(*) from songtable' and sum('select count' in s for s in um.sqls)==1  # read once, on open, with no rows in memory
-um.nodes[umsg]['text']='Updating No.312'; bare(um); bg(um,uwin); track,fillrows=msg_track(um),msg_fill(um)
-assert um.nodes[uline]['text']=='312 of 704 songs' and [b[1] for b in track]==list(range(218,232)) and [b[4]>>24 for b in track]==[0x87,0x5c,0x4d,0x3d,0x3d]+[0x3b]*7+[0x54,0x54] and {b[4]&0xffffff for b in track}=={0}
-tinset=[b[0]-72 for b in track]; assert [b[2] for b in track]==[229-2*n for n in tinset] and tinset[0]>0==tinset[7] and tinset==tinset[::-1]
-assert [b[1] for b in fillrows]==list(range(218,232)) and fillrows[7][2]==101 and fillrows[0][:3]==(72+tinset[0],218,101-tinset[0]) and fillrows[0][4]==color_t(0xf7ffff) and fillrows[13][4]==color_t(0xbdc1c4)
-assert [b[:5] for b in um.bands if b[1]==232]==[(79,232,215,1,0x14000000|0xffffff)]; passed()
-um.calls=[]; um.advance(200); assert not [c for c in um.calls if c[0]=='widget_invalidate_force']; passed()  # no change, no repaint
-um.nodes[umsg]['text']='Updating No.313'; um.calls=[]; um.advance(200); assert um.nodes[uline]['text']=='313 of 704 songs' and [c[1] for c in um.calls if c[0]=='widget_invalidate_force']==[uwin]; passed()  # stock's hidden label repaints nothing: the poll does
-for text,want in (('Updating No.704',226),('Library Updated,703 Updated',226),('Updating No.1',0),('Updating No.10',3)):  # 99% until it closes; a sliver's rows stay inside the track
-    um.nodes[umsg]['text']=text; bare(um); bg(um,uwin); rows=msg_fill(um); assert max([b[0]+b[2]-72 for b in rows],default=0)==want and all(b[2]>0 for b in rows),text
-passed()
-um.nodes[umsg]['text']='Updating No.705'; bare(um); bg(um,uwin); assert um.nodes[uline]['text']=='Updating No.705' and not msg_track(um) and not msg_fill(um) and [b for b in um.bands if b[1]==232]==[] and (127+corner_in(7),248) in [b[:2] for b in um.bands]; passed()
-um.clicks=[]; assert um.click(ubtn)==0 and um.clicks==[ubtn]; passed()
-# ... the text it's read from is any language's; a first scan or a folder's has no total: stock's text, no bar.
-um.nodes[umsg]['text']='正在更新第312首'; bare(um); bg(um,uwin); assert um.nodes[uline]['text']=='312 of 704 songs' and msg_fill(um); passed()
-for kw in (dict(songs=0),dict(whole=0)):
-    f,fwin,_,fmsg,_,_=msg_dialog(text='Updating No.12',**kw); bare(f); bg(f,fwin); assert f.nodes[named(f,fwin,'msg_line')]['text']=='Updating No.12' and not msg_track(f) and not msg_fill(f); passed()
-# ... stock's button text is translated; the screen is English.
-b2,b2win,_,_,_,b2btn=msg_dialog(); b2.nodes[b2btn]['text']='取消'; bare(b2); bg(b2,b2win); assert b2.nodes[b2btn]['text']=='Cancel'; passed()
-# ... with stock's label still empty, a later paint leaves the button alone: it writes only a text that differs.
-b3,b3win,_,_,_,b3btn=msg_dialog(text=''); b3.nodes[b3btn]['text']='取消'; bare(b3); bg(b3,b3win); assert b3.nodes[b3btn]['text']=='Cancel'
-bare(b3); bg(b3,b3win); assert not [c for c in b3.calls if c[0]=='widget_set_text_utf8' and c[1]==b3btn]; passed()
-# ... the total is a worker's, as Home's counts are: the load opens no connection on the UI thread. Until the answer, stock's text and no bar; then the poll puts up the count.
-q,qwin,_,qmsg,_,_=msg_dialog(text='Updating No.312',counted=False)
-assert not q.sqls and not [c for c in q.calls if c[0] in ('sqlite3_open','pthread_join')] and len(q.threads)==1 and [c for c in q.calls if c[0]=='pthread_detach@GLIBC_2.0']
-bare(q); bg(q,qwin); qline=named(q,qwin,'msg_line'); assert q.nodes[qline]['text']=='Updating No.312' and not msg_track(q) and not msg_fill(q) and not q.sqls
-q.counted(); assert q.sqls[-1]=='select count(*) from songtable'; q.calls=[]; q.advance(200); assert q.nodes[qline]['text']=='312 of 704 songs' and [c[1] for c in q.calls if c[0]=='widget_invalidate_force']==[qwin]; passed()
-# ... the dialog closed first: nothing waits on the worker. A new dialog with it still running shares its answer; with it done, drops the old answer and asks again.
-q,qwin,*_=msg_dialog(counted=False); msg_close(q,qwin); q2win,_,q2msg,_,_=msg_win(q,'Updating No.3'); assert len(q.threads)==1
-q.counted(); bare(q); bg(q,q2win); assert q.nodes[named(q,q2win,'msg_line')]['text']=='3 of 704 songs'; msg_close(q,q2win)
-q,qwin,*_=msg_dialog(counted=False); q.songs=9; q.counted(); msg_close(q,qwin); q.songs=704; q2win,_,q2msg,_,_=msg_win(q,'Updating No.3'); assert len(q.threads)==1
-bare(q); bg(q,q2win); assert q.nodes[named(q,q2win,'msg_line')]['text']=='Updating No.3' and not msg_fill(q); q.counted(); bare(q); bg(q,q2win); assert q.nodes[named(q,q2win,'msg_line')]['text']=='3 of 704 songs'; passed()
-# ... the worker done before pthread_create has returned: its answer stands, and the next dialog asks again.
-q=MsgMachine(); q.config.update(THEME='1',LIGHT='1'); q.byte(O['SCAN_WHOLE'],1); q.thread_first=True; qwin,*_=msg_win(q,'Updating No.312'); assert [c for c in q.calls if c[0]=='pthread_detach@GLIBC_2.0']
-bare(q); bg(q,qwin); assert q.nodes[named(q,qwin,'msg_line')]['text']=='312 of 704 songs' and msg_fill(q); msg_close(q,qwin)
-q.songs=9; q.calls=[]; q2win,*_=msg_win(q,'Updating No.3'); assert [c for c in q.calls if c[0]=='pthread_create']; bare(q); bg(q,q2win); assert q.nodes[named(q,q2win,'msg_line')]['text']=='3 of 9 songs'; passed()
-# ... no thread to be had, or the database busy: stock's text and no bar; the next dialog asks again.
-q=MsgMachine(); q.config.update(THEME='1',LIGHT='1'); q.byte(O['SCAN_WHOLE'],1); q.thread_fails=True; qwin,*_=msg_win(q,'Updating No.3'); bare(q); bg(q,qwin); assert q.nodes[named(q,qwin,'msg_line')]['text']=='Updating No.3' and not msg_fill(q) and not q.sqls
-msg_close(q,qwin); q.thread_fails=False; q2win,*_=msg_win(q,'Updating No.3'); q.counted(); bare(q); bg(q,q2win); assert q.nodes[named(q,q2win,'msg_line')]['text']=='3 of 704 songs'
-q,qwin,_,qmsg,_,_=msg_dialog(text='Updating No.3',counted=False); q.busy=True; q.counted(); bare(q); bg(q,qwin); assert q.nodes[named(q,qwin,'msg_line')]['text']=='Updating No.3' and not msg_track(q) and not msg_fill(q); passed()
-# ... it goes with the window: no poll, nothing painted.
-f,ctx=next((f,c) for t,f,c in um.nodes[uwin]['handlers'] if t==O['EVT_DESTROY']); um.call(address=f,args=(ctx,um.event,0,0),gap=0)
-assert not [t for t in um.timers.values() if t[1]==payload_syms['msg_poll']] and um.nodes[uwin]['visible']==1; bare(um); bg(um,uwin); assert not um.image_draws and not um.letters; passed()
-# USB Storage's page: Connected, and the line; USB Audio and DAC have no line; a box holds its font.
-for mode,line in ((0,'Eject before disconnecting'),(2,'Eject before disconnecting'),(1,'')):
-    ub,bwin,bret,bimg,binfo,bcharge,bdac=usb_page(mode); bare(ub); bg(ub,bwin); bhead,bline=named(ub,bwin,'msg_heading'),named(ub,bwin,'msg_line')
-    assert ub.nodes[bhead]['text']=='Connected' and ub.nodes[bline].get('text','')==line and wbox(ub,bhead)==(16,228-26,343,32) and wbox(ub,bline)==(16,255-26,343,20)
-    assert page_fill(ub) and ub.image_draws[0][1][:2]==(122,67-26) and [ub.text(c[2]) for c in ub.calls if c[0]=='widget_load_image']==['classic_light_orb_usb']
-    assert [ub.nodes[w]['visible'] for w in (bimg,binfo,bret,bcharge,bdac)]==[0,0,1,1,1] and wbox(ub,bret)==(20,0,80,60) and wbox(ub,bcharge)==(247,0,50,50) and wbox(ub,bdac)==(305,0,50,50)
-    assert not [b for b in ub.bands if b[2]==375 and b[4]==color_t(0x1c1c1c)] and not msg_track(ub) and not ub.timers  # the real bar's above it; no count
-    assert [(t['text'],t['rect']) for t in ub.letters]==[('Connected',(16,229-26,343,32))]+([(line,(16,256-26,343,20))] if line else []) and ub.lcd_colors()==LCD_COLORS; passed()
-# ... under the real bar it has Classic's own bar, with no title (no wordmark) and no clock; a window that covers the bar
-# paints the real one too, and no rows of its own.
-db,dbar,dright,dtitle,dclock,dbt,dwifi,dpct,dslot,dst,dwin,dhome=bar_setup()
-uw=db.node('window','usbmode_page'); db.word(uw+O['W_PARENT'],db.wm); place(db,uw,0,26,375,294); ui_loaded(db,'usbmode_page',uw); db.top=uw; db.nodes[db.wm]={'children':[uw]}; db.clock_minutes=True
-for _ in range(2): bg(db,uw); bg(db,dbar)
-db.advance(61000)  # the clock's minute writes no clock over USB's page
-assert db.nodes[dtitle].get('text','')=='' and db.nodes[dclock].get('text','')==''; db.bands=[]; bg(db,dbar); assert [b for b in db.bands if b[2]==375][0][4]==color_t(0xffffff); passed()
-db.word(uw+O['W_Y'],0); db.letters=[]; bg(db,uw); assert db.letters and not [t for t in db.letters if t['rect'][1]<26]; passed()  # a window over the bar paints no title there
-uc,cwin,*_=usb_page(0,y=0); uc.mock('widget_paint'); ucbar=uc.node('window','system_bar'); uc.word(ucbar+O['W_PARENT'],uc.wm); uc.word(syms['system_bar'],ucbar); bare(uc); bg(uc,cwin)
-assert page_fill(uc,26) and uc.image_draws[0][1][:2]==(122,67) and not [b for b in uc.bands if b[1]<26] and [c[1] for c in uc.calls if c[0]=='widget_paint']==[ucbar] and uc.letters[0]['text']=='Connected' and wbox(uc,named(uc,cwin,'msg_heading'))==(16,228,343,32); passed()
-# ... a cable opening it over the scan's dialog: each paints its own, and the dialog's end leaves the page.
-sd,swin,_,smsg,_,_=msg_dialog(); ub2=sd.node('window','usbmode_page'); sd.word(ub2+O['W_PARENT'],sd.wm); place(sd,ub2,0,26,375,294); ui_loaded(sd,'usbmode_page',ub2)
-bare(sd); bg(sd,ub2); assert page_fill(sd) and sd.image_draws[0][1][:2]==(122,41) and not msg_track(sd)
-bare(sd); bg(sd,swin); assert page_fill(sd,26) and sd.image_draws[0][1][:2]==(129,38)
-f,ctx=next((f,c) for t,f,c in sd.nodes[swin]['handlers'] if t==O['EVT_DESTROY']); sd.call(address=f,args=(ctx,sd.event,0,0),gap=0)
-assert not [t for t in sd.timers.values() if t[1]==payload_syms['msg_poll']]; bare(sd); bg(sd,ub2); assert sd.image_draws[0][1][:2]==(122,41); passed()
-# Auto Light Mode's turn with a page open: every label's stored ink follows the half, which the style hook hands back white.
-for ink_day,ink_night in ((color_t(0),color_t(0xffffff)),):
-    ub,bwin,*_=usb_page(0,light='2'); bare(ub); bg(ub,bwin); uinks=lambda: {ub.nodes[named(ub,bwin,n)]['style:normal:text_color']&0xffffffff for n in ('msg_heading','msg_line')}
-    assert uinks()=={ink_day}; half_turn(ub,19); assert uinks()=={ink_night}; half_turn(ub,7); assert uinks()=={ink_day}; half_turn(ub,8); assert uinks()=={ink_day}
-    um2,u2win,*_,u2btn=msg_dialog(light='2'); binks=lambda: {um2.nodes[u2btn][f'style:{s}:text_color']&0xffffffff for s in ('normal','pressed','over','disable','focused')}
-    bg(um2,u2win); assert binks()=={ink_day}; half_turn(um2,19); assert binks()=={ink_night}
-passed()
-# ... the hold menu's title.
-ha,had,_=hold_cl('2'); assert hold_inks(ha,had)==hold_inks(*hold_cl('1')[:2]); half_turn(ha,19); assert hold_inks(ha,had)==hold_inks(*hold_cl('0')[:2]); passed()
-# Nothing here crosses the glass, and Minimal keeps stock's dialogs: no images, no moved widgets, stock's labels shown.
-for x,y,w,h in ((127,248,121,35),(16,159,343,32),(16,188,343,20),(72,218,229,15),(129,38,116,116),(122,67,130,130),(16,228,343,32),(16,255,343,20)):
-    assert corner_inset(y)<=x and corner_inset(y+h-1)<=x and x+w<=375-max(corner_inset(y),corner_inset(y+h-1)),(x,y,w,h)
-for h,px in ((32,29),(20,18),(34,23),(25,22)): assert h>px
-df=TTFont(B/'default.ttf',lazy=True); ds=lambda px: px/(df['hhea'].ascent-df['hhea'].descent)
-ink=lambda t,px: sum(df['hmtx'][df.getBestCmap()[ord(c)]][0] for c in t)*ds(px)
-assert ink('Eject before disconnecting',18)<=375-2*corner_inset(275) and ink('65000 of 65000 songs',18)<=343; passed()
-for theme_ in '0':
-    m,win,anim,msg,scan,btn=msg_dialog(theme_=theme_); bare(m); m.paint(win); kids=len(m.nodes[win]['children'])
-    assert not m.image_draws and wbox(m,btn)==(44,266,287,40) and m.nodes[anim]['visible'] and m.nodes[msg]['visible'] and kids==4 and not m.sqls and not m.timers and 'style:normal:bg_color' not in m.nodes[btn] and not m.letters
-    m,win,ret,img,info,charge,dac=usb_page(0,theme_=theme_); bare(m); m.paint(win)
-    ok=m.nodes[win]['children'][5]  # usb_ok: the eject line, in the box of stock's, which it hides
-    assert not m.image_draws and m.nodes[img]['visible'] and not m.nodes[info]['visible'] and len(m.nodes[win]['children'])==6 and m.nodes[ok]['text']=='Eject before disconnecting' and not m.letters; passed()
 # The art's corners: after the image (the border hook), each of the NP_ART_RADIUS rows of a
 # corner is black outside the arc, then one edge pixel at the alpha it leaves uncovered.
-# Classic under Square keeps an iPod's square art.
-theme=dict(CONFIG); CONFIG.update(THEME='1',ROUNDED='0'); m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
-cover=m.node('image','img_cover'); win=m.node('window','playing_page',[cover]); m.word(win+O['W_PARENT'],m.wm); m.top=win
-put(cover,16,10,166,166); m.call(address=playing,args=(win,7,0,0),gap=0)
-m.bands.clear(); m.call(address=HOOKS['widget_on_paint_border'][0],args=(cover,m.canvas,0,0)); assert not m.bands; passed()
-CONFIG.clear(); m=QueueMachine(queue=3,pos=1); CONFIG.update(theme); m.handlers[playing+12]='stock_playing'  # Minimal's always round
+m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
 cover=m.node('image','img_cover'); win=m.node('window','playing_page',[cover]); m.word(win+O['W_PARENT'],m.wm); m.top=win
 put(cover,16,10,166,166); m.call(address=playing,args=(win,7,0,0),gap=0)
 m.word(m.lcd+O['LCD_FILL_COLOR'],0x12345678)
@@ -3396,22 +2134,12 @@ for (x,y),alpha in pixels.items():
     assert pixels.get((x,BC_ART-1-y))==alpha
 assert m.get(m.lcd+O['LCD_FILL_COLOR'])==0x12345678; passed()
 
-# Stock's play-state glyph is Modern's alone, its album label Classic's and Modern's (np_theme): opaque there, hidden in Minimal.
-for theme,op in (('0',[0,0]),('1',[0,255]),('2',[255,255])):
-    CONFIG.clear(); CONFIG.update(THEME=theme); q=QueueMachine(queue=3,pos=1); q.handlers[playing+12]='stock_playing'
-    glyph,album=q.node('image','img_playstate'),q.node('label','label_ipod_album')
-    for w in (glyph,album): q.byte(w+0x34,0x80)
-    win=q.node('window','playing_page',[q.node('slider','slider_play',max=225,value=100,bar_size=4),glyph,album])
-    q.word(win+O['W_PARENT'],q.wm); q.top=win
-    assert q.call(address=playing,args=(win,7,0,0),gap=0)==0
-    assert [q.u.mem_read(w+0x34,1)[0] for w in (glyph,album)]==op,theme
-passed()
 
 # Scrub: a double centre press toggles it; the wheel then moves a target of SCRUB_STEP
 # seconds times the ramp, previewed on the slider and both labels however far apart the ticks,
 # and committed once through player_seek_time (track seconds) when the scrub ends. Stock's page
 # timer stops meanwhile.
-CONFIG.clear(); FILL_HI=signed(color_t(O['MINIMAL_FILL'])); FG='style:normal:fg_color'  # Minimal's
+FILL_HI=signed(color_t(O['MINIMAL_FILL'])); FG='style:normal:fg_color'
 def scrub_page(value=100,mx=225,m=None):  # m: Now Playing opened again on that machine
     if not m: m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
     m.slider=m.node('slider','slider_play',max=mx,value=value)
@@ -3450,22 +2178,6 @@ for key,end in ((O['KEY_NEXT'],225),(O['KEY_PREV'],0)):
 assert step(m,gap=300)==11 and m.nodes[m.slider]['value']==5 and m.seeks==[]; passed()
 # Centre commits the target once; nothing seeks afterwards.
 centre(m,50); step(m,O['SCRUB_MS'],wait=True); ended(m,[5]); passed()
-# Classic: the scrub's cue, an iPod's: a diamond in the ink (the dark half's white) NP_SCRUB_MARK each side of its
-# middle row and column, at the fill's end on the bar's gloss, inside its 1 px edge lines; kept inside the bar at
-# either end; gone once the scrub ends. The volume's bar over the page never has it.
-CONFIG.clear(); CONFIG.update(THEME='1',LIGHT='0')
-def cue(m):  # the slider's paint: the ink's rows
-    m.bands.clear(); m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.slider,m.canvas,0,0),gap=0)
-    return [b[:4] for b in m.bands if b[4]==color_t(0xffffff)]
-m=scrub_page()
-for k,v in zip(('W_X','W_Y','W_W','W_H'),(66,233,243,44)): m.word(m.slider+O[k],v)  # fitted to the 3:45 track (ipod_times)
-assert cue(m)==[]; centre(m); assert cue(m)==diamond(243*100//225),cue(m)
-d=diamond(243*100//225); assert d[0][1]==(44-O['NP_BAR_IPOD'])//2+1 and d[-1][1]==(44-O['NP_BAR_IPOD'])//2+O['NP_BAR_IPOD']-3
-for key,x in ((O['KEY_PREV'],O['NP_SCRUB_MARK']),(O['KEY_NEXT'],242-O['NP_SCRUB_MARK'])):
-    for _ in range(40): step(m,key,gap=20)
-    assert cue(m)==diamond(x),(key,cue(m))
-centre(m,50); step(m,O['SCRUB_MS'],wait=True); assert cue(m)==[]; passed()
-CONFIG.clear()
 # Paused (mclGetPlayStatus 3), the seek alone, in file seconds (a CUE track's start added), not
 # player_seek_time, which resumes the track: the player's second stands still until Play, the bar
 # keeps the target and stock's timer stays off until it plays; playing, SETTLE_PLAY_MS without
@@ -3991,7 +2703,7 @@ assert [x[3] for x in m.ink(0)]==[LIT]; passed()  # from 12 s, 900 ms: all sung
 # stamp at its end.
 m=karaoke([],tags={'LYRICS':'[00:13.00] <00:13.00>Hi <00:13.50>there <00:14.00>\n[00:15.00]Next\n'}); m.load(); m.show(12)
 at13125(m); assert lit(m)==51*125//500; m.advance(625,clear=False); loop(m,ms=0); assert lit(m)==51+85*250//500; passed()
-# Centred Now Playing (IPOD NPCENTRED): a tap on its lyrics page, a touch that lifts within TAP_PX (10) of where
+# Now Playing's lyrics page in stock's centred column: a tap on it, a touch that lifts within TAP_PX (10) of where
 # it came down, puts the lyrics full screen: stock's column (slide_view_view, 80 in, 225 wide) goes over the
 # page's other widgets, black and the window's width, its slide_view down to the page dots, and the lines wrap
 # at the new width (lyrics_fit: 20 characters a row here, 11 in the column), back on the playing line, centred
@@ -3999,8 +2711,8 @@ at13125(m); assert lit(m)==51*125//500; m.advance(625,clear=False); loop(m,ms=0)
 # once it is open bring the column back, in its place before the progress bar; not the full-screen art
 # Enlarged Album Art opened, closing this pass. A swipe or a drag is no tap, no lyrics nothing to show.
 class CentredMachine(KaraokeMachine):
-    def __init__(self,centred='1'):
-        CONFIG['NPCENTRED']=centred; super().__init__(); del CONFIG['NPCENTRED']; self.restack=True
+    def __init__(self):
+        super().__init__(); self.restack=True
         for n in ('widget_layout','widget_index_of'): self.handlers[syms[n]]='c:'+n
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
@@ -4061,14 +2773,14 @@ for dx,dy in ((70,0),(0,40),(41,0),(0,11)):  # a swipe, a drag of the lines, pas
     m=centred(); m.tap(dx=dx,dy=dy); assert m.full()[:6]==COLUMN[:5]+(None,),(dx,dy,m.full()); passed()
 m=centred(lines=()); m.tap(); assert m.full()[:6]==COLUMN[:5]+(None,),m.full(); passed()  # no lyrics
 # Both layouts' lyrics take np_lyric_touch.
-for on in ('1','0'):
-    m=centred(centred=on); want=[(O[k],payload_syms['np_lyric_touch'],0) for k in ('EVT_POINTER_DOWN','EVT_POINTER_UP_BEFORE','EVT_POINTER_ABORT')]
+for on in ('1',):
+    m=centred(); want=[(O[k],payload_syms['np_lyric_touch'],0) for k in ('EVT_POINTER_DOWN','EVT_POINTER_UP_BEFORE','EVT_POINTER_ABORT')]
     assert m.nodes[m.lyric].get('handlers',[])==want,(on,m.nodes[m.lyric].get('handlers')); passed()
-# The iPod page (Centred off): its column, under the 40 px top row and over the bar, takes the whole window, the
+# The iPod page: its column, under the 40 px top row and over the bar, takes the whole window, the
 # dots NP_FULL_FOOT above its foot and view_lrc from the top to 20 px above them, both by their self_layout; a tap,
 # or Return, puts it all back.
 def ipod_full():
-    m=centred(centred='0'); view=m.nodes[m.lyric]['children'][0]
+    m=centred(); view=m.nodes[m.lyric]['children'][0]
     for w,box in ((m.col,(0,40,375,192)),(m.slide,(0,0,375,186)),(view,(0,0,375,178))):
         for k,v in zip(('W_X','W_Y','W_W','W_H'),box): m.word(w+O[k],v)
     m.word(m.dots+O['W_Y'],182); return m,view
@@ -4078,12 +2790,6 @@ for end in ('tap','return'):
     if end=='tap': m.tap()
     else: assert m.call(O['KEY_RETURN'],gap=50)==11
     assert where(m,view)==((1,0,375,375,186,'#00000000'),[40,192],('0','182','100%','10'),('0','0','100%','178')),where(m,view); passed()
-# Centred Now Playing switched on meanwhile (from a window over the page) changes only the next Now Playing:
-# they leave full screen as the iPod layout they came in.
-NPC=m.get(payload_syms['setting_values']+4*re.findall(r'&st\.(\w+)',re.search(r'setting_values\[\] = \{([^}]*)\}',
-          (pathlib.Path(__file__).parent.parent/'src/ui/theme/theme_engine.c').read_text()).group(1)).index('np_centred'))
-m,view=ipod_full(); m.tap(); m.word(NPC,1); m.tap(); m.word(NPC,0)
-assert where(m,view)==((1,0,375,375,186,'#00000000'),[40,192],('0','182','100%','10'),('0','0','100%','178')),where(m,view); passed()
 # A tap goes full screen however long the finger stayed down, and another, wherever it lands, brings the column back
 # with the song where it was. A touch the slide_view or scroll_lrc took (its abort) or a lift out of the box is no
 # tap, and one they took in full screen ends it.
@@ -4092,8 +2798,8 @@ def tap_line(m,y=160,dy=0,abort=False,ms=0,dx=0):
     if abort: m.touch('EVT_POINTER_ABORT',150+dx,y+dy)  # where the finger is
     if ms: m.advance(ms,clear=False)
     m.touch('EVT_POINTER_UP_BEFORE',150+dx,y+dy); m.pressed=0; loop(m); return moves(m)
-for on in ('1','0'):
-    m=centred(centred=on); settle(m)
+for on in ('1',):
+    m=centred(); settle(m)
     for kw in ({'dx':11,'abort':True},{'dy':10,'abort':True},{'dy':40},{'dx':-25}):
         assert tap_line(m,**kw)==[] and not full_on(m),kw
     assert tap_line(m,ms=O['RATE_HOLD_MS'])==[] and full_on(m); settle(m); passed()  # a long press is a tap
@@ -4172,42 +2878,10 @@ for name,want in (('١ Song',ord('#')),('० Song',ord('#')),('-Song',ord('#')),
     assert cf_jump(m,0,1)==(1,want); passed()
 m=CoverflowMachine(albums=2); m.word(m.albums[1]+O['REC_ALBUM'],m.string('Unknown Album'))
 m.word(m.albums[1]+O['REC_ID'],0xffffffff); m.open(); assert cf_jump(m,0,1)==(1,ord('#')); passed()
-# Cover Flow's wheel step is its own kind: Classic's the follow, Minimal's as the carousel's.
+# Cover Flow's wheel step is its own kind, as the carousel's.
 m=CoverflowMachine(albums=3); m.open(); step_ticks(m,m.slide,(0,200,8),(50,120,8))
 set_motion(m,'coverflow_step',250,2); set_motion(m,'coverflow_step_fast',170,4); set_motion(m,'step',90,1)
 step_ticks(m,m.slide,(500,250,2),(50,170,4)); passed()
-# Classic's step is a follow of the goal, its ms the time constant. The easing is what stock's animator calls
-# (widget_animator_time_elapse: k in $f12, the share back in $f0). A tick moves the goal, carries the speed, and
-# the run still ends through home_done on ANIM_X_TO.
-def follow_to(m,w,ms):  # the animator ms into its run, the offset as stock's update writes it: whole px, truncated
-    a,origin,goal,T=slide(m,w)
-    m.word(a+O['ANIM_ELAPSED'],ms); m.word(w+O['SLIDE_OFFSET'],int(origin+(goal-origin)*follow_share(m,ms/T)))
-    return signed(m.get(w+O['SLIDE_OFFSET']))
-def follow_speed(m,w,ms):  # px a ms, at ms into the run
-    a,origin,goal,T=slide(m,w)
-    return (goal-origin)*(follow_share(m,(ms+1)/T)-follow_share(m,ms/T))
-m=classic_light_new(CoverflowMachine,albums=9); m.open(); w=m.slide; index=m.get(w+O['SLIDE_INDEX'])
-assert m.call(gap=1000)==11
-a,origin,goal,T=slide(m,w); stride=-goal
-assert origin==0 and stride>0 and m.get(a+O['ANIM_EASING'])==payload_syms['coverflow_follow']
-assert 6*81<=T<=8*81  # within a px of the goal: about 7 time constants
-for ms,want in ((81,.2642),(162,.5940),(243,.8009),(405,.9596)): assert abs(follow_share(m,ms/T)-want)<.002
-assert follow_share(m,1.0)==1.0 and follow_share(m,0.0)==0.0
-at=follow_to(m,w,100); speed=follow_speed(m,w,100)
-assert m.call(gap=0)==11  # a tick mid-step: the goal moves one album, from the live offset, the speed goes on
-a2,origin,goal,T2=slide(m,w)
-assert a2==a and origin==at and goal==-2*stride and T2>T*.9 and m.get(a+O['ANIM_ELAPSED'])==0
-assert abs(follow_speed(m,w,0)-speed)<.05 and signed(m.get(a+O['ANIM_X_TO']))==-2*stride
-m.advance(T2); assert not m.slides and m.get(w+O['SLIDE_ANIMATOR'])==0 and m.get(w+O['SLIDE_OFFSET'])==0
-assert m.get(w+O['SLIDE_INDEX'])==(index+2)%9; passed()
-# A tick on a touch's glide starts the follow from rest: that speed isn't the follow's to read. The glide itself
-# keeps its own easing; a ms of 0 stays the immediate move.
-m=classic_light_new(CoverflowMachine,albums=9); m.open(); w=m.slide
-cubic=m.call(address=syms['easing_get'],args=(O['EASE_CUBIC_OUT'],0,0,0),gap=0)
-assert m.call(gap=1000)==11; a=m.get(w+O['SLIDE_ANIMATOR'])
-assert m.call(address=payload_syms['carousel_glide'],args=(w,0,300,O['EASE_CUBIC_OUT']),gap=0)==1 and m.get(a+O['ANIM_EASING'])==cubic and m.get(a+O['ANIM_DURATION'])==300
-m.word(a+O['ANIM_ELAPSED'],100); m.word(w+O['SLIDE_OFFSET'],-40)
-assert m.call(gap=0)==11 and m.get(a+O['ANIM_EASING'])==payload_syms['coverflow_follow'] and abs(follow_speed(m,w,0))<.02; passed()
 # Coverflow owns both halves of a wheel tick: the stock press filter runs, then stops before
 # native focus navigation can move the Artists list underneath; release still moves the covers.
 m=CoverflowMachine(albums=3)
@@ -4333,7 +3007,7 @@ with tempfile.TemporaryDirectory() as directory:
     disk.execute('create table songtable(id INTEGER PRIMARY KEY AUTOINCREMENT,filename)')
     disk.executemany('insert into songtable(filename) values(?)',[(f'{i}.flac',) for i in range(1000)]); disk.commit(); disk.close()
     for back in (1,0):
-        m=classic_light_new(ScanLockMachine,path=path); msg_win(m,'Updating No.0'); assert len(m.threads)==1  # Classic's msg_count, its thread not yet run
+        m=ScanLockMachine(path=path); msg_win(m,'Updating No.0'); assert len(m.threads)==1  # the message screen's msg_count, its thread not yet run
         m.reading=sqlite3.connect(path,timeout=0).execute('select id from songtable'); m.reading.fetchone()  # its read lock
         m.byte(STOP,back)  # toolsStopUpdateMusic's flag
         m.call(address=HOOKS['scanAllMusicFile'][0],args=(m.string('/mnt/mmc'),1,0,0),gap=0); m.reading.close()
@@ -4419,42 +3093,20 @@ m=CoverflowMachine(); m.open(); m.press(100)
 assert m.call(O['KEY_PLAY'],address=syms['on_wm_keylong_fun'],event_type=O['EVT_KEY_LONG'],gap=0)==11
 m.close(); m.advance(0); assert not any(p[0]=='dialog/sortselect_dialog' for p in m.opened); passed()
 
-# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist and,
-# under Classic, Select Playlists… last (a toolbar's page edits from its toolbar). The playlist is found in the live list by its cd_num, as New, Rename and Delete
+# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist
+# last. The playlist is found in the live list by its cd_num, as New, Rename and Delete
 # read that list again under the covers after they copied it: More… opens the More page at its index there, and a
 # playlist gone from it holds nothing.
-PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','More…','New Playlist','Select Playlists…']
-for theme in (None,'1','2'):
-    if theme: CONFIG.update(THEME=theme)
-    try: m=PlaylistCoverMachine()
-    finally: CONFIG.pop('THEME',None)
-    if theme=='1': classic_light_boot(m)  # its set, as the first load picks it
-    m.word(m.slide+O['SLIDE_INDEX'],1); m.press(100); assert m.hold()==11 and m.release()==0
-    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]
-    assert m.labels()==want and m.nodes[m.title]['text']=='List 1',(theme,m.labels()); passed()
+PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','More…','New Playlist']
+m=PlaylistCoverMachine()
+m.word(m.slide+O['SLIDE_INDEX'],1); m.press(100); assert m.hold()==11 and m.release()==0
+assert m.labels()==PL_COVER_MENU and m.nodes[m.title]['text']=='List 1',m.labels(); passed()
 m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[::-1]))  # read again, reordered
 m.press(100); assert m.hold()==11 and m.nodes[m.title]['text']=='List 0'
 m.pick(3); m.advance(0); assert m.opened[-1]==('localmusic/playlistsmore_page',2); passed()
 for row in (0,1):  # its songs, by cd_num 10's query
     m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[::-1]))
     assert m.run(row) is None and m.query[:2]==('getMusicByPlayList',10) and len(m.names())==5; passed()
-# ... each runs once the menu's dialog is destroyed (its close may still be animating, the dialog on top, and the
-# Playlists page's own click acts only on the top page), and from the pass after: the covers never close inside the
-# dialog's destroy.
-def destroyed(m,w):  # w gone from the stack, then its destroy handlers, in order
-    if w in m.stack: m.stack.remove(w); m.top=m.stack[-1]
-    for t,f,ctx in list(m.nodes[w].get('handlers',())):
-        if t==O['EVT_DESTROY']: m.call(address=f,args=(ctx,m.event,0,0),gap=0,clear=False)
-for row,edit,theme in ((4,0,None),(5,1,'1')):
-    if theme: CONFIG.update(THEME=theme)
-    try: m=ClosingCoverMachine()
-    finally: CONFIG.pop('THEME',None)
-    if theme: classic_light_boot(m)
-    m.closing=[]; m.press(100); assert m.hold()==11 and m.release()==0; dlg=m.top
-    m.pick(row); m.advance(0,clear=False); m.advance(0,clear=False)
-    assert m.closing==[dlg] and m.top==dlg and not m.edits,(m.closing,m.edits)
-    destroyed(m,dlg); assert not m.edits; m.advance(0,clear=False)
-    assert m.edits==[edit] and [o[0] for o in m.opened]==['dialog/sortselect_dialog'],(m.edits,m.opened); passed()
 m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[1:]))  # List 0 deleted under the covers
 m.press(100); assert m.hold()!=11 and not any(p[0]=='dialog/sortselect_dialog' for p in m.opened); passed()
 # More's Rename or Delete over the covers: as the covers come back to the front the playlists are read again
@@ -4474,84 +3126,40 @@ new_one=m.song('Renamed',4); m.word(new_one+O['REC_TITLE'],m.string('Renamed'));
 m.heads=[m.lists[0],new_one,m.lists[2]]; pl_front(m); assert cover_cd(m)==11
 m.press(100); assert m.hold()==11 and m.release()==0 and m.nodes[m.title]['text']=='Renamed',m.nodes[m.title]['text']
 m.pick(3); m.advance(0); assert m.opened[-1]==('localmusic/playlistsmore_page',1); passed()
-# New Playlist and Select Playlists… (playlists.c playlists_edit): the covers close (coverflow_playlists_close) and New
-# runs as the page's own: Classic's row's target, Minimal's toolbar button, stock's dialog either way. Select Playlists…
-# (Classic's alone) is stock's select mode, Import in it. With no covers up, nothing.
-for classic in (True,False):
-    m=pl_edit(0,classic); assert m.shut==1 and m.top==m.page and m.dialogs==['dialog/addplaylist_dialog'] and m.navbar()==0
-    assert m.bar()==m.before or classic,(m.bar(),m.before); passed()  # Minimal's toolbar keeps its own words
-m=pl_edit(1); assert m.shut==1 and m.top==m.page and m.navbar()==1 and not m.dialogs
-assert m.rows()==['Select All']+LISTS+['Import Playlists','Done'] and m.bar()=='Select Playlists'; passed()
-m=pl_edit(0,classic=False,theme='2'); assert m.shut==1 and m.top==m.page and m.dialogs==['dialog/addplaylist_dialog'] and m.navbar()==0 and m.bar()==m.before; passed()
-for edit in (0,1):
-    m=pl_edit(edit,covers=False); assert m.shut==1 and m.top==m.page and not m.dialogs and m.navbar()==0; passed()
 
-# USB Storage's page, every theme: the card's LUN read open, then empty, is the computer's eject: OK to Disconnect, once.
+# USB Storage's page: the card's LUN read open, then empty, is the computer's eject: OK to Disconnect, once.
 # Empty before it was ever open, or no file (no gadget), is no eject; Audio and DAC have no poll.
 USB_LUN='/sys/kernel/config/usb_gadget/storage_demo/functions/mass_storage.msg/lun.0/file'
-for theme_ in '102':
-    m,win,_,_,info,*_=usb_page(0,theme_=theme_,machine=UsbMachine)
+for theme_ in '0':
+    m,win,_,_,info,*_=usb_page(0,machine=UsbMachine)
     said=lambda: {n.get('text') for n in m.nodes.values() if isinstance(n,dict) and n.get('visible',1)} & {'Connected','OK to Disconnect'}
     for data in (None,b'',b'/dev/mmcblk0p1\n'):
         if data is not None: m.files[USB_LUN]=data
         m.advance(500); assert 'OK to Disconnect' not in said() and m.timers,(theme_,data)
     m.files.pop(USB_LUN); m.advance(500); assert 'OK to Disconnect' not in said() and m.timers,theme_  # torn down after a path: no eject
     m.files[USB_LUN]=b''; m.advance(500); assert 'OK to Disconnect' in said() and not m.timers and [c[1] for c in m.calls if c[0]=='widget_invalidate_force']==[win],theme_
-    if theme_=='1': assert said()=={'OK to Disconnect'} and m.nodes[named(m,win,'msg_line')]['text']==''
-    else: assert m.nodes[info]['visible']==0
-    m,*_=usb_page(1,theme_=theme_,machine=UsbMachine); assert not m.timers
+    assert m.nodes[info]['visible']==0
+    m,*_=usb_page(1,machine=UsbMachine); assert not m.timers
 passed()
 m=AlbumRateMachine(); m.open(); m.word(m.slide+O['SLIDE_INDEX'],1); a1=m.aid(m.albums[1])
 assert m.menu()==[*COVER_ALBUM,'Add to Playlist','Go to Artist'] and m.top==m.page; passed()
-# The rating panel under Classic: no opaque fill of its own; the gloss, one fill per row of its 110; "3 Hearts".
-rk=classic_light_new(AlbumRateMachine); rk.mock('strstr@GLIBC_2.0'); rk.open(); rk.word(rk.slide+O['SLIDE_INDEX'],1); assert rk.run(4) is None and rk.panel()
-rp=rk.panel(); assert rk.nodes[rp]['style:normal:bg_color']==0 and 'style:normal:round_radius' not in rk.nodes[rp] and wbox(rk,rp)[2:]==(320,126)  # the panel's 304 x 110, its ring and soft shadow
-assert wbox(rk,rp)[2:]==art_size('classic_light_rate_shadow')  # the image the C's numbers hold
-rc=rk.nodes[rp]['children'][0]; assert wbox(rk,rc)==(8,14,304,28) and wbox(rk,rk.nodes[rp]['children'][1])==(20,51,56,56) and wbox(rk,rk.nodes[rp]['children'][5])==(244,51,56,56)
-assert rk.nodes[rc]['style:normal:font_name']=='classic-light' and rk.nodes[rc]['style:normal:font_size']==22 and wbox(rk,rc)[3]>=22
-hw,hh=art_size('classic_light_heart_on_l'); assert (hw,hh)==(32,30) and (20+(56-hw)//2-8,51+(56-hh)//2-6)==(24,58)  # centred in its box: on the panel where it's approved
-assert rk.nodes[rk.nodes[rp]['children'][0]]['style:normal:text_color']&0xffffffff==color_t(0xffffff)  # the ink, black, the light half's style hook flips
-rk.bands=[]; rk.image_draws=[]; rk.calls=[]; rk.call(address=HOOKS['widget_on_paint_background'][0],args=(rp,rk.canvas,0,0),gap=0)
-ring,rest=round_box(rk.bands,7,5,306,112,13); flat,rest=round_box(rest,8,6,304,110,12); assert not rest and set(flat)=={color_t(0xffffff)}  # one colour, the gloss's top
-assert set(ring)=={color_t(CL_BAR_LINE['1'])} and all(0<=b[0] and b[0]+b[2]<=320 for b in rk.bands)  # the ring, inside the widget's rect
-assert rk.image_draws[-1][1][:2]==(0,0) and 'classic_light_rate_shadow' in [rk.text(c[2]) for c in rk.calls if c[0]=='widget_load_image']; passed()
-assert rk.caption()=='Unrated'; rk.call(O['KEY_NEXT']); assert rk.caption()=='1 Heart'; rk.call(O['KEY_NEXT']); rk.call(O['KEY_NEXT']); assert rk.caption()=='3 Hearts' and rk.hearts()==['classic_light_heart_on_l']*3+['classic_light_heart_off_l']*2; passed()
-SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT='0'),k)]
-try: rd=AlbumRateMachine()
-finally: SETUP.clear()
-rd.mock('strstr@GLIBC_2.0'); rd.open(); rd.word(rd.slide+O['SLIDE_INDEX'],1); assert rd.run(4) is None; rd.call(O['KEY_NEXT']); assert rd.hearts()==['classic_light_heart_on_d']+['classic_light_heart_off_d']*4; passed()  # the dark half's ink
-# Classic's rating picker: a window over it would take its Return and its taps, so Enlarged Album Art's countdown waits while it's up. A tap outside it, on
-# a clear widget over the page, leaves it as Return does; closed, that widget takes no touch and the countdown runs. Minimal has neither.
-rk=classic_light_new(AlbumRateMachine); rk.mock('strstr@GLIBC_2.0'); rk.open(); rk.word(rk.slide+O['SLIDE_INDEX'],1); assert rk.run(4) is None and rk.panel()
-kids=rk.nodes[rk.page]['children']; out=next(w for w in kids if rk.nodes[w].get('name')=='rate_out')
-assert kids.index(out)<kids.index(rk.panel()) and wbox(rk,out)==(0,0,rk.get(rk.page+O['W_W']),rk.get(rk.page+O['W_H'])) and rk.nodes[out]['clickable']=='true' and rk.nodes[out].get('visible',1)
-assert rate_poll(rk)==O['BC_IDLE_FULL']
-f,ctx=rk.handler(out,O['EVT_CLICK']); assert rk.call(address=f,args=(ctx,rk.event,0,0),gap=0)==11 and rk.panel()  # no press came down on it: no tap (#303)
-d,dctx=rk.handler(out,O['EVT_POINTER_DOWN']); rk.call(address=d,args=(dctx,rk.event,0,0),gap=0); assert rk.call(address=f,args=(ctx,rk.event,0,0),gap=0)==11
-assert rk.panel() is None and not rk.nodes[out]['visible'] and rk.kept()==[] and rate_poll(rk)==5
-assert rk.run(4) is None and rk.panel() and rk.nodes[out]['visible'] and rk.call(O['KEY_RETURN'])==11 and rk.panel() is None and not rk.nodes[out]['visible']; passed()
+# The rating picker over the covers has no clear widget over the page to take a tap outside it (Classic's rate_out).
 rm=AlbumRateMachine(); rm.open(); rm.word(rm.slide+O['SLIDE_INDEX'],1); assert rm.run(4) is None and rm.panel()
 assert not [w for w in rm.nodes[rm.page]['children'] if rm.nodes[w].get('name')=='rate_out'] and rate_poll(rm)==5; passed()
-# A hold menu's rows act on the page under it under Classic: every row, both halves, Cover Flow's cover and Library's Albums.
-for light in '01':
-    fm=classic_half(AlbumRateMachine,light); fm.open(); fm.word(fm.slide+O['SLIDE_INDEX'],1); a1=fm.aid(fm.albums[1])
+# A hold menu's rows act on the page under it: every row, Cover Flow's cover and Library's Albums.
+for light in '0':
+    fm=AlbumRateMachine(); fm.open(); fm.word(fm.slide+O['SLIDE_INDEX'],1); a1=fm.aid(fm.albums[1])
     assert hold_pick(fm,4) is None and fm.top==fm.page and fm.panel() and fm.nodes[fm.page]['name']=='coverflow_page'
     for k in [O['KEY_NEXT']]*3: assert fm.call(k)==11
     assert fm.call(O['KEY_CENTER'])==11 and fm.panel() is None and fm.kept()==[(a1&~7)|3] and not song_side_effects(fm)  # the existing path: the album's table, no song touched
     assert hold_pick(fm,3) is None and fm.kept()==[(a1&~7)|5]  # Add to Favourites
-    fm=classic_half(AlbumRateMachine,light); fm.open(); fm.word(fm.slide+O['SLIDE_INDEX'],1)
+    fm=AlbumRateMachine(); fm.open(); fm.word(fm.slide+O['SLIDE_INDEX'],1)
     assert hold_pick(fm,0) is None and fm.top==fm.page and fm.query[:1]==('getMusicByAlbum',); passed()  # Play Next finds the cover's album
-    fm=classic_half(AlbumRateMachine,light,page='album_page',cls=O['CLASS_ALBUMS'],pos=2); fm.page=fm.top
+    fm=AlbumRateMachine(page='album_page',cls=O['CLASS_ALBUMS'],pos=2); fm.page=fm.top
     assert hold_pick(fm,4) is None and fm.top==fm.page and fm.panel(); passed()
-# Folder's selected row: stock's foreground rebuilds the table's rows, so the list draws its chevron by the row's record, a folder's and not a song's; its own image draws none.
-fc=classic_light_new(QueueMachine,page='folder_page'); fc.word(fc.surface+O['W_PARENT'],fc.top); fc.word(fc.top+O['W_PARENT'],fc.wm); fc.call(); fc.paint(fc.surface); assert fc.bands and not fc.icons  # a song's
-for r in range(4): fc.word(fc.row(r)+O['REC_TYPE'],4)
-fc.paint(fc.surface); assert [i[0] for i in fc.icons]==[317+25] and 'classic_light_chevron' in loaded(fc)
-img=fc.node('image','img_into',image='list_into'); row=fc.nodes[fc.surface]['children'][0]; btn=fc.nodes[row]['children'][0]; fc.nodes[btn]['children'].append(img); fc.word(img+O['W_PARENT'],btn); fc.word(img+O['W_W'],50); fc.word(img+O['W_H'],32); fc.paint(img); assert not fc.icons; passed()
-# A Play/Pause hold with no menu: stock has none, so its release plays or pauses (Minimal keeps that); Classic's hold does nothing, release included, unless the screen's off.
-assert bare_hold(classic_light_new(QueueMachine,page='sysset_page'))==(11,0) and bare_hold(QueueMachine(page='sysset_page'))==(0,1); passed()
-assert bare_hold(classic_light_new(QueueMachine,page='folder_page'),0)==(11,0) and bare_hold(QueueMachine(page='folder_page'),0)==(0,1); passed()  # a row no menu holds, as a playlist file in Folder
-hm=classic_light_new(QueueMachine,page='sysset_page'); hm.byte(syms['g_backlight_status'],0); hm.t=7001; hm.press(hm.t); assert hm.hold()==0; passed()
+# A Play/Pause hold with no menu: stock has none, so its release plays or pauses.
+assert bare_hold(QueueMachine(page='sysset_page'))==(0,1); passed()
+assert bare_hold(QueueMachine(page='folder_page'),0)==(0,1); passed()  # a row no menu holds, as a playlist file in Folder
 # Add, then Remove from Favourites: 5 hearts, then none; the other covers stay unrated.
 assert m.run(3) is None and m.kept()==[(a1&~7)|5] and [c[2] for c in fav_calls(m,'batch_add_file')]==[0xf00a] and not fav_calls(m,'deleteMusicFromFav')
 assert m.menu()[3:5]==['Remove from Favourites','Rate Album  ♥♥♥♥♥']
@@ -4618,25 +3226,6 @@ same=[(rec(aa='Band'),rec(album='ALBUM',aa='band',path='/x/2.mp3',artist='Other'
 apart=[(rec(aa='Band'),rec(aa='Other')),(rec(path='/m/A/1.mp3'),rec(path='/m/B/1.mp3')),(rec(path='/m/A/1.mp3'),rec(path='/m/a/1.mp3')),
        (rec(),rec(album='Other')),(rec(aa='Band'),rec()),(rec(rid=-1),rec())]
 assert all(m.aid(x)==m.aid(y)!=0 for x,y in same) and all(m.aid(x)!=m.aid(y) for x,y in apart); passed()
-# Classic: a sub-folder pushes stock's table in, and Back the folder above from the left. A click that
-# queues a file and the Back that leaves the page don't move it, nor does a push still running throw it off.
-for t,want in (('0',[]),('1',[(375,0),(-375,0)])):
-    m,w=folder_push(t); folder_step(m,w,0); assert m.x_pushes()==[]  # a file: queued, the layer as it was
-    folder_step(m,w,1); assert m.x_pushes()==want[:1],(t,m.x_pushes()); folder_step(m,w,-1,True); assert m.x_pushes()==want,(t,m.x_pushes())
-    assert t=='1' or not any(c[0]=='widget_lookup' for c in m.calls); passed()
-m,w=folder_push('1'); m.byte(syms['g_folder_layer'],1); folder_step(m,w,-1,True); assert m.x_pushes()==[]; passed()
-m,w=folder_push('1'); folder_step(m,w,1); m.advance(50); assert signed(m.get(m.table+O['W_X']))>0
-folder_step(m,w,1); assert m.x_pushes()==[(375,0)]*2; m.advance(120); assert m.get(m.table+O['W_X'])==0; passed()
-# Classic: an artist's text albums push their tracks in, and Return pushes the albums back. The
-# covers and Go to Album, which have no list under the tracks, don't.
-m=at_theme('1',CoverflowMachine); m.config['ARTISTCF']='2'; m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start'); dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
-assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.page=m.top; view=m.find('scroll_view'); assert m.x_pushes()==[]
-f,ctx=m.handler(m.nodes[view]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.advance(0); assert m.x_pushes()==[(375,0)]
-assert m.key()==11 and m.x_pushes()==[(375,0),(-375,0)]; passed()
-m=at_theme('1',CoverflowMachine); m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start'); m.open(); m.tracks(0); assert m.key()==11 and m.x_pushes()==[]; passed()
-m=at_theme('1',CoverflowMachine); m.config['ARTISTCF']='2'; m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start'); dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
-assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.calls=[]
-assert m.call(address=payload_syms['coverflow_goto_album'],args=(m.albums[0],0,0,0),gap=0)==1 and m.x_pushes()==[]; passed()
 # An artist's albums in Coverflow (coverflow_artist) have the same rows and picker; Return leaves the picker first.
 m=AlbumRateMachine(); dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
 assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.page=m.top; m.slide=m.find('slide_menu')
@@ -4981,30 +3570,6 @@ assert len(m.loads)==4 and m.loads[0]=='default_album_flow' and all(u.startswith
 tex_of={u:columns(bytes(m.u.mem_read(m.pixels[u],160*160*4))) for u in m.pixels}  # 160 square: decoded as they are, by columns
 ring_tex=[tex_of[m.loads[1+(i+2)%3]] for i in range(15)]  # its wide ring: album i - 7
 assert host_render(ring_tex,[(0,(1<<15)-1)],still=True)[0]==m.draws[0][5]; passed()
-# Classic's shelf on the page, both halves: its own frame height, its stride kept, drawn 1:1 from
-# the payload as the host renders it, on the scheme's paper; Classic's own frame stays as it was.
-cl_style={k:v for k,v in next(t for t in theme_builtins() if t['id']=='classic-light').items() if k.startswith('cf.')}
-for light,paper in (('0',0),('1',0xff)):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]; c=DepthMachine(); SETUP.clear()
-    view,c.imgs=home_list(c); c.img=c.imgs[2]; c.home=c.top; c.stack=[c.top]  # as open(), from the row's own click: no list painted
-    assert c.call(address=home_hook[0],args=(c.top,0,0,0),gap=0)==0
-    f,ctx=c.handler(c.img,O['EVT_CLICK']); assert c.call(address=f,args=(ctx,c.event,0,0),gap=0)==0
-    c.page=c.top; c.slide=cs=c.find('slide_menu'); assert cf_geometry(c,cs)==(0,0,O['CF_VIEW_W'],cl_style['cf.view_h'])
-    assert signed(c.get(cs+O['SLIDE_SPACER']))+cl_style['cf.view_h']==cl_style['cf.stride']
-    paint(c); assert c.draws[0][2]==c.draws[0][3]==(0,0,O['CF_VIEW_W'],cl_style['cf.view_h'])
-    frame_bytes=c.draws[0][5]; assert frame_bytes[0:3]==bytes([paper])*3
-    c_tex={u:columns(bytes(c.u.mem_read(c.pixels[u],160*160*4))) for u in c.pixels}  # its ring of 15 loads nearest first: album 0, 1, 2
-    assert host_render([c_tex[c.loads[1+(i+2)%3]] for i in range(15)],[(0,(1<<15)-1)],{**cl_style,'cf.radius':0},paper=0xffffff if light=='1' else None,still=True)[0]==frame_bytes  # square art
-    passed()
-# ... and mid-step, along coverflow.shelf.swing's path: the payload's arithmetic, the host's frames.
-cases=[(16384,127),(-16384,127),(26214,127),(32767,127),(-32768,127)]
-want=host_render(textures,cases,{**cl_style,'cf.radius':0},paper=0xffffff)
-tex=c.big_alloc(7*160*160*4); c.u.mem_write(tex,b''.join(textures)); ring=c.big_alloc(60)+16; frame=c.big_alloc(4*O['CF_VIEW_W']*cl_style['cf.view_h'])
-for k in range(7): c.word(ring+4*k,tex+k*160*160*4)
-for (frac,_),host in zip(cases,want):
-    c.call(address=ps['coverflow_render'],args=(frame,O['CF_VIEW_W'],frac,ring),gap=0,count=50_000_000)
-    assert bytes(c.u.mem_read(frame,len(host)))==host,frac
-    passed()
 # A non-square cover is fitted whole and centred between black bars, not cropped (#74).
 for size in ((200,100),(60,150)):
     n=DepthMachine(); n.art_size=size; n.open(); paint(n)
@@ -5028,17 +3593,15 @@ m=Starved(); m.open(); s=m.slide
 assert cf_geometry(m,s)==(0,24,375,160) and all(m.nodes[c].get('image') for c in m.nodes[s]['children'])
 paint(m); assert not m.draws; passed()
 
-# The covers held by the thumb, every theme's (docs/internals.md#coverflow-thumb): each UI pass reads the wheel raw,
+# The covers held by the thumb (docs/internals.md#coverflow-thumb): each UI pass reads the wheel raw,
 # and nothing it did with ticks is lost. test/coverflow.py has the follower's numbers on the host; here, on the
 # real payload, who owns the wheel and what guards it.
 CF_DEFINES={k:int(v) for k,v in re.findall(r'^#define (\w+) (\d+)',(ROOT/'src/ui/coverflow/coverflow.h').read_text(),re.M)}  # LD_SLOTS, CF_FOLD_MS ...
 def tpaint(m): m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.slide,m.canvas,0,0),gap=0,clear=False,count=50_000_000,debounce=True)
-# Raw on the covers, each pass, in every theme; a turn writes the offset itself and no tick or animator is about.
+# Raw on the covers, each pass; a turn writes the offset itself and no tick or animator is about.
 # The shelf's texture pool is allocated at the open: going by letters adds the rest (below).
-for theme in ('1','0','2'):
-    SETUP[:]=[lambda k:(k.config.update(THEME=theme),k)]
-    try: m=DepthMachine(albums=9)
-    finally: SETUP.clear()
+for theme in ('',):
+    m=DepthMachine(albums=9)
     m.open(); m.handlers[sleep_hook+12]='stock_sleep'; m.fresh=1
     tp(m); assert traw(m)==2 and not m.slides,theme
     assert (15+1)*160*160*4 in m.live.values(),theme  # CF_WIDE and the placeholder, whatever Fast Navigation says
@@ -5103,7 +3666,7 @@ assert not did(m,'reset_poweroptions_timer') and not did(m,'buzzeer_switch'); pa
 # back out, a frame each pass, then rests on the album named.
 def first(seen): return all(FRUIT[i][0]!=FRUIT[i-1][0] for i in seen if i)
 def plain(m): return not m.get(ps['th']+TH_AT['jump']) and not m.get(ps['th']+TH_AT['fold']) and (64-15)*160*160*4 not in m.live.values()
-m=classic_light_new(DepthMachine,albums=9)  # Fast Navigation off
+m=DepthMachine(albums=9)  # Fast Navigation off
 for r,name in zip(m.albums,FRUIT): m.word(r+O['REC_ALBUM'],m.string(name))
 m.open(); m.handlers[sleep_hook+12]='stock_sleep'; m.fresh=1
 tp(m); thold(m); tspin(m,300,-30); assert not letter_on(m)  # 318 ticks/s; at the cap, short of jump_ms
@@ -5116,7 +3679,7 @@ assert letter_on(m) and len({c[0] for c in seen})>=2 and plain(m)
 tspin(m,100,-1); index=tindex(m); tspin(m,500,-1)  # 11 ticks/s
 assert tindex(m)!=index or toff(m)!=0
 trest(m); assert toff(m)==0 and tcaption(m)==FRUIT[tindex(m)] and plain(m); passed()
-m=classic_light_new(DepthMachine,albums=9); m.config['BIGLIBRARY']='1'  # Fast Navigation
+m=DepthMachine(albums=9); m.config['BIGLIBRARY']='1'  # Fast Navigation
 for r,name in zip(m.albums,FRUIT): m.word(r+O['REC_ALBUM'],m.string(name))
 m.open(); m.handlers[sleep_hook+12]='stock_sleep'; m.fresh=1
 m.word(m.slide+O['SLIDE_INDEX'],5)  # from Date: past big_jump_ms and the entry, round the nine to an early letter
@@ -5174,19 +3737,14 @@ while not m.get(ps['th']+TH_AT['jump']) and t<2000:
 assert at is not None and cfs(m,'big_jump_ms')-17<=t-at<=cfs(m,'big_jump_ms')+17; passed()
 # The Year sort's years (CF_YEAR, 1<<31) are held as letters are: the digits in a box as tall as the letter's, as wide as
 # they need with the letter's padding, centred; undated, an en dash in the letter's own square.
-# Classic's letter is LETTER_PX; a theme with its own letter px (here Classic's set to 44) pads and sizes the year by it.
-LPX=theme_offset('letter_px'); T=m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
-assert struct.unpack('<h',m.u.mem_read(T+LPX,2))[0]==O['LETTER_PX'] and m.get(T+theme_offset('letter_raw'))&0xff==1  # Classic's
 m.char_px=30.0; LB=O['LETTER_BOX']; sw,sh=(signed(m.get(m.slide+O[k])) for k in ('W_W','W_H'))
-for px in (O['LETTER_PX'],44):
-    m.u.mem_write(T+LPX,struct.pack('<h',px))
+for px in (O['LETTER_PX'],):
     for key,text in ((1<<31|1994,'1994'),(1<<31,'\u2013')):
         m.call(address=ps['coverflow_letter_hold'],args=(m.slide,key,0,0),gap=0); m.letters=[]; m.rounded=[]; tpaint(m)
         assert [l['text'] for l in m.letters]==[text] and m.letters[0]['font'][1]==px,m.letters
         bw=max(LB,int(m.char_px*len(text))+LB-px); box=((sw-bw)//2,(sh-LB)//2,bw,LB)
         assert m.letters[0]['rect']==box and (bw>LB)==(len(text)==4),(px,m.letters)
         assert [r['rect'] for r in m.rounded if r['kind']=='fill' and r['color']==O['LETTER_ALPHA']<<24|O['FILL_RGB']]==[box]
-m.u.mem_write(T+LPX,struct.pack('<h',O['LETTER_PX']))
 m.call(address=ps['coverflow_letter'],args=(m.slide,0,0,0),gap=0); m.letters=[]; tpaint(m); assert not m.letters; passed()
 # A page closed under its held letter (Return, the thumb still on the wheel) takes the letter with it: no lift is left
 # to end it, and the next widget at the slide's address would wear it.
@@ -5214,23 +3772,22 @@ tpaint(m); turn_cost=n[0]; m.word(m.slide+O['SLIDE_ANIMATOR'],0); m.word(m.slide
 n[0]=0; draws=len(m.draws); tpaint(m); row_cost=n[0]; m.u.hook_del(h); assert len(m.draws)==draws+1 and turn_cost>1000000 and row_cost<6_450_000,row_cost; passed()  # 6.02 million measured, the facing cover's 123 px columns over its neighbours': within the ceiling a turn's frame has below
 assert turn_cost<6_450_000,turn_cost  # a frame a quarter turn on, the covers moving, a little over the 6.38 million it measured: a dearer one fails
 cost_line('coverflow arch turn frame',turn_cost); cost_line('coverflow arch row frame',row_cost)
-# Going by letters, as MIPS, in Minimal and Classic, both leans: the held row, at rest and part through an album as it slides,
+# Going by letters, as MIPS, both leans: the held row, at rest and part through an album as it slides,
 # the fold half-way and the entry half-way (the facing point running) and 85% in (the row going on) draw byte for byte what
 # the host draws. Each is under its FRAME_BOUND (the renderer's own instructions), set a little over the largest count clang
 # 17, 18 and 23 build it to (its line gives 1's and 3's), the held row's 11 to 13 covers on the screen no dearer than
 # the rest pose's; the shelf moving (as a direct render is), on a whole album and a quarter turn on, all of its ring: 5.2 to
-# 5.4 (Minimal), 5.4 (Classic). Still, the page's own frame is the seven, 4.8. Each
+# 5.4. Still, the page's own frame is the seven, 4.8. Each
 # holds the last pass's R and B swap into the screen's BGRA8888, 4 a pixel, which spares stock's blend of the frame, 36 a
 # pixel that is not counted here (image_blend against image_copy).
 wide=[cover_pixels(200+j) for j in range(15)]; ALL=(1<<15)-1; FRAME_BOUND={0:5_600_000,1:4_600_000,2:4_350_000,3:4_700_000}  # 1 and 3: #329's shelf, Minimal's held row 4.47 million and its entry 4.53 (4.66 as clang 17 builds it)
-for name,style in (('Minimal',{k:v for k,v in theme_builtins()[0].items() if k.startswith('cf.')}),('Classic',{**cl_style,'cf.radius':0})):
+TETHER_CF={k:v for k,v in theme_builtin().items() if k.startswith('cf.')}
+for name,style in (('Tether',TETHER_CF),):
     cases=[(0,ALL),(16384,ALL)]+[c for lean in (1,-1) for c in ((0,ALL,1,lean,-3200*lean),(20000*lean,ALL,1,lean,-3200*lean),(0,ALL,2,lean,CF_DEFINES['CF_FOLD_MS']//2,-3200*lean),
                                                               (-8192*lean,ALL,3,lean,-2500*lean,style['cf.enter_albums']*500),
                                                               (-8192*lean,ALL,3,lean,-2500*lean,style['cf.enter_albums']*150))]
     want=host_render(wide,cases,style)
-    SETUP[:]=[lambda k:(k.config.update(THEME='0' if name=='Minimal' else '1',LIGHT='0'),k)]
-    try: m=DepthMachine()
-    finally: SETUP.clear()
+    m=DepthMachine()
     tex=m.big_alloc(15*160*160*4); m.u.mem_write(tex,b''.join(wide)); ring=m.big_alloc(60); frame=m.big_alloc(4*O['CF_VIEW_W']*style['cf.view_h'])
     for k in range(15): m.word(ring+4*k,tex+k*160*160*4)
     n=[0]; h=m.u.hook_add(UC_HOOK_BLOCK,lambda u,a,size,x: n.__setitem__(0,n[0]+size//4),begin=BASE,end=SCRATCH-1)
@@ -5250,7 +3807,7 @@ for name,style in (('Minimal',{k:v for k,v in theme_builtins()[0].items() if k.s
 assert ('gaps' in payload_syms)==bool(manifest['dev'])  # the gap log
 PAINT_BOUND=5_250_000
 for cut in (False,True):
-    m=classic_light_new(HalfMachine,albums=9); m.cut=cut; m.config['BIGLIBRARY']='1'
+    m=HalfMachine(albums=9); m.cut=cut; m.config['BIGLIBRARY']='1'
     n=[0]; h=m.u.hook_add(UC_HOOK_BLOCK,lambda u,a,size,x: n.__setitem__(0,n[0]+size//4),begin=BASE,end=SCRATCH-1)  # before any code runs
     for r,name in zip(m.albums,FRUIT): m.word(r+O['REC_ALBUM'],m.string(name))
     m.open(); m.handlers[sleep_hook+12]='stock_sleep'; m.fresh=1
@@ -5269,15 +3826,15 @@ for cut in (False,True):
     q=math.floor(pos+.5); frac=int(struct.unpack('<f',struct.pack('<f',pos-q))[0]*65536); c=(tindex(m)+q)%9
     lean=signed(m.get(ps['th']+TH_AT['lean']))
     held=(*(tfloat(m,f) for f in ('hold_lead','hold_run','hold_xrun','hold_xs')),signed(m.get(ps['th']+TH_AT['hold_k'])))
-    case=(frac,ALL,4,lean,0,0,*held); style={**cl_style,'cf.radius':0}
+    case=(frac,ALL,4,lean,0,0,*held); style=TETHER_CF
     sh,sh0=host_render([cover_pixels(0)]*15,[case,(0,*case[1:])],style,windows=True)[1]  # the window's middle, the host's from the same held row, and at its letter
     g=(tindex(m)+math.floor(tfloat(m,'goal')+.5)+sh0)%9  # the middle of the window of the letter gone to
     near=[0]+[o for d in range(1,5) for o in (d,-d)]  # fx_window's order: nearest that window's middle first
     tex={(g+o)%9:spread(m.files[p]) for o,p in zip(near,m.opened)}
-    host=host_render([tex[(c+sh+k-7)%9] for k in range(15)],[case],style,paper=0xffffff)[0]  # Light
+    host=host_render([tex[(c+sh+k-7)%9] for k in range(15)],[case],style)[0]
     assert m.draws[-1][5]==host,(frac,lean,sh)
     # One whole paint going by letters, a pass on, the row still sliding (its window found twice, the loads all made, the
-    # render over Light's paper, the big letter): under PAINT_BOUND, set over the 5.0 million it measured (5.2 as clang 17 and 18 build it), the
+    # render, the big letter): under PAINT_BOUND, set over the 5.0 million it measured (5.2 as clang 17 and 18 build it), the
     # last pass putting the paper under every pixel, opaque.
     tp(m); assert tfloat(m,'pos')!=tfloat(m,'goal'); draws=len(m.draws); n[0]=0
     tpaint(m); m.u.hook_del(h); assert len(m.draws)==draws+1 and n[0]<PAINT_BOUND,n[0]
@@ -5328,181 +3885,6 @@ m=thumb_page(); tp(m); thold(m); no_letters(m); tspin(m,600,-110); shown=tcaptio
 assert m.confirm()==11 and toff(m)==0 and tcaption(m)==shown
 index=tindex(m); assert m.dispatched()[-1][1]==m.nodes[m.slide]['children'][index] and shown==f'Album {index}'; passed()
 
-# Cover Flow's tracks under Classic: the panel at 40,35 over the covers; header 57 rows, title 31 px bold, artist 18 px regular, alpha c0; the theme's rows at 25 px with a known length right at 20, an unknown's title full width: AWTK's px are the face's whole height, not its em.
-PANEL_ROW=theme_builtins()[1]['page_row']; PANEL_SHOWN=(285-57)//PANEL_ROW; assert PANEL_SHOWN==7
-for light,white in (('0',0xffffff),('1',0)):
-    CONFIG['LIGHT']=light; m=classic_light_new(FlipMachine); del CONFIG['LIGHT']; m.open(); m.found=[m.song(f'T{i}') for i in range(9)]; [m.word(r+O['REC_CUE_END'],225) for r in m.found[:8]]; m.tracks(0); m.advance(300)
-    panel=m.panel(); kids=m.nodes[panel]['children']; sheet=kids[0]; lv=m.find('list_view',panel); view=m.find('scroll_view',panel); rows=m.nodes[view]['children']
-    title,artist=[w for w in kids if m.nodes[w]['type']=='hscroll_label']
-    assert cf_geometry(m,panel)==(40,9,294,285) and m.nodes[panel]['visible'] and cf_geometry(m,sheet)==(0,0,294,285)
-    assert m.get(panel+O['W_PARENT'])==m.page and m.nodes[m.page]['children'].index(panel)>m.nodes[m.page]['children'].index(m.covers())
-    assert cf_geometry(m,title)==(12,1,270,33) and cf_geometry(m,artist)==(12,30,270,20) and m.face(title)==('classic-light',31) and m.face(artist)==('default',18)
-    assert m.nodes[title]['text']=='Album 0' and m.nodes[artist]['text']=='Artist'
-    assert m.nodes[title]['style:normal:text_color']&0xffffffff==0xff000000|white and m.nodes[artist]['style:normal:text_color']&0xffffffff==0xc0000000|white
-    assert m.boxes==[(0,57,294,228),(0,0,294,228)] and m.nodes[view]['yslidable']==1 and m.nodes[view]['virtual_h']==9*PANEL_ROW
-    assert [cf_geometry(m,r) for r in rows]==[(0,i*PANEL_ROW,294,PANEL_ROW) for i in range(9)] and kids.index(lv)<kids.index(title)
-    t,dur=m.row_labels(0); gt,gd=cf_geometry(m,t),cf_geometry(m,dur)
-    assert gt[:2]==(12,0) and gt[0]+gt[2]<gd[0] and gd[0]+gd[2]==282 and gt[3]==gd[3]==PANEL_ROW and m.face(t)==('classic-light',25) and m.face(dur)==('default',20)
-    assert m.nodes[dur]['style:normal:text_align_h']=='right' and m.nodes[dur]['style:normal:text_color']&0xffffffff==0xffaaaaaa and m.nodes[t]['text']=='T0'
-    for w,px in ((title,31),(artist,18),(t,25),(dur,20)): assert cf_geometry(m,w)[3]>=px  # boxes hold their fonts
-    t8,=m.row_labels(8); g8=cf_geometry(m,t8); assert g8[:2]==(12,0) and g8[0]+g8[2]==282  # T8's length unknown: no time, the title to 282
-    # No text crosses the glass: the last whole row's stays clear, and what shows of the row under it ends before its caps start, 6 px into a 25 px face's box.
-    assert 40+12>=corner_inset(26+9+57+(PANEL_SHOWN-1)*PANEL_ROW+(PANEL_ROW+25)//2) and 285-57-PANEL_SHOWN*PANEL_ROW<(PANEL_ROW-25)//2+6
-    assert m.nodes[m.slide]['visible']==0 and m.nodes[[w for w in m.nodes[m.covers()]['children'] if m.nodes[w]['type']=='hscroll_label'][0]]['visible']==0 and m.nodes[m.covers()]['sensitive']==0 and m.nodes[m.covers()]['visible']
-    assert not [w for w in m.nodes if m.nodes[w].get('name')==O.get('PAGE_TITLE')]; passed()  # no caption row: the bar's title is the page's name
-# Multilingual album header and track rows must retain the same bold intent as Latin rows.
-m=classic_light_new(FlipMachine)
-m.word(m.albums[0]+O['REC_ALBUM'],m.string('テレサ・テン 中国語ベスト'))
-m.word(m.albums[0]+O['REC_ARTIST'],m.string('テレサ・テン'))
-m.open(); m.found=[m.song('小城故事'),m.song('Your Song')]
-for record in m.found: m.word(record+O['REC_CUE_END'],225)
-m.tracks(0); m.advance(300)
-panel=m.panel(); head,artist=m.nodes[panel]['children'][2:4]
-by_name={m.nodes[m.row_labels(i)[0]]['text']:m.row_labels(i) for i in range(2)}
-assert set(by_name)=={'小城故事','Your Song'},by_name
-row0,time0=by_name['小城故事']; row1,time1=by_name['Your Song']
-assert m.nodes[head].get('_q2_bold_fallback')==1
-assert not m.nodes[artist].get('_q2_bold_fallback',0)
-assert m.nodes[row0].get('_q2_bold_fallback')==1 and not m.nodes[row1].get('_q2_bold_fallback',0)
-assert not m.nodes[time0].get('_q2_bold_fallback',0) and not m.nodes[time1].get('_q2_bold_fallback',0)
-passed()
-
-# Its painters: the sheet the paper and the header's fill at f0, darker on top; over the rows the soft shadow, and the border outside, flat, the same on every side.
-m=flip_open(); m.advance(300); panel=m.panel(); sheet=m.nodes[panel]['children'][0]
-m.bands=[]; m.call(address=HOOKS['widget_on_paint_border'][0],args=(sheet,m.canvas,0,0),gap=0,clear=False); sheet_bands=m.bands[:]
-fill=[b for b in m.bands if b[3]==1]; assert m.bands[0][:4]==(0,0,294,285) and len(fill)==57 and [b[1] for b in fill]==list(range(57)) and all(b[0]==0 and b[2]==294 and b[4]>>24==0xf0 for b in fill)
-assert fill[0][4]&0xffffff==0xb28d6d and fill[-1][4]&0xffffff==0xd0ac8b
-m.bands=[]; m.call(address=HOOKS['widget_on_paint_border'][0],args=(panel,m.canvas,0,0),gap=0,clear=False)
-shade=[(b[1],b[4]>>24) for b in m.bands if b[2]==294 and b[3]==1]
-assert shade==[(55+j,a) for j,a in enumerate((0,28,54,50,41,27,14,0))] or shade==[(55+j,a) for j,a in enumerate((0,28,54,50,41,27,14,0)) if a]
-panel_frame(sheet_bands+m.bands,0,0,294,285,'1')
-CONFIG['LIGHT']='0'; m=flip_open(); del CONFIG['LIGHT']; m.advance(300); panel=m.panel(); m.bands=[]
-for w in (m.nodes[panel]['children'][0],panel): m.call(address=HOOKS['widget_on_paint_border'][0],args=(w,m.canvas,0,0),gap=0,clear=False)
-assert m.bands[0][4]==0xff000000; panel_frame(m.bands,0,0,294,285,'0'); passed()
-# A short album: the list only as tall as its rows, the paper below. 8 tracks: 7 show, the list scrolls under the header, which stays.
-m=classic_light_new(FlipMachine); m.open(); m.found=[m.song('T')]; m.tracks(0); m.advance(300)
-assert m.boxes==[(0,57,294,PANEL_ROW),(0,0,294,PANEL_ROW)]; passed()
-# Decode and query first: nothing turns until the panel is captured, by stock's offline canvas, as the screen's format, at the panel's screen place.
-m=flip_open(); names=[c[0] for c in m.calls]
-for a,b in (('getMusicByAlbum','canvas_offline_create'),('canvas_offline_create','canvas_offline_begin_draw'),('canvas_offline_begin_draw','canvas_translate'),('canvas_translate','widget_paint'),('widget_paint','canvas_offline_end_draw'),('canvas_offline_end_draw','canvas_offline_destroy')):
-    assert names.index(a)<names.index(b),(a,b)
-c=[c for c in m.calls if c[0]=='canvas_offline_create'][0]; assert c[1:4]==(375,320,3)
-assert [c[2:4] for c in m.calls if c[0]=='canvas_translate']==[(signed(m.get(m.page+O['W_X'])),signed(m.get(m.page+O['W_Y'])))]
-assert [c[1] for c in m.calls if c[0]=='widget_paint']==[m.panel()] and not m.nodes[m.panel()]['visible'] and not m.draws[1:]; passed()
-# No canvas: no text on the back, the paper instead; the panel still comes.
-n=classic_light_new(NoCanvas); n.open(); flip_click(n); n.now+=270; last=n.frame(); assert px_at(last,187,150) in (0xff000000,0xffffffff); n.advance(20); assert n.nodes[n.panel()]['visible']; passed()
-# The turn: no timer of its own past 270 ms; the first frame the cover with no reflection, its sides as the shelf drew them;
-# 56 ms in, the ease-out's half way, the cover is nearly edge on: the back's sliver on the axis, the paper beside it; at the end the panel's capture, in the screen's byte order as the frame, parted 24.
-m=flip_open(); covers=m.covers(); assert not m.nodes[m.panel()]['visible']
-f0=m.frame(); m.advance(56); f1=m.frame(); m.now+=214; f2=m.frame(); m.advance(5); assert m.nodes[m.panel()]['visible']
-assert px_at(f2,187,150)==px_at(f2,40,9)==px_at(f2,333,293)==0xff203040  # the panel's as captured, opaque: the frame is the screen's BGRA8888
-assert px_at(f0,187,150)!=0xffffffff and px_at(f0,187,32+162)==0xffffffff  # the cover, nothing under it
-assert px_at(f1,187,100)==px_at(f1,186,100)==px_at(f1,187,200)==0xff203040 and px_at(f1,185,100)==px_at(f1,188,100)==px_at(f1,185,200)==px_at(f1,188,200)==0xffffffff  # almost edge on: a 2 px sliver of the back on the axis, the paper beside it
-assert f0!=f1!=f2; passed()
-# The wheel, Centre and Return wait during the turn; a second Centre or Return does nothing; a held tick lands after it.
-m=flip_open(); n0=len(m.lcds)
-assert m.key()==11 and len(m.lcds)==n0 and m.nodes[m.panel()]['visible']==0
-assert m.call(O['KEY_CENTER'],gap=2000)==11 and not [c for c in m.calls if c[0] in ('on_home_music_onclick','screen_action')]
-assert m.call(gap=0)==11
-m.advance(300); view=m.find('scroll_view'); m.paint(view); assert m.selected(view)==1 and len(m.lcds)==n0; passed()
-# Return: the panel captured again as it stands, hidden, the same path back eased out, then the covers again and every buffer freed.
-m=classic_light_new(FlipMachine); m.open(); held=flip_held(m); flip_click(m); assert len(flip_backs(m))==1; forward=[]
-for t in (0,45,45,45,45,45): m.advance(t); forward.append(m.frame())
-m.advance(60); frames0=len(m.frames); destroyed=len(m.destroyed); assert m.key()==11; assert m.lcds[1:] and not m.nodes[m.panel()]['visible']
-assert m.key()==11  # a second Return is nothing
-back=[]
-for t in (45,45,45,45,45): m.advance(t); back.append(m.frame())
-assert px_at(back[0],187,150)==0xff203040 and px_at(back[1],187,150)!=0xff203040 and len({bytes(f) for f in back})==5,'back eased out: past edge on within 90 ms'
-assert px_at(back[-1],187,150)==px_at(forward[0],187,150),'back at the cover'
-m.advance(50)
-assert not m.panel() and m.nodes[m.slide]['visible'] and m.nodes[m.covers()]['sensitive']==1 and all(m.nodes[w]['visible'] for w in m.nodes[m.covers()]['children'])
-assert len(m.destroyed)==destroyed+1 and flip_held(m)==held and not [t for t in m.timers.values() if t[1] in (payload_syms['flip_tick'],)]
-m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.slide,m.canvas,0,0),gap=0,clear=False,count=50_000_000); assert m.draws[-1][3][3]==242 and m.key()==11 and m.homes==1; passed()
-# At rest the turn's buffers are gone: the shelf's frame, parted, drawn as the turn's last frame showed it outside the panel;
-# Return takes them again for the way back, which still draws, and frees them at its end.
-for light in ('0','1'):
-    CONFIG['LIGHT']=light; m=classic_light_new(FlipMachine); del CONFIG['LIGHT']; m.open(); held=flip_held(m); flip_click(m); m.now+=270; last=m.frame(); m.advance(20)
-    assert m.nodes[m.panel()]['visible'] and flip_held(m)==held and not flip_backs(m),light
-    rest=rest_view(m); assert len(m.draws)==2 and all(rest[y][x]==px_at(last,x,y) for y in range(294) for x in range(375) if not (40<=x<335 and y>=9)),light
-    assert m.key()==11 and len(flip_backs(m))==1; m.advance(135); assert m.frame()!=last; m.advance(200)
-    assert not m.panel() and flip_held(m)==held and m.nodes[m.slide]['visible'],light; passed()
-# The page closing mid-turn frees them, and leaves nothing timed.
-m=classic_light_new(FlipMachine); m.open(); flip_click(m); made=list(m.frames); assert len(flip_backs(m))==1
-m.close(); assert sorted(m.destroyed)==sorted(made) and not flip_backs(m) and not [t for t in m.timers.values() if t[1]==payload_syms['flip_tick']]; passed()
-# Centre in the gap before Return's flip_close, or a stray timer: the live frame and back are kept, one panel, no text list; the next Return goes back and frees them.
-for armed,gap in ((1,0),(0,0),(0,100)):
-    m=classic_light_new(FlipMachine); m.open(); held=flip_held(m); flip_click(m); m.advance(gap or 300); panel=m.panel(); live=flip_backs(m),list(m.frames); lcds=len(m.lcds); kids=m.nodes[panel]['children']
-    if armed: assert m.key(run=False)==11
-    flip_click(m)
-    assert (flip_backs(m),list(m.frames))==live and len(m.lcds)==lcds and m.panel()==panel and m.nodes[panel]['children']==kids and len([w for w in m.nodes[m.page]['children'] if cf_geometry(m,w)[2]==294])==1 and not m.nodes[m.slide]['visible'] and m.nodes[m.covers()]['visible']
-    m.advance(300); assert m.nodes[panel]['visible']; assert m.key()==11; m.advance(0); m.advance(300)
-    assert not m.panel() and flip_held(m)==held and m.nodes[m.slide]['visible']; passed()
-# Centre plays the row, Return as today; a missing card says so in the header.
-m=flip_open(); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]; f,ctx=m.handler(r,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert not m.plays; m.advance(1)  # Classic's landing: the row lit, it plays at the next loop (cf.land_press 0)
-assert m.plays[-1][0]=='playing_page' and m.plays[-1][2]==1 and m.plays[-1][3]==0xff10 and m.play_names==['T1','T2'] and m.nodes[m.panel()]['visible']; passed()
-# The landing: the press opens Now Playing (here a window with Classic's leaning art), and until its motion ends Centre, through
-# ringnav, does nothing; a turn of the wheel or Return ends it and goes on, the song played at once if the press has not run.
-# A Return before Now Playing is the key target (its open event) only ends it: Cover Flow's page under it would take it.
-m=land_click(); assert m.call(O['KEY_CENTER'],gap=0)==11 and m.top==m.page and not m.plays and m.nodes[m.panel()]['visible']
-m.advance(1); assert m.plays and m.top==m.np; land_paint(m)
-assert m.call(O['KEY_CENTER'],gap=0)==11 and m.top==m.np and landing(m)==1
-m.advance(400); assert m.top==m.np and len(m.plays)==1 and landing(m)==1; passed()  # held over the art
-for k in (O['KEY_NEXT'],O['KEY_RETURN']):
-    m=land_click(); m.advance(1); land_paint(m); m.word(m.wm+O['W_KEY_TARGET'],m.np); m.advance(100)
-    assert m.call(k,gap=0)!=11 and not landing(m) and len(m.plays)==1; passed()  # cut short, the key on to Now Playing
-for k,stop in ((O['KEY_NEXT'],0),(O['KEY_RETURN'],1)):
-    m=land_click(); m.word(m.wm+O['W_KEY_TARGET'],m.page); ret=m.call(k,gap=0)  # Cover Flow's page has the keys
-    assert (ret==11)==stop, ret
-    assert m.plays and not landing(m) and m.top==m.np
-    m.advance(400); assert len(m.plays)==1; passed()  # the press: plays now, the early Return kept from Cover Flow's page
-# Cover Flow's page keeps the keys until a page opened over it has its open event (Now Playing from a pick, a landing's second
-# Return): its keyup drops a Return then, not turning the panel back unseen. Under a dialog (a toast) the Return is its own.
-for kind,name,turns in (('window','playing_page',0),('dialog','msginfo_dialog',1)):
-    m=flip_open(); m.advance(300); m.top=m.node(kind,name); m.stack.append(m.top)
-    f,ctx=m.handler(m.page,O['EVT_KEY_UP']); ev=m.alloc(0x40); m.word(ev,O['EVT_KEY_UP']); m.word(ev+O['EVENT_KEY'],O['KEY_RETURN'])
-    assert m.call(address=f,args=(ctx,ev,0,0),gap=0)==11
-    assert len([t for t in m.timers.values() if t[1]==payload_syms['flip_close']])==turns,kind; passed()
-m=flip_open(); m.advance(300); m.missing=True; r=m.nodes[m.find('scroll_view')]['children'][0]; f,ctx=m.handler(r,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert not m.plays and m.nodes[[w for w in m.nodes[m.panel()]['children'] if m.nodes[w]['type']=='hscroll_label'][0]]['text']=='Storage unavailable'; passed()
-# The list scrolls by the wheel inside the panel, the header its sibling, so it stays; Go to Album's tracks alone have no covers to turn.
-m=classic_light_new(FlipMachine); m.open(); m.found=[m.song(f'T{i}') for i in range(9)]; [m.word(r+O['REC_CUE_END'],225) for r in m.found]; m.tracks(0); m.advance(300); view=m.find('scroll_view')
-for _ in range(8): m.call()
-head=[w for w in m.nodes[m.panel()]['children'] if m.nodes[w]['type']=='hscroll_label']; assert m.selected(view)==8 and all(m.get(w+O['W_PARENT'])==m.panel() for w in head) and view not in m.nodes[m.panel()]['children']; passed()
-m=classic_light_new(FlipMachine); m.open(); assert m.call(address=payload_syms['coverflow_goto_album'],args=(m.albums[0],0,0,0),gap=0)==1; m.page=m.top; assert not m.panel() and not [c for c in m.calls if c[0]=='canvas_offline_create'] and m.nodes[m.find('scroll_view')]['children'] and cf_geometry(m,m.nodes[m.find('scroll_view')]['children'][0])[2]==375; passed()
-# The selection on a row: the band across the list's 294, its labels white over it.
-m=flip_open(); m.advance(300); view=m.find('scroll_view'); m.word(view+O['W_W'],294); m.call(); m.paint(view); assert m.selected(view)==1 and m.sel()[0]==0 and m.sel()[2]==294 and m.sel()[3]==PANEL_ROW; passed()
-# ... a CJK title in the system font, a Cyrillic one in bold, both at the fallback's px: each box holds its font.
-m=classic_light_new(FlipMachine); m.open(); m.found=[m.song('T')]; m.word(m.found[0]+O['REC_TITLE'],m.string('波')); m.tracks(0); m.advance(300)
-assert m.face(m.row_labels(0)[0])==('default',21)
-m=classic_light_new(FlipMachine); m.open(); m.found=[m.song('T')]; m.word(m.found[0]+O['REC_TITLE'],m.string('Выход')); m.tracks(0); m.advance(300)
-assert m.face(m.row_labels(0)[0])==('bold',21); passed()
-
-m=classic_light_new(FlipLengths); m.open(); paths=[m.text(m.get(r+O['REC_PATH'])) for r in m.found]; m.lengths=dict.fromkeys(paths,60); m.lengths[paths[0]]=3725
-cached=duration_cache((paths[1],294)); m.files[DUR_CACHE]=cached
-m.threads=[]; flip_click(m); text=lambda i: m.nodes[m.row_labels(i)[1]].get('text','') if len(m.row_labels(i))>1 else ''
-assert text(0)=='' and text(1)=='4:54'; m.advance(300); assert m.nodes[m.panel()]['visible'] and text(0)=='' and text(1)=='4:54'
-assert not m.threads and not m.probed and m.files[DUR_CACHE]==cached and [v[1] for v in m.timers.values()]==[payload_syms['home_counts']]; passed()
-assert m.key()==11; m.advance(0); m.advance(300); assert not m.panel() and not m.threads and not m.probed and m.files[DUR_CACHE]==cached
-shelf=m.page; m.top=m.node('window','localmusic_page'); view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)])
-m.nodes[m.top]['children']=[view]; m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)
-walk=lambda w:[w]+[x for c in m.nodes[w]['children'] for x in walk(c)]; row=next(c for c in m.nodes[view]['children'] if any(m.nodes[w].get('text')=='Long Songs' for w in walk(c)))
-f,ctx=m.handler(m.nodes[row]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-worker,arg=m.threads[0]; m.call(address=worker,args=(arg,0,0,0),gap=0); m.advance(250); assert duration_pairs(m.files[DUR_CACHE],paths)[paths[0]]==3725
-m.page=m.top=shelf; flip_click(m); assert text(0)=='1:02:05' and text(1)=='4:54'; passed()
-# Minimal: Centre opens the text list as today, no flip, no buffers.
-for theme in '0':
-    CONFIG['THEME']=theme
-    try: m=FlipMachine()
-    finally: del CONFIG['THEME']
-    m.open(); frames=len(m.frames); view=m.tracks(0)
-    assert not [c for c in m.calls if c[0].startswith('canvas_offline')] and len(m.frames)==frames and not m.panel() and not m.nodes[m.covers()]['visible']
-    assert m.nodes[m.nodes[view]['children'][0]]['type']=='list_item' and cf_geometry(m,m.nodes[view]['children'][0])[2]==375 and m.nodes[m.nodes[m.nodes[view]['children'][0]]['children'][0]]['style']=='s_scrlabel_white20c'
-    assert m.key()==11; m.advance(0); assert m.nodes[m.covers()]['visible']; passed()
-# Under Classic with no depth (out of memory) the text list stays, and Go to Album's lone tracks have no covers to turn.
-m=classic_light_new(FlipStarved); m.open(); view=m.tracks(0); assert not m.panel() and not [c for c in m.calls if c[0]=='canvas_offline_create'] and cf_geometry(m,m.nodes[view]['children'][0])[2]==375; passed()
-# Out of memory for the turn alone: the text list as well, and only the shelf's frame stays held.
-m=classic_light_new(FlipSecond); m.open(); view=m.tracks(0); assert not m.panel() and len(m.frames)==1 and not [c for c in m.calls if c[0]=='canvas_offline_create']; passed()
 print(f'Coverflow depth on MIPS: {rest_cost} instructions for the first paint (decoding the covers in reach, then the frame), {turn_cost} for a frame a quarter turn on (payload only; stock drawing mocked)')
 
 # Home's Split pan (DRIFT_*): the cover is box filtered once to its fit zoomed DRIFT_ZOOM_PCT, sharpened
@@ -5593,7 +3975,7 @@ cost_line('home pan frame',frame_cost); cost_line('home filter 638',filter_cost)
 print(f'Home pan on MIPS: {frame_cost} instructions a frame (every DRIFT_TICK_MS), {filter_cost} and {big_cost} to filter a 638 and a 1914 px cover once (payload only)')
 
 # Accent (docs/internals.md#accent). The mapping: stock red blended with a neutral becomes the same
-# blend of the preset's red tone, alpha kept; greys, other hues and every Crimson color stay.
+# blend of the accent's red tone, alpha kept; greys and other hues stay.
 ps=payload_syms; RED=(0xff,0x14,0x48)
 # WCAG contrast of each preset: white text on the bar's top, the progress fill on its track, and
 # white on the red tone (Graphite's silver is chosen for its lit look instead; Crimson is stock).
@@ -5606,26 +3988,26 @@ assert ratio(O['NP_ARTIST_RGB'], 0) > ratio(0xaaaaaa, 0) >= 7
 passed()
 def rgba(r,g,b,a=255): return r|g<<8|b<<16|a<<24
 def blend(t,k,to,a=255): return rgba(*(round(t*x+k) for x in to),a)
-for (preset,accent),column in ((p,c) for p in enumerate(ACCENTS) for c in (2,3)):  # light and red tones
+for (preset,accent),column in ((p,c) for p in [(ACCENT,ACCENTS[ACCENT])] for c in (2,3)):  # light and red tones
     hi=(accent[column]>>16,accent[column]>>8&255,accent[column]&255)
     same=preset==O['CRIMSON']
     for c in (rgba(0,0,0),rgba(255,255,255),rgba(0x80,0x80,0x80),rgba(0x2b,0x2b,0x2b,0x40),  # greys
               rgba(0xff,0x9f,0x0a),rgba(0x16,0x9a,0xa6),rgba(0xff,0,0xff),rgba(0x0a,0x84,0xff),  # other hues
               *(color_t(c) for a in ACCENTS for c in a if a is not ACCENTS[1])):  # accents never map again
-        assert mapped(c,preset,column)==c,(preset,hex(c))
+        assert mapped(c,column)==c,(preset,hex(c))
     table=[(rgba(*RED),blend(1,0,hi)),                         # pure red
            (rgba(*RED,0x40),blend(1,0,hi,0x40)),               # translucent #FF144840: alpha kept
            (rgba(0x7f,0x0a,0x24),blend(0.5,0,hi)),             # red on black, half coverage
            (rgba(*(round((x+255)/2) for x in RED)),blend(0.5,127.5,hi)),  # anti-aliased onto white
            (rgba(0x3d,0x19,0x20),blend(0.153,21.6,hi))]        # the pressed tint
     for c,want in table:
-        got=mapped(c,preset,column)
+        got=mapped(c,column)
         assert (got==c) if same else close(got,want),(preset,hex(c),hex(got),hex(want))
-        if not same: assert mapped(got,preset,column)==got
+        if not same: assert mapped(got,column)==got
     passed()
 
-# Settings: IPOD/ACCENT, HOME and BATTERY come from the stock config.ini once, a missing or bad value
-# is the default; the style color hook returns stock values under Crimson and maps under others.
+# Settings: the [IPOD] keys come from the stock config.ini once, a missing or bad value is the default;
+# the style color hook maps under the theme's accent.
 red=color_t(0xff1448); grey=color_t(0x808080)
 tramp={n:int(manifest['patch_symbols'][f'stock_{n}_trampoline'],16) for n in ('color','image','display')}
 def style_color(m,stock,name='text_color'):
@@ -5639,17 +4021,7 @@ def hook(self,u,address,size,x):
     if address==GET and getattr(self,'get_gradient',None): return self.get_gradient(u)
     return orig_hook(self,u,address,size,x)
 Machine.hook=hook
-# Each theme keeps its own accent: Classic CLASSIC_LIGHT_ACCENT (Classic Blue, Cobalt's tones, unless chosen; no
-# Ivory), Modern ACCENT (Graphite unless chosen; no Ivory, so MINIMAL_ACCENT not among them), Minimal (no THEME, or 0)
-# MINIMAL_ACCENT, whose default draws as Graphite whatever ACCENT holds.
-C={'THEME':'1'}; K='CLASSIC_LIGHT_ACCENT'; BLUE=4  # Cobalt's row
-M={'THEME':'2'}
-for config,preset in (({},0),({**C,K:'1'},1),({**C,K:'2'},2),({**C,K:'3','HOME':'1'},3),({**C,K:'7'},BLUE),({**C},BLUE),
-                      ({**C,K:'12'},BLUE),({**C,K:'4'},4),({**C,K:'5'},5),({**C,K:'6'},6),({**C,K:'9'},BLUE),({'ACCENT':'1'},0),
-                      ({'MINIMAL_ACCENT':'1'},1),({'MINIMAL_ACCENT':'6'},6),({'MINIMAL_ACCENT':'7'},0),({'MINIMAL_ACCENT':'8'},8),({**C,K:'8'},8),
-                      ({**C,'MINIMAL_ACCENT':'2'},BLUE),({**C,'ACCENT':'2'},BLUE),({'ACCENT':'2','THEME':'0'},0),({'MINIMAL_ACCENT':'2','THEME':'4'},2),  # 4: past the themes, Minimal
-                      ({**M,'ACCENT':'1'},1),({**M,'ACCENT':'2'},2),({**M,'ACCENT':'3','HOME':'1'},3),({**M,'ACCENT':'7'},0),({**M},0),
-                      ({**M,'ACCENT':'12'},0),({**M,'ACCENT':'4'},4),({**M,'ACCENT':'8'},8),({**M,'MINIMAL_ACCENT':'2'},0),({**M,K:'2'},0)):
+for config,preset in (({},ACCENT),):
     m=Machine(); m.config=config
     ret,got,out=style_color(m,red)
     assert ret==out and got==(red if preset==O['CRIMSON'] else color_t(ACCENTS[preset][3])),(config,hex(got))
@@ -5659,13 +4031,13 @@ for config,preset in (({},0),({**C,K:'1'},1),({**C,K:'2'},2),({**C,K:'3','HOME':
         want=ACCENTS[preset][3 if name.endswith('text_color') else 2]
         assert style_color(m,red,name)[1]==(red if preset==O['CRIMSON'] else color_t(want)),(config,name)
     assert style_color(m,grey)[1]==grey
-    assert len(m.config_reads)==20,m.config_reads  # every key, once, on first use
+    assert len(m.config_reads)==4,m.config_reads  # every key, once, on first use
     passed()
 # Real paint order, no persistent widget styles: normal, metadata, disabled alpha,
 # recycled text, touch hiding, Home siblings, and every accent.
 def end(m,w): m.call(address=HOOKS['widget_on_paint_border'][0],args=(w,m.canvas,0,0),gap=0)
-for preset in range(4):
-    m=Machine(); m.config['ACCENT']=str(preset); w,rows=m.page_list(3)
+for preset in (ACCENT,):
+    m=Machine(); w,rows=m.page_list(3)
     labels=[]
     for row in rows:
         l=m.node('hscroll_label'); m.nodes[row]['children'].append(l); m.word(l+O['W_PARENT'],row); labels.append(l)
@@ -5680,32 +4052,14 @@ for preset in range(4):
     begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xff171717
     end(m,labels[1]); end(m,w)
     m.touch(); begin(m,w); begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xffffffff
-    # Unselected metadata takes Minimal's quieter grey; Classic its own second line (dark half: #949294).
+    # Unselected metadata takes the quieter grey.
     assert style_color(m,0xffaaaaaa)[1]==0xff000000|O['SUDO_MUTED']
-    k=Machine(); k.config.update(CLASSIC_LIGHT_ACCENT=str(preset),THEME='1'); kw,_=k.page_list(3); k.touch(); begin(k,kw)
-    assert style_color(k,0xffaaaaaa)[1]==0xff949294
-    k=Machine(); k.config.update(ACCENT=str(preset),THEME='2'); kw,_=k.page_list(3); k.touch(); begin(k,kw)
-    assert style_color(k,0xffaaaaaa)[1]==0xffaaaaaa  # Modern keeps stock's
-# Minimal with another accent: its card keeps the rows' own ink, metadata stock's grey there only.
-m=Machine(); m.config['MINIMAL_ACCENT']='4'; w,rows=m.page_list(3)
-begin(m,w); begin(m,rows[0]); assert style_color(m,0xffffffff)[1]==0xffffffff and style_color(m,0xffaaaaaa)[1]==0xffaaaaaa
-end(m,rows[0]); begin(m,rows[1]); assert style_color(m,0xffaaaaaa)[1]==0xff000000|O['SUDO_MUTED']
-end(m,rows[1]); end(m,w)
 m=Machine(); view,imgs=home_list(m); begin(m,view)
 labels=[m.nodes[m.get(img+O['W_PARENT'])]['children'][0] for img in imgs]
 begin(m,labels[0]); assert style_color(m,0xffffffff)[1]==0xffffffff
 end(m,labels[0]); begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xffaaaaaa
 end(m,labels[1]); end(m,view); passed()
 
-# Cover Flow's panel: on the selected row the title and the length are white over the band, in either half; on the others its ink and its muted.
-for light,ink,muted in (('0',0xffffffff,0xff949294),('1',0xff000000,0xff6b6d6b)):
-    CONFIG['LIGHT']=light; m=classic_light_new(FlipMachine); del CONFIG['LIGHT']; m.open(); m.found=[m.song(f'T{i}') for i in range(3)]; [m.word(r+O['REC_CUE_END'],225) for r in m.found]; m.tracks(0); m.advance(300)
-    m.u.hook_add(UC_HOOK_CODE,m.hook,begin=tramp['color'],end=tramp['color'])  # FlipMachine runs fast: a payload address hooks on its own
-    view=m.find('scroll_view'); m.word(view+O['W_W'],294); m.paint(view); m.call(); m.paint(view); assert m.selected(view)==1
-    for i,want in ((1,(0xffffffff,0xffffffff)),(0,(ink,muted))):
-        row=m.nodes[view]['children'][i]; t,dur=m.row_labels(i); begin(m,view); begin(m,row); begin(m,t); got=style_color(m,0xffffffff)[1]; end(m,t); begin(m,dur)
-        assert (got,style_color(m,m.nodes[dur]['style:normal:text_color']&0xffffffff)[1])==want,(light,i); end(m,dur); end(m,row); end(m,view)
-    passed()
 # Decorative action labels may be disabled themselves; availability belongs to the button.
 for label_name in ('label_del','label_rename'):
     m=Machine(); label=m.node('hscroll_label',label_name); m.nodes[label]['enable']=0
@@ -5720,41 +4074,17 @@ for label_name in ('label_del','label_rename'):
 passed()
 
 m=Machine(); style_color(m,red)
-# config_value passes its default in decimal: SHORTCUT's SETTING_N_SHORTCUT (12) is out of range, so no shortcut
-assert m.config_reads==[('/mnt/data/config.ini','IPOD',key,'0') for key in ('ACCENT','HOME','BATTERY','THEME')]+[('/mnt/data/config.ini','IPOD','SHORTCUT','12'),('/mnt/data/config.ini','IPOD','ROUNDED','1'),('/mnt/data/config.ini','IPOD','LIGHT','0'),('/mnt/data/config.ini','IPOD','KEEPLIT','0'),('/mnt/data/config.ini','IPOD','NPCENTRED','0'),('/mnt/data/config.ini','IPOD','KEYTONEHP','0'),('/mnt/data/config.ini','IPOD','SCRUBSINGLE','0'),('/mnt/data/config.ini','IPOD','TIMETITLE','1'),('/mnt/data/config.ini','IPOD','MINIMAL_ACCENT','0'),('/mnt/data/config.ini','IPOD','SHORTCUT_APP','rockbox')]+[('/mnt/data/config.ini','IPOD',key,v) for key,v in (('STATUSBAR','0'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]; passed()
-# theme()/scheme(): the active built-in and its scheme, settings read on first use. THEME out of
-# range is Minimal; Classic's stored Ivory and an out-of-range CLASSIC_LIGHT_ACCENT are Classic Blue, on Cobalt's
-# tones; Modern's stored Ivory and an out-of-range ACCENT are Graphite's scheme; a missing MINIMAL_ACCENT is Graphite, a stored Ivory
-# the card (flags 1); Crimson is raw red (flags 2) in each.
-K,BLUE='CLASSIC_LIGHT_ACCENT',4  # Cobalt's row
-for config,name,want in (({},'Minimal',0),({'MINIMAL_ACCENT':'7'},'Minimal',7),({'THEME':'1'},'Classic',BLUE),({'THEME':'4','MINIMAL_ACCENT':'3'},'Minimal',3),
-                         ({'THEME':'1',K:'7'},'Classic',BLUE),({'THEME':'1',K:'12'},'Classic',BLUE),
-                         ({'THEME':'1',K:'1'},'Classic',1),({'MINIMAL_ACCENT':'1'},'Minimal',1),({'THEME':'1',K:'8'},'Classic',8),
-                         ({'THEME':'2'},'Modern',0),({'THEME':'2','ACCENT':'7'},'Modern',0),({'THEME':'2','ACCENT':'12'},'Modern',0),
-                         ({'THEME':'2','ACCENT':'1'},'Modern',1),({'THEME':'2','ACCENT':'8'},'Modern',8)):
-    k=Machine(); k.config=dict(config); k.seed={}
-    t=k.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
-    assert k.text(k.get(t))==name and len(k.config_reads)==20,config
-    s=k.call(address=payload_syms['scheme'],args=(0,0,0,0),gap=0)&0xffffffff
-    flags=k.u.mem_read(s+4,1)[0]  # scheme_t: tones @0, flags @4
-    assert k.get(s)==payload_syms['accents']+20*want and flags==(1 if name=='Minimal' and want==7 else 2 if want==1 else 0),(config,flags)
-passed()
-# A paint before any config read draws a built-in theme, never zeroed scratch.
-k=Machine(); k.config=dict(THEME='1'); kw,_=k.page_list(5,extent=1000); assert k.config_reads==[]
-k.paint(kw); assert len(k.config_reads)==20 and k.bands[0][4]==color_t(0x08a6e7),hex(k.bands[0][4])  # Classic Blue's band's top row: the dark half's, no light rim
-k=Machine(); k.config=dict(THEME='2',ACCENT='4'); kw,_=k.page_list(5,extent=1000); assert k.config_reads==[]
-k.paint(kw); assert len(k.config_reads)==20 and [k.bands[i][4] for i in (0,1,47)]==[color_t(ACCENTS[4][i]) for i in (4,0,1)]
-k=Machine(); k.config={}; kw,_=k.page_list(5,extent=1000); k.paint(kw)
-assert not k.bands and k.rounded[-1]['color']==color_t(O['MINIMAL_FILL']); passed()
-# THEME=1 is Classic, on its own CLASSIC_LIGHT_ACCENT, whose stored value outside
-# Classic's colours (9: none, 7: Ivory) is its default, Classic Blue (Cobalt's tones); Modern's ACCENT is not Classic's.
-for config,want in (({},4),({'CLASSIC_LIGHT_ACCENT':'2'},2),({'CLASSIC_LIGHT_ACCENT':'7'},4),({'ACCENT':'2'},4)):
-    k=classic_light(Machine()); k.config.update(config)
-    t=k.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
-    assert k.text(k.get(t))=='Classic' and len(k.config_reads)==20 and [r[2] for r in k.config_reads[14:]]==['STATUSBAR','SHOWQ2POD','CLASSIC_LIGHT_ACCENT','HOMELIB','ROWPREVIEW','ROWART'],config
-    s=k.call(address=payload_syms['scheme'],args=(0,0,0,0),gap=0)&0xffffffff
-    assert k.get(s)==payload_syms['accents']+20*want,config
-passed()
+# config_value passes its default in decimal: Shortcut's SHORTCUT_DEFAULT (Podcasts, 8), the switches off.
+assert m.config_reads==[('/mnt/data/config.ini','IPOD','SHORTCUT','8')]+[('/mnt/data/config.ini','IPOD',key,'0') for key in ('KEEPLIT','KEYTONEHP','SCRUBSINGLE')]; passed()
+# theme()/scheme(): the theme and its accent's scheme, the settings read on first use.
+k=Machine(); k.seed={}
+t=k.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
+assert k.text(k.get(t))=='Tether' and len(k.config_reads)==4
+s=k.call(address=payload_syms['scheme'],args=(0,0,0,0),gap=0)&0xffffffff
+assert k.get(s)==payload_syms['accents']+20*ACCENT; passed()  # scheme_t: tones @0
+# A paint before any config read draws the theme, never zeroed scratch.
+k=Machine(); k.config={}; kw,_=k.page_list(5,extent=1000); assert k.config_reads==[]
+k.paint(kw); assert len(k.config_reads)==4 and k.rounded; passed()
 
 # Gradients: the leaf's null checks, then the caller's stops mapped (nr @8, stops @0xc).
 def gradient(config,stops,same_out=True,vt_get=True,style=True):
@@ -5772,10 +4102,7 @@ def gradient(config,stops,same_out=True,vt_get=True,style=True):
     g=out if same_out else other
     return ret,[m.get(g+0xc+8*i) for i in range(len(stops))],out,other
 ret,cols,out,_=gradient({},[red,grey,color_t(0x7f0a24)])
-assert ret==out and cols==[color_t(ACCENTS[0][2]),grey,mapped(color_t(0x7f0a24),0,2)]; passed()
-assert gradient({'CLASSIC_LIGHT_ACCENT':'1','THEME':'1'},[red,grey])[1]==[red,grey]; passed()
-assert gradient({'ACCENT':'1','THEME':'2'},[red,grey])[1]==[red,grey]; passed()
-assert gradient({'ACCENT':'1'},[red])[1]==[color_t(ACCENTS[0][2])]; passed()  # Minimal: Graphite
+assert ret==out and cols==[color_t(ACCENTS[ACCENT][2]),grey,mapped(color_t(0x7f0a24),2)]; passed()
 ret,cols,_,other=gradient({},[red],same_out=False); assert ret==other and cols==[red]; passed()
 assert gradient({},[red],vt_get=False)[0]==0 and gradient({},[red],style=False)[0]==0; passed()
 # Through stock style_get_color, which asks style_get_gradient first for every color: its call
@@ -5787,26 +4114,9 @@ for name,column in (('text_color',3),('bg_color',2)):
         m.returns(g)
     m.get_gradient=get; out=m.alloc(4)
     m.call(address=HOOKS['style_get_color'][0],args=(out,st,m.string(name),0),gap=0)
-    assert m.get(out)==color_t(ACCENTS[0][column]),(name,hex(m.get(out))); passed()
+    assert m.get(out)==color_t(ACCENTS[ACCENT][column]),(name,hex(m.get(out))); passed()
 
-# Light Mode: neutral colours flip between LIGHT_PAPER and LIGHT_INK, other hues stay; red takes
-# the accent's own tones (Graphite's: its silver, flipped dark), a red tint over black the same
-# tint over paper; gradient stops alike.
-P,K=O['LIGHT_PAPER'],O['LIGHT_INK']
-flipv=lambda v: P-v*(P-K)//255
-paper,ink=0xff000000|P*0x010101,0xff000000|K*0x010101
-g=flipv(0xd8)*0x010101
-for config,text,fill in (({'LIGHT':'1'},g,g),({'LIGHT':'1','MINIMAL_ACCENT':'4'},ACCENTS[4][3],ACCENTS[4][2]),
-                         ({'LIGHT':'1','THEME':'2','ACCENT':'1'},ACCENTS[1][3],ACCENTS[1][2])):  # Classic's light half is its own (classic_light cases)
-    m=Machine(); m.config=config
-    assert style_color(m,red)[1]==color_t(text) and style_color(m,red,'bg_color')[1]==color_t(fill),config
-    assert style_color(m,0xff000000)[1]==paper and style_color(m,0xffffffff)[1]==ink and style_color(m,grey)[1]==0xff000000|flipv(0x80)*0x010101
-    assert style_color(m,0xffff8000)[1]==0xffff8000  # another hue
-    tint=style_color(m,color_t(0x3d1920),'bg_color')[1]  # stock's pressed tint: light now, of the tone
-    assert all(c>0x90 for c in tint.to_bytes(4,'little')[:3]),hex(tint)
-    assert gradient(config,[0xff000000,0xffffffff])[1]==[paper,ink]; passed()
-# Theme images flip in Light Mode when colourless and mostly glyph; a disc or a coloured image,
-# and stock's, stay. 4x4 BGRA: one white pixel on transparent, or on a grey plate.
+# Theme images stay as they are, colourless or not (no Light Mode). 4x4 BGRA: one white pixel on transparent.
 def light_image(config,name,plate,prep=None):
     m=Machine(); m.config=config
     if prep: prep(m)
@@ -5816,22 +4126,10 @@ def light_image(config,name,plate,prep=None):
     m.u.mem_write(data,bytes([0xff,0xff,0xff,0xff])+(bytes([0x44,0x44,0x44,0xff]) if plate else bytes(4))*15)
     m.call(address=HOOKS['image_manager_add'][0],args=(0x1000500,m.string(name),bm,0),gap=0)
     return bytes(m.u.mem_read(data,8))
-assert light_image({'LIGHT':'1'},'scover_wait0',False)==bytes([K,K,K,0xff])+bytes(4); passed()
-assert light_image({'LIGHT':'1'},'scover_wait0',True)==bytes([0xff,0xff,0xff,0xff,0x44,0x44,0x44,0xff]); passed()
 assert light_image({},'scover_wait0',False)==bytes([0xff]*4)+bytes(4); passed()
-assert light_image({'LIGHT':'1'},'file:///tmp/coverpic.jpg',False)[:4]==bytes([0xff]*4); passed()
-# The lock screen's hint, stock's white marks, stays white over the wallpapers and the dark page in a theme's own
-# light half; any other mark takes its ink, and Minimal's Light Mode flips the hint as any mark.
-assert light_image({'LIGHT':'1'},'scrsaver_slide',False,classic_light)[:4]==bytes([0xff]*4)
-assert light_image({'LIGHT':'1'},'scover_wait0',False,classic_light)[:4]==bytes([0,0,0,0xff])
-assert light_image({'LIGHT':'1'},'scrsaver_slide',False)[:4]==bytes([K,K,K,0xff]); passed()
-# Gain's switch keeps its white thumb in a theme's own light half, as switch_on and switch_off do; Minimal's Light Mode flips it, as before.
-for gain in ('gain_low','gain_high'):
-    assert light_image({'LIGHT':'1'},gain,False,classic_light)[:4]==bytes([0xff]*4) and light_image({'LIGHT':'1'},gain,False)[:4]==bytes([K,K,K,0xff])
-passed()
 
 # Images: decoded 32-bit theme bitmaps are mapped in place before stock caches them; covers by
-# path or URL, Home: Carousel's cards, Crimson and other formats are left alone. bitmap_t w @0, h @4, line_length @8, format @0xe.
+# path or URL, stock's Home cards and other formats are left alone. bitmap_t w @0, h @4, line_length @8, format @0xe.
 def image(config,name,fmt=3,prep=None,px=None):
     m=Machine(); m.config=config; m.handlers[tramp['image']]='stock_image'
     if prep: prep(m)
@@ -5842,34 +4140,22 @@ def image(config,name,fmt=3,prep=None,px=None):
     ret=m.call(address=HOOKS['image_manager_add'][0],args=(0x1000500,m.string(name),bm,0),gap=0)
     assert ret==0 and [c[1:] for c in m.calls if c[0]=='stock_image'][0][2]==bm
     return [bytes(m.u.mem_read(data+12*y,12)) for y in range(2)]
-hi=ACCENTS[0][3]; want=bytes([hi&255,hi>>8&255,hi>>16,0x80])+bytes([0x80,0x80,0x80,0xff])+b'\xee'*4
+hi=ACCENTS[ACCENT][3]; want=bytes([hi&255,hi>>8&255,hi>>16,0x80])+bytes([0x80,0x80,0x80,0xff])+b'\xee'*4
 assert image({},'switch_on')==[want,want]; passed()
 # Q2_TRACE's hook answers: the style hook's colour (the word at v0); the image hook's v0 and the pixels it mapped.
 saved,q2emu.TRACE=q2emu.TRACE,io.StringIO(); m=Machine(); m.config={}; style_color(m,color_t(0xff1448))
-assert q2emu.TRACE.getvalue().splitlines()[-1]=='ret\tringnav_style_color\t%08x'%color_t(ACCENTS[0][3])
+assert q2emu.TRACE.getvalue().splitlines()[-1]=='ret\tringnav_style_color\t%08x'%color_t(ACCENTS[ACCENT][3])
 px=image({},'switch_on')
 assert q2emu.TRACE.getvalue().splitlines()[-1]=='ret\tringnav_image_add\t00000000\t'+hashlib.sha1(b''.join(px)).hexdigest()[:12]
 q2emu.TRACE=saved; passed()
 stock=bytes([0x48,0x14,0xff,0x80,0x80,0x80,0x80,0xff])+b'\xee'*4
-for config,name,fmt in (({'CLASSIC_LIGHT_ACCENT':'1','THEME':'1'},'switch_on',3),({},'file:///tmp/coverpic.jpg',3),({},'/mnt/mmc/a/cover.jpg',3),
+for config,name,fmt in (({},'file:///tmp/coverpic.jpg',3),({},'/mnt/mmc/a/cover.jpg',3),
                         ({},'https://resources.tidal.com/images/a/320x320.jpg',3),({},'switch_on',5),
-                        ({},'menu_music',3),({'THEME':'1','CLASSIC_LIGHT_ACCENT':'4'},'menu_coverflowdown',3),({'LIGHT':'1'},'menu_folder',3),
-                        ({'ACCENT':'1','THEME':'2'},'switch_on',3),({'THEME':'2','ACCENT':'4'},'menu_coverflowdown',3)):  # Home: Carousel's cards
+                        ({},'menu_music',3),({},'menu_folder',3)):  # stock's Home cards
     assert image(config,name,fmt)==[stock,stock],(config,name,fmt); passed()
 
-# Classic, and Modern under Square: thumbnails keep their square corners, a playlist's art too.
-for t in ('1','2'):
-  for name in ('file:///mnt/mmc/.sldp/album0.jpg','file:///mnt/mmc/.coverflow/pl_3_0000abcd_s.jpg'):
-    CONFIG.update(THEME=t); m=Machine(); CONFIG.clear(); m.handlers[tramp['image']]='stock_image'
-    w,h,stride=60,52,248; bm=m.alloc(0x60); data=m.alloc(stride*h); m.word(bm,w); m.word(bm+4,h); m.word(bm+8,stride)
-    m.u.mem_write(bm+0xc,struct.pack('<HH',3,1)); m.word(bm+0x14,data); source=(bytes([47,47,47,255])*w+b'\xee'*8)*h; m.u.mem_write(data,source)
-    m.call(address=HOOKS['image_manager_add'][0],args=(0x1000500,m.string(name),bm,0),gap=0)
-    assert bytes(m.u.mem_read(data,stride*h))==source,(t,name); passed()
-# There the disc placeholders are squared too: a transparent corner takes the top edge's grey, a half
-# covered pixel blends onto it, the rest and the row padding stay; Minimal and Modern under Round keep
-# the rounded disc, and another image under square art is untouched.
-for config,name,square in (({'THEME':'1'},'play_defaultcover',1),({'THEME':'2'},'default_album_flow',1),({'THEME':'2'},'default_album_small',1),
-                           ({'THEME':'2','ROUNDED':'1'},'play_defaultcover',0),({},'play_defaultcover',0),({'THEME':'1'},'default_album_home',0)):
+# The disc placeholders keep their rounded disc (round corners): a transparent corner and the row padding stay.
+for config,name,square in (({},'play_defaultcover',0),):
   for fmt in (1,2):
     CONFIG.update(config); m=Machine(); CONFIG.clear(); m.handlers[tramp['image']]='stock_image'
     w,h,stride=6,4,32; bm=m.alloc(0x60); data=m.alloc(stride*h); m.word(bm,w); m.word(bm+4,h); m.word(bm+8,stride)
@@ -5936,7 +4222,7 @@ def rgba(config,name,pixels_,fmt=3):
     return [(raw[4*i+at[0]]<<16|raw[4*i+at[1]]<<8|raw[4*i+at[2]],raw[4*i+at[3]]) for i in range(len(pixels_))]
 def pixels(config,name,colors):
     return [c for c,_ in rgba(config,name,[(c,255) for c in colors])]
-for preset,config in [(p,c) for p in CLASSIC for c in ({'CLASSIC_LIGHT_ACCENT':str(p),'THEME':'1'},{'ACCENT':str(p),'THEME':'2'})]:
+for preset,config in ((ACCENT,{}),):
     disc,glyph=pixels(config,'confirm_ok',[0xff1448,0xffffff])
     assert disc==S and glyph==0xffffff and ratio(glyph,disc)>=4.5,(preset,hex(disc))
     disc,glyph=pixels(config,'confirm_cancel',[0xff4871,0xffe4ea])
@@ -5952,7 +4238,7 @@ for preset,config in [(p,c) for p in CLASSIC for c in ({'CLASSIC_LIGHT_ACCENT':s
 # Inactive (#444444) and disabled discs keep their stock greys, and an active disc reads clearly
 # apart from them. The brightness suns, on black rather than a disc, keep the accent's red tone.
 disc=[(0xff1448,255),(0xffffff,255),(0xffc0d0,255),(0xff1448,0),(0x000000,0)]  # disc, glyph, glyph edge, transparent
-for preset,config in [(p,c) for p in CLASSIC for c in ({'CLASSIC_LIGHT_ACCENT':str(p),'THEME':'1','LIGHT':'0'},{'ACCENT':str(p),'THEME':'2'})]:  # Classic's dark half: Light Mode's tones are tested below
+for preset,config in ((ACCENT,{}),):
     tone=0xff1448 if preset==O['CRIMSON'] else ACCENTS[preset][3]
     light=preset!=O['CRIMSON'] and perceived(tone)>O['GLYPH_LIGHT_MAX']
     for name in ACTIVE:
@@ -5979,7 +4265,7 @@ for preset,config in [(p,c) for p in CLASSIC for c in ({'CLASSIC_LIGHT_ACCENT':s
     for name in ('btn_enter','btn_red'):
         assert rgba(config,name,red)==[(lit,255)],(preset,name)
     # Pressed images (#7F0A24, a disc's glyph #7F7F7F) follow: darker than the same red alone.
-    alone=rgba(config,'sleepdot',[(0x7f0a24,255)])[0][0]  # Classic empties select (paint_radio's tick)
+    alone=rgba(config,'sleepdot',[(0x7f0a24,255)])[0][0]
     for name,px in (('btn_enterdown',[(0x7f0a24,255)]),('add_down',[(0x7f0a24,255),(0x7f7f7f,255)])):
         dim=rgba(config,name,px)
         assert dim[1:]==px[1:] and (dim[0][0]<alone if preset==0 else dim[0][0]==alone),(preset,name,hex(dim[0][0]))
@@ -5990,86 +4276,12 @@ for preset,config in [(p,c) for p in CLASSIC for c in ({'CLASSIC_LIGHT_ACCENT':s
         assert rgba(config,name,pink)==pink,(preset,name)
     # A cover whose file name starts like an asset stays unmapped.
     assert rgba(config,'file:///mnt/mmc/drop_bt.png',red)==red
-    # Modern keeps stock's radio rings, in the tone, and list_into's white (Classic empties both).
-    if config['THEME']=='2':
-        assert rgba(config,'select',red+[(0xffffff,0)])==[(tone,255),(0xffffff,0)],preset
-        assert rgba(config,'list_into',[(0xffffff,255),(0xffffff,0)])==[(0xffffff,255),(0xffffff,0)]
     passed()
-# Minimal: the settings icons' discs turn MINIMAL_CHEVRON, their glyphs stay white, edges blend
-# by saturation against the disc's, and list_into's ink is MINIMAL_CHEVRON, alpha kept; other
-# images take Graphite whatever ACCENT holds.
-ink=O['MINIMAL_CHEVRON']
-px=[(0xff1448,255),(0xff8aa4,255),(0xffffff,255),(0xff1448,128),(0xffffff,0)]
-for icon in (px,[(0x00a0ff,255),(0xffffff,255)],[(0xc425ff,255),(0xffffff,255)]):
-    got=rgba({},'system_netservice',icon)
-    assert got[0]==(ink,255) and (0xffffff,255) in got,got
-for config in ({},{'ACCENT':'2'}):
-    assert rgba(config,'system_netservice',px)==[(ink,255),(0xbcbcbc,255),(0xffffff,255),(ink,128),(0xffffff,0)]
-    assert rgba(config,'list_into',px)==[(O['MINIMAL_CHEVRON'],a) for _,a in px]
-    assert rgba(config,'list_delete',[(0xffffff,255),(0xffffff,0)])==[(O['MINIMAL_CHEVRON'],255),(O['MINIMAL_CHEVRON'],0)]
-    # Codec badges take SUDO_MUTED, legible on black and on the selected card; other img_ art doesn't.
-    assert rgba(config,'img_flac',[(0xff1448,255),(0xff1448,0)])==[(O['SUDO_MUTED'],255),(O['SUDO_MUTED'],0)]
-    assert rgba(config,'img_delete',[(0xff1448,255)])!=[(O['SUDO_MUTED'],255)]
-    assert rgba({**config,'THEME':'1'},'img_flac',[(0xff1448,255)])!=[(O['SUDO_MUTED'],255)]
-    assert rgba(config,'switch_on',disc[:2])==[(ACCENTS[0][2],255),(0xffffff,255)]
-    assert rgba(config,'file:///mnt/mmc/system_netservice',px)==px
-    # Active Delete keeps stock's white; the pressed/disabled glyph keeps its grey.
-    assert rgba(config,'navbar_delete',[(0xffffff,255)])==[(0xffffff,255)]
-    assert rgba(config,'navbar_deletedown',[(0x777777,255)])==[(0x777777,255)]
-    for name in ('navbar_add','home_stream','img_edit','play_fav','btn_blue'):
-        got=rgba(config,name,[(0x158bcd,255),(0xff1448,128),(0xffffff,0)])
-        assert all(c>>16 == (c>>8&255) == (c&255) for c,a in got), (name,got)
-        assert [a for c,a in got]==[255,128,0]
-    # Images on the card stay as they are.
-    for name in ('file:///mnt/mmc/.deezer/icon.png','file:///mnt/mmc/Music/icon.png','file:///mnt/mmc/.deezer/icon.png.jpg'):
-        assert rgba(config,name,[(0xa238ff,255)])==[(0xa238ff,255)],name
-    for name in ('local_album','local_shuffle','list_tidal','small_stream','player_playlist'):
-        assert rgba(config,name,px)==[(ink,255),(0xbcbcbc,255),(0xffffff,255),(ink,128),(0xffffff,0)],name
-        grey=[(0x777777,255),(0xffffff,255),(0xbcbcbc,128),(0xffffff,0)]
-        assert rgba(config,name,grey)==grey,name
-    for name in ('default_album_big','play_defaultcover','playlist_default','tidal_user','tidal_shanling',
-                 'bar_charge','bar_lowcharge','/mnt/mmc/local_photo.png','https://example.org/play_fav.png'):
-        colors=[(0x12a3ce,128),(0xffffff,0)]
-        assert rgba(config,name,colors)==colors,name
-passed()
 
-# Ivory's card is Minimal's alone: Classic with a stored 7 paints and maps images as its default, Classic Blue, and Modern
-# as Graphite, dark and light.
-for light in ('0','1'):
-    for ivory,graphite in (({'THEME':'1','CLASSIC_LIGHT_ACCENT':v,'LIGHT':light} for v in ('7','9')),
-                           ({'THEME':'2','ACCENT':v,'LIGHT':light} for v in ('7','0'))):
-        assert drawn_list(ivory)==drawn_list(graphite),light
-        for name in ('list_into','bt_refresh','list_delete','switch_on','img_flac'):
-            assert rgba(ivory,name,px)==rgba(graphite,name,px),(light,name)
-passed()
-
-# Packaged icon pixels: monochrome, alpha preserved and existing grey glyphs unchanged.
-for fmt in (1,2,3,4):
-    assert rgba({},'local_album',px,fmt)==rgba({},'local_album',px)
-for name in ACTIVE:
-    active=rgba({},name,disc[:2]); inactive=rgba({},INACTIVE[0],[(0x444444,255),(0xffffff,255)])
-    assert active==[(0xd8d8d8,255),(S,255)] and inactive==[(0x444444,255),(0xffffff,255)]
-    assert ratio(active[0][0],active[1][0])>=3
-passed()
-import subprocess
-for name in ('local_album','local_photos','list_folder','list_tidal','player_playlist',
-             'small_stream','tidal_fav_add','play_fav'):
-    png=subprocess.check_output(['unsquashfs','-cat',str(B/'rootfs.squashfs'),
-                                 'release/assets/default/raw/images/xx/'+name+'.png'])
-    raw=imagemagick('png:-','-depth','8','rgba:-',data=png)
-    colors=list(dict.fromkeys((raw[i]<<16|raw[i+1]<<8|raw[i+2],raw[i+3]) for i in range(0,len(raw),4)))
-    sample=colors[::max(1,len(colors)//32)]
-    got=rgba({},name,sample)
-    assert all(c>>16==(c>>8&255)==(c&255) for c,a in got),name
-    assert [a for c,a in got]==[a for c,a in sample],name
-    if name in ('list_folder','list_tidal','player_playlist'): assert got==sample,name
-passed()
 
 # Display settings: after the stock rows, Appearance, Coverflow and Controls, each opening stock's page
-# again (display_sub) with its stock rows dropped and its own rows instead. Appearance holds Theme,
-# Accent, Corners, Home and Battery in the native row widgets and styles, with the Display (Theme and
-# Accent), cover mode and power manager icons; Centre or tap cycles and saves each; a new theme or
-# accent drops the image cache and repaints, a new Battery mode repaints the bar.
+# again (display_sub) with its stock rows dropped and its own rows instead. Appearance holds the Shortcut,
+# Show Sample Rate and Hide in the native row widgets and styles.
 def display_page(m,sub):
     m.word(payload_syms['display_sub'],sub)
     view=m.node('scroll_view','scroll_view_display',[m.entry(0) for _ in range(3)])
@@ -6083,11 +4295,9 @@ def display_page(m,sub):
 def display(config,card=True,sub=1,cls=None,setup=None):
     CONFIG.clear(); CONFIG.update(config); SETUP[:]=[setup] if setup else []; m=(cls or QueueMachine)(); SETUP.clear(); m.restack=True; m.handlers[tramp['display']]='stock_display'
     view=display_page(m,sub)
-    return m,view,setting_rows(m,view) if sub==1 else None
-def row_text(r):  # a row's label; a Classic value row (list_value) reads "title: value"
-    b=m.nodes[m.nodes[r]['children'][0]]; t=m.nodes[b['children'][1]]['text']
-    v=[m.nodes[k]['text'] for k in b['children'] if m.nodes[k].get('name')=='_setting_value']
-    return f'{t}: {v[0]}' if v else t
+    return m,view,None
+def row_text(r):  # a row's label
+    b=m.nodes[m.nodes[r]['children'][0]]; return m.nodes[b['children'][1]]['text']
 m,main,_=display({},sub=0)
 kids=m.nodes[main]['children']
 assert len(kids)==7 and [row_text(r) for r in kids[2:4]+kids[5:]]==['Smart Awake','Night Shift: Off','Appearance','Cover Flow']
@@ -6106,13 +4316,8 @@ assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single P
 hv=display_page(m,5)
 assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Folder','Hide Games','Hide Hi-Res']
 assert m.icons_set==['system_display','switch_off']*3,m.icons_set; passed()
-view=display_page(m,1); rows=setting_rows(m,view)
-kids=m.nodes[view]['children']; status_row,time_title,show_q2,rate,light,corners,shortcut,centred,hide=kids[1],kids[2],kids[3],kids[4],kids[5],kids[7],kids[9],kids[11],kids[12]
-assert row_text(shortcut)=='Shortcut: Favourites'
-assert kids==[rows[3],status_row,time_title,show_q2,rate,light,rows[0],corners,rows[1],shortcut,rows[2],centred,hide] and m.nodes[rows[0]].get('visible',1)==1  # Theme, Status Bar, Time in Title, Show Wordmark, Show Sample Rate, Light Mode, Accent, Corners, Home, Shortcut, Battery, Centred Now Playing, Hide
-assert [row_text(r) for r in (show_q2,hide)]==['Show Wordmark: On','Hide'],[row_text(r) for r in (show_q2,hide)]
-assert [row_text(r) for r in (rate,kids[-1])]==['Show Sample Rate','Hide']  # the bar's rows, then the Hide page's row last
-assert m.icons_set==['system_display']*3+['switch_on']+['system_display']*2+['switch_off']+['system_display']*3+['switch_off','playset_covermode','playset_covermode','system_powermanager','playset_covermode','switch_off']+['system_display','list_into'],m.icons_set
+view=display_page(m,1); rows=m.nodes[view]['children']
+assert [row_text(r) for r in rows]==['Shortcut: Podcasts','Show Sample Rate','Hide'],[row_text(r) for r in rows]
 assert all(m.nodes[r]['type']=='list_item' and m.nodes[r]['style']=='s_listitem_black' for r in rows)
 buttons=[m.nodes[r]['children'][0] for r in rows]; labels=[m.nodes[b]['children'][1] for b in buttons]
 for b,l in zip(buttons,labels):
@@ -6127,30 +4332,17 @@ f,ctx=m.handler(m.nodes[keep_lit]['children'][0],O['EVT_CLICK']); m.calls=[]
 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not did(m,'image_manager_unload_all')
 assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'IPOD','KEEPLIT')]
 m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-# Time in Title (IPOD TIMETITLE): a switch, on (the clock) unless chosen, that only saves; bar_title reads it.
-title_label=m.nodes[m.nodes[time_title]['children'][0]]['children'][1]; assert m.nodes[title_label]['text']=='Time in Title'
-f,ctx=m.handler(m.nodes[time_title]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not did(m,'image_manager_unload_all')
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(0,'IPOD','TIMETITLE')]
-m.call(address=f,args=(ctx,m.event,0,0),gap=0)
 # Single Press Scrub (IPOD SCRUBSINGLE): a switch, off unless chosen, that only saves.
 one_label=m.nodes[m.nodes[scrub_one]['children'][0]]['children'][1]; assert m.nodes[one_label]['text']=='Single Press Scrub'
 f,ctx=m.handler(m.nodes[scrub_one]['children'][0],O['EVT_CLICK']); m.calls=[]
 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not did(m,'image_manager_unload_all')
 assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'IPOD','SCRUBSINGLE')]
 m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-# Centred Now Playing (IPOD NPCENTRED): a switch that only saves; the next Now Playing opens stock's
-# own page (PLAYING_STOCK) through the window loader, and no other window changes.
-centred_label=m.nodes[m.nodes[centred]['children'][0]]['children'][1]; assert m.nodes[centred_label]['text']=='Centred Now Playing'
-f,ctx=m.handler(m.nodes[centred]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not did(m,'image_manager_unload_all')
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'IPOD','NPCENTRED')]
 load=HOOKS['ui_loader_load_widget_with_parent'][0]; m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
 def loaded(name):
     m.calls=[]; m.call(address=load,args=(m.string(name),0,0,0),gap=0)
     return [m.text(c[1]) for c in m.calls if c[0]=='stock_ui_load']
-assert loaded('playing_page')==['playing_page_stock'] and loaded('home_page')==['home_page']
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert loaded('playing_page')==['playing_page']; passed()
+assert loaded('playing_page')==['playing_page'] and loaded('home_page')==['home_page']; passed()
 # Geometry sets: the first system_bar load rewrites only the stock immediates whose set value differs.
 settings_m=m  # the Appearance cases go on with it below
 PAGE=4096  # the Q2's kernel page: mprotect's rounding unit
@@ -6177,11 +4369,12 @@ gm,gbefore=booted((('pitch',28),),fail=lambda page:page==pages[1])
 assert gm.syscalls==[(4125,pages[0],PAGE,7),(4125,pages[1],PAGE,7),(4125,pages[0],PAGE,5)]
 assert {a:gm.get(a) for a in SITES}==gbefore
 assert [p for b,e,p in gm.u.mem_regions() for q in pages if b<=q<=e]==[5]*len(pages); passed()
-# A set theme_boot did not write is not applied: with every mprotect failing (or after a Theme switch,
-# which writes theme_t.geom), the windows still load as SET0's, which theme_boot left in the code.
+# A set theme_boot did not write is not applied: with every mprotect failing (here with theme_t.geom written as
+# the theme's set), the windows still load as SET0's, which theme_boot left in the code.
 def boot_vals(g): return struct.unpack(f'<{len(VALUE_NAMES)}H',m.u.mem_read(payload_syms['boot_values']+2*len(VALUE_NAMES)*g,2*len(VALUE_NAMES)))
-assert any(boot_vals(GEOM_CLASSIC_LIGHT)[i]!=boot_vals(0)[i] for i in range(len(VALUE_NAMES)))  # the real row differs from the code
-gm,gbefore=booted(fail=lambda page:True,geom=GEOM_CLASSIC_LIGHT)
+THEME_SET=GEOMS.index(geometry_sets(theme_builtin())[-1].name)  # the theme's own set
+assert any(boot_vals(THEME_SET)[i]!=boot_vals(0)[i] for i in range(len(VALUE_NAMES)))  # the real row differs from the code
+gm,gbefore=booted(fail=lambda page:True,geom=THEME_SET)
 assert [s[3] for s in gm.syscalls]==[7] and {a:gm.get(a) for a in SITES}==gbefore
 def gloaded(name,sets):
     gm.word(payload_syms['ui_redirects'],gm.string(name)); gm.byte(payload_syms['ui_redirects']+4,sets)
@@ -6193,277 +4386,23 @@ m=Machine(); m.record_syscalls(); m.handlers[int(manifest['patch_symbols']['stoc
 def redirect(name): m.word(payload_syms['ui_redirects'],m.string(name)); m.u.mem_write(payload_syms['ui_redirects']+4,b'\1')
 redirect('system_bar'); assert loaded('system_bar')==['ipod_system_bar'] and loaded('home_page')==['home_page']
 redirect('dialog/volume_dialog'); assert loaded('dialog/volume_dialog')==['dialog/ipod_volume_dialog']; passed()
-# Classic's first system_bar writes its set (every pitch word 32) and loads the set's own bar.
-nm=Machine(); assert classic_light_boot(nm)==['classic-light_system_bar']
-assert {nm.get(a)&0xffff for a,v in SITES.items() if v=='pitch'}=={32}; passed()
-# classic_light_boot's options reach the machine: rowart sets the config, fail sees each RWX page it is asked.
-nm=Machine(); tried=[]; assert classic_light_boot(nm,rowart='0',fail=lambda page:tried.append(page)) and nm.config['ROWART']=='0' and tried; passed()
-# A set this boot can't write reads as Minimal, THEME kept: a theme's Appearance only runs on its own set.
-nm=Machine(); minimal_t=nm.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)
-classic_light_boot(nm,fail=lambda page:True)
-assert nm.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)==minimal_t and nm.config['THEME']=='1'; passed()
-# client_h() follows the written set: 290 when Classic's boot fails, 294 once its set is written.
-for fail,want in ((lambda page:True,290),(lambda page:False,294)):
-    cm,_=booted(fail=fail,geom=GEOM_CLASSIC_LIGHT)
+# The theme's first system_bar writes its set (every pitch word the set's) and loads the set's own bar.
+TETHER_SET=geometry_sets(theme_builtin())[-1]
+nm=Machine(); assert boot_set(nm)==[f'{TETHER_SET.name}_system_bar']
+assert {nm.get(a)&0xffff for a,v in SITES.items() if v=='pitch'}=={TETHER_SET.pitch}; passed()
+# boot_set's fail reaches the machine: it sees each RWX page it is asked.
+nm=Machine(); tried=[]; assert boot_set(nm,fail=lambda page:tried.append(page)) and tried; passed()
+# client_h() follows the written set: 290 when the theme's boot fails, the set's own once it is written.
+for fail,want in ((lambda page:True,290),(lambda page:False,320-TETHER_SET.bar)):
+    cm,_=booted(fail=fail,geom=THEME_SET)
     assert cm.call(address=payload_syms['client_h'],args=(0,0,0,0),gap=0)==want
 passed()
 # The path a set's window loads by lives in ringnav_ui_load's own frame (stack), so a window stock loads
-# while loading another cannot overwrite it: Classic's Songs loads as its set's copy.
-nm=Machine(); classic_light_boot(nm); nm.calls=[]
+# while loading another cannot overwrite it: Songs loads as its set's copy.
+nm=Machine(); boot_set(nm); nm.calls=[]
 nm.call(address=HOOKS['ui_loader_load_widget_with_parent'][0],args=(nm.string('localmusic/allmusic_page'),0,0,0),gap=0)
-assert [(nm.text(c[1]),0x70000000<=c[1]<0x70010000) for c in nm.calls if c[0]=='stock_ui_load']==[('localmusic/classic-light_allmusic_page',True)]; passed()
-# Pin: a payload page's black flips to Classic's paper, with no dark island there.
-pm=classic_light_on(Machine()); pw,_=pm.page_list(3,name='allmusic_page'); begin(pm,pw)
-assert style_color(pm,0xff000000,'bg_color')[1]==0xffffffff; passed()
-# Classic's bar (BAR_GLOSS): the scheme's bar stops, one row per pixel over the 25 rows above the
-# line, the light half's second line #848584 over the last of them (dark has none), then the #5a595a
-# line in the last row. These are final colours, the light half's here (classic_light()
-# stores LIGHT=1): Light Mode's flip touches none.
-# The LCD fill is restored, and the paint, the title's included (Home, then a stock page's navbar
-# title, then that page again), stays under the 100,000-instruction cap.
-nb=classic_light_on(Machine()); nbar=classic_light_bar(nb,nb.node('hscroll_label','label_title'))
-def gpaint(win):
-    nb.top=win; nb.word(win+O['W_PARENT'],nb.wm); nb.bands=[]; gcost=[0]
-    ghook=nb.u.hook_add(UC_HOOK_CODE,lambda *a: gcost.__setitem__(0,gcost[0]+1),begin=BASE,end=SCRATCH-1)
-    nb.call(address=HOOKS['widget_on_paint_background'][0],args=(nbar,nb.canvas,0,0),gap=0); nb.u.hook_del(ghook)
-    return gcost[0]
-gnav=nb.node('window','allmusic_page',[nb.node('view','view_navbar',[nb.node('hscroll_label',text='Songs')],visible=0)])
-gcost=[gpaint(nb.node('window','home_page')),gpaint(gnav),gpaint(gnav)]
-grows=[b[:5] for b in nb.bands]
-assert [r[:4] for r in grows]==[(0,j,375,1) for j in range(25)]+[(0,24,375,1),(0,25,375,1)],grows[:2]
-assert (grows[0][4],grows[24][4],grows[25][4],grows[26][4])==(color_t(0xffffff),color_t(0x9c9e9c),color_t(0x848584),color_t(0x5a595a))
-assert all(a>=b for j in range(24) for a,b in zip(channels(grows[j][4]),channels(grows[j+1][4])))  # every stop darkens
-assert nb.lcd_colors()==LCD_COLORS and max(gcost)<100000,gcost
-# The dark half (LIGHT=0): flat #1c1c1c, one fill (paint_stops), over a #333333 hairline.
-nd=Machine(); nd.config['LIGHT']='0'; classic_light_on(nd); ndbar=classic_light_bar(nd)
-nd.call(address=HOOKS['widget_on_paint_background'][0],args=(ndbar,nd.canvas,0,0),gap=0)
-gdrows=[b[:5] for b in nd.bands]
-assert gdrows==[(0,0,375,25,color_t(0x1c1c1c)),(0,25,375,1,color_t(0x333333))],[(r[:4],hex(r[4])) for r in gdrows]; passed()
-# The title (label_title, Classic's bar only) names the top window: Home "Q2 Pod", Now Playing,
-# Coverflow, the EQ page (its 48 px row is the tabs' own label), a stock page's hidden navbar title, a payload page's 48 px caption row. A dialog keeps
-# the window's title, and an unchanged title is not written again.
-btm=classic_light_on(Machine()); bttl=btm.node('hscroll_label','label_title'); btbar=classic_light_bar(btm,bttl)
-def bt_titled(win):
-    btm.top=win; btm.word(win+O['W_PARENT'],btm.wm)
-    btm.call(address=HOOKS['widget_on_paint_background'][0],args=(btbar,btm.canvas,0,0),gap=0)
-    return btm.nodes[bttl].get('text')
-btnav=btm.node('view','view_navbar',[btm.node('image','img_return'),btm.node('hscroll_label',text='Songs')],visible=0)
-btcap=btm.node('hscroll_label',text='Shuffle'); btm.word(btcap+O['W_H'],48); btwins={}
-for bt_name,bt_kids,bt_want in (('home_page',[],'Q2 Pod'),('playing_page',[],'Now Playing'),('coverflow_page',[],'Cover Flow'),
-                                ('equalizer_page',[],'EQ'),
-                                ('allmusic_page',[btnav],'Songs'),('shuffle_page',[btcap],'Shuffle')):
-    btwins[bt_name]=btm.node('window',bt_name,bt_kids); assert bt_titled(btwins[bt_name])==bt_want,bt_name
-assert bt_titled(btm.node('dialog','sortselect_dialog'))=='Shuffle'
-btm.calls=[]; assert bt_titled(btwins['shuffle_page'])=='Shuffle'  # the same title again: not written
-# The play state sits by the battery (img_state) on every page, Home's own list too, its title kept. Stopped, it hides.
-psm=classic_light_on(Machine()); psm.handlers.pop(syms['mclGetPlayStatus'],None)
-psttl=psm.node('hscroll_label','label_title'); psst=psm.node('image','img_state',visible=0)
-psm.word(psst+O['W_W'],18); psbar=classic_light_bar(psm,psm.node('view','view_right',[psst]),psttl)
-pshome,pssongs=psm.node('window','home_page'),psm.node('window','allmusic_page',[psm.node('view','view_navbar',[psm.node('image','img_return'),psm.node('hscroll_label',text='Songs')],visible=0)])
-def ps_bar(win,status):  # (title, title shown, by the battery) after two bar paints, the image's name when shown
-    psm.word(0xa50084,status); psm.top=win; psm.word(win+O['W_PARENT'],psm.wm)
-    for _ in range(2): psm.call(address=HOOKS['widget_on_paint_background'][0],args=(psbar,psm.canvas,0,0),gap=0)
-    shown=lambda w: psm.nodes[w].get('visible',1) and psm.nodes[w].get('image')
-    return psm.nodes[psttl].get('text'),psm.nodes[psttl].get('visible',1),shown(psst)
-assert ps_bar(pshome,0)==('Q2 Pod',1,0)
-assert ps_bar(pshome,2)==('Q2 Pod',1,'classic_light_play_l') and ps_bar(pshome,3)==('Q2 Pod',1,'classic_light_pause_l')
-assert ps_bar(pssongs,2)==('Songs',1,'classic_light_play_l') and ps_bar(pssongs,0)==('Songs',1,0)
-assert ps_bar(pshome,0)==('Q2 Pod',1,0); passed()
-assert not [c for c in btm.calls if c[0]=='widget_set_text_utf8' and c[1]==bttl]
-# The source is found once per top window: painting it again looks nothing up, and a navbar title
-# rewritten under the same window is followed.
-def bt_looked(): return [btm.text(c[2]) for c in btm.calls if c[0]=='widget_lookup']  # the last paint's (call clears calls)
-assert bt_titled(btwins['allmusic_page'])=='Songs' and 'view_navbar' in bt_looked()
-assert bt_titled(btwins['allmusic_page'])=='Songs' and 'view_navbar' not in bt_looked()
-btm.nodes[btm.nodes[btnav]['children'][1]]['text']='Albums'; assert bt_titled(btwins['allmusic_page'])=='Albums'
-# A caption rebuilt under a live window (page_list) drops the cached one; the next paint finds the new.
-f,ctx=next((f,ctx) for t,f,ctx in btm.nodes[btcap]['handlers'] if t==O['EVT_DESTROY']); assert bt_titled(btwins['shuffle_page'])=='Shuffle'
-btm.call(address=f,args=(ctx,btm.event,0,0),gap=0)
-btcap2=btm.node('hscroll_label',text='Genres'); btm.word(btcap2+O['W_H'],48); btm.nodes[btwins['shuffle_page']]['children']=[btcap2]
-assert bt_titled(btwins['shuffle_page'])=='Genres'
-# A title outside the Classic face falls back and never blanks: bold.ttf at 0.83 of the bar's size, then stock's at it.
-# The next Latin title takes the Classic face back; a long Cyrillic title still fits the sync's buffers.
-for bt_text,bt_face in (('Навстречу Ветру','bold'),('日本語','default'),('Songs','classic-light'),('Н'*60,'bold')):
-    btm.nodes[btm.nodes[btnav]['children'][1]]['text']=bt_text; assert bt_titled(btwins['allmusic_page'])==bt_text
-    assert [btm.nodes[bttl][f'style:{s}:font_name'] for s in ('normal','focused','disable')]==[bt_face]*3,bt_text
-    assert [btm.nodes[bttl][f'style:{s}:font_size'] for s in ('normal','focused','disable')]==[21 if bt_face=='classic-light' else 17]*3,bt_text
-    btm.call(address=payload_syms['bar_title_fits'],args=(btm.nodes[btnav]['children'][1],0,0,0),gap=0)
-    assert btm.font==(bt_face,21 if bt_face=='classic-light' else 17),(bt_text,btm.font)  # measured as it is drawn
-passed()
-# Actual Now Playing init/np_sync, across themes and text changes; preserve each theme's intent.
-for theme_id in ('0','1','2'):
-    SETUP[:]=[lambda machine: machine.config.update(THEME=theme_id)]
-    try: q=LoadQueue(queue=3,pos=1)
-    finally: SETUP.clear()
-    ph=HOOKS['playing_page_init'][0]; q.handlers[ph+12]='stock_playing'
-    title=q.node('hscroll_label','scrlabel_title',text='Your Song')
-    slider=q.node('slider','slider_play',max=225,value=1)
-    elapsed=q.node('label','label_playtime'); remain=q.node('label','label_ipod_remain')
-    q.win=q.top=q.node('window','playing_page',[title,slider,elapsed,remain]); parents(q,q.win)
-    q.word(q.win+O['W_PARENT'],q.wm); place(q,q.win,0,26,375,294)
-    q.word(syms['system_bar'],q.node('window','system_bar'))
-    assert q.call(address=ph,args=(q.win,7,0,0),gap=0)==0
-    wanted=theme_id!='0'  # ROLE_NP: Classic and Modern ask for a bold face, Minimal for stock's
-    for text in ('小城故事','ハナノイロ -Acoustic-','日本語 English','Your Song'):
-        q.nodes[title]['text']=text
-        q.call(address=payload_syms['np_sync'],args=(q.win,0,0,0),gap=0)
-        expected=wanted and text!='Your Song'
-        assert bool(q.nodes[title].get('_q2_bold_fallback',0))==expected,(theme_id,text,q.nodes[title])
-        q.calls=[]
-        q.call(address=payload_syms['font_weight_paint'],args=(title,q.canvas,0,0),gap=0)
-        assert len([c for c in q.calls if c[0]=='widget_vtable_on_paint_self'])==int(expected)
-    passed()
-
-# Classic battery (BATT_CLASSIC_LIGHT): body 26x13 on rows 5 to 17, its soft edge's column at x 0 of the slot (screen 286): a
-# #717070 outline with half-covered corners, #5b6c52 along the bottom, a hollow nub, the dark rows inside, the level's stops
-# over its 11 inner rows, the last column shaded. Light only: the soft edge and the emboss. Charging fills
-# it and draws classic_light_bolt; low is a 3 px #d9402e sliver; full on power draws classic_light_plug; Percent and Icon + Percent draw the
-# digits in Classic's bar size. Everything stays under the instruction cap.
-LINE,PAPER,EDGE=color_t(0x717070),color_t(0xffffff),color_t(0x5b6c52); y=5; BX=2; BW=24
-SOFT=[(0,y,1,13,a_(0,51)),(1,y-1,26,1,a_(0,28))]
-EMPTY=(0x56585d,0x5a5b62,0x606269,0x686a70,0x73757b,0x85878d,0x898b92,0x8f9198,0x9a9ca1,0x9fa2a5,0x797b7c)  # the 13 stops mixed over 11 rows
-def body_bands(line):
-    return [(BX,y,BW,1,line),(1,y+1,1,11,line),(26,y+1,1,11,line),(27,9,1,1,line),(27,13,1,1,line),(28,10,1,3,line),
-            (1,y,1,1,line&0xffffff|191<<24),(26,y,1,1,line&0xffffff|191<<24),(28,9,1,1,line&0xffffff|191<<24),(28,13,1,1,line&0xffffff|191<<24),
-            (1,y+12,1,1,line&0xffffff|128<<24),(26,y+12,1,1,line&0xffffff|128<<24),
-            (BX,y+12,BW,1,EDGE),*((BX,y+1+j,BW,1,color_t(c)) for j,c in enumerate(EMPTY))]
-EMBOSS=[(1,19,25,1,a_(0xffffff,179)),(27,14,2,2,a_(0xffffff,153))]
-ROWS=(0x90b27d,0xc9eeb1,0xd5f5bd,0xb8e896,0xa7e27d,0x92ce68,0x61a43a,0x4e972c,0x539c32,0x57a336,0x539933)
-outline=SOFT+body_bands(LINE); LEVEL=len(outline)
-bm,bw_,bands=classic_light_battery_bar(0)
-assert bm.get(bw_['view_battery']+O['W_W'])==29 and bm.get(bw_['view_battery']+O['W_H'])==22  # the row's height, not the bar's 26
-assert bm.get(bw_['img_bt']+O['W_Y'])==1 and bm.get(bw_['img_wifi']+O['W_Y'])&0xffffffff==0xffffffff  # a row down, a row up
-assert bands[:LEVEL]==outline
-SHADE=[(25,y+1,1,11,a_(0,64))]
-assert bands[LEVEL:]==[(BX,y+1+j,12,1,color_t(c)) for j,c in enumerate(ROWS)]+SHADE+EMBOSS,bands[LEVEL:]  # 50%: the last column's shade over the dark rows
-# The dark half (LIGHT=0): the stated dark.line #717070, the light half's, no soft edge or emboss; the level's hues and the dark rows as they are.
-bm,bw_,dark=classic_light_battery_bar(0,light='0')
-assert dark==body_bands(LINE)+bands[LEVEL:-2]; passed()
-bm,bw_,bands=classic_light_battery_bar(0,'bar_battery','100%')  # full: the level's last column shaded
-assert bands[LEVEL:]==[(BX,y+1+j,BW,1,color_t(c)) for j,c in enumerate(ROWS)]+SHADE+EMBOSS,bands[LEVEL:]; passed()
-bm,bw_,bands=classic_light_battery_bar(0,'bar_charge','63%')  # full, then the bolt: the generated image on the inside, at its real size
-assert [b[:4] for b in bands[LEVEL:LEVEL+11]]==[(BX,y+1+j,BW,1) for j in range(11)] and 'classic_light_bolt' in [bm.text(c[2]) for c in bm.calls if c[0]=='widget_load_image']
-assert bm.image_draws==[((0,0,BW,11),(BX,y+1,BW,11))],bm.image_draws
-# Full on power, a Q2 on the charger: the plain icon's status from stock, the cable from stock's flag, both memory; the
-# level full and the plug drawn. Either one alone: no glyph. Charging wins over Full. Percent Inside keeps its digits, no glyph.
-bm,bw_,bands=classic_light_battery_bar(0,'bar_battery','100%',state=2,cable=1)
-assert bands[LEVEL:LEVEL+11]==[(BX,y+1+j,BW,1,color_t(c)) for j,c in enumerate(ROWS)] and 'classic_light_plug' in [bm.text(c[2]) for c in bm.calls if c[0]=='widget_load_image']
-assert bm.image_draws==[((0,0,BW,11),(BX,y+1,BW,11))],bm.image_draws
-for state,cable in ((2,0),(1,1),(0,1)):
-    bm,bw_,bands=classic_light_battery_bar(0,'bar_battery','100%',state=state,cable=cable); assert not bm.image_draws,(state,cable)
-bm,bw_,bands=classic_light_battery_bar(0,'bar_charge','100%',state=2,cable=1); assert 'classic_light_plug' not in [bm.text(c[2]) for c in bm.calls if c[0]=='widget_load_image']
-bm,bw_,bands=classic_light_battery_bar(3,'bar_battery','100%',state=2,cable=1); assert not bm.image_draws and [l['text'] for l in bm.letters]==['100']; passed()
-bm,bw_,bands=classic_light_battery_bar(3,'bar_charge','63%')  # Percent Inside: digits, no bolt
-assert not bm.image_draws; passed()
-bm,bw_,bands=classic_light_battery_bar(0,'bar_lowcharge','5%')
-assert bands[LEVEL:]==[(BX,y+1,3,11,color_t(0xd9402e))]+SHADE+EMBOSS; passed()
-bm,bw_,bands=classic_light_battery_bar(1)  # Percent: the digits and sign alone, no body
-assert [l['text'] for l in bm.letters]==['50%'] and bands[:LEVEL]!=outline; passed()
-for mode in (2,3):  # Percent Inside (digits in the body), and the stored value that reads as it
-    bm,bw_,bands=classic_light_battery_bar(mode); letters=[(l['text'],l['rect']) for l in bm.letters]
-    assert letters==[('50',(BX,y+1,BW,11))]*2 and bands[:LEVEL]==outline and bm.get(bw_['view_battery']+O['W_W'])==29,(mode,letters); passed()
-# Percent Inside's digits read in both halves: dark on the level, whatever its colour (the gloss, full while
-# charging, the sliver when low), and past its end white, on the dark rows, in both halves.
-# Each part is clipped to its side of the level's end, and the canvas's clip comes back.
-for lt,past in (('1',0xffffff),('0',0xffffff)):
-    for batt_img,batt_text,f in (('bar_battery','50%',12),('bar_battery','100%',24),('bar_charge','63%',24),('bar_lowcharge','5%',3),('bar_battery','0%',0)):
-        bm,bw_,bands=classic_light_battery_bar(3,batt_img,batt_text,lt); digits=batt_text[:-1]
-        want=[(digits,(BX,y+1,BW,11),color_t(0),(BX,y+1,f,11))][:f>0]+[(digits,(BX,y+1,BW,11),color_t(past),(BX+f,y+1,BW-f,11))][:f<BW]
-        assert [(l['text'],l['rect'],l['color'],l['clip']) for l in bm.letters]==want,(lt,batt_img,batt_text,bm.letters)
-        assert bm.clip not in [w[3] for w in want]
-passed()
-# Classic's bar shows no EQ (its label is off-screen: tools/ipod.py), so the payload leaves the label as stock set it
-# and it takes none of the group's room. Percent Inside, the width of the icon, keeps its digits beside Wi-Fi, a wide
-# codec badge or not.
-for status,eq in ((0,0),(2,0),(0,1),(2,1)):
-    bm,bw_,bands=classic_light_battery_bar(3,status=status,eq=eq,wifi=1)
-    assert (bm.nodes[bw_['img_state']]['visible'],bm.nodes[bw_['label_eq']]['visible'])==(int(status==2),eq),(status,eq)
-    assert bm.get(bw_['view_battery']+O['W_W'])==29 and [l['text'] for l in bm.letters]==['50']*2,(status,eq)
-passed()
-# Classic's play state is its own art (tools/art.py), by state and half, in place of stock's glyph; the image hook leaves
-# any classic_light_ image as drawn. Classic keeps stock's.
-for lt,mark in (('1','l'),('0','d')):
-    for status,name in ((2,'play'),(3,'pause')):
-        bm,bw_,bands=classic_light_battery_bar(0,status=status,light=lt); assert bm.nodes[bw_['img_state']].get('image')==f'classic_light_{name}_{mark}',(status,lt)
-same=bytes([0x48,0x14,0xff,0x80,0x80,0x80,0x80,0xff])+b'\xee'*4  # image()'s pixels
-assert image({},'classic_light_play_l',prep=classic_light)==[same,same] and image({'LIGHT':'0'},'classic_light_bolt',prep=classic_light)==[same,same]
-assert image({'THEME':'1','LIGHT':'1'},'bar_play')!=[same,same]; passed()
-# Sort's bars and the volume's speakers are marks, not final art: drawn white, they flip to the ink on the light half's paper (black) and stay white
-# on the dark half's. The theme's other art stays final.
-bars=[bytes([0xff,0xff,0xff,0xff]),bytes([0,0,0,0])]; barw=lambda v: bytes([v,v,v,0xff])+bytes([0,0,0,0])+b'\xee'*4
-ink0=image({'LIGHT':'1'},'bar_aac',prep=classic_light)[0][0]
-assert image({'LIGHT':'1'},'classic_light_sort_bars',prep=classic_light,px=bars)==[barw(ink0)]*2 and ink0<0x40,image({'LIGHT':'1'},'classic_light_sort_bars',prep=classic_light,px=bars)
-assert image({'LIGHT':'0'},'classic_light_sort_bars',prep=classic_light,px=bars)==[barw(0xff)]*2
-for v in ('lo','hi'):
-    assert image({'LIGHT':'1'},'classic_light_vol_'+v,prep=classic_light,px=bars)==[barw(ink0)]*2 and image({'LIGHT':'0'},'classic_light_vol_'+v,prep=classic_light,px=bars)==[barw(0xff)]*2
-assert image({'LIGHT':'1'},'classic_light_chevron',prep=classic_light,px=bars)==[barw(0xff)]*2; passed()
-# The codec badge (bar_aac, ...) is the scheme's ink, its alpha kept: Classic's monochrome marks.
-ink=bytes([0,0,0,0x80,0,0,0,0xff])+b'\xee'*4
-assert image({},'bar_aac',prep=classic_light)==[ink,ink] and image({'THEME':'1'},'bar_aac')!=[ink,ink]
-white=bytes([0xff,0xff,0xff,0x80,0xff,0xff,0xff,0xff])+b'\xee'*4  # the dark half's ink
-assert image({'LIGHT':'0'},'bar_aac',prep=classic_light)==[white,white]; passed()
-# Classic: its own white chevron (classic_light_chevron, tools/art.py) on the selected row only, in drill lists at x 317 and
-# on Home at x 168, by declaration. Stock's own list_into images (Library, Folder, categories) are emptied, and
-# paint_into draws the chevron over the selected row's alone, with nothing cleared under it (the gloss stays).
-cm=classic_light_on(Machine()); cw,_=cm.page_list(10,height=96,extent=480,name='playlist_page'); window(cm,'playlist_page',cw)
-cm.paint(cw)
-assert cm.icons==[(317+25,24,(0,0,240,96))] and 'classic_light_chevron' in [cm.text(c[2]) for c in cm.calls if c[0]=='widget_load_image'],cm.icons  # its box at 317, the stub image 50 wide
-cm.call(); cm.paint(cw); assert cm.icons==[(317+25,72-cm.get(cw+O['SCROLL_Y']),(0,0,240,96))],cm.icons  # the row as scrolled
-cm.touch(); cm.paint(cw); assert not cm.icons; passed()  # no selection, no chevron
-assert image({},'list_into',prep=classic_light)==[bytes(8)+b'\xee'*4]*2; passed()
-# paint_into: stock's own list_into image on a row of the selected accent (Folder's, the Library's,
-# the categories'). Classic's is emptied, so the white `>` goes at the image's centre in both halves,
-# over nothing cleared (no fill_box: the band shows); an unselected row's gets none. Minimal's Light
-# Mode clears the glyph's middle half in the accent first; its dark half keeps stock's own.
-into_restore=['canvas_set_fill_color']  # the LCD fill put back, and no other fill
-for into_half in ('1','0'):  # Classic, both halves: the chevron alone, its box at screen x 317, centred on the row
-    into_m,into_icons,into_fills=into_paint('1',into_half)
-    assert into_icons==[(317+25,24)] and [c[0] for c in into_fills]==into_restore and not into_m.rounded and not into_m.bands,(into_half,into_icons,into_fills)
-    assert 'classic_light_chevron' in [into_m.text(c[2]) for c in into_m.calls if c[0]=='widget_load_image']
-into_m,into_icons,into_fills=into_paint('1','1',row=1); assert not into_icons and not into_fills,(into_icons,into_fills)  # the row under no band
-into_m,into_icons,into_fills=into_paint('0','1')  # Minimal Light: the middle half cleared in the accent, then the white `>`
-assert into_icons==[(25,24)] and [c[0] for c in into_fills]==['canvas_fill_rounded_rect']+into_restore
-assert [(r['kind'],r['rect'],r['color']) for r in into_m.rounded]==[('fill',(13,12,25,25),color_t(ACCENTS[1][0]))],into_m.rounded
-into_m,into_icons,into_fills=into_paint('0','0'); assert not into_icons and not into_fills; passed()  # Minimal dark: stock's own
-# Classic's Appearance: Theme, then its own options in order (Light Mode, Accent, Home, Shortcut, Battery, Time in
-# Title, Library on Home, Row Preview, Row Art; Corners and Centred NP are not declared). Each is a title with its value right-aligned; no switch
-# images.
-def classic_light_display(config={},sub=1):
-    CONFIG.clear(); CONFIG.update(config); dm=classic_light_new(QueueMachine); dm.restack=True
-    dm.handlers[tramp['display']]='stock_display'
-    return dm,display_page(dm,sub)
-dm,dv=classic_light_display()
-def title_value(r):  # (title, value) of a value row, or None
-    b=dm.nodes[r]['children'][0]; kids=[dm.nodes[k] for k in dm.nodes[b]['children']]
-    v=[k['text'] for k in kids if k['name']=='_setting_value']
-    return (kids[1]['text'],v[0]) if v else None
-assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Status Bar','Theme'),('Time in Title','On'),('Show Wordmark','On'),('Show Sample Rate','Off'),('Light Mode','On'),
-                                                           ('Accent','Classic Blue'),('Home','Split'),('Shortcut','Favourites'),('Battery','Icon'),('Library on Home','On'),('Row Preview','On'),('Row Art','On'),
-                                                           None]  # Hide opens its page: no value
-assert not {'switch_on','switch_off'} & set(dm.icons_set); passed()
-# Controls' switches read On/Off as values under Classic.
-dm,dv=classic_light_display(sub=3)
-assert ('Single Press Scrub','Off') in [title_value(r) for r in dm.nodes[dv]['children']]; passed()
-# ... and Cover Flow's Playlist View, a choice row worded in full as Artist View is, not a switch.
-pl_row_text=lambda r: dm.nodes[dm.nodes[dm.nodes[r]['children'][0]]['children'][1]]['text']
-for stored,word in (('0','List'),('1','Cover Flow')):
-    dm,dv=classic_light_display({'PLAYLISTCF':stored},sub=2)
-    assert [pl_row_text(r) for r in dm.nodes[dv]['children'][:2]]==['Artist View: Cover Flow','Playlist View: '+word],stored
-    assert not {'switch_on','switch_off'} & set(dm.icons_set); passed()
-# Radio rows: select draws the ink tick (13x8, an original drawing) centred in its image;
-# unselect draws nothing; stock's ring images are empty under Classic.
-rm=classic_light_on(Machine()); rimg=rm.node('image','img_sel',image='select'); rm.word(rimg+O['W_W'],50); rm.word(rimg+O['W_H'],28)
-rm.paint(rimg)
-ntick=[(19+x,10+dy,w,1,color_t(0)) for dy,x,w in ((0,11,2),(1,10,2),(2,9,2),(3,8,2),(4,0,2),(4,7,2),(5,1,2),(5,6,2),(6,2,2),(6,5,2),(7,3,3))]
-assert [b[:5] for b in rm.bands]==ntick
-rm.nodes[rimg]['image']='unselect'; rm.paint(rimg); assert not rm.bands
-assert image({},'select',prep=classic_light)==image({},'unselect',prep=classic_light)==[bytes(8)+b'\xee'*4]*2; passed()
+assert [(nm.text(c[1]),0x70000000<=c[1]<0x70010000) for c in nm.calls if c[0]=='stock_ui_load']==[(f'localmusic/{TETHER_SET.name}_allmusic_page',True)]; passed()
 m=settings_m
-# Classic Home: the stops band across the split list (no Minimal dot) and the white `>` on that row
-# alone (the 32 px rows are test/build.py's per-set Home check).
-hm=classic_light_on(Machine()); hv,himgs=home_list(hm); click_target(hm,himgs[2]); hm.clip=(0,0,375,320); hm.paint(hv)
-assert not hm.rounded and hm.bands and all(b[0]==0 and b[2]==HOME_LIST_W for b in hm.bands[:hm.sel()[3]])
-assert len(hm.icons)==1 and hm.icons[0][0]==168+25 and 'classic_light_chevron' in [hm.text(c[2]) for c in hm.calls if c[0]=='widget_load_image']; passed()
 # Artist albums (Q2POD ARTISTCF), the other layout choice, after Home; no key is Coverflow.
 cf_label=m.nodes[m.nodes[cf]['children'][0]]['children'][1]; assert m.nodes[cf_label]['text']=='Artist View: Cover Flow'
 f,ctx=m.handler(m.nodes[cf]['children'][0],O['EVT_CLICK']); m.calls=[]
@@ -6487,8 +4426,8 @@ f,ctx=m.handler(m.nodes[cf_refresh]['children'][0],O['EVT_CLICK']); m.mock('open
 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.toasts[-1][3]=='Cover Flow rebuilds artwork next time'
 assert [m.text(c[1]) for c in m.calls if c[0]=='opendir@GLIBC_2.0']==['/mnt/mmc/.coverflow','/mnt/mmc/.sldp']
 assert did(m,'image_manager_unload_all') and m.nodes[refresh_label]['text']=='Refresh Cover Flow'; passed()
-# Shortcut: no key, or 0 (q2-pod's card app), is Favourites, shown; None hides the row.
-for config,first,shown in (({},'Favourites',1),({'SHORTCUT':'0'},'Favourites',1),({'SHORTCUT':'11'},'Favourites',0)):
+# Shortcut: no key, or 0 (q2-pod's card app), is Podcasts, shown; None hides the row.
+for config,first,shown in (({},'Podcasts',1),({'SHORTCUT':'0'},'Podcasts',1),({'SHORTCUT':'11'},'None',0)):
     CONFIG.clear(); CONFIG.update(config); d=Machine(); CONFIG.clear()
     assert d.text(d.call(address=payload_syms['ipod_home_shortcut'],args=(0,0,0,0),gap=0))==first
     assert d.call(address=payload_syms['ipod_home_shown'],args=(0,0,0,0),gap=0)==shown
@@ -6498,136 +4437,27 @@ CONFIG.clear(); CONFIG['SHORTCUT']='7'; d=Machine(); del CONFIG['SHORTCUT']
 assert d.text(d.call(address=payload_syms['ipod_home_shortcut'],args=(0,0,0,0),gap=0))=='Playlists'
 d.calls=[]; d.call(address=payload_syms['home_shortcut_open'],args=(0,d.event,0,0),gap=0)
 assert [(d.text(c[1]),c[2]) for c in d.calls if c[0]=='navigator_to_with_context']==[('localmusic/playlist_page',0)]; passed()
-assert texts()==['Accent: Ivory','Home: Split','Battery: Icon','Theme: Minimal']; passed()
-def click(i):
-    m.calls=[]; f,ctx=m.handler(buttons[i],O['EVT_CLICK'])
-    assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-    return [c[1:] for c in m.calls if c[0]=='write_int_config']
-def pick_theme(t):  # the Theme picker's row for theme t (theme_pick), the Appearance page underneath
-    m.calls=[]; assert m.call(address=payload_syms['theme_pick'],args=(t,0,0,0),gap=0)==0
-    return [c[1:] for c in m.calls if c[0]=='write_int_config']
 # Initialize the real Home asset on this machine, then toggle its cached settings in Display.
 home=asset_tree(m,HOME_PAGE)
 m.handlers[HOOKS['home_page_init'][0]+12]='stock_home'
 m.call(address=HOOKS['home_page_init'][0],args=(home,0,0,0),gap=0)
 art=named(m,home,'img_homeart')
-def home_bounds(full,modern=False):
-    x0,end=(O['HOME_MODERN_TEXT_X'],O['HOME_MODERN_LABEL_END']) if modern else (HOME_TEXT_X,O['HOME_LABEL_END' if full else 'HOME_SPLIT_LABEL_END'])
-    split=O['HOME_SPLIT_W']
-    row=(O['HOME_MODERN_ROW'] if modern else O['HOME_FULL_ROW']) if full else split
-    for name in ('list_view_home','list_view_homeset'):
-        menu=named(m,home,name)
-        assert m.get(menu+O['W_W'])==(375 if full else split)
-        assert m.get(menu+O['W_Y'])==(0 if modern else O['HOME_TOP'])
-        for r in m.nodes[m.nodes[menu]['children'][0]]['children']:
-            label=m.nodes[r]['children'][0]
-            x,y,width,height=cf_geometry(m,label)
-            assert x==x0 and width>0 and x+width==row-end and m.get(r+O['W_W'])==row
-    assert m.nodes[art]['visible']==(not full)
-    assert tuple(signed(m.get(art+O[k])) for k in ('W_X','W_Y','W_W','W_H'))==(split,0,375-split,290)
-def carousel(on):
-    """Home: Carousel: stock's carousel and arrows in the lists' place, the art hidden; else the
-    main list, the carousel hidden, neither taking taps while hidden."""
-    def shown(name):
-        w=named(m,home,name); n=m.nodes[w]
-        taps=n.get('sensitive',int(n['asset'].get('sensitive')!='false'))
-        assert n['visible']==taps,name
-        return n['visible']
-    assert [shown(n) for n in ('slide_menu','img_left','img_right','list_view_home','list_view_homeset')]==[on]*3+[not on,0]
-    if on: assert not m.nodes[art]['visible']
+shortcut=rows[0]
 shortcut_button=m.nodes[shortcut]['children'][0]
 sf,sc=m.handler(shortcut_button,O['EVT_CLICK'])
 under=m.top; m.calls=[]; m.call(address=sf,args=(sc,m.event,0,0),gap=0)  # the row opens its picker, a Display sub-page
 assert m.opened[-1]==('systemset/display_page',None) and not [c for c in m.calls if c[0]=='write_int_config']
 m.stack.pop(); m.top=under  # the picker's page, as its press leaves it (navigator_back, mocked below)
-# A pick (shortcut_pick) saves it and Home's row names it at once; None hides the row, and the carousel's card keeps
-# the default's name.
+# A pick (shortcut_pick) saves it and Home's row names it at once; None hides the row.
 m.mock('navigator_back')
 for value,label in ((5,'Shuffle'),(4,'Rated Albums'),(7,'Playlists'),(1,'Artists'),(2,'Albums'),(6,'Games'),(8,'Podcasts'),
                     (9,'Audiobooks'),(11,'None'),(3,'Favourites')):
     m.calls=[]; m.call(address=payload_syms['shortcut_pick'],args=(value,m.event,0,0),gap=0)
     assert [(w[1],m.text(w[3])) for w in m.calls if w[0]=='write_int_config']==[(value,'SHORTCUT')] and did(m,'navigator_back')
     assert m.nodes[m.nodes[shortcut_button]['children'][1]]['text']=='Shortcut: '+label
-    assert m.nodes[named(m,home,'label_shortcut')]['text']==('Favourites' if label=='None' else label)
+    assert m.nodes[named(m,home,'label_shortcut')]['text']==label
     assert bool(m.nodes[named(m,home,'btn_shortcut')]['visible'])==(label!='None')
-home_bounds(False); carousel(False)
-writes=click(1); assert [(w[0],m.text(w[2])) for w in writes]==[(1,'HOME')] and texts()[1]=='Home: Full'
-home_bounds(True); carousel(False)
-assert not [c for c in m.calls if c[0]=='image_manager_unload_all']; passed()
-writes=click(1); assert [(w[0],m.text(w[2])) for w in writes]==[(2,'HOME')] and texts()[1]=='Home: Carousel'
-carousel(True); assert not [c for c in m.calls if c[0]=='image_manager_unload_all']; passed()
-click(1); assert texts()[1]=='Home: Split'; home_bounds(False); carousel(False); passed()
-# Rounded Corners: a switch, off with no key; a click saves it on, and Theme leaves it alone.
-corners_label=m.nodes[m.nodes[corners]['children'][0]]['children'][1]; assert m.nodes[corners_label]['text']=='Rounded Corners'
-def corners_switch(): return [m.nodes[c]['image'] for c in m.nodes[m.nodes[corners]['children'][0]]['children'] if m.nodes[c].get('name')=='_setting_switch']
-assert corners_switch()==['switch_off']
-f,ctx=m.handler(m.nodes[corners]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and corners_switch()==['switch_on']
-assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'ROUNDED')] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
-# Light Mode: no key is Off; a click saves On, then Auto (LIGHT=2), then Off; each drops the cached images and repaints.
-light_label=m.nodes[m.nodes[light]['children'][0]]['children'][1]; assert m.nodes[light_label]['text']=='Light Mode: Off'
-f,ctx=f_light,ctx_light=m.handler(m.nodes[light]['children'][0],O['EVT_CLICK'])
-for value,text in ((1,'On'),(2,'Auto'),(0,'Off')):
-    m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[light_label]['text']=='Light Mode: '+text
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'LIGHT')]
-    assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
-    if value==2:  # Auto: the clock's minute drops the images and repaints as the hour crosses, once
-        for clock,flip in (((6,59),1),((6,59),0),((7,0),1),((7,1),0),((19,0),1)):
-            m.clock=clock; m.calls=[]
-            m.call(address=payload_syms['clock_due'],args=(0,0,0,0),gap=0,clear=False)
-            assert [c[:2] for c in m.calls if c[0]=='image_manager_unload_all']==[('image_manager_unload_all',0x1000500)]*flip,clock
-        m.clock=(18,14)
-        m.call(address=payload_syms['clock_due'],args=(0,0,0,0),gap=0,clear=False)
 passed()
-# Theme: Modern, on Minimal's set, applies at once: its preset (Light Mode on, Cobalt, square corners, Split, Time
-# in Title off), Home laid out with its own text inset and chevron row, and the accent's bar; back to Minimal, its
-# preset (dark, Graphite, rounded, Time in Title on). Only changes are saved.
-writes=pick_theme(2); assert [(w[0],m.text(w[1]),m.text(w[2])) for w in writes]==[(2,'IPOD','THEME'),(0,'IPOD','TIMETITLE'),(1,'IPOD','LIGHT'),(4,'IPOD','ACCENT'),(0,'IPOD','ROUNDED')]
-assert corners_switch()==['switch_off'] and m.nodes[light_label]['text']=='Light Mode: On'
-assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
-kids=m.nodes[view]['children']
-assert kids==[rows[3],status_row,time_title,show_q2,rate,light,rows[0],corners,rows[1],shortcut,rows[2],centred,hide] and m.nodes[rows[0]].get('visible',1)==1
-assert texts()==['Accent: Cobalt','Home: Split','Battery: Icon','Theme: Modern']; home_bounds(False,True); passed()
-# Theme, the first row, keeps the selection, and the very next paint is the preset's Cobalt bar.
-m.paint(view); assert m.selected(view)==0 and [m.bands[i][4] for i in (0,1,47)]==[color_t(ACCENTS[4][i]) for i in (4,0,1)]; passed()
-click(1); assert texts()[1]=='Home: Full'; home_bounds(True,True); click(1); carousel(True)
-click(1); home_bounds(False,True); carousel(False); passed()
-# The preset's rows are the user's after it: Light Mode back off (On, Auto, Off) stays off.
-for _ in range(2): m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0)
-assert m.nodes[light_label]['text']=='Light Mode: Off'
-for value,name in ((5,'Tangerine'),(6,'Plum'),(8,'Green'),(0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine')):  # Ivory skipped
-    writes=click(0)
-    assert len(writes)==1 and writes[0][0]==value and m.text(writes[0][1])=='IPOD' and m.text(writes[0][2])=='ACCENT'
-    assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
-    assert texts()[0]=='Accent: '+name
-    m.paint(view)
-    assert {b[4]&0xffffff for b in m.bands if b[1]>m.bands[0][1]}=={color_t(ACCENTS[value][0])&0xffffff}
-    assert m.bands[0][4]==color_t(ACCENTS[value][4]); passed()
-writes=pick_theme(0); assert [(w[0],m.text(w[2])) for w in writes]==[(0,'THEME'),(1,'TIMETITLE'),(0,'MINIMAL_ACCENT'),(1,'ROUNDED')]
-assert texts()[3]=='Theme: Minimal' and corners_switch()==['switch_on'] and m.nodes[light_label]['text']=='Light Mode: Off'
-m.paint(view); assert m.selected(view)==0
-kids=m.nodes[view]['children']
-assert kids==[rows[3],status_row,time_title,show_q2,rate,light,rows[0],corners,rows[1],shortcut,rows[2],centred,hide] and texts()[0]=='Accent: Graphite' and texts()[1]=='Home: Split'
-home_bounds(False)
-m.paint(view); assert not m.bands and m.rounded[0]['color']==color_t(ACCENTS[0][0]); passed()
-# Light Mode's Auto survives a Theme change; the other preset rows are the user's to change after.
-m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0); m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0)
-assert m.nodes[light_label]['text']=='Light Mode: Auto'
-for t in (2,0):
-    writes=pick_theme(t); assert 'LIGHT' not in [m.text(w[2]) for w in writes] and m.nodes[light_label]['text']=='Light Mode: Auto'
-m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0); assert m.nodes[light_label]['text']=='Light Mode: Off'; passed()
-# Minimal's accents (MINIMAL_ACCENT): Ivory, then Modern's; a coloured one is the card's fill.
-for value,name in ((1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(6,'Plum'),(8,'Green'),(7,'Ivory'),(0,'Graphite')):
-    writes=click(0); assert [(w[0],m.text(w[2])) for w in writes]==[(value,'MINIMAL_ACCENT')] and texts()[0]=='Accent: '+name
-    m.paint(view); assert not m.bands and m.rounded[0]['color']==color_t(0xeeeeec if value==7 else ACCENTS[value][0])
-passed()
-bar=m.node('window','system_bar'); m.word(syms['system_bar'],bar)
-for value,name in ((1,'Percent'),(2,'Icon + Percent'),(3,'Percent Inside'),(0,'Icon')):
-    writes=click(2); assert [(w[0],m.text(w[2])) for w in writes]==[(value,'BATTERY')] and texts()[2]=='Battery: '+name
-    assert ('widget_invalidate_force',bar) in [c[:2] for c in m.calls] and not [c for c in m.calls if c[0]=='image_manager_unload_all']
-passed()
-m,view,rows=display({'ACCENT':'2','HOME':'1','BATTERY':'2','SHORTCUT':'1'}); got=[m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][1]]['text'] for r in rows]; assert got==['Accent: Ivory','Home: Full','Battery: Icon + Percent','Theme: Minimal']; passed()
-m,view,rows=display({'BATTERY':'3'}); assert m.nodes[m.nodes[m.nodes[rows[2]]['children'][0]]['children'][1]]['text']=='Battery: Percent Inside'; passed()
 # The wheel walks onto the new rows and Centre clicks them, as any fixed settings list.
 m,view,_=display({},sub=0)
 m.paint(view)
@@ -6675,9 +4505,7 @@ def lay(m,view): return m.call(address=m.get(O['LIST_VIEW_LAYOUT_SLOT']),args=(0
 def tree(m,view):
     return [(geometry(m,i),[(geometry(m,b),[geometry(m,c) for c in m.nodes[b]['children']]) for b in m.nodes[i]['children']])
             for i in m.nodes[view]['children']]
-# Stock's own lists under Classic take its settings rows, the same rule as any page of 78 px rows: Update Library's three, More's, each 28 px, its labels holding the 27 px font,
-# the selection on the row. More's speed row keeps 78 px: its four 42 x 61 buttons don't fit, and set_child would hide them as leading images. Its icon goes, its labels take the fonts,
-# in boxes that hold them, and its buttons stay stock's. Minimal's More isn't a settings list: the row keeps stock's shape. A switch row's click stays stock's button's.
+# Stock's own list rows, built as stock's builders build them: a row, a box, the More page's speed row.
 def stock_row(m,view,children,h=0):
     item=m.node('list_item'); button=m.node('button','0',children); m.nodes[item]['children']=[button]; m.word(item+O['W_W'],0); m.word(item+O['W_PARENT'],view); m.word(button+O['W_PARENT'],item)
     m.word(item+O['W_H'],h); m.nodes[view]['children'].append(item)
@@ -6692,62 +4520,6 @@ def box(m,kind,name,x,y,w,h):
 def speed_row(m,view):
     labels=[box(m,'hscroll_label','title',72,12,40,20),box(m,'hscroll_label','note',72,44,253,16)]; images=[box(m,'image',f'img_forward_{i}',x,9,42,61) for i,x in enumerate((120,177,231,283))]
     icon=box(m,'image','image',10,0,52,70); item,button=stock_row(m,view,[icon,*labels,*images]); return item,button,icon,labels,images
-m,view=stock_list(classic_light_on,32)
-label=box(m,'hscroll_label','hscroll_label',72,0,204,70); sw=box(m,'image','image1',276,0,50,70); ab,ab_button=stock_row(m,view,[box(m,'image','image',10,0,52,70),label,sw],78)
-plain,_=stock_row(m,view,[box(m,'hscroll_label','hscroll_label_1',10,0,266,70)],0)
-item,button,icon,labels,images=speed_row(m,view)
-m.handlers[int(manifest['patch_symbols']['stock_playermore_trampoline'],16)]='stock_playermore'
-assert m.call(address=HOOKS['playermore_page_init'][0],args=(m.top,0,0,0),gap=0)==0; lay(m,view)
-assert geometry(m,ab)[3]==32 and geometry(m,plain)[3]==32 and geometry(m,item)[3]==78 and geometry(m,item)[1]==64
-assert geometry(m,ab_button)==(0,0,375,32) and geometry(m,label)[3]==32 and m.nodes[label]['style:normal:font_size']==27 and geometry(m,sw)[3]==32
-assert geometry(m,button)==(20,0,335,70) and [geometry(m,i) for i in images]==[(x,9,42,61) for x in (120,177,231,283)] and all(m.nodes[i]['visible'] for i in images)
-assert not m.nodes[icon]['visible'] and geometry(m,labels[0])==(0,8,118,28) and m.nodes[labels[0]]['style:normal:font_size']==17
-assert geometry(m,labels[1])==(0,43,253,18) and m.nodes[labels[1]]['style:normal:font_size']==17; passed()
-# The selection reaches each laid-out row at the row's height: More's, its speed row's whole 78 px, Update Library's and Lock Screen's.
-m.paint(view); assert m.selected(view)==0 and m.sel()==(0,0,375,32),(m.selected(view),m.sel())
-m.call(); m.paint(view); assert m.selected(view)==1 and m.sel()==(0,32,375,32),(m.selected(view),m.sel())
-m.call(); m.paint(view); assert m.selected(view)==2 and m.sel()==(0,64,375,78),(m.selected(view),m.sel())
-for page in ('updatemusic_page','screensaver_page'):
-    m,view=stock_list(classic_light_on,32); m.nodes[m.top]['name']=page
-    for _ in range(3): stock_row(m,view,[box(m,'hscroll_label','hscroll_label',72,0,204,70)],78)
-    lay(m,view); m.paint(view); assert m.selected(view)==0 and m.sel()==(0,0,375,32),(page,m.selected(view),m.sel())
-    m.call(); m.paint(view); assert m.selected(view)==1 and m.sel()==(0,32,375,32),(page,m.selected(view),m.sel())
-passed()
-# The artist page's Albums grid under Classic (stock 0x4ae3cc: three 110 x 160 tiles to a 160 px list_item of
-# list_view_album). Its item_height, the set's pitch, made each row one pitch high: the rows overlapped, and stock's
-# list painter, culling a row by its own box (0x5fe6a8), left the tiles' covers and names unpainted under the
-# selection card. The rows keep their height for the layout and the item_height is back after it; text rows in such
-# a list still take the pitch. The wheel moves the card from tile to tile inside each tile, the selected album's name
-# in the selection's white over it, the others' in the page's ink.
-def grid_rows(m,view,n):
-    rows,tiles,names=[],[],[]
-    for r in range(n):
-        item=m.node('list_item'); m.word(item+O['W_PARENT'],view); m.word(item+O['W_H'],160); m.nodes[view]['children'].append(item); rows.append(item)
-        for x in (14,132,250):
-            cover=box(m,'image',f'imgalbum_{len(tiles)}',0,0,110,110); name=box(m,'hscroll_label','',0,116,110,20)
-            b=box(m,'button',f'album_{len(tiles)}',x,0,110,160); m.nodes[b]['children']=[cover,name]; m.word(b+O['W_PARENT'],item)
-            for c in (cover,name): m.word(c+O['W_PARENT'],b)
-            em=m.alloc(4); it=m.alloc(0x28); m.word(b+O['W_EMITTER'],em); m.word(em,it); m.word(it+O['EMIT_TYPE'],O['EVT_CLICK'])
-            m.nodes[item]['children'].append(b); tiles.append(b); names.append(name)
-    return rows,tiles,names
-m,view=stock_list(classic_light_on,32); m.nodes[m.top]['name']='artistinfo_page'
-lst=m.get(view+O['W_PARENT']); m.word(lst+O['ROW_HEIGHT'],32); m.word(lst+O['W_W'],375)
-rows,tiles,names=grid_rows(m,view,2)
-lay(m,view)
-assert [geometry(m,r)[1::2] for r in rows]==[(0,160),(160,160)] and m.get(view+O['VIEW_CONTENT_H'])==320
-assert m.get(lst+O['ROW_HEIGHT'])==32
-assert all(geometry(m,n)[1]+geometry(m,n)[3]<=geometry(m,m.get(m.get(n+O['W_PARENT'])+O['W_PARENT']))[3] for n in names)
-t,_=stock_row(m,view,[box(m,'hscroll_label','hscroll_label',72,0,204,70)],78); m.nodes[view]['children']=[t]; lay(m,view); assert geometry(m,t)[3]==32; passed()
-m,view=stock_list(classic_light_on,32); m.nodes[m.top]['name']='artistinfo_page'
-lst=m.get(view+O['W_PARENT']); m.word(lst+O['ROW_HEIGHT'],32); m.word(lst+O['W_W'],375)
-rows,tiles,names=grid_rows(m,view,2); lay(m,view); i=O['TILE_INSET']
-m.paint(view); assert m.selected(view)==0 and m.rounded[-1]['rect']==(14+i,i,110-2*i,160-2*i),m.rounded[-1]
-for k in (1,2,3):
-    m.call(); m.paint(view); assert m.selected(view)==k and m.rounded[-1]['rect']==(14+118*(k%3)+i,160*(k//3)-m.get(view+O['SCROLL_Y'])+i,110-2*i,160-2*i),(k,m.rounded[-1],m.get(view+O['SCROLL_Y']))
-white=color_t(0xffffff)
-for n,want in ((names[3],white),(names[0],None)):
-    m.paint(n); got=style_color(m,white)[1]; assert (got==want) if want else got!=white,(hex(got),)
-passed()
 # The artist page's title: load_artistinfo_list writes "%s" of the record's artist, glibc's "(null)" for an artist
 # with no name; the tab's load writes the language's Unknown Artist over it before the navbar is built from it, and
 # leaves a named artist's alone.
@@ -6764,7 +4536,7 @@ assert m.call(address=HOOKS['playermore_page_init'][0],args=(m.top,0,0,0),gap=0)
 assert m.nodes[icon]['visible'] and geometry(m,labels[0])==(72,12,40,20) and 'style:normal:font_size' not in m.nodes[labels[0]]; passed()
 # More's white chevron: on the selected row only, and only where its kind opens a screen (PLAYMORE_ROWS: Queue, Add to Playlist, Download Cover & Lyrics, Album and Artist info), not on Delete's dialog, A-B Repeat's switch or Speed's buttons. Those rows' text ends before its box at 317.
 def more_rows(boot):
-    m,view=stock_list(boot,32 if boot is classic_light_on else 78); labels=[]
+    m,view=stock_list(boot,78); labels=[]
     for _ in range(6):
         labels.append(box(m,'hscroll_label','hscroll_label',72,0,253,70)); stock_row(m,view,[box(m,'image','image',10,0,52,70),labels[-1]])
     ab=box(m,'hscroll_label','hscroll_label',72,0,200,70); stock_row(m,view,[box(m,'image','image',10,0,52,70),ab,box(m,'image','img_abmode',276,0,50,70)])
@@ -6772,23 +4544,9 @@ def more_rows(boot):
     m.handlers[int(manifest['patch_symbols']['stock_playermore_trampoline'],16)]='stock_playermore'
     assert m.call(address=HOOKS['playermore_page_init'][0],args=(m.top,0,0,0),gap=0)==0; lay(m,view)
     return m,view,labels,ab
-m,view,labels,ab=more_rows(classic_light_on)
-assert [geometry(m,l)[0]+geometry(m,l)[2] for l in labels]==[316]*5+[350] and all(geometry(m,l)[3]>=27 and m.nodes[l]['style:normal:font_size']==27 for l in labels)
-for row,want in enumerate([1,1,1,1,1,0,0]):
-    m.paint(view); assert m.selected(view)==row and [i[:2] for i in m.icons]==([(317+25,m.sel()[1]+16)] if want else []),(row,m.icons,m.sel())
-    m.call()
-m.paint(view); assert m.selected(view)==7 and not m.icons
-m.touch(); m.paint(view); assert not m.icons; passed()
-m,view,labels,ab=more_rows(lambda _:None); assert all(len(m.nodes[i]['children'])==1 for i in m.nodes[view]['children']) and not m.icons; passed()  # Minimal's stays stock's
-# ... a selected-only chevron's other rows pay for no row test: a paint's cost per row, on a drill list, held by the cheap tests first.
-chev_row=(chev_cost(30)-chev_cost(10))/20; assert chev_row<500,chev_row; passed()
-# ... as it reaches Queue's, a table row of the new pitch; the separators and chevrons of a list of one-line rows stay off it.
-qm=classic_light_on(Machine()); qw,qr,qe=qm.table_page(name='playerqueue_page'); qm.word(qw+O['ROW_HEIGHT'],32); qm.word(qw+O['W_W'],375)
-for i,(r,e) in enumerate(zip(qr,qe)): qm.word(r+O['W_Y'],i*32); qm.word(r+O['W_H'],32); qm.word(e+O['W_H'],32)
-qm.paint(qw); assert qm.selected(qw)==0 and qm.sel()[1::2]==(0,32) and not qm.icons; passed()
-# Stock's own table rows: Queue's, Go to's and Special Folders' titles find their face as they're bound, a CJK title in stock's, under Classic; Queue's alone goes to the text inset
-# (x 0 in its button at 20). Minimal's bind is stock's and nothing else. A row's layout is the compact one under Classic, stock's under Minimal.
-for boot,classic in ((classic_light_on,True),(lambda _:None,False)):
+m,view,labels,ab=more_rows(lambda _:None); assert all(len(m.nodes[i]['children'])==1 for i in m.nodes[view]['children']) and not m.icons; passed()  # SET0's stays stock's
+# Stock's own table rows: under SET0 a title's bind is stock's and nothing else, and a row's layout is stock's.
+for boot,classic in ((lambda _:None,False),):
     m=Machine(); boot(m); m.mock('widget_set_text_utf8','widget_move_resize','widget_set_children_layout')
     q=box(m,'hscroll_label','scrlabel_name',10,0,315,28); folder=box(m,'hscroll_label','listsscrlabel',128,0,140,28)
     bind=lambda w,t: m.call(address=payload_syms['stock_row_text'],args=(w,m.string(t),0,0),gap=0)
@@ -6805,44 +4563,20 @@ passed()
 # Queue's playing row: the build makes the red style white for every theme, so under a re-pitched set the row says so inline, red for the playing row, white (the ink) on any
 # other, each bind; stock's use_style call comes here. The style hook then treats it as any stock red. Minimal keeps stock's call and no inline colour.
 assert struct.unpack_from('<I',demo,fileoff(demo,0x53aeac))[0]==0x0c000000|payload_syms['stock_row_style']>>2
-for boot,classic in ((classic_light_on,True),(lambda k:k.config.update(THEME='0'),False)):
+for boot,classic in ((lambda k:None,False),):
     m=Machine(); boot(m); q=box(m,'hscroll_label','scrlabel_name',10,0,315,28); use=lambda n: m.call(address=payload_syms['stock_row_style'],args=(q,m.string(n),0,0),gap=0)
     use('s_scrlabel_red24l'); on=m.nodes[q].get('style:normal:text_color'); use('s_scrlabel_white24l'); off=m.nodes[q].get('style:normal:text_color')
     assert m.nodes[q]['style']=='s_scrlabel_white24l'
     assert (on&0xffffffff,off&0xffffffff)==(color_t(O['STOCK_RED']),0xffffffff) if classic else (on,off)==(None,None)
 passed()
-# Quick Settings' swipe up, Classic: stock's handler starts it only from y 295 down, so a touch from y 250 on that's gone 10 px up counts as from there, the slider's or not, until the
-# slider has it. Above y 250 (the buttons), below 295 (stock's own), a short move or another window: left alone. Minimal: left alone.
-def qs_new(boot,start,state=3,name='statusbar_dialog'):
-    m=Machine(); boot(m); win=m.top=m.node('dialog',name); m.word(win+O['W_PARENT'],m.wm); m.word(syms['g_dropdown_menu_state'],state); m.word(syms['g_pressdown_y'],start); return m,win
-m,win=qs_new(classic_light_on,281); assert qs_move(m,win,272)==281 and qs_move(m,win,271)==O['QS_SWIPE_STOCK']; passed()
-m,win=qs_new(classic_light_on,250); assert qs_move(m,win,240)==O['QS_SWIPE_STOCK']; passed()
-for boot,start,state,name in ((classic_light_on,249,3,'statusbar_dialog'),(classic_light_on,300,3,'statusbar_dialog'),(classic_light_on,281,2,'statusbar_dialog'),(classic_light_on,281,3,'playing_page'),(lambda k:k.config.update(THEME='0'),281,3,'statusbar_dialog')):
-    m,win=qs_new(boot,start,state,name); assert qs_move(m,win,100)==start,(start,state,name)
-m,win=qs_new(classic_light_on,281); sl=m.node('slider','slider_backlight'); m.nodes[win]['children']=[sl]; m.word(sl+O['W_PARENT'],win); ev=lambda t,x,y:(m.word(m.event+O['EVENT_Y'],y),m.call(x,address=HOOKS['widget_dispatch'][0],args=(sl,m.event,0,0),event_type=t,gap=0))
-ev(O['EVT_POINTER_DOWN']-1,100,281); ev(O['EVT_POINTER_MOVE_BEFORE']-1,120,281); assert qs_move(m,win,200,120)==281; passed()  # the slider has it
-# More's Speed row when its cells are the wheel's stops, Classic: the band across the whole row, the cells on the paper, the wheel's framed white, the row's text in the band's ink.
-for half,face in (('1',0xffffffff),('0',0xff000000)):
-    sm,sv=stock_list(lambda k:(k.config.update(LIGHT=half),classic_light_on(k)),32); it,bt,ic,ls,ims=speed_row(sm,sv); sm.word(bt+O['W_EMITTER'],0); sm.nodes[bt]['style']='s_btn_forwardspeed'
-    for im in ims:
-        em=sm.alloc(4); itm=sm.alloc(0x28); sm.word(im+O['W_EMITTER'],em); sm.word(em,itm); sm.word(itm+O['EMIT_TYPE'],O['EVT_CLICK'])
-    sm.handlers[int(manifest['patch_symbols']['stock_playermore_trampoline'],16)]='stock_playermore'; sm.call(address=HOOKS['playermore_page_init'][0],args=(sm.top,0,0,0),gap=0); lay(sm,sv)
-    sm.paint(sv); assert sm.selected(sv)==0
-    band=[r for r in sm.bands if r[0]==0 and r[2]==375]; assert band and min(r[1] for r in band)==0 and max(r[1]+r[3] for r in band)==78,band[:2]
-    plates=[r for r in sm.rounded if r['kind']=='fill']; assert [r['rect'] for r in plates]==[(x,9,42,24) for x in (140,197,251,303)] and {r['color'] for r in plates}=={face},(half,plates)
-    assert [r['rect'] for r in sm.rounded if r['kind']!='fill']==[(140,9,42,24),(141,10,40,22)]
-passed()
-# The playlist More page under a set without settings icons: no 50 px icons on its 28 px rows, the text at the column, in the row's face. Minimal keeps them.
+# The playlist More page under SET0 keeps its 50 px icons, the text after them.
 def pl_more(boot):
     m=Machine(); boot(m); m.handlers[int(manifest['patch_symbols']['stock_playlistsmore_trampoline'],16)]='stock_playlistsmore'
     b=[(box(m,'image',i,10,0,52,28),box(m,'hscroll_label',l,72,0,253,28)) for i,l in (('img_rename','label_rename'),('img_del','label_del'))]
     win=m.top=m.node('window','playlistsmore_page',[x for p in b for x in p]); m.word(win+O['W_PARENT'],m.wm)
     assert m.call(address=HOOKS['localmusic_playlistsmore_page_init'][0],args=(win,1,0,0),gap=0)==0
     return m,win,b
-m,win,pl=pl_more(classic_light_on)
-for img,lab in pl: assert m.nodes[img]['visible']==0 and geometry(m,lab)[0]==0 and m.nodes[lab]['style:normal:font_size']==27
-passed()
-m,win,pl=pl_more(lambda k:k.config.update(THEME='0'))
+m,win,pl=pl_more(lambda k:None)
 for img,lab in pl: assert m.nodes[img].get('visible',1) and geometry(m,lab)[0]==72
 passed()
 # Rows at the top and bottom of the four visible slots: text bands, icons and the trailing
@@ -6870,61 +4604,9 @@ def check_row(m,item,slot):
         elif label: assert label[0]==SET['TEXT_X']
         if label and not trail: assert label[0]+label[1]==375-SET['TEXT_X']
         if label and trail: assert label[0]+label[1]<=trail+30  # the chevron's glyph starts 20px in
-# Classic's Theme picker: its rows lose the icon, not the mark. Each takes the column of stock's own (Language's tick): the stored
-# theme's select draws the tick, the others' unselect nothing, and the picker opens on it. Any other leading image still hides.
-m,view=settings('display',default=32,sub=4,boot=classic_light_on); lay(m,view)
-marks=[m.nodes[m.nodes[r]['children'][0]]['children'][0] for r in m.nodes[view]['children']]
-assert [m.nodes[i]['image'] for i in marks]==['unselect','unselect','select','unselect'] and all(m.nodes[i]['visible'] for i in marks)  # Classic is third, Classic Modern last
-assert {geometry(m,i) for i in marks}=={(375-SET['EDGE']-50,0,50,32)},[geometry(m,i) for i in marks]
-assert m.paint(view)==0 and m.selected(view)==2,m.selected(view)
-# Opened by a tap, its first paint comes with the pointer still down, which keeps other lists from recalling: a picker arrives
-# on its option all the same, so a Centre there does not take the first row. Language's the same.
-m,view=settings('display',default=32,sub=4,boot=classic_light_on); lay(m,view); m.pressed=1
-assert m.paint(view)==0 and m.selected(view)==2,m.selected(view)
-m=classic_light_on(Machine()); m.pressed=1; w,es=m.page_list(4,name='language_page'); m.nodes[es[2]]['children']=[m.node('image',image='select')]
-m.paint(w); assert m.selected(w)==2,m.selected(w)
-m=classic_light_on(Machine()); m.pressed=1; w,es=m.page_list(4,name='display_page'); m.paint(w); assert m.selected(w)==0,m.selected(w)
-m=Machine(); m.pressed=1; w,es=m.page_list(4,name='language_page'); m.nodes[es[2]]['children']=[m.node('image',image='select')]
-m.paint(w); assert m.selected(w)==0,m.selected(w)
-m,view=settings('display',default=32,sub=1,boot=classic_light_on); lay(m,view)
-assert not any(m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][0]]['visible'] for r in m.nodes[view]['children'])
-passed()
-# Under Modern the picker keeps its leading mark and its place, and opens on the stored theme, by a tap too, or a Centre there
-# would take Minimal, whose presets overwrite Light Mode, accent and corners.
-m,view=settings('display',sub=4,boot=lambda k:k.config.update(THEME='2')); lay(m,view)
-marks=[m.nodes[m.nodes[r]['children'][0]]['children'][0] for r in m.nodes[view]['children']]
-assert [m.nodes[i]['image'] for i in marks]==['unselect','select','unselect','unselect'] and geometry(m,marks[0])[0]==SET['ICON_X']  # Modern is second
-m.paint(view); assert m.selected(view)==1,m.selected(view)
-m,view=settings('display',sub=4,boot=lambda k:k.config.update(THEME='2')); lay(m,view); m.pressed=1
-m.paint(view); assert m.selected(view)==1,m.selected(view); passed()
-# A stock row with a second text line under its title (Bluetooth's Quality, 0x4c39e8: the title at y 12, the
-# detail at y 44 of its 70 px body), under a set whose row is too short for both (Classic's 32), takes two rows, so
-# nothing overlaps the next row. Its one-line neighbours keep the set's row, and a row at SET0's height stays.
-m,view=settings(0x4c617c,default=32,boot=classic_light_on); item,title,detail=stacked_row(m,view); assert lay(m,view)==0
-rows=[i for i in m.nodes[view]['children'] if m.nodes[i]['visible']]; hs=[geometry(m,i)[3] for i in rows]
-assert hs[1]==64 and set(hs[:1]+hs[2:])=={32},hs
-ys=[geometry(m,i)[1] for i in rows]; assert all(y+h==ny for y,h,ny in zip(ys,hs,ys[1:])),(ys,hs)
-_,ty,_,th=geometry(m,title); _,dy,_,dh=geometry(m,detail); assert 0<=ty and ty+th<=dy and dy+dh<=64,(ty,th,dy,dh)
-after=tree(m,view); assert lay(m,view)==0 and tree(m,view)==after  # a later layout changes nothing
+# A stock row with a second text line under its title (Bluetooth's Quality, 0x4c39e8) keeps SET0's row.
 m,view=settings(0x4c617c); item,*_=stacked_row(m,view); assert lay(m,view)==0 and geometry(m,item)[3]==SET['ROW']; passed()
-# Its stock icon goes under Classic: 64 px is no settings row (52).
-m,view=settings(0x4c617c,default=32,boot=classic_light_on); item,title,detail=stacked_row(m,view)
-b=m.nodes[item]['children'][0]; lead=m.node('image')
-for k,v in zip(('W_X','W_Y','W_W','W_H'),(10,0,O['SET_STOCK_ICON'],70)): m.word(lead+O[k],v)
-m.nodes[b]['children'][:0]=[lead]; assert lay(m,view)==0 and geometry(m,item)[3]==64 and not m.nodes[lead]['visible']
-assert geometry(m,title)[0]==SET['TEXT_X']; passed()
-# A paired device's row (0x4c365c): a 50 px icon at x 0, its two lines at x 52, a trailing image. A set without settings
-# icons hides that icon too, and the lines start at the text column, not left of it. The trailing image stays.
-m,view=settings(0x4c617c,default=32,boot=classic_light_on); item,title,detail=stacked_row(m,view)
-b=m.nodes[item]['children'][0]; lead,trail=m.node('image'),m.node('image')
-for c,box in ((lead,(0,0,50,70)),(trail,(282,0,50,70))):
-    for k,v in zip(('W_X','W_Y','W_W','W_H'),box): m.word(c+O[k],v)
-for c in (title,detail): m.word(c+O['W_X'],52)
-m.nodes[b]['children'][:0]=[lead]; m.nodes[b]['children'].append(trail); assert lay(m,view)==0
-assert not m.nodes[lead]['visible'] and m.nodes[trail]['visible'] and geometry(m,item)[3]==64
-assert geometry(m,title)[0]==geometry(m,detail)[0]==SET['TEXT_X'],(geometry(m,title),SET['TEXT_X']); passed()
-for classic in (0,2):  # Minimal's and Modern's; Classic's below (classic_light_boot)
-    CONFIG['THEME']=str(classic)
+for classic in (0,):  # SET0's rows
     for builder in (0x4ca914, 0x4c617c, 0x4d3594, 0x4d5950, 'display'):  # language, Date and Time, System settings, Wi-Fi, Display
         m,view=settings(builder); items=[i for i in m.nodes[view]['children'] if m.nodes[i]['visible']]
         before=tree(m,view); assert lay(m,view)==0 and m.layouts==1
@@ -6935,50 +4617,10 @@ for classic in (0,2):  # Minimal's and Modern's; Classic's below (classic_light_
         after=tree(m,view); assert after!=before
         assert lay(m,view)==0 and tree(m,view)==after, builder  # a later layout changes nothing
         passed()
-# However often Theme flips between Minimal and Modern (picking the current one does nothing), the
-# Accent row stays right after Theme as a whole settings row, the cached pages take the new inset,
-# the wheel and Centre reach the row after Theme, and a tap selects it.
-CONFIG.clear(); m,view=settings('display',sub=1); items=m.nodes[view]['children']; theme,accent=items[0:2]  # Appearance: then Corners, Home, Battery
-button=lambda i: m.nodes[i]['children'][0]
-cached=m.node('list_view'); library=m.node('list_view')
-m.word(cached+O['LIST_DEFAULT_ITEM_HEIGHT'],SET['ROW']); m.word(cached+O['ROW_HEIGHT'],0); m.word(cached+O['W_Y'],SET['TOP'])
-m.word(library+O['W_Y'],0); m.word(library+O['LIST_DEFAULT_ITEM_HEIGHT'],72)
-previous=m.node('window','sysset_page',[cached,library]); m.nodes[m.wm]['children'].insert(0,previous)
-for classic in (0,2,0,2,0,2):  # each a Theme pick, from Minimal: no restart
-    assert m.call(address=payload_syms['theme_pick'],args=(classic,0,0,0),gap=0)==0
-    assert m.get(cached+O['W_Y'])==(0 if classic else SET['TOP'])  # cached page, before any layout
-    assert m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==(0 if classic else SET['TOP'])
-    assert m.get(library+O['W_Y'])==0
-    assert lay(m,view)==0 and m.nodes[view]['children'][0:2]==[theme,accent] and m.nodes[accent].get('visible',1)==1
-    assert m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==(0 if classic else SET['TOP'])
-    shown=[i for i in items if m.nodes[i]['visible']]; after=shown[shown.index(theme)+1]
-    assert after==accent
-    assert [geometry(m,i)[1] for i in shown]==[SET['ROW']*k for k in range(len(shown))]
-    for i in shown: check_row(m,i,0)
-    m.paint(view)
-    for _ in range(m.selected(view)): m.call(O['KEY_PREV'])  # to the top and no further: one more carries over to the last row
-    for _ in range(shown.index(after)): m.call()
-    m.paint(view); assert m.selected(view)==shown.index(after)
-    assert m.confirm()==11 and m.dispatched()[0][1]==button(after)
-    m.click(button(shown[1])); m.click(button(after)); assert m.selected(view)==shown.index(after)
-passed()
 # A list whose default_item_height is not SET_ROW (local pages, Home) keeps its rows as built.
 m,view=settings(0x4d3594,default=72); before=tree(m,view); lay(m,view); after=tree(m,view)
 assert [r[1] for r in after]==[r[1] for r in before] and all(r[0][3]==72 for r in after); passed()
-# Classic's settings rows: 32 px from the list's top (its list is found by the set's row), 40 px icons hidden,
-# the text where a row without an icon starts; a SET0 68 px list is not a Classic settings list.
-for builder in (0x4ca914, 0x4d3594, 'display'):  # language, System settings, Display
-    CONFIG.clear(); m,view=settings(builder,default=32,boot=classic_light_boot); items=[i for i in m.nodes[view]['children'] if m.nodes[i]['visible']]
-    assert lay(m,view)==0 and m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==0
-    assert [geometry(m,i)[1] for i in items]==[32*k for k in range(len(items))] and {geometry(m,i)[3] for i in items}=={32},builder
-    for i in items:
-        for c in m.nodes[m.nodes[i]['children'][0]]['children']:
-            x,y,w_,h=geometry(m,c)
-            if m.nodes[c]['type']=='image' and w_==O['SET_STOCK_ICON']: assert not m.nodes[c]['visible'],builder
-            elif m.nodes[c]['type']=='hscroll_label' and m.nodes[c]['name']!='_setting_value': assert x==SET['TEXT_X'] and 0<=y and y+h<=32,(builder,x,y,h)
-passed()
-# No settings label the payload builds is cut off (docs/internals.md#settings-labels): in every theme, each row's text, Classic's
-# value too, fits its laid-out box, a value row at each value a Centre steps it to (Sort at each of coverflow.c's names) and a
+# No settings label the payload builds is cut off (docs/internals.md#settings-labels): each row's text fits its laid-out box, a value row at each value a Centre steps it to (Sort at each of coverflow.c's names) and a
 # slider's row at its widest. AWTK draws each glyph's stb advance, ascent - descent scaled to the size and rounded, no kerning;
 # the box less hscroll_label's 2 px each side. A string key's text is stock's translation. Network Update and Lock Screen get
 # stock's rows as its page built them. ponytail: pages built elsewhere aren't run (internals lists them).
@@ -6990,13 +4632,13 @@ def label_room(m,c,text=None):  # px its text needs beyond its box
 stock_page=lambda name: lambda k: k.handlers.__setitem__(int(manifest['patch_symbols'][f'stock_{name}_trampoline'],16),'stock_'+name)
 SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'src/ui/coverflow/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
 playset=HOOKS['playset_playset_page_init'][0]
-for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.config.update(THEME='2'),SET['ROW']),(classic_light_boot,32)):
+for boot,row in ((lambda k:None,SET['ROW']),):
     for builder,sub,more,rows in [('display',s,None,0) for s in range(4)]+[(HOOKS['systemset_sysset_page_init'][0],0,None,0),(playset,0,None,0),
                                   (playset,0,lambda k:k.word(payload_syms['playset_sub'],1),0),(HOOKS['systemset_powermanager_page_init'][0],0,stock_page('power'),0),
                                   (HOOKS['btmenu_rows'][0],0,lambda k:(stock_page('btrows')(k),k.byte(syms['g_bluetoothflag'],1)),0),
                                   (HOOKS['systemset_fwupdate_page_init'][0],0,stock_page('fwupdate'),2),(HOOKS['screensaver_rows'][0],0,stock_page('saverrows'),2),
                                   (HOOKS['screensaver_rows'][0],0,lambda k:(stock_page('saverrows')(k),k.config.update(LOCKLAYOUT='1')),2)]:  # At a Glance's rows
-        CONFIG.clear(); CONFIG.update(WHEELSENSITIVITY='200',RESUMEMIN='120',XFADE='1',XFADESEC='15',LIGHT='2')
+        CONFIG.clear(); CONFIG.update(WHEELSENSITIVITY='200',RESUMEMIN='120',XFADE='1',XFADESEC='15')
         m,view=settings(builder,default=row,sub=sub,boot=lambda k:(boot(k),k.byte(syms['g_keytone_flag'],1),more and more(k)))
         if rows: stock_rows(m,view,rows); assert m.call(address=builder,args=(m.top,5,0,0),gap=0,count=5_000_000)==0
         lay(m,view); assert m.nodes[view]['children'],builder
@@ -7009,12 +4651,10 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                 seen.append(texts)
                 for c in labels:
                     for text in SORTS if m.nodes[c]['text'] in SORTS else (None,): assert label_room(m,c,text)<=0,(builder,sub,text or m.nodes[c]['text'],label_room(m,c,text))
-                if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch' or k.get('name')=='_setting_value' and k.get('text') in ('On','Off')
+                if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch'
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
 CONFIG.clear(); passed()
-CONFIG.clear(); m,view=settings(0x4d3594,boot=classic_light_boot); before=tree(m,view); lay(m,view)
-after=tree(m,view); assert [r[1] for r in after]==[r[1] for r in before] and all(r[0][3]==SET['ROW'] for r in after); passed()  # rows as built, stacked at the list's 68
 # A 78px item some other builder made (no stock settings button) keeps its height and children.
 m,view=settings(0x4d3594); odd=m.node('list_item'); other=m.node('button')
 m.nodes[odd]['children']=[other]; m.word(odd+O['W_H'],78); m.word(odd+O['W_W'],0)
@@ -7034,388 +4674,15 @@ for k in range(1,len(items)):
 assert m.confirm()==11 and m.dispatched()[0][1]==buttons[-1]; passed()
 m.click(buttons[2]); assert m.selected(view)==2; passed()
 
-# The payload's own accent drawing follows the preset, live: the bar, Now Playing's fill and
-# the fill a scrub restores.
-m,view,rows=display({'ACCENT':'2'}); m.paint(view)
-assert not m.bands and m.rounded[-1]['color']==color_t(0xeeeeec); passed()
-# Classic's band: Tidal's first stop, then Champagne's after a click on Accent (the row after Light Mode).
-CL_SEL=lambda i: color_t(theme_builtins()[1]['schemes'][i]['sel'][0][1])
-m,view,rows=display({'CLASSIC_LIGHT_ACCENT':'2'},setup=classic_light); m.paint(view)
-assert CL_SEL(2) in [b[4] for b in m.bands]; passed()
-accent_row=m.nodes[view]['children'][6]; f,ctx=m.handler(m.nodes[accent_row]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-m.paint(view); assert CL_SEL(3) in [b[4] for b in m.bands] and CL_SEL(2) not in [b[4] for b in m.bands]; passed()
-# Appearance is Theme, then the theme's options in order: Classic opened fresh with a stored Ivory shows Classic Blue, Modern
-# Graphite; THEME=4 is Minimal.
-m,view,rows=display({'THEME':'1','CLASSIC_LIGHT_ACCENT':'7'})
-assert [row_text(r) for r in m.nodes[view]['children']][:4]==['Theme: Classic','Status Bar: Theme','Time in Title: On','Show Wordmark: On']
-m,view,rows=display({'THEME':'2','ACCENT':'7'})
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Modern','Status Bar: Theme','Time in Title','Show Wordmark: On','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Favourites','Battery: Icon','Centred Now Playing','Hide']
-m,view,rows=display({'THEME':'4'})
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Minimal','Status Bar: Theme','Time in Title','Show Wordmark: On','Show Sample Rate','Light Mode: Off','Accent: Ivory','Rounded Corners','Home: Split','Shortcut: Favourites','Battery: Icon','Centred Now Playing','Hide']
-passed()
-# Classic's stops painter: a 52 px selected row is the #94c7de top line, Classic Blue's six stops over the
-# 50 rows below it and the #004184 edge on its last, full width and square, its colours final
-# (unflipped), within the 100,000-instruction cap of one paint hook.
-NB=((0,0x08a6e7),(17,0x009ade),(38,0x008ade),(58,0x007dde),(79,0x006dd6),(100,0x0065d6)); NB_TOP=0x94c7de
-sk=classic_light_on(Machine()); sw,ses=sk.page_list(5,height=260,extent=1000)
-for i,e in enumerate(ses): sk.word(e+O['W_Y'],52*i); sk.word(e+O['W_H'],52)
-count=[0]; counter=sk.u.hook_add(UC_HOOK_CODE,lambda *a: count.__setitem__(0,count[0]+1))
-sk.call(address=HOOKS['widget_on_paint_background'][0],args=(sw,sk.canvas,0,0)); sk.u.hook_del(counter)
-y0=sk.bands[0][1]
-# the row taller than the set's pitch has its own row 1 and ends on its own two rows, offsets 50 and 51 (the stops fill between)
-sk_rows={}  # the band over the whole row: the four lines draw over it, last
-for b in sk.bands: sk_rows[b[1]-y0]=b[4]
-assert [sk_rows[j] for j in range(52)]==[color_t(NB_TOP),color_t(0x27ade5)]+[color_t(stops_row(NB,j,52)) for j in range(2,50)]+[color_t(0x004aa3),color_t(0x688db3)]
-assert sorted(sk_rows)==list(range(52)) and {(b[0],b[2],b[3]) for b in sk.bands}=={(0,sk.get(sw+O['W_W']),1)}
-assert count[0]<100000,count[0]
-cost_line('classic selection row',count[0])
-print(f'Classic selection on a 52 px row: {count[0]} instructions'); passed()
-# Songs' action bar under Classic: what stock builds in it (it does again on a refresh) takes the plain row's shape: the label at
-# the list's text x in the row's font, Play All's image a hit area over the left with no icon, Sort's the three bars right. Both
-# stay stock's own widgets, their handlers kept. Classic's page keeps stock's.
-am=classic_light_on(Machine()); al,ap,asort,abar=action_page(am)
-boxof=lambda w: tuple(am.get(w+O[k]) for k in ('W_X','W_Y','W_W','W_H'))
-assert boxof(al)==(20,0,280,32) and boxof(ap)==(0,0,300,32) and boxof(asort)==(301,0,48,32)
-assert am.nodes[asort]['image']=='classic_light_sort_bars' and am.nodes[al]['style:normal:font_name']=='classic-light' and am.nodes[al]['style:normal:font_size']==27
-am.calls=[]; am.call(address=HOOKS['widget_on_paint_background'][0],args=(abar,am.canvas,0,0),gap=0); assert not [c for c in am.calls if c[0]=='widget_move_resize'],am.calls  # shaped once
-am.word(al+O['W_H'],50); am.call(address=HOOKS['widget_on_paint_background'][0],args=(abar,am.canvas,0,0),gap=0); assert boxof(al)==(20,0,280,32)  # stock's refresh: again
-am=classic_light_on(Machine()); al,ap,asort,abar=action_page(am,sorts=False)
-assert boxof(al)==(20,0,280,32) and boxof(ap)==(0,0,300,32); passed()  # Recently Added's has no Sort
-# The separators, final colours in each half. A Songs row's 3 px at offsets 49 to 51, across the list, none on the selected
-# row, under the paint hook's cap. Albums' rows have none, nor do Classic's. Play All's row has them at offsets 25 to 27.
-for light in ('1','0'):
-    m,w=song_list(lambda k:(k.config.update(LIGHT=light),classic_light_on(k)))
-    y0=m.bands[0][1]; lines=m.bands[56:]  # the band's first: 52 rows and its 4 lines
-    assert [(b[1]-y0,b[4]) for b in lines]==[(52*i+49+j,color_t(SEP[light][j])) for i in range(1,7) for j in range(3)],light
-    assert {(b[0],b[2],b[3]) for b in lines}=={(0,375,1)}
-    count=[0]; counter=m.u.hook_add(UC_HOOK_CODE,lambda *a: count.__setitem__(0,count[0]+1))
-    m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0),gap=0); m.u.hook_del(counter)
-    assert count[0]<100000,count[0]
-    cost_line(f'classic songs band light={light}',count[0])
-print(f'Classic Songs band and separators: {count[0]} instructions')
-assert not sep_bands(song_list(classic_light_on,address=0x4a6910)[0]),'Albums'
-assert not sep_bands(song_list(lambda k:k.config.update(THEME='1'))[0]),'Classic'
-for light in ('1','0'):
-    am=Machine(); am.config['LIGHT']=light; classic_light_on(am); al,ap,asort,abar=action_page(am); aview=am.top and am.nodes[am.top]['children'][0]
-    am.word(aview+O['W_W'],375); am.bands=[]; am.call(address=HOOKS['widget_on_paint_background'][0],args=(aview,am.canvas,0,0),gap=0)
-    assert [(b[1],b[2],b[3],b[4]) for b in am.bands]==[(25+j,375,1,color_t(SEP[light][j])) for j in range(3)],(light,am.bands)
-am=Machine(); am.config['THEME']='1'; aview=am.node('view','view_navbar_allplay'); am.bands=[]; am.call(address=HOOKS['widget_on_paint_background'][0],args=(aview,am.canvas,0,0),gap=0); assert not am.bands
-passed()
-# Classic's lists take the whole window, so rows draw down to the glass, but the selection's scroll stops where the set's
-# list_end says (256: below it the glass hides a row's text): the wheel's last row ends there, past stock's own end.
-# A list lower in its window (Songs under Play All) stops at the same screen row. Under other themes, stock's end.
-for lthm,ly,lend in (('1',0,672-256),('1',32,672-224),('0',0,672-294),('2',0,672-294)):
-    lm=Machine(); lm.config.update(THEME=lthm)
-    if lthm=='1': classic_light_on(lm)
-    lw,les=lm.page_list(14,height=294-ly,extent=672,name='playlist_page'); window(lm,'playlist_page',lw); lm.word(lw+O['W_Y'],ly); lm.paint(lw)
-    tops=[]
-    for _ in range(16):
-        lm.call(); lm.paint(lw); tops.append(lm.get(lw+O['SCROLL_Y']))
-    if lthm!='1': lend=672-294+ly
-    assert max(tops)==lend,(lthm,ly,max(tops),lend)
-passed()
-# Classic's bar names a payload page by its 48 px caption, the first in any of the window's children (Games' list follows its empty
-# sheet). An app's page rebuilds its caption under the live window; the bar's new text is forced on to the panel just after the paint
-# that wrote it (an invalidate in that paint is lost and the bar then redraws only the clock's rect).
-tm=classic_light_on(Machine()); tl=tm.node('hscroll_label','title',text='Games'); tm.word(tl+O['W_H'],48)
-tsheet=tm.node('view','sheet'); tlist=tm.node('view','list',[tl]); tm.top=tm.node('window','games_page',[tsheet,tlist]); tm.word(tm.top+O['W_PARENT'],tm.wm)
-tbar_label=tm.node('hscroll_label','label_title'); tbar=classic_light_bar(tm,tbar_label)
-tpaint=lambda: (tm.call(address=HOOKS['widget_on_paint_background'][0],args=(tbar,tm.canvas,0,0),gap=0),tm.nodes[tbar_label].get('text'))[1]
-tdue=payload_syms['title_due']; tforced=lambda: ('widget_invalidate_force',tbar_label) in [c[:2] for c in tm.calls]
-tadded=lambda: [x[:2] for x in tm.calls if x[:2]==('timer_add',tdue)]
-assert tpaint()=='Games' and tadded() and not tforced(); tm.advance(1,clear=True); assert tforced()
-assert tpaint()=='Games' and not tadded()  # no change, none forced
-tm.nodes[tl]['text']='Renamed'; assert tpaint()=='Renamed' and tadded(); tm.advance(1,clear=True); assert tforced(); passed()
-# Time in Title under Classic: the bar names the page in its own label either way. On, the clock keeps its label, off it makes way
-# for the title (stock's bar would have two names), and comes back on a page with no title, in its own face.
-ttm,ttc,show=tt_bar('1')
-assert show(ttm.node('window','playing_page'))==('Now Playing','6:14') and show(ttm.node('window','bare_page'))==('','6:14'); passed()
-ttm,ttc,show=tt_bar('0'); clock=show(ttm.node('window','bare_page'))
-assert clock==('','6:14') and show(ttm.node('window','playing_page'))==('Now Playing','')
-ttm.clock=(18,15); ttm.advance(61000); assert ttm.nodes[ttc]['text']==''  # the clock's minute stays out of it
-assert show(ttm.node('window','bare_page'))==('','6:15')
-assert not any(k.endswith('font_name') for k in ttm.nodes[ttc]); passed()
-# Off, Home keeps its title whether or not music plays: the clock stays out, with no flip as music starts or stops.
-hm=Machine(); hm.config['TIMETITLE']='0'; classic_light_on(hm); hm.clock_minutes=True; hm.handlers.pop(syms['mclGetPlayStatus'],None)
-htt,hcl=hm.node('hscroll_label','label_title'),hm.node('hscroll_label','label_clock')
-hbar=classic_light_bar(hm,htt,hcl,hm.node('image','img_state',visible=0))
-hhome=hm.node('window','home_page'); hm.top=hhome; hm.word(hhome+O['W_PARENT'],hm.wm)
-for status in (0,2,0):
-    hm.word(0xa50084,status)
-    for _ in range(2): hm.call(address=HOOKS['widget_on_paint_background'][0],args=(hbar,hm.canvas,0,0),gap=0); hm.advance(1)
-    assert (hm.nodes[htt].get('text'),hm.nodes[htt].get('visible',1),hm.nodes[hcl].get('text'))==('Q2 Pod',1,''),status
-passed()
-# ... and with Show Wordmark off too, its title empty: no clock on Home, nor under a pop-up over it; an untitled page has it.
-hm=Machine(); hm.config['TIMETITLE']='0'; hm.config['SHOWQ2POD']='0'; classic_light_on(hm); hm.clock_minutes=True
-htt,hcl=hm.node('hscroll_label','label_title'),hm.node('hscroll_label','label_clock'); hbar=classic_light_bar(hm,htt,hcl)
-def hshow(win):
-    hm.top=win; hm.word(win+O['W_PARENT'],hm.wm)
-    for _ in range(2): hm.call(address=HOOKS['widget_on_paint_background'][0],args=(hbar,hm.canvas,0,0),gap=0); hm.advance(1)
-    return hm.nodes[htt].get('text',''),hm.nodes[hcl].get('text')
-assert hshow(hm.node('window','bare_page'))==('','6:14') and hshow(hm.node('window','home_page'))==('','')
-assert hshow(hm.node('dialog','confirminfo_dialog'))==('','') and hshow(hm.node('window','bare_page'))==('','6:14'); passed()
-# Off, the title takes the clock's room up to EQ's box (view_right's x plus its own, 222), and its own width back on a page
-# with no title; on, it keeps its own.
-for wtt,wwide in (('0',222-54),('1',98)):
-    wm=Machine(); wm.config['TIMETITLE']=wtt; classic_light_on(wm); wm.clock_minutes=True
-    wt,wc,weq=wm.node('hscroll_label','label_title'),wm.node('hscroll_label','label_clock'),wm.node('label','label_eq'); wr=wm.node('view','view_right',[weq])
-    for n,x,w in ((wt,54,98),(wr,200,115),(weq,22,28)): wm.word(n+O['W_X'],x); wm.word(n+O['W_W'],w)
-    wm.word(weq+O['W_PARENT'],wr); wb=classic_light_bar(wm,wt,wc,wr)
-    def wshow(win):
-        wm.top=win; wm.word(win+O['W_PARENT'],wm.wm)
-        wm.call(address=HOOKS['widget_on_paint_background'][0],args=(wb,wm.canvas,0,0),gap=0); wm.advance(1)
-        return wm.get(wt+O['W_W'])
-    wgot=wshow(wm.node('window','playing_page')),wshow(wm.node('window','bare_page')); assert wgot==(wwide,98),(wtt,wgot)
-passed()
-# Classic (list.art.placeholder 38): stock's 52 px grey tiles (Folder view's folder and song) are drawn 38 px in their
-# middle, the rest clear; a cover keeps the row's size, and another list_ image is left alone.
-fm=classic_light_on(Machine()); fm.handlers[tramp['image']]='stock_image'
-def ftile(name):
-    bm=fm.alloc(0x60); data=fm.alloc(4*52*52)
-    fm.word(bm,52); fm.word(bm+4,52); fm.word(bm+8,4*52); fm.u.mem_write(bm+0xe,struct.pack('<H',3)); fm.word(bm+0x14,data)
-    fm.u.mem_write(data,(bytes([0,0,255,255])+bytes([0x80,0x80,0x80,255])*51)*52)  # column 0 red (BGRA): scaled, it lands at 7
-    fm.call(address=HOOKS['image_manager_add'][0],args=(0x1000500,fm.string(name),bm,0),gap=0,count=20_000_000)
-    raw=bytes(fm.u.mem_read(data,4*52*52)); return lambda x,y,c=3: raw[4*(52*y+x)+c]
-for fname in ('list_folder','list_song'):
-    fa=ftile(fname); assert [fa(x,26) for x in (6,7,44,45)]==[0,255,255,0] and [fa(26,y) for y in (6,7,44,45)]==[0,255,255,0],fname
-    assert fa(7,26,2)>0xf0 and fa(7,26,0)<0x10 and fa(8,26,2)<0xa0,fname  # the red column, the tile's edge
-for fname in ('file:///mnt/mmc/.downpic/fd1.jpg','list_tf','list_album'): fa=ftile(fname); assert fa(0,0)==fa(51,26)==255,fname
-passed()
-# With no row to select the wheel scrolls the view itself, to its own end, not list_end's 42 px past it.
-for lthm,lend in (('1',672-294),('0',672-294),('2',672-294)):
-    lm=Machine(); lm.config.update(THEME=lthm)
-    if lthm=='1': classic_light_on(lm)
-    lw,les=lm.page_list(14,height=294,extent=672,name='playlist_page'); window(lm,'playlist_page',lw); lm.nodes[lw]['children']=[]; lm.paint(lw)
-    tops=[]
-    for _ in range(40):
-        lm.call(); lm.paint(lw); tops.append(lm.get(lw+O['SCROLL_Y']))
-    assert max(tops)==lend,(lthm,max(tops),lend)
-passed()
-# Classic's covers are square whatever a stored ROUNDED says: stock's thumbnails keep every pixel (playing.art.square, and
-# Corners is not its option), so neighbours meet with no notch. Minimal's and Modern's follow Corners, as above.
-for theme_,square in (('1',1),('0',0),('2',0)):
-    m=Machine(); m.config.update(THEME=theme_,ROUNDED='1'); classic_light_on(m) if square else None; m.handlers[tramp['image']]='stock_image'
-    w,h,stride=52,52,208; bm=m.alloc(0x60); data=m.alloc(stride*h)
-    m.word(bm,w); m.word(bm+4,h); m.word(bm+8,stride); m.u.mem_write(bm+0xc,struct.pack('<HH',3,1)); m.word(bm+0x14,data)
-    m.u.mem_write(data,bytes(bytearray([47,47,47,255]*(w*h))))
-    m.call(address=HOOKS['image_manager_add'][0],args=(0x1000500,m.string('file:///mnt/mmc/.sldp/album0.jpg'),bm,0),gap=0)
-    assert (bytes(m.u.mem_read(data,4))[3]==255)==bool(square),theme_
-passed()
-# Text on the band is sel_text, white, whatever the row's own ink.
-sk=Machine(); classic_light(sk); sw,srows=sk.page_list(3); slabels=[]
-for row in srows:
-    l=sk.node('hscroll_label'); sk.nodes[row]['children'].append(l); sk.word(l+O['W_PARENT'],row); slabels.append(l)
-begin(sk,sw); begin(sk,srows[0]); begin(sk,slabels[0])
-assert style_color(sk,0xffaaaaaa)[1]==0xffffffff and style_color(sk,0x80000000)[1]==0x80ffffff
-end(sk,slabels[0]); end(sk,srows[0]); end(sk,sw); passed()
-# A row's second line: the theme's muted grey off the band, the light half's #6b6d6b on
-# white, the dark half's its flip on black. On the band it is sel_text's white, in both halves.
-for mlight,mwant in (('1',0xff6b6d6b),('0',0xff949294)):
-    sk=Machine(); sk.config['LIGHT']=mlight; classic_light(sk); sw,srows=sk.page_list(3); slabels=[]
-    for row in srows:
-        l=sk.node('hscroll_label'); sk.nodes[row]['children'].append(l); sk.word(l+O['W_PARENT'],row); slabels.append(l)
-    begin(sk,sw); begin(sk,srows[1]); begin(sk,slabels[1]); assert style_color(sk,0xffaaaaaa)[1]==mwant,mlight
-    end(sk,slabels[1]); end(sk,srows[1]); begin(sk,srows[0]); begin(sk,slabels[0]); assert style_color(sk,0xffaaaaaa)[1]==0xffffffff,mlight
-    end(sk,slabels[0]); end(sk,srows[0]); end(sk,sw)
-passed()
-# Classic's halves. Classic declares Light Mode but not Rounded Corners or Centred Now Playing:
-# with ROUNDED=1 and NPCENTRED=1 stored its band is square and Now Playing is its own page. LIGHT=0 is
-# its dark half (no flip: stock's black and white), LIGHT=1 its light half on #ffffff and #000000, each
-# its own scheme row. Modern, booted on the same keys, takes all three. Minimal and Modern keep one
-# row for both halves: their Light Mode is the run-time flip.
-def np_loaded(k):
-    k.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
-    k.call(address=load,args=(k.string('playing_page'),0,0,0),gap=0)
-    return [k.text(c[1]) for c in k.calls if c[0]=='stock_ui_load']
-def lit(k): return k.call(address=payload_syms['ipod_light'],args=(0,0,0,0),gap=0)
-hidden=dict(LIGHT='0',ROUNDED='1',NPCENTRED='1')
-nk=Machine(); classic_light(nk); nk.config.update(hidden)
-assert lit(nk)==0 and style_color(nk,0xff000000,'bg_color')[1]==0xff000000 and style_color(nk,0xffffffff)[1]==0xffffffff
-nw,_=nk.page_list(5,extent=1000); nk.paint(nw)
-assert {(b[0],b[2]) for b in nk.bands}=={(0,nk.get(nw+O['W_W']))} and np_loaded(nk)==['playing_page']
-nl=Machine(); classic_light(nl); nl.config.update(hidden,LIGHT='1')
-assert lit(nl)==1 and half_of(nl)!=half_of(nk)
-assert style_color(nl,0xff000000,'bg_color')[1]==0xffffffff and style_color(nl,0xffffffff)[1]==0xff000000
-# the image hook's glyph pass takes the half's ink: a white glyph turns black in the light half, stays white in the dark
-assert light_image({'LIGHT':'1'},'scover_wait0',False,prep=classic_light)[:4]==bytes([0,0,0,0xff])
-assert light_image({'LIGHT':'0'},'scover_wait0',False,prep=classic_light)[:4]==bytes([0xff]*4)
-ck=Machine(); ck.config.update(THEME='2',**hidden)
-assert ck.call(address=payload_syms['ipod_light'],args=(0,0,0,0),gap=0)==0 and np_loaded(ck)==['playing_page_stock']
-cw,_=ck.page_list(5,extent=1000); ck.paint(cw); assert min(b[0] for b in ck.bands)==O['SEL_INSET']  # Rounded: the pill
-for th in ('0','2'):  # Minimal and Modern: the same row in both halves
-    rows=[]
-    for light in '01':
-        k=Machine(); k.config.update(THEME=th,LIGHT=light); rows.append(half_of(k))
-    assert rows[0]==rows[1],th
-lk=Machine(); lk.config.update(THEME='2',LIGHT='1'); assert style_color(lk,0xff000000,'bg_color')[1]==color_t(0xf4f4f4)
-passed()
-# Light Mode's Auto under Classic: by day (the mock's 18:14) the light half; when the clock's minute crosses
-# 19:00 (clock_due, as the Light Mode Auto case drives it) the images drop once and the dark half draws.
-au=Machine(); au.config['LIGHT']='2'; classic_light(au); day=half_of(au)
-assert lit(au)==1 and style_color(au,0xff000000,'bg_color')[1]==0xffffffff
-au.clock=(19,0); au.calls=[]; au.call(address=payload_syms['clock_due'],args=(0,0,0,0),gap=0,clear=False)
-assert [c[:2] for c in au.calls if c[0]=='image_manager_unload_all']==[('image_manager_unload_all',0x1000500)]
-assert lit(au)==0 and half_of(au)!=day and style_color(au,0xff000000,'bg_color')[1]==0xff000000; passed()
-# A one-mode scheme ignores Light Mode: Classic's scheme patched to SCHEME_LIGHT (scheme_t.mode, SCHEME_MODE_OFF,
-# read from the dark row) draws its light row under LIGHT=0, and SCHEME_DARK its dark row under LIGHT=1.
-probe=Machine(); probe.config['LIGHT']='0'; classic_light(probe); dark_row=half_of(probe)
-probe=Machine(); classic_light(probe); light_row=half_of(probe)
-for mode,stored,want in ((1,'0',light_row),(2,'1',dark_row)):
-    om=Machine(); om.config['LIGHT']=stored; classic_light(om); om.u.mem_write(dark_row+SCHEME_MODE_OFF,bytes([mode]))
-    assert lit(om)==(mode==1) and half_of(om)==want,mode
-passed()
-# THEME=1: its Appearance is Theme and Classic's own options.
-m,view,rows=display({'THEME':'1'},setup=classic_light)
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: On','Show Wordmark: On','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Home: Split','Shortcut: Favourites','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Hide']; passed()
-# Classic's Accent is Classic Blue (its own scheme, after the ACCENTS rows) by default and for a stored value
-# Classic does not offer (Ivory, 7) or cannot read (12). The row cycles the 8 accents in Classic's order,
-# then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
-for stored,name in ((None,'Classic Blue'),('7','Classic Blue'),('12','Classic Blue'),('4','Cobalt')):
-    m,view,rows=display({} if stored is None else {'CLASSIC_LIGHT_ACCENT':stored},setup=classic_light)
-    assert row_text(rows[0])=='Accent: '+name,stored
-m,view,rows=display({},setup=classic_light); f,ctx=m.handler(m.nodes[rows[0]]['children'][0],O['EVT_CLICK'])
-for value,name in ((0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(6,'Plum'),(8,'Green'),(9,'Classic Blue')):
-    m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'CLASSIC_LIGHT_ACCENT')] and row_text(rows[0])=='Accent: '+name
-    m.paint(view); top=NB_TOP if value==9 else int(turn(GLOSS_TOP,ACCENTS[value][0])[1:],16)  # the first row: the top line
-    assert m.bands[0][4]==color_t(top),(name,hex(m.bands[0][4]))
-passed()
-# Row Art is Classic's own option (assets/themes/classic-light/theme.xml: key ROWART, values Off and On, each naming
-# the set it boots), drawn and cycled by the generic own-option row: the payload has no Row Art code. Its
-# key is read 15th, after CLASSIC_LIGHT_ACCENT, on unless chosen; Centre writes the next value under the theme's
-# key; the stored value picks the set the first system_bar boots: Off classic-light-text, On (or unreadable) classic-light.
-m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][12]
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: On','Show Wordmark: On','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Home: Split','Shortcut: Favourites','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Hide']
-assert m.config_reads[14:20]==[('/mnt/data/config.ini','IPOD',k,v) for k,v in (('STATUSBAR','0'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]
-assert art_boot({})==art_boot({'ROWART':'1'})==art_boot({'ROWART':'2'})==['classic-light_system_bar']
-assert art_boot({'ROWART':'0'})==['classic-light-text_system_bar']
-passed()
-# Battery under Classic takes Icon, Percent or Percent Inside (theme.xml's values, 9db418f7): the row cycles those three
-# and writes the key as usual. A stored Icon + Percent reads as Percent Inside and stays stored; a key that is not
-# stored reads as Icon. Minimal and Classic on the same build keep all four, whatever Classic's values say.
-m,view,_=display({},setup=classic_light); row=m.nodes[view]['children'][9]; f,ctx=m.handler(m.nodes[row]['children'][0],O['EVT_CLICK'])
-assert row_text(row)=='Battery: Icon'
-for value,name in ((1,'Percent'),(3,'Percent Inside'),(0,'Icon'),(1,'Percent')):
-    m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'BATTERY')] and row_text(row)=='Battery: '+name
-passed()
-for stored in ('2',):
-    m,view,_=display({'BATTERY':stored},setup=classic_light); row=m.nodes[view]['children'][9]; f,ctx=m.handler(m.nodes[row]['children'][0],O['EVT_CLICK'])
-    assert row_text(row)=='Battery: Percent Inside' and not [c for c in m.calls if c[0]=='write_int_config'] and m.config['BATTERY']==stored
-    assert m.call(address=payload_syms['ipod_battery'],args=(0,0,0,0),gap=0)==3
-    m.calls=[]; m.call(address=f,args=(ctx,m.event,0,0),gap=0)  # from what it reads as: on to Icon
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(0,'BATTERY')] and row_text(row)=='Battery: Icon'
-passed()
-for t in ('0','2'):  # Minimal and Modern: every value is its own (Classic's Icon + Percent reads as Percent Inside, above)
-    def on_t(k,t=t): classic_light(k); k.config['THEME']=t
-    for stored,name in (('0','Icon'),('1','Percent'),('2','Icon + Percent'),('3','Percent Inside')):
-        m,view,rows=display({'BATTERY':stored},setup=on_t)
-        assert m.call(address=payload_syms['ipod_battery'],args=(0,0,0,0),gap=0)==int(stored) and row_text(rows[2])=='Battery: '+name,(t,stored)
-passed()
-# Theme opens the picker (Display's page again, its rows the themes) and writes nothing; the current
-# theme's row holds select.
-m,view,rows=display({'THEME':'1'}); f,ctx=m.handler(m.nodes[rows[3]]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==('systemset/display_page',None)
-assert m.get(payload_syms['display_sub'])==0 and not [c for c in m.calls if c[0]=='write_int_config']
-m,view,_=display({},sub=4)
-assert [row_text(r) for r in m.nodes[view]['children']]==['Minimal','Modern','Classic','Classic Modern'] and m.icons_set==['select','unselect','unselect','unselect']
-m,view,_=display({'THEME':'2'},sub=4); assert m.icons_set==['unselect','select','unselect','unselect']  # the tick by stored THEME
-# The current theme's own row does nothing; a live pick (Minimal to Modern, one set) applies at once and moves the check.
-m,view,rows=display({}); pview=display_page(m,4); m.calls=[]
-assert m.call(address=payload_syms['theme_pick'],args=(0,0,0,0),gap=0)==0 and not [c for c in m.calls if c[0]=='write_int_config']
-writes=pick_theme(2); assert [(w[0],m.text(w[2])) for w in writes][:1]==[(2,'THEME')] and row_text(rows[3])=='Theme: Modern'
-assert [m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][0]]['image'] for r in m.nodes[pview]['children']]==['unselect','select','unselect','unselect']  # Modern's row is the second
-# Classic needs its own set: the confirm asks; Cancel writes nothing and stays Minimal; OK writes THEME and Classic's
-# presets in option order (Light Mode On unless Auto is stored; Classic Blue; Time in Title, Library on Home and Row Art
-# On where they were Off; the battery as stored), then restarts through device_reboot (the queue saved first); the
-# running theme stays Minimal until the restart, Light Mode as it was.
-for answer,light,want in ((0,'0',[]),(10,'0',[(1,'THEME'),(1,'TIMETITLE'),(1,'LIGHT'),(9,'CLASSIC_LIGHT_ACCENT'),(1,'HOMELIB'),(1,'ROWART')]),
-                          (10,'2',[(1,'THEME'),(1,'TIMETITLE'),(9,'CLASSIC_LIGHT_ACCENT'),(1,'HOMELIB'),(1,'ROWART')])):
-    m,view,_=display({'CLASSIC_LIGHT_ACCENT':'4','ROWART':'0','HOMELIB':'0','TIMETITLE':'0','LIGHT':light,'BATTERY':'3'},sub=4,cls=RestartMachine)
-    lit=m.call(address=payload_syms['ipod_light'],args=(0,0,0,0),gap=0)
-    m.answer=answer; m.prompts=[]; m.handlers[payload_syms['stock_reboot_trampoline']]='stock_reboot'; m.calls=[]
-    assert m.call(address=payload_syms['theme_pick'],args=(1,0,0,0),gap=0)==0 and m.prompts==['Restart to apply?']
-    writes=[(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']
-    assert writes==want,writes
-    assert [c[0] for c in m.calls if c[0] in ('write_int_config','stock_reboot')]==['write_int_config']*len(want)+['stock_reboot'][:answer==10]
-    t=m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
-    assert m.text(m.get(t))=='Minimal' and m.call(address=payload_syms['ipod_light'],args=(0,0,0,0),gap=0)==lit
-passed()
-# From a booted Classic, Minimal needs SET0's code back: a restart too. Row Art the same; Cancel keeps On.
-m,view,_=display({},sub=4,cls=RestartMachine,setup=classic_light); m.u.mem_protect(*TEXT,5); m.record_syscalls(); m.prompts=[]
-m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
-m.call(address=load,args=(m.string('system_bar'),0,0,0),gap=0); m.calls=[]
-m.call(address=payload_syms['theme_pick'],args=(0,0,0,0),gap=0)
-assert m.prompts==['Restart to apply?'] and not [c for c in m.calls if c[0]=='write_int_config']
-for answer,want in ((0,[]),(10,[(0,'ROWART')])):
-    m,view,_=display({},cls=RestartMachine,setup=classic_light); m.answer=answer; m.prompts=[]
-    m.handlers[payload_syms['stock_reboot_trampoline']]='stock_reboot'
-    art=m.nodes[view]['children'][12]; f,ctx=m.handler(m.nodes[art]['children'][0],O['EVT_CLICK']); m.calls=[]
-    assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.prompts==['Restart to apply?']
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==want and row_text(art)=='Row Art: On'
-    assert [c[0] for c in m.calls if c[0]=='stock_reboot']==['stock_reboot'][:answer==10]
-# Modern restarts from Classic too: OK saves THEME and Modern's presets where they differ (Cobalt, Square over a stored
-# Rounded, which Classic doesn't offer, Time in Title Off; Light Mode is On already), and Classic runs until the restart.
-m,view,_=display({'ROUNDED':'1'},sub=4,cls=RestartMachine,setup=classic_light); classic_light_on(m); m.answer=10; m.prompts=[]
-m.handlers[payload_syms['stock_reboot_trampoline']]='stock_reboot'; m.calls=[]
-assert m.call(address=payload_syms['theme_pick'],args=(2,0,0,0),gap=0)==0 and m.prompts==['Restart to apply?']
-writes=[(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']
-assert writes==[(2,'THEME'),(0,'TIMETITLE'),(4,'ACCENT'),(0,'ROUNDED')],writes
-assert [c[0] for c in m.calls if c[0]=='stock_reboot']==['stock_reboot']
-t=m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
-assert m.text(m.get(t))=='Classic'
-# Show Wordmark, Library on Home and Row Preview are plain choices (no set): on the booted set a click saves Off at once and asks nothing.
-for i,key,label in ((3,'SHOWQ2POD','Show Wordmark'),(10,'HOMELIB','Library on Home'),(11,'ROWPREVIEW','Row Preview')):
-    m,view,_=display({},cls=RestartMachine,setup=classic_light); classic_light_on(m); m.prompts=[]
-    row=m.nodes[view]['children'][i]; f,ctx=m.handler(m.nodes[row]['children'][0],O['EVT_CLICK']); m.calls=[]
-    assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.prompts==[] and row_text(row)==label+': Off'
-    assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(0,key)],key
-passed()
-# The restart test applies the chosen theme's presets: from a booted Classic with Row Art Off (classic-light-text),
-# Classic with its preset (On) boots classic_light, another set; with Row Art On, the set running. Minimal and Modern:
-# always. From SET0, Classic restarts and Minimal and Modern don't.
-for art,want in (('0',1),('1',0)):
-    k=Machine(); k.config['ROWART']=art; classic_light_boot(k)
-    assert [k.call(address=payload_syms['theme_restart'],args=(t,0,0,0),gap=0) for t in (1,0,2)]==[want,1,1],art
-k=Machine(); assert [k.call(address=payload_syms['theme_restart'],args=(t,0,0,0),gap=0) for t in (0,1,2)]==[0,1,0]
-passed()
-# Classic's rows take its font inline in every state, at its title size, once (a second layout writes
-# nothing); a title outside the font's characters falls back to bold.ttf (Cyrillic) or, when bold
-# lacks them too, the stock font (CJK), at that size. Minimal's and Modern's rows get no font at all; Modern's
-# Home rows stay bold, Classic's are in its font.
-CLASSIC_LIGHT_T=theme_builtins()[1]; PX=CLASSIC_LIGHT_T['font_px[ROLE_TITLE]']
-STATES=('normal','focused','disable')
-fk,fb,ft=font_row(classic_light,'Title')
-assert [fk.nodes[ft][f'style:{s}:font_name'] for s in STATES]==['classic-light']*3 and [fk.nodes[ft][f'style:{s}:font_size'] for s in STATES]==[PX]*3
-fk.calls=[]; native_row_layout(fk,fb); assert not [c for c in fk.calls if c[0]=='widget_set_prop_str']
-fk,fb,ft=font_row(classic_light,'Навстречу ветру'); assert [(fk.nodes[ft][f'style:{s}:font_name'],fk.nodes[ft][f'style:{s}:font_size']) for s in STATES]==[('bold',22)]*3  # 0.83 of 27: as tall as the face's capitals
-fk,fb,ft=font_row(classic_light,'Moscow Москва'); assert fk.nodes[ft]['style:normal:font_name']=='bold' and fk.nodes[ft]['style:normal:font_size']==22  # one face a label: its Latin letters too
-fk,fb,ft=font_row(classic_light,'日本語 Title'); assert fk.nodes[ft]['style:normal:font_name']=='default' and fk.nodes[ft]['style:normal:font_size']==22  # stock's face, its capitals as tall as bold's
-for setup in (None,lambda k: k.config.update(THEME='2')):  # Minimal and Modern
+# The theme's rows get no face of their own: the bind is stock's.
+for setup in (None,):
     ck,cb,ct=font_row(setup,'Title'); assert not [p for p in ck.nodes[ct] if p.endswith(':font_name') or p=='_font']
-# One label from Latin to Cyrillic and back: the answer changes with the text, so nothing stale stays. Minimal's
-# Cyrillic never takes the scale: its px is the style's, nothing written.
-fw=fk.node('hscroll_label',text='Songs'); fl=lambda t,want: (fk.nodes[fw].__setitem__('text',t),fk.call(address=payload_syms['theme_font'],args=(fw,0,-2,0),gap=0),[(fk.nodes[fw][f'style:{s}:font_name'],fk.nodes[fw][f'style:{s}:font_size']) for s in STATES]==[want]*3)[-1]
-assert fl('Songs',('classic-light',27)) and fl('Песни',('bold',22)) and fl('Songs',('classic-light',27)) and fl('歌',('default',22)); passed()
-# A virtual table binds a pooled row's text with no relayout (table_client's load loop, #217): ringnav_table_load runs stock's on_load_data (a PIC
-# call), then each label its layout gave a face finds it again for the new text, at its own role's size (a title 27, a tall title 28); a label never
-# themed stays as it was. Minimal's rows have no faces: the bind is stock's.
-from build import TABLE_LOAD_CALL
-assert struct.unpack_from('<I',demo,fileoff(demo,TABLE_LOAD_CALL))[0]==jal(payload_syms['ringnav_table_load'])
-for setup in (classic_light,None): table_load_faces(setup)
-passed()
 for config,face in (({},'default'),):
     ck=Machine(); ck.config.update(config); cw=ck.node('hscroll_label',text='Песни'); ck.call(address=payload_syms['theme_font'],args=(cw,3,-1,0),gap=0)
     assert ck.nodes[cw]['style:normal:font_name']==face and 'style:normal:font_size' not in ck.nodes[cw],config
 passed()
-for setup,face in ((lambda k: k.config.update(THEME='2'),'default'),(classic_light,'classic-light')):  # Modern's Home: stock's face
-    SETUP[:]=[setup]; hk=QueueMachine(); SETUP.clear(); home=asset_tree(hk,HOME_PAGE);  # QueueMachine reads THEME in its constructor hk.handlers[HOOKS['home_page_init'][0]+12]='stock_home'
-    hk.call(address=HOOKS['home_page_init'][0],args=(home,0,0,0),gap=0)
-    labels=[n for n,v in hk.nodes.items() if v['type']=='hscroll_label' and v.get('style:normal:font_name')]
-    assert labels and {hk.nodes[l]['style:normal:font_name'] for l in labels}=={face},face
-passed()
-# The fast-scroll letter (draw_centred) takes Classic's face under Classic, the system font under Minimal and Modern.
-for setup,face in ((classic_light,'classic-light'),(lambda k: None,'default'),(lambda k: k.config.update(THEME='2'),'default')):
+# The fast-scroll letter (draw_centred) takes the system font.
+for setup,face in ((lambda k: None,'default'),):
     lm=Machine(); setup(lm); lm.word(lm.canvas+O['CANVAS_ALIGN_V'],2); lm.word(lm.canvas+O['CANVAS_ALIGN_H'],3)
     lw,les=lm.page_list(40,extent=40*48,name='allmusic_page')
     for e in les: lm.nodes[e]['text']='row'
@@ -7423,32 +4690,11 @@ for setup,face in ((classic_light,'classic-light'),(lambda k: None,'default'),(l
     for _ in range(4): lm.call(gap=100)
     lm.paint(lw,gap=0); assert [l['font'][0] for l in lm.letters]==[face],(face,lm.letters)
 passed()
-CONFIG.clear(); CONFIG.update(ACCENT='3'); m=scrub_page()
-assert m.nodes[m.slider][FG]==FILL_HI; passed()  # Minimal: no accent
-for cfg in (dict(THEME='1',CLASSIC_LIGHT_ACCENT='3'),dict(THEME='2')):  # Classic, Modern (ACCENT 3, as above)
-    CONFIG.update(cfg); m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
-    m.slider=m.node('slider','slider_play',max=225,value=100)
-    m.win=m.top=m.node('window','playing_page',[m.slider,m.node('label','label_playtime')]); m.word(m.win+O['W_PARENT'],m.wm)
-    m.call(address=playing,args=(m.win,7,0,0),gap=0)
-    assert m.nodes[m.slider][FG]==signed(color_t(ACCENTS[3][2])); centre(m)
-    assert m.nodes[m.slider][FG]==-1; centre(m,50); assert m.nodes[m.slider][FG]==signed(color_t(ACCENTS[3][2]))
-    assert {m.nodes[m.slider][f'style:{s}:fg_color'] for s in ('normal','pressed','over','focused')}=={m.nodes[m.slider][FG]}; passed()  # a touch keeps the accent
-    assert all(m.nodes[m.slider][f'style:{s}:icon']==0 for s in ('normal','pressed','over','focused','disable')); passed()  # no knob: stock's default slider style would supply rounded_n/_o/_p
-
-# Home at init (Minimal and Modern; Classic's in classic_light_home): Split halves the screen and shows the art; Full
-# widens the list to the screen and its rows' tap targets to HOME_FULL_ROW (Modern: HOME_MODERN_ROW) and hides it.
-for config,listw,roww,shown in (({'HOME':'1'},375,O['HOME_FULL_ROW'],0),({},O['HOME_SPLIT_W'],O['HOME_SPLIT_W'],1),
-                                ({'HOME':'1','THEME':'2'},375,O['HOME_MODERN_ROW'],0),({'THEME':'2'},O['HOME_SPLIT_W'],O['HOME_SPLIT_W'],1)):
+# Home at init: Split halves the screen and shows the art.
+for config,listw,roww,shown in (({},O['HOME_SPLIT_W'],O['HOME_SPLIT_W'],1),):
     CONFIG.clear(); CONFIG.update(config); m=CoverflowMachine(); m.open()
     rowsw=[m.get(w+O['W_W']) for w in [m.list,*m.imgs]]
     assert rowsw==[listw]+[roww]*7 and m.nodes[m.art].get('visible',1)==shown,(config,rowsw); passed()
-# A page list on the half's paper: page_list writes black inline, the colour hook answers the half's paper for it and the page.
-for light,paper in (('1',0xffffffff),('0',0xff000000)):
-    SETUP[:]=[lambda k:(k.config.update(LIGHT=light),classic_light(k))]; pp=CoverflowMachine(); SETUP.clear(); classic_light_on(pp); pp.top=pp.node('window','era_page')
-    lv=pp.call(address=payload_syms['page_list'],args=(pp.top,pp.top,0,pp.string('Era')),stack=(4,64),gap=0)&0xffffffff; lv=pp.get(lv+O['W_PARENT'])
-    assert pp.nodes[lv]['type']=='list_view' and pp.nodes[lv]['style:normal:bg_color']==-0x1000000
-    for w in (pp.top,lv): begin(pp,w); assert style_color(pp,0xff000000,'bg_color')[1]==paper,light
-passed()
 Machine.hook=orig_hook; CONFIG.clear()
 
 # Wheel precision (docs/internals.md, Wheel movement): every tick moves, the list ends, and Key Tone
@@ -7786,17 +5032,11 @@ assert m.call(address=f0,args=(ctx0,m.event,0,0),gap=0)==0
 assert called('config_playmode')==[(2,1)] and called('stock_playback_shuffle') and len(m.plays)==1 and m.plays[0][0]=='playing_page' and m.plays[0][2] in (0,1) and m.plays[0][3:]==(0xf001,2)
 assert called('getAllMusic')==[(3,1)] and m.get(payload_syms['library_music'])==0
 assert m.names(m.get(syms['tools_pdeq_directory']))==['staged'] and not m.toasts and m.top==page; passed()
-# The note's place and font. Minimal: under the rows, stock's face. Classic: centred at the page's foot in its
-# own face at 16 px, the muted grey, its box holding the font and its text, the box's corners clear of the glass.
+# The note's place and font: under the rows, stock's face.
 for t in ('0',):
-    CONFIG['THEME']=t; nm=ShuffleMachine(); del CONFIG['THEME']; note=shuffle_note(nm)
+    nm=ShuffleMachine(); note=shuffle_note(nm)
     assert [nm.get(note+O[k]) for k in ('W_X','W_Y','W_W','W_H')]==[20,200,335,24] and 'style:normal:font_name' not in nm.nodes[note],t
-nm=classic_light_new(ShuffleMachine); classic_light_on(nm); note=shuffle_note(nm,1)
-x,y,w,h=[nm.get(note+O[k]) for k in ('W_X','W_Y','W_W','W_H')]; assert (x,y,w,h)==(46,262,283,24) and x+w/2==375/2 and y+h<=294
-assert nm.nodes[note]['style:normal:font_name']=='classic-light' and h>=16 and nm.nodes[note]['style']=='s_scrlabel_white20c'
-assert x>=max(corner_inset(26+y),corner_inset(26+y+h))
-nf=TTFont(B/'classic-light.ttf'); nc=nf.getBestCmap(); nh=nf['hhea']
-assert sum(nf['hmtx'][nc[ord(c)]][0] for c in nm.nodes[note]['text'])*16/(nh.ascent-nh.descent)+4<=w; passed()
+passed()
 m.found=[]; m.plays=[]; m.calls=[]
 assert m.call(address=f0,args=(ctx0,m.event,0,0),gap=0)==0
 assert not called('config_playmode') and not m.plays and m.toasts[-1][0]=='dialog/msginfo_dialog' and m.toasts[-1][3]=='Update Library first' and m.top==page; passed()
@@ -7817,16 +5057,9 @@ fk,ck=m.handler(page,O['EVT_KEY_UP'])
 ev=m.alloc(0x40); m.word(ev,O['EVT_KEY_UP']); m.word(ev+O['EVENT_KEY'],O['KEY_RETURN'])
 assert m.call(address=fk,args=(ck,ev,0,0),gap=0)==11 and [c[0] for c in m.calls].count('navigator_back')==1
 m.close(); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.top!=page and m.nodes[m.top]['name']=='shuffle_page'; passed()
-# Classic (no Library icons): Search first, iconless, its press the pull-down's stock search.
-cm=classic_light_on(classic_light_new(ShuffleMachine))  # its own names: the cases below go on with m's Library
-cview=cm.node('scroll_view','scroll_view_localmusic',[cm.node('list_item') for _ in range(11)]); cm.top=cm.node('window','localmusic_page',[cview])
-assert cm.call(address=HOOKS['localmusic_page_init'][0],args=(cm.top,5,0,0),gap=0)==0
-ckids=cm.nodes[cview]['children']; cbutton=cm.nodes[ckids[0]]['children'][0]; clabel=cm.nodes[cbutton]['children'][0]
-assert len(ckids)==20 and cm.nodes[clabel]['text']=='Search' and cm.nodes[cm.nodes[cm.nodes[ckids[1]]['children'][0]]['children'][1]]['text']=='Shuffle'
-assert cm.handler(cbutton,O['EVT_CLICK'])==(syms['stock_search'],0); passed()
 def home_settings(full,modern=0):
         # Home's Shortcut row with None picked: hidden, it moves after Settings, so the list's layout leaves no gap.
-        CONFIG['THEME']=str(2*modern); CONFIG['SHORTCUT']='11'; CONFIG['HOME']=str(full); m=ShuffleMachine(); del CONFIG['THEME']; del CONFIG['SHORTCUT']; del CONFIG['HOME']; view,imgs=home_list(m)
+        CONFIG['SHORTCUT']='11'; m=ShuffleMachine(); del CONFIG['SHORTCUT']; view,imgs=home_list(m)
         assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0
         btn=named(m,m.top,'btn_shortcut'); order=lambda: [m.nodes[r]['name'][4:] for r in m.nodes[view]['children']]
         assert order()==['playing','localmusic','coverflow','folder','settings','shortcut'] and not m.nodes[btn]['visible']
@@ -7885,121 +5118,11 @@ def home_settings(full,modern=0):
         dest=destinations(m); assert len(dest)==1 and m.text(dest[0][1])=='playing_page'
         assert [m.get(dest[0][2]+4*i) for i in range(4)]==[0,0,255,2]
         assert not any(c[0]=='player_start' for c in m.calls); passed()
-# Classic, Home's Split: the Library row slides the Library's rows in, as Settings' list: the page's own constructor fills the
-# list (the view is found by name), what it sets on a window goes again, the rows take Home's shape, the art stays, and Return
-# slides back. The bar's title follows the open list: "Library", "Settings", "Q2 Pod". Home's Full and Carousel keep stock's page.
 kept=m  # the next case's machine, after these
-m=classic_light_home(); lib=named(m,m.top,'list_view_homelib'); lview=named(m,m.top,'scroll_view_localmusic'); lst=named(m,m.top,'list_view_home'); art=named(m,m.top,'img_homeart')
-sets=named(m,m.top,'list_view_homeset'); assert not m.nodes[lib]['visible'] and m.nodes[lib]['sensitive']==0
-ltitle=m.node('hscroll_label','label_title'); lbar=classic_light_bar(m,ltitle)
-def ltitled():
-    m.call(address=HOOKS['widget_on_paint_background'][0],args=(lbar,m.canvas,0,0),gap=0); return m.nodes[ltitle].get('text')
-assert ltitled()=='Q2 Pod'
-lrows=[]
-for i in range(11):
-    llabel=m.node('hscroll_label',text='Row'); limg=m.node('image'); lbutton=m.node('button',str(i),[limg,llabel]); m.word(lbutton+O['W_X'],20); m.word(lbutton+O['W_W'],335); m.word(lbutton+O['W_H'],28)
-    m.word(llabel+O['W_X'],10); lrows.append(m.node('list_item','list_item',[lbutton]))
-m.nodes[lview]['children']=lrows
-f,ctx=m.handler(named(m,m.top,'img_library'),O['EVT_CLICK']); assert f==payload_syms['home_library'] and ctx==m.top; m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-assert next(c for c in m.calls if c[0]=='stock_localmusic')[1]==lib and next(c for c in m.calls if c[0]=='local_bg')[1]==lib
-assert next(c for c in m.calls if c[0]=='widget_off_by_ctx')[1:3]==(lib,lib) and next(c for c in m.calls if c[0]=='widget_layout')[1]==lib
-assert m.nodes[lib]['visible'] and m.nodes[lib]['sensitive']==1 and not m.nodes[lst]['visible'] and m.nodes[lst]['sensitive']==0 and m.nodes[art]['visible'] and m.nodes[lib]['animated']=='x'
-for r in m.nodes[lview]['children']:
-    lb=m.nodes[r]['children'][0]; assert m.get(lb+O['W_X'])==0 and m.get(lb+O['W_W'])==O['HOME_SPLIT_W'],lb
-    ll=[c for c in m.nodes[lb]['children'] if m.nodes[c]['type']=='hscroll_label'][0]; assert m.get(ll+O['W_X'])==20 and m.get(ll+O['W_W'])==147  # text to x 165, hscroll_label's 2 px past it
-assert ltitled()=='Library'; passed()
-m.calls=[]; assert m.call(O['KEY_RETURN'])==11 and m.nodes[lst]['visible'] and not m.nodes[lib]['visible'] and ltitled()=='Q2 Pod'; passed()
-f,ctx=m.handler(named(m,m.top,'img_settings'),O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert ltitled()=='Settings'; passed()
-m.call(O['KEY_RETURN']); assert ltitled()=='Q2 Pod'
-# Open it again: the list comes back with the same rows (the real constructor rebuilds them, the mock keeps them; stock's constructor runs, its count no longer stock's; Classic's Search first), in Home's shape.
-lbefore=list(m.nodes[lview]['children']); m.calls=[]; f,ctx=m.handler(named(m,m.top,'img_library'),O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-assert m.nodes[lview]['children']==lbefore and len(lbefore)==20 and any(c[0]=='stock_localmusic' for c in m.calls) and not any(c[0]=='widget_restack' for c in m.calls)
-assert m.nodes[lib]['visible'] and ltitled()=='Library'
-for r in lbefore:
-    lb=m.nodes[r]['children'][0]; assert m.get(lb+O['W_X'])==0 and m.get(lb+O['W_W'])==O['HOME_SPLIT_W'],lb
-m.call(O['KEY_RETURN']); assert m.nodes[lst]['visible'] and ltitled()=='Q2 Pod'; passed()
-for mode in ('1','2'):
-    m=classic_light_home(mode); f,ctx=m.handler(named(m,m.top,'img_library'),O['EVT_CLICK']); m.calls=[]; m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-    assert any(c[0]=='on_home_music_onclick' for c in m.calls) and not any(c[0]=='stock_localmusic' for c in m.calls),mode
-passed()
-# Library on Home off (HOMELIB 0): Split's Library row opens the Library page, as Full's does.
-CONFIG['HOMELIB']='0'; m=classic_light_home(); del CONFIG['HOMELIB']
-f,ctx=m.handler(named(m,m.top,'img_library'),O['EVT_CLICK']); m.calls=[]; m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert any(c[0]=='on_home_music_onclick' for c in m.calls) and not any(c[0]=='stock_localmusic' for c in m.calls); passed()
-
 m=kept
-# Classic, Home's Split: the pane follows the highlighted row. Each row's icon and caption from counts read while Home comes back to
-# the top, never on a wheel move: an icon alone where the count isn't known, the Library's and Shuffle's the song count, Now
-# Playing's the queue's. No cover here: Now Playing and Library show the note. Singular forms. Under the instruction cap.
-class PaneMachine(EraMachine):
-    def __init__(self,songs=SONGS):
-        super().__init__(songs)
-        self.threads=[]
-        self.handlers[syms['pthread_create@GLIBC_2.2']]='pane_thread'; self.handlers[syms['pthread_join@GLIBC_2.0']]='pane_join'
-    def advance(self,ms,clear=True):  # home_counts' count_worker runs as its thread would, then its timer publishes
-        super().advance(ms,clear)
-        while getattr(self,"threads",None):
-            fn,arg=self.threads.pop(0); self.call(address=fn,args=(arg,0,0,0),gap=0,count=5_000_000,clear=False)
-            super().advance(1500,False)
-    def hook(self,u,address,size,unused):
-        if self.handlers.get(address)=='pane_thread':
-            self.word(u.reg_read(UC_MIPS_REG_A0),77); self.threads.append((u.reg_read(UC_MIPS_REG_A2),u.reg_read(UC_MIPS_REG_A3)))
-            self.returns(0,clobber=True); return
-        if self.handlers.get(address)=='pane_join': self.returns(0,clobber=True); return
-        if self.handlers.get(address)=='stat':  # the card a device of its own, under /mnt
-            path=self.text(u.reg_read(UC_MIPS_REG_A1))
-            if path in ('/mnt/mmc','/mnt'):
-                self.word(u.reg_read(UC_MIPS_REG_A2),2 if path=='/mnt/mmc' else 1); self.returns(0,clobber=True); return
-        return super().hook(u,address,size,unused)
-def pane_home(**config):
-    CONFIG.update(HOME='0',**config); m=classic_light_new(PaneMachine); [CONFIG.pop(k) for k in ('HOME',*config)]; classic_light_on(m)
-    m.top=asset_tree(m,'../classic-light_'+HOME_PAGE)
-    for name in HOME_ROWS_PANE: click_target(m,named(m,m.top,name))
-    assert m.call(address=HOOKS['home_page_init'][0],args=(m.top,0,0,0),gap=0)==0
-    return m
-HOME_ROWS_PANE=('img_playing','img_library','img_folder','img_shortcut','img_settings','img_cover_flow')
-def pane_cases():
-    # Row Preview off (ROWPREVIEW 0): every row shows Now Playing's pane, and nothing is counted or read from the card.
-    m=pane_home(ROWPREVIEW='0'); view=named(m,m.top,'scroll_view_home'); pane_nocover(m); m.advance(1500); m.paint(view)
-    assert not m.closed_db and pane_shows(m)==(['classic_light_note'],['3 Songs'])
-    for row in range(1,6):
-        m.call(); assert pane_shows(m)==(['classic_light_note'],['3 Songs']),row
-    passed()
-    m=pane_home(); view=named(m,m.top,'scroll_view_home'); m.call(address=payload_syms['coverflow_home_art'],args=(m.top,0,0,0),gap=0)
-    m.advance(1500); m.paint(view); assert pane_shows(m)==([],[])  # a cover: Now Playing's and the Library's rows show it, and no caption
-    m.call(); assert pane_shows(m)==([],[]); m.call(); assert pane_shows(m)==(['classic_light_icon_stack'],['6 Albums']); passed()
-    m=pane_home(SHORTCUT='6'); view=named(m,m.top,'scroll_view_home'); pane_nocover(m)
-    m.advance(1500); assert m.closed_db
-    m.paint(view); want=[(['classic_light_note'],['3 Songs']),(['classic_light_note'],['7 Songs']),(['classic_light_icon_stack'],['6 Albums']),(['classic_light_icon_folder'],[]),
-                         (['classic_light_icon_game'],['4 Games']),(['classic_light_icon_gear'],['4.0 GB Free'])]
-    assert pane_shows(m)==want[0],pane_shows(m)
-    for row in range(1,6):
-        m.calls=[]; assert m.call()==11
-        assert not [c[0] for c in m.calls if c[0] in ('sqlite3_open','sqlite3_exec','statfs','opendir@GLIBC_2.0','fopen@GLIBC_2.2','toolsReadConfig')],row  # the wheel's path reads nothing
-        assert ('widget_invalidate_force',P_ART:=m.get(named(m,m.top,'img_homeart')+O['W_PARENT'])) in [c[:2] for c in m.calls],row  # the pane joins the row's frame
-        assert pane_shows(m)==want[row],(row,pane_shows(m))
-    cost=[0]; hook=m.u.hook_add(UC_HOOK_CODE,lambda *a: cost.__setitem__(0,cost[0]+1),begin=BASE,end=SCRATCH-1)
-    pane_shows(m); m.u.hook_del(hook); assert cost[0]<100000,cost
-    cost_line('classic pane settings',cost[0])
-    print(f'Classic pane on Settings: {cost[0]} instructions'); passed()
-    m=pane_home(); m.db.execute("delete from songtable where id>1"); m.advance(1500); view=named(m,m.top,'scroll_view_home'); pane_nocover(m); m.paint(view)
-    for _ in range(2): m.call()
-    assert pane_shows(m)[1]==['1 Album']; m.call(O['KEY_RETURN']); m.call(); assert pane_shows(m)[1]==['1 Song']; passed()
-    # Podcasts or Audiobooks as the Shortcut: Folder's icon alone, as the Library's song count leaves them out.
-    m=pane_home(SHORTCUT='8'); m.advance(1500); view=named(m,m.top,'scroll_view_home'); pane_nocover(m); m.paint(view)
-    for _ in range(4): m.call()
-    assert pane_shows(m)==(['classic_light_icon_folder'],[]); passed()
-    # Library's list: Shuffle's note and the song count, under Search (library_search); its other rows the Library's; Settings' list the gear.
-    m=pane_home(); m.advance(1500); art=named(m,m.top,'img_homeart'); lib=named(m,m.top,'list_view_homelib'); lview=named(m,m.top,'scroll_view_localmusic'); pane_nocover(m)
-    m.nodes[lview]['children']=[m.entry(lview,i*28) for i in range(11)]
-    for i,want in ((1,'classic_light_icon_note'),(0,'classic_light_note'),(3,'classic_light_note')):
-        m.call(address=payload_syms['coverflow_home_row'],args=(lview,m.nodes[lview]['children'][i],i,0),gap=0); assert pane_shows(m)==([want],['7 Songs']),i
-    sets=named(m,m.top,'scroll_view_homeset'); m.call(address=payload_syms['coverflow_home_row'],args=(sets,m.nodes[sets]['children'][0],0,0),gap=0); assert pane_shows(m)==(['classic_light_icon_gear'],['4.0 GB Free']); passed()
-pane_cases()
 
 def home_back(full):
-    CONFIG['HOME']=str(full); m=NavigationMachine(); del CONFIG['HOME']
+    m=NavigationMachine()
     view,imgs=home_list(m); home=m.top; m.order=[home]; m.sync_order(); m.paint(view)
     assert m.call(O['KEY_RETURN'])==11 and m.nodes[m.top]['name']=='playing_page'
     assert not any(c[0]=='player_start' for c in m.calls)
@@ -8015,34 +5138,12 @@ def home_back(full):
     m=long_machine(); view,imgs=home_list(m); m.paint(view)
     long_return(m); m.call(O['KEY_RETURN'],gap=0)
     assert not destinations(m); passed()
-def home_carousel():
-    # Home: Carousel at init: stock's carousel and arrows in the lists' place, the lists and the art
-    # hidden and taking no taps. The carousel's own Coverflow and Shortcut cards open what their rows
-    # do, the Shortcut's labelled as the setting; Return leaves the carousel to stock.
-    CONFIG.update(HOME='2',SHORTCUT='5'); m=ShuffleMachine(); del CONFIG['HOME'],CONFIG['SHORTCUT']; view,imgs=home_list(m)
-    assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0
-    for name,on in (('slide_menu',1),('img_left',1),('img_right',1),('list_view_home',0),('list_view_homeset',0)):
-        n=m.nodes[named(m,m.top,name)]; assert n['visible']==n['sensitive']==on,name
-    assert not m.nodes[named(m,m.top,'img_homeart')]['visible']
-    slide=named(m,m.top,'slide_menu')
-    for row in ('coverflow','shortcut'):
-        assert m.handler(named(m,slide,'img_'+HOME_OURS.get(row,row)),O['EVT_CLICK'])[0]==m.handler(named(m,m.top,'img_'+HOME_OURS.get(row,row)),O['EVT_CLICK'])[0]
-    assert m.nodes[named(m,slide,'label_shortcut')]['text']==m.nodes[named(m,m.top,'label_shortcut')]['text']=='Shuffle'
-    m.calls=[]; m.call(O['KEY_RETURN']); m.call(O['KEY_RETURN']); assert not destinations(m); passed()
-    # A card centred (its SEL written), then a page sliding over Home: Home's snapshot shows the card
-    # alone, no list selection (dot, bar or chevron) on the carousel.
-    m=Machine(); w=m.page('home_page','slide_menu'); m.word(w+O['SLIDE_INDEX'],1)
-    assert m.confirm()==11 and m.selected(w)==1
-    m.word(w+O['W_PARENT'],m.top); m.word(m.top+O['W_PARENT'],m.wm)
-    m.page_list(3,name='display_page'); m.nodes[m.top]['anim_hint']=HINT
-    m.paint(w,gap=0); assert not m.drawn() and not m.icons; passed()
-home_carousel()
-for full in (0,1):
-    home_settings(full); home_settings(full,1); home_back(full)
+for full in (0,):
+    home_settings(full); home_back(full)
 # The theme's swap: Home's Settings list pushes in over its ms and easing; a list still sliding starts
 # again from its rest, and at ms 0 the list is simply there.
 def home_swap_motion():
-    CONFIG.update(SHORTCUT='11',HOME='0'); m=ShuffleMachine(); del CONFIG['SHORTCUT'],CONFIG['HOME']; view,imgs=home_list(m)
+    CONFIG.update(SHORTCUT='11'); m=ShuffleMachine(); del CONFIG['SHORTCUT']; view,imgs=home_list(m)
     assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0
     m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start'); sets=named(m,m.top,'list_view_homeset')
     set_motion(m,'swap',300,2); f,ctx=m.handler(named(m,m.top,'img_settings'),O['EVT_CLICK'])
@@ -8064,127 +5165,11 @@ assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not m.plays and len
 m.page=m.top; assert m.nodes[m.page]['name']=='mostplayed_page' and m.nodes[m.page]['style:normal:bg_color']==-0x1000000
 assert m.texts()==['No plays yet'] and not m.nodes[m.find('scroll_view')]['children']
 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.top==m.page; m.close(); passed()
-# page_list under Classic: the bar holds the caption, so the page has no title row: the list from y 0 down to
-# client_h() (294: a page without "h" no longer falls back to 290). Plain rows 28 px; a detail row Songs' two lines at
-# 52 px; a row with an empty detail centres its title over the separators. The mock measures 10 px a character.
-def classic_light_client(pm,fail=lambda page:False):
-    classic_light(pm); pm.u.mem_protect(*TEXT,5); pm.record_syscalls(fail)
-    pm.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
-    pm.call(address=load,args=(pm.string('system_bar'),0,0,0),gap=0)
-    return pm.call(address=payload_syms['client_h'],args=(0,0,0,0),gap=0)
-def box(pm,w): return [signed(pm.get(w+O[k])) for k in ('W_X','W_Y','W_W','W_H')]
-pm=classic_light_new(CoverflowMachine); assert classic_light_client(pm)==294; pbar=page_bar(pm)
-# An empty page: its message the first line, in the row's box and face; the bar keeps the page's name. A theme with a title row keeps the message there.
-pm.top=pm.node('window','tidal_downloads'); plist(pm,'No downloads yet',0,48)
-pm.call(address=payload_syms['page_empty'],args=(pm.top,pm.string('Tidal Downloads'),0,0),gap=0)
-pe_msg=[c for c in pm.nodes[pm.top]['children'] if pm.nodes[c]['type']=='hscroll_label' and pm.nodes[c]['visible']]
-assert [pm.nodes[c]['text'] for c in pe_msg]==['No downloads yet'] and box(pm,pe_msg[0])[3]>=pm.nodes[pe_msg[0]]['style:normal:font_size'] and pm.nodes[pe_msg[0]].get('name','')==''
-assert pm.nodes[pbar]['text']=='Tidal Downloads',pm.nodes[pbar]['text']; passed()
-pmin=CoverflowMachine(); pmin.config.update(THEME='0'); pmin.top=pmin.node('window','tidal_downloads'); plist(pmin,'No downloads yet',0,48); pmin_kids=list(pmin.nodes[pmin.top]['children'])
-pmin.call(address=payload_syms['page_empty'],args=(pmin.top,pmin.string('Tidal Downloads'),0,0),gap=0)
-assert pmin.nodes[pmin.top]['children']==pmin_kids and [pmin.nodes[c]['text'] for c in page_kids(pmin,'hscroll_label') if pmin.nodes[c]['visible']]==['No downloads yet']; passed()
-pm.top=pm.node('window','shuffle_page'); pm.calls=[]
-view=plist(pm,'Shuffle',20,48)
-lv,=page_kids(pm,'list_view'); title,=page_kids(pm,'hscroll_label')
-assert [c[:4] for c in pm.calls if c[0]=='list_view_create']==[('list_view_create',pm.top,0,0)]
-assert signed(pm.get(lv+O['W_H']))==294 and pm.nodes[lv]['item_height']==32 and pm.nodes[view]['virtual_h']==20*32
-assert pm.nodes[title]['text']=='Shuffle' and pm.nodes[title]['visible']==0 and box(pm,title)[3]==0 and pm.nodes[pbar]['text']=='Shuffle'
-row=prow(pm,view,3,'Shuffle Songs'); assert box(pm,row)==[0,96,375,32]
-cap=pm.nodes[row]['children'][0]; assert box(pm,cap)==[20,0,335,32]
-assert pm.nodes[cap]['style:normal:font_name']=='classic-light' and pm.nodes[cap]['style:normal:font_size']==27
-# A detail row: the boxes hold their fonts, 28 px and 17 px, the glyphs centred on Songs' rows (y 1, 24 high; y 29, 16 high).
-pm.top=pm.node('window','mostplayed_page'); dview=plist(pm,'Played',4,64); d=prow(pm,dview,1,'Song','12 plays')
-cap,det=pm.nodes[d]['children'][:2]
-assert box(pm,d)==[0,52,375,52] and box(pm,cap)==[20,-1,335,28] and box(pm,det)==[20,28,335,18] and pm.nodes[dview]['virtual_h']==4*52
-assert pm.nodes[cap]['style:normal:font_size']==28 and pm.nodes[det]['style:normal:font_size']==17 and pm.nodes[det]['text']=='12 plays'
-assert pm.nodes[det]['style:normal:text_color']==-0x555556
-# An empty detail, plain and with a chevron: the title centred on the row above its 3 px of separator.
-assert box(pm,pm.nodes[prow(pm,dview,2,'Cancel','')]['children'][0])==[20,0,335,49]
-assert box(pm,pm.nodes[prow(pm,dview,3,'Download','',into=True)]['children'][0])==[20,0,296,49]
-passed()
-# Minimal keeps every box: a 48 px title in the column over 48 px rows and 64 px detail rows, the 290 fallback, no name
-# and no font written, the chevron's image on show, and nothing asked of the bar.
-for pt_ in ('0',):
-    SETUP[:]=[lambda k:k.config.update(THEME=pt_)]; pe=CoverflowMachine(); SETUP.clear()
-    pe.top=pe.node('window','era_page'); ev=plist(pe,'Era',3,64)
-    et,=page_kids(pe,'hscroll_label'); el,=page_kids(pe,'list_view')
-    assert box(pe,et)==[36,0,303,48] and pe.nodes[et]['name']=='' and pe.nodes[et]['visible'] and next(c[3] for c in pe.calls if c[0]=='list_view_create')==48
-    assert pe.nodes[el]['item_height']==64 and box(pe,el)[3]==3*64 and pe.nodes[ev]['virtual_h']==3*64
-    pe.top=pe.node('window','games_page'); plist(pe,'Games',20,48); gl,=page_kids(pe,'list_view'); assert box(pe,gl)[3]==290-48
-    d=prow(pe,ev,1,'Song','12 plays'); cap,det=pe.nodes[d]['children'][:2]
-    assert box(pe,d)==[0,64,375,64] and box(pe,cap)==[36,4,303,32] and box(pe,det)==[36,36,303,24] and pe.nodes[d]['name']==''
-    assert 'style:normal:font_name' not in pe.nodes[cap] and pe.nodes[det]['style:normal:font_size']==16
-    r=prow(pe,ev,0,'Row'); assert box(pe,r)==[0,0,375,48] and box(pe,pe.nodes[r]['children'][0])==[36,0,303,48]
-    e=prow(pe,ev,2,'Blank',''); assert box(pe,pe.nodes[e]['children'][0])==[36,4,303,32]
-    i=prow(pe,ev,2,'Blank','',into=True); assert box(pe,pe.nodes[i]['children'][0])==[36,0,280,64] and pe.nodes[pe.nodes[i]['children'][-1]]['visible']
-    assert not [c for c in pe.calls if c[0]=='widget_get_canvas']
-passed()
-# A caption that says what the page is, where the bar can't: its own first line, a row high, the list under it, left-aligned in
-# the row's face. No rows (n 0), too wide for the bar's 94 px (10 characters here), or a title its caller keeps and writes again.
-pl=classic_light_new(CoverflowMachine); classic_light_client(pl); plbar=page_bar(pl)
-for caption,n,keep,shown in (('Remove Downloads?',3,False,True),('Exactly90!',3,False,True),('Exactly90',3,False,False),('No plays',0,False,True),('Cover',4,True,True)):
-    pl.top=pl.node('window','prompt_page'); plist(pl,caption,n,64,keep)
-    pt,=page_kids(pl,'hscroll_label'); ll,=page_kids(pl,'list_view')
-    assert pl.nodes[pt]['text']==caption and pl.nodes[pt]['visible']==shown,caption
-    top=next(c[3] for c in pl.calls if c[0]=='list_view_create')
-    if shown:
-        assert box(pl,pt)==[20,0,335,32] and top==32 and pl.nodes[pt]['style:normal:font_size']==27,caption
-        assert box(pl,ll)[3]==min(n*52,294-32)
-    else: assert top==0
-# page_retitle writes the caption and the bar's. A failed boot has no bar: the client is SET0's 290, and every caption shows.
-pl.top=pl.node('window','measure_page'); plist(pl,'Measuring',1,48,True); mt,=page_kids(pl,'hscroll_label')
-pl.call(address=payload_syms['page_retitle'],args=(pl.top,mt,pl.string('Measured 1/2'),0),gap=0)
-assert pl.nodes[mt]['text']=='Measured 1/2' and pl.nodes[plbar]['text']=='Measured 1/2'
-pf=classic_light_new(CoverflowMachine); assert classic_light_client(pf,fail=lambda page:True)==290
-pf.top=pf.node('window','games_page'); plist(pf,'Games',20,48)  # 20 rows: past the clamp to n * item_h
-pl2,=page_kids(pf,'list_view'); assert next(c[3] for c in pf.calls if c[0]=='list_view_create')+box(pf,pl2)[3]==290; passed()
-# The bar names the page from a hidden caption. Photos' two lists: the albums', then, the grid on show over them and the
-# source dropped (title_gone), the grid's; a list on show wins over a hidden one that comes first.
-pn=classic_light_new(CoverflowMachine); classic_light_client(pn); nbar=page_bar(pn); pn.top=pn.node('window','photos_page')
-pa=pn.node('view','albums'); pg_=pn.node('view','grid',visible=0); pn.nodes[pn.top]['children']=[pa,pg_]
-psync=lambda: pn.call(address=payload_syms['bar_title_sync'],args=(pn.top,0,0,0),gap=0)
-pn.call(address=payload_syms['page_title'],args=(pa,pn.string('Photos'),1,0),gap=0); psync(); assert pn.nodes[nbar]['text']=='Photos'
-pn.call(address=payload_syms['page_title'],args=(pg_,pn.string('Summer'),1,0),gap=0); pn.nodes[pa]['visible']=0; pn.nodes[pg_]['visible']=1
-pn.call(address=payload_syms['title_gone'],args=(0,0,0,0),gap=0); psync(); assert pn.nodes[nbar]['text']=='Summer'; passed()
-# A page under Now Playing that writes its caption ("Preparing artwork" four times a second) leaves the bar alone; on top again, the bar reads it.
-pu=classic_light_new(CoverflowMachine); classic_light_client(pu); ubar=page_bar(pu); uunder=pu.top=pu.node('window','measure_page'); plist(pu,'Measuring',1,48,True); ucap,=page_kids(pu,'hscroll_label')
-usync=lambda w: pu.call(address=payload_syms['bar_title_sync'],args=(w,0,0,0),gap=0)
-usync(uunder); assert pu.nodes[ubar]['text']=='Measuring'; unp=pu.top=pu.node('window','playing_page'); usync(unp); assert pu.nodes[ubar]['text']=='Now Playing'; pu.calls=[]
-pu.call(address=payload_syms['page_retitle'],args=(uunder,ucap,pu.string('Preparing artwork'),0),gap=0); plist_under=pu.call(address=payload_syms['page_list'],args=(uunder,uunder,0,pu.string('Preparing')),stack=(1,48),gap=0)
-assert pu.nodes[ubar]['text']=='Now Playing' and not [c for c in pu.calls if c[0]=='widget_set_text_utf8' and c[1]==ubar]
-pu.top=uunder; usync(uunder); assert pu.nodes[ubar]['text']=='Preparing'; passed()
-# A drill row (row_into): its list_into image hidden, so the selection's white chevron (paint_chevrons) shows on the selected row
-# only. The separators reach a page list's two-line rows, none on the selected one, in each half; plain rows have none.
-pc=classic_light_new(CoverflowMachine); classic_light_client(pc); page_bar(pc); pc.top=pc.page=pc.node('window','ratings_page')
-cv=plist(pc,'Ratings',4,48); rows=[prow(pc,cv,i,f'Row {i}',into=True) for i in range(4)]
-assert all(pc.nodes[pc.nodes[r]['children'][-1]]['visible']==0 for r in rows)
-pc.word(cv+O['W_W'],375); pc.call(address=payload_syms['ringnav_select'],args=(cv,2,4,0),gap=0); pc.paint(cv)
-assert [y for _,y,_ in pc.icons]==[2*32+16]; assert not sep_bands(pc); passed()
-# A page list's separators in each half.
-for light in ('1','0'):
-    SETUP[:]=[lambda k:(k.config.update(LIGHT=light),classic_light(k))]; psep=CoverflowMachine(); SETUP.clear(); classic_light_client(psep); page_bar(psep); psep.top=psep.page=psep.node('window','era_page')
-    sv=plist(psep,'Era',4,64); [prow(psep,sv,i,f'Row {i}','x') for i in range(4)]
-    psep.word(sv+O['W_W'],375); psep.call(address=payload_syms['ringnav_select'],args=(sv,1,4,0),gap=0); psep.paint(sv)
-    lines=[b for b in psep.bands if b[3]==1 and b[4] in [color_t(c) for c in SEP[light]]]
-    assert [(b[1],b[4]) for b in lines]==[(52*i+49+j,color_t(SEP[light][j])) for i in (0,2,3) for j in range(3)],light
-passed()
-# A long scroll view under the paint hook's cap, under Classic: stock's 28 px rows have no name read, and of 500 rows of the
-# two-line height only a screenful has, named or not, wherever the view is scrolled. A pull past the top shows the first rows.
-assert not long_view(28)[1]; assert not sep_bands(long_view(52)[0]) and len(long_view(52)[1])<=6
-lm,read=long_view(52,'_page_tall'); assert len(read)==5 and [b[1] for b in sep_bands(lm)]==[52*i+49+j for i in range(1,6) for j in range(3)]
-lm,read=long_view(52,'_page_tall',top=-1); assert len(read)==4 and [b[1] for b in sep_bands(lm)]==[52*i+49+j for i in range(2,6) for j in range(3)]; passed()
-# A page starting with a row that takes no click: the selection, and so the missing separator, is the selected row's, not the child at its index among the clickable ones.
-lm=classic_light_on(Machine()); lw,les=lm.page_list(3,height=266,extent=4*52); les=list(les); lm.word(lw+O['W_W'],375)
-head=lm.node('list_item','_page_tall'); lm.word(head+O['W_PARENT'],lw); lm.nodes[lw]['children'].insert(0,head)
-for i,e in enumerate([head,*les]): lm.word(e+O['W_Y'],i*52); lm.word(e+O['W_H'],52); lm.nodes[e]['name']='_page_tall'
-lm.call(address=payload_syms['ringnav_select'],args=(lw,1,3,0),gap=0); lm.paint(lw); assert lm.selected(lw)==1
-assert [b[1] for b in sep_bands(lm)]==[lm.get(e+O['W_Y'])+49+j for e in [head,les[0],les[2]] for j in range(3)]; passed()
 # Geometry sets: Edit Playlist's row follows the live pitch and body, as the page's asset rows do.
 m=PlaylistEditMachine(); set_value(m,'pitch',28); set_value(m,'body',26); m.open_editor(28,26); passed()
-gm=PlaylistEditMachine(); set_geom(gm,GEOM_CLASSIC_LIGHT); gm.open_editor(); passed()  # the set theme_boot wrote, SET0
-# Classic's Settings list pushes in over 120 ms, linear; Minimal's is 120 ms too, sin_inout.
-m=classic_light_home(); swap_values(m,120,0)
-CONFIG.update(SHORTCUT='11',HOME='0'); m=ShuffleMachine(); del CONFIG['SHORTCUT'],CONFIG['HOME']; home_list(m)
+gm=PlaylistEditMachine(); set_geom(gm,THEME_SET); gm.open_editor(); passed()  # the set theme_boot wrote, SET0
+# Home's Settings list pushes in over 120 ms, sin_inout.
+CONFIG.update(SHORTCUT='11'); m=ShuffleMachine(); del CONFIG['SHORTCUT']; home_list(m)
 assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0; m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start')
 swap_values(m,120,8); passed()
 # Windows from the theme: what each kind's hint does to a window as it loads or opens.
@@ -8192,85 +5177,29 @@ OTHER_HINT='htranslate(duration=270,easing=linear)'; FADE_HINT='fade(duration=30
 EXTRA=('playerqueue_page','playermore_page','playerjumpinfo_page')
 PAYLOAD=('shuffle_page','mostplayed_page','ratings_page','rated_page','era_page','era_albums_page','upnext_page','playlistedit_page','games_page')
 DIALOGS=('confirminfo_dialog','addplaylist_dialog','sortselect_dialog')
-# Classic's pages open as Minimal's: a stock page with a slide keeps the asset's, over Home or anything else, and nothing is written.
-for t in '01':
+# The theme's pages: a stock page with a slide keeps the asset's, over Home or anything else, and nothing is written.
+for t in '0':
     for below in ('home_page','album_page',None):
-        m=motion_machine(t)
+        m=motion_machine()
         if below: motion_over(m,below)
         w=motion_load(m,'localmusic/albuminfo_page',anim_hint=ASSET_HINT); assert m.nodes[w]['anim_hint']==ASSET_HINT and hint_writes(m)==0,(t,below)
 passed()
 # A theme's page hint holds over any window, Home included.
 for below in ('album_page','home_page'):
-    m=motion_machine('1'); set_hint(m,'page',FADE_HINT); motion_over(m,below); assert m.nodes[motion_load(m,'localmusic/albuminfo_page',anim_hint=ASSET_HINT)]['anim_hint']==FADE_HINT,below
+    m=motion_machine(); set_hint(m,'page',FADE_HINT); motion_over(m,below); assert m.nodes[motion_load(m,'localmusic/albuminfo_page',anim_hint=ASSET_HINT)]['anim_hint']==FADE_HINT,below
 passed()
-# Queue, More and Go to, a page with no slide, and the payload's own pages stay instant in every theme, over Home too;
-# Cover Flow's in Minimal.
-for t in '01':
-    m=motion_machine(t); assert all('anim_hint' not in m.nodes[motion_load(m,n)] for n in (*EXTRA,'wifi_page')),t
-    for name in (*PAYLOAD,'chapters_page',*(('coverflow_page',) if t=='0' else ())):
-        m=motion_machine(t); assert 'anim_hint' not in m.nodes[motion_open(m,name)],(t,name)
+# Queue, More and Go to, a page with no slide, and the payload's own pages stay instant, over Home too; Cover Flow's too.
+for t in '0':
+    m=motion_machine(); assert all('anim_hint' not in m.nodes[motion_load(m,n)] for n in (*EXTRA,'wifi_page')),t
+    for name in (*PAYLOAD,'chapters_page','coverflow_page'):
+        m=motion_machine(); assert 'anim_hint' not in m.nodes[motion_open(m,name)],(t,name)
         motion_over(m,'home_page'); assert 'anim_hint' not in m.nodes[motion_open(m,name)],(t,name)
 passed()
 # A theme with a Cover Flow hint: its page takes it, and no other page does.
-m=motion_machine('1'); set_hint(m,'coverflow',FADE_HINT); assert m.nodes[motion_open(m,'coverflow_page')]['anim_hint']==FADE_HINT; passed()
-# Classic's is the split, over Home or any page, and the hint's first write gives stock's factory the split, once.
-# Each case is a function: this script's globals (m, f, ctx...) are later cases' own.
-SPLIT_HINT='split(duration=200,easing=sin_inout)'
-def split_registers():
-    for below in ('home_page','album_page',None):
-        m=motion_machine('1'); m.mock('window_animator_factory',prefix='one:')
-        if below: motion_over(m,below)
-        assert m.nodes[motion_open(m,'coverflow_page')]['anim_hint']==SPLIT_HINT,below
-        regs=[c for c in m.calls if c[0]=='window_animator_factory_register']; assert [(a,m.text(b)) for _,a,b,_ in regs]==[(1,'split')],below
-        assert motion_open(m,'coverflow_page') and not any(c[0]=='window_animator_factory_register' for c in m.calls),below
-    # Its create is window_animator_create's of a vtable laid out as stock's slides': at least WA_SIZE, the halves
-    # drawn as the window underneath, the page between them as the window opening, stock's own easing.
-    m.calls=[]; m.call(address=regs[0][3],args=(1,0,0,0),gap=0)
-    (_,opening,vt,_),=[c for c in m.calls if c[0]=='window_animator_create']
-    assert opening==1 and m.text(m.get(vt))==m.text(m.get(vt+4))=='split' and m.get(vt+8)==O['WA_SIZE']
-    assert [m.get(vt+4*i) for i in range(3,9)]==[0,0,0,payload_syms['split_halves'],payload_syms['split_between'],0]
-    # No factory yet (stock's made at its UI's start): nothing is registered, and the next hint asks again.
-    m=motion_machine('1'); motion_open(m,'coverflow_page'); assert not any(c[0]=='window_animator_factory_register' for c in m.calls)
-    m.mock('window_animator_factory',prefix='one:'); motion_open(m,'coverflow_page'); assert sum(c[0]=='window_animator_factory_register' for c in m.calls)==1
-split_registers(); passed()
-# A frame: the page underneath parts at HOME_SPLIT_W, each half by its own width (rounded as stock's slides), and the
-# page opening shows between them, every column drawn once; the source in the lcd's pixels, each window's own rows.
-def split_frame(p,ratio=1.0):
-    m=Machine(); wa=m.alloc(O['WA_SIZE']); canvas=m.alloc(0x40); lcd=m.alloc(0x200); m.word(canvas+O['CANVAS_LCD'],lcd)
-    for off,y,h in (('WA_PREV_WIN',0,320),('WA_CURR_WIN',30,290)):
-        win=m.node('window')
-        for k,v in zip(('W_X','W_Y','W_W','W_H'),(0,y,375,h)): m.word(win+O[k],v)
-        m.word(wa+O[off],win)
-    m.word(wa+O['WA_CANVAS'],canvas)
-    for off,v in (('WA_RATIO',ratio),('WA_PERCENT',p)): m.u.mem_write(wa+O[off],struct.pack('<f',v))
-    for name in ('split_halves','split_between'): assert m.call(address=payload_syms[name],args=(wa,0,0,0),gap=0)==0
-    assert all(d[0]==lcd for d in m.lcd_draws)
-    return [({wa+O['WA_PREV_IMG']:'under',wa+O['WA_CURR_IMG']:'opening'}[img],src,dst) for _,img,src,dst in m.lcd_draws]
-def split_frames():
-    s=O['HOME_SPLIT_W']
-    assert split_frame(0)==[('under',(0,0,s,320),(0,0,s,320)),('under',(s,0,375-s,320),(s,0,375-s,320))]
-    assert split_frame(0.5)==[('under',(94,0,93,320),(0,0,93,320)),('under',(s,0,94,320),(281,0,94,320)),('opening',(93,30,188,290),(93,30,188,290))]
-    assert split_frame(1)==[('opening',(0,30,375,290),(0,30,375,290))]
-    assert split_frame(0.5,2.0)[0]==('under',(188,0,186,640),(0,0,93,320))
-    for p in [i/40 for i in range(41)]:
-        columns=sorted((int(dst[0]),int(dst[0]+dst[2])) for _,_,dst in split_frame(p))
-        assert columns[0][0]==0 and columns[-1][1]==375 and all(a[1]==b[0] for a,b in zip(columns,columns[1:])),(p,columns)
-split_frames(); passed()
-# An artist's covers, over their page opened unseen (cf_veil), cut in: no open hint until they are open, then the
-# split again for Return's close. Stock reads anim_hint as the open hint, so the handler finds it empty.
-def split_cut_in():
-    m=at_theme('1',CoverflowMachine); m.handlers[syms['widget_set_prop_str']]='widget_set_prop_str'
-    page=m.open(); assert m.nodes[page]['anim_hint']==SPLIT_HINT and 'open_anim_hint' not in m.nodes[page]
-    m=at_theme('1',CoverflowMachine); m.handlers[syms['widget_set_prop_str']]='widget_set_prop_str'; m.config['ARTISTCF']='1'
-    dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
-    assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; page=m.top
-    assert m.nodes[page]['anim_hint']==SPLIT_HINT and m.nodes[page]['open_anim_hint']==''
-    opened,ctx=m.handler(page,O['EVT_WINDOW_OPEN']); m.nodes[page]['anim_hint']=''
-    assert m.call(address=opened,args=(ctx,m.event,0,0),gap=0)==7 and m.nodes[page]['anim_hint']==SPLIT_HINT
-split_cut_in(); passed()
-# Now Playing stays instant under Classic. A theme with a hint pushes it back on Return only.
-m=motion_machine('1'); np=motion_load(m,'playing_page'); assert not {'anim_hint','open_anim_hint','close_anim_hint'}&set(m.nodes[np])
-m=motion_machine('1'); set_hint(m,'playing',OTHER_HINT); np=motion_load(m,'playing_page')
+m=motion_machine(); set_hint(m,'coverflow',FADE_HINT); assert m.nodes[motion_open(m,'coverflow_page')]['anim_hint']==FADE_HINT; passed()
+# Now Playing stays instant. A theme with a hint pushes it back on Return only.
+m=motion_machine(); np=motion_load(m,'playing_page'); assert not {'anim_hint','open_anim_hint','close_anim_hint'}&set(m.nodes[np])
+m=motion_machine(); set_hint(m,'playing',OTHER_HINT); np=motion_load(m,'playing_page')
 assert m.nodes[np]['close_anim_hint']==OTHER_HINT and not {'anim_hint','open_anim_hint'}&set(m.nodes[np]); passed()
 # The list under a close-hinted Now Playing draws its held row while Now Playing slides out.
 def under_np(hint):
@@ -8280,33 +5209,31 @@ def under_np(hint):
     q.top=q.win; bare(q); q.strokes=[]; q.paint(w,gap=0); return q,w
 q,w=under_np(OTHER_HINT); assert q.drawn() and q.selected(w)==1
 q,w=under_np(None); assert not q.drawn(); passed()
-# Dialogs show at once under Classic: a confirm, add to playlist and the hold menu take no hint, and keep their dim as the asset has it.
+# Dialogs show at once: a confirm, add to playlist and the hold menu take no hint, and keep their dim as the asset has it.
 for name in DIALOGS:
-    m=motion_machine('1'); d=motion_load(m,name,'dialog',highlight='default(alpha=200)')
+    m=motion_machine(); d=motion_load(m,name,'dialog',highlight='default(alpha=200)')
     assert 'anim_hint' not in m.nodes[d] and m.nodes[d]['highlight']=='default(alpha=200)' and hint_writes(m)==0,name
 passed()
 # The volume dialog is no window slide, and a dialog not named here stays as it is.
-m=motion_machine('1'); d=motion_load(m,'dialog/volume_dialog','dialog'); assert 'anim_hint' not in m.nodes[d]
-m=motion_machine('1'); d=motion_load(m,'dialog/other_dialog','dialog',highlight='default(alpha=200)'); assert 'anim_hint' not in m.nodes[d] and m.nodes[d]['highlight']=='default(alpha=200)'; passed()
+m=motion_machine(); d=motion_load(m,'dialog/volume_dialog','dialog'); assert 'anim_hint' not in m.nodes[d]
+m=motion_machine(); d=motion_load(m,'dialog/other_dialog','dialog',highlight='default(alpha=200)'); assert 'anim_hint' not in m.nodes[d] and m.nodes[d]['highlight']=='default(alpha=200)'; passed()
 # The artist veil keeps the theme's hint: cleared to open unseen, the push back for its own Return.
-SETUP[:]=[classic_light]
-try: am=ArtistCoverflow(page='localclass_page',cls=0xff01,rows=2)
-finally: SETUP.clear()
+am=ArtistCoverflow(page='localclass_page',cls=0xff01,rows=2)
 am.handed=[]; am.config['ARTISTCF']='1'; am.split=[am.song('Baroness'),am.song('STP')]; am.word(am.row(1)+O['REC_ALBUM'],am.string('Other album'))
 for r in am.split: am.word(r+O['REC_ALBUM_ARTIST'],am.get(r+O['REC_NAME']))
 am.found=[am.split[0]]; am.artist_page('artistinfo_page'); am.nodes[am.top]['anim_hint']=OTHER_HINT
 am.call(address=HOOKS['load_localartist_list'][0],args=(1,0,0,0),gap=0); assert am.nodes[am.top]['anim_hint']==''
 am.advance(0); assert am.handed==[1] and am.nodes[am.top]['anim_hint']==OTHER_HINT; passed()
 # A sliding page of ours holds wheel ticks as a stock page does.
-m=motion_machine('1'); p=motion_open(m,'shuffle_page'); m.nodes[p]['anim_hint']=ASSET_HINT
+m=motion_machine(); p=motion_open(m,'shuffle_page'); m.nodes[p]['anim_hint']=ASSET_HINT
 w,es=m.page_list(10); m.top=p; m.nodes[p]['children']=[w]; m.word(w+O['W_PARENT'],p); m.paint(w); m.animating=1
 for gap in (1000,20,20): assert m.call(gap=gap)==11
 assert m.selected(w)==0; m.animating=0
 for i in (1,2,3): m.advance(O['HOLD_POLL_MS']); assert m.selected(w)==i
 assert not m.timers; passed()
-# Minimal: no load or open writes a hint or a highlight.
+# The theme declares no hints: no load or open writes a hint or a highlight.
 for t in ('0',):
-    m=motion_machine(t); hints=0; motion_over(m,'home_page')
+    m=motion_machine(); hints=0; motion_over(m,'home_page')
     for n,kw in (('playing_page',{}),('localmusic/albuminfo_page',{'anim_hint':ASSET_HINT}),*((n,{'highlight':'default(alpha=200)'}) for n in (*DIALOGS,*EXTRA))):
         motion_load(m,n,**kw); hints+=hint_writes(m)
     motion_open(m,'shuffle_page'); hints+=hint_writes(m); motion_open(m,'coverflow_page'); hints+=hint_writes(m); assert hints==0,t
@@ -8319,37 +5246,8 @@ stock=[m.node('list_item') for _ in range(11)]; view=m.node('scroll_view','scrol
 assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0
 button=m.nodes[m.nodes[view]['children'][0]]['children'][0]; icon=m.nodes[button]['children'][0]
 assert m.get(button+O['W_H'])==60 and m.get(icon+O['W_X'])==6; passed()
-# Classic's Library is text whatever Row Art says (ROWART 0 or 1): 32 px rows, no icon; the label starts at text_x (20), the
-# button at 20. The Library's constructor sites take the set's lib_ values; Albums' (0x4a69e0) keep 52 px with Row Art on,
-# 32 off: Row Art decides the album covers alone.
-for lra,lalbum in (('0',32),('1',52)):
-    SETUP[:]=[lambda k: classic_light(k).config.update(ROWART=lra)]; lm=ShuffleMachine(); SETUP.clear(); classic_light_on(lm,rowart=lra)  # its constructor reads THEME
-    lstock=[lm.node('list_item') for _ in range(11)]; lv=lm.node('scroll_view','scroll_view_localmusic',lstock)
-    lm.top=lm.node('window','localmusic_page',[lv])
-    assert lm.call(address=HOOKS['localmusic_page_init'][0],args=(lm.top,5,0,0),gap=0)==0
-    lbutton=lm.nodes[lm.nodes[lv]['children'][0]]['children'][0]; lkids=lm.nodes[lbutton]['children']
-    assert lm.get(lbutton+O['W_H'])==32,lra
-    assert lm.get(0x535540)&0xffff==32 and lm.get(0x4a69e0)&0xffff==lalbum,lra
-passed()
-# ... and stock's own rows (0x535508: an icon at x 8, a label at x 72, list_into at x 282, all the row's height) take
-# the same route as the added ones: no row shows an icon, every label starts at text_x on screen (the button sits at 20)
-# and its right edge stays, Row Art on or off.
-for lra in ('0','1'):
-    lm,lbuttons=library_page(lra); lkids=library_labels(lm,lbuttons); assert len(lkids)>11
-    for lb,ll in zip(lbuttons,lkids):
-        lleading=lm.nodes[lb]['children'][:lm.nodes[lb]['children'].index(ll)]
-        assert not [c for c in lleading if lm.nodes[c]['visible']],lm.nodes[ll].get('text')
-        assert signed(lm.get(lb+O['W_X']))+signed(lm.get(ll+O['W_X']))==20,lm.nodes[ll].get('text')
-    assert {m_x+m_w for m_x,m_w in [(signed(lm.get(ll+O['W_X'])),lm.get(ll+O['W_W'])) for ll in lkids if lm.nodes[ll].get('text','').startswith('Row')]}=={325}
-passed()
-# Every Library label, stock's and the added ones, Row Art on and off, takes the list titles' role: Classic's face
-# at title_px. Classic's stay the style's.
-for lra in ('1','0'):
-    lm,lbuttons=library_page(lra)
-    for ll in library_labels(lm,lbuttons):
-        for st_ in ('normal','focused','disable'):
-            assert (lm.nodes[ll].get(f'style:{st_}:font_name'),lm.nodes[ll].get(f'style:{st_}:font_size'))==('classic-light',27),(lra,st_,lm.nodes[ll].get('text'))
-lm=ShuffleMachine(); lm.config['THEME']='1'; lstock=[lm.node('list_item') for _ in range(11)]
+# The Library's labels get no face of their own: the bind is stock's.
+lm=ShuffleMachine(); lstock=[lm.node('list_item') for _ in range(11)]
 lv=lm.node('scroll_view','scroll_view_localmusic',lstock); lm.top=lm.node('window','localmusic_page',[lv])
 assert lm.call(address=HOOKS['localmusic_page_init'][0],args=(lm.top,5,0,0),gap=0)==0
 assert not [k for n in lm.nodes.values() for k in n if str(k).endswith('font_name')]; passed()
@@ -8672,16 +5570,14 @@ assert m.nodes[tiles_view]['_ringnav_index']==2 and m.nodes[tiles_view]['_ringna
 assert m.key()==11 and m.nodes[albums]['visible'] and not m.nodes[grid]['visible']
 assert m.key()==11 and [c[0] for c in m.calls].count('navigator_back')==1
 m.close(); assert sorted(m.destroyed)==sorted(m.frames) and m.frames; passed()
-# The grid's height: 240 px under the title in Minimal; to the page's foot where the bar holds the title. Back from
-# the viewer the fifth row's photo (y 320 to 400) shows whole in that height.
+# The grid's height: 240 px under the title under SET0. Back from the viewer the fifth row's photo (y 320 to 400)
+# shows whole in that height.
 photo_tree={'/mnt/mmc':[('photos',4)],R:[(f'{i:02}.jpg',8) for i in range(20)]}; photo_data={f'{R}/{i:02}.jpg':exif(1) for i in range(20)}
 for t in ('0',):
-    CONFIG['THEME']=t; pm_=PhotosMachine(photo_tree,photo_data); del CONFIG['THEME']; page,tv,y,h=photo_grid(pm_)
+    pm_=PhotosMachine(photo_tree,photo_data); page,tv,y,h=photo_grid(pm_)
     assert (y,h)==(48,240) and photo_back(pm_,page,tv)==172,(t,y,h)
-pm_=classic_light_new(PhotosMachine,tree=photo_tree,data=photo_data); classic_light_on(pm_); page_bar(pm_); page,tv,y,h=photo_grid(pm_)
-assert (y,h)==(0,294); top=photo_back(pm_,page,tv); assert top<=320 and 400<=top+h,top
-pm_=classic_light_new(PhotosMachine,tree=photo_tree,data=photo_data); classic_light_on(pm_); assert photo_grid(pm_)[2:]==(32,262); passed()  # a title the bar can't hold: its own first line
-# Classic: an album's grid pushes in, Return pushes the albums back; the viewer doesn't push, and a
+passed()
+# The theme's set: an album's grid pushes in, Return pushes the albums back; the viewer doesn't push, and a
 # card with no albums opens on its grid unmoved.
 photo_albums={'/mnt/mmc':[('photos',4)],R:[('Trip',4)],R+'/Trip':[('1.jpg',8)]}; photo_trip={R+'/Trip/1.jpg':exif(1)}
 m=photos_at(photo_tree,photo_data); assert m.x_pushes()==[]; passed()
@@ -8896,15 +5792,14 @@ zone_labels=[zone_label(i) for i in zone_rows]
 assert zone_labels.index('GMT-4 New York')<zone_labels.index("GMT-3:30 St. John's")<zone_labels.index('GMT-3 Halifax')<zone_labels.index('GMT-3 Buenos Aires')
 assert 'GMT-5 Chicago' not in zone_labels and 'GMT-6 Chicago' in zone_labels
 passed()
-# Stock's caption, in the row-high item between row 0 and row 1, sits at y 20 of it, over row 1: under Classic it fills its item, in the theme's face. No caption (Automatic off): row 0 stays as it is.
+# Stock's caption, in the row-high item between row 0 and row 1, sits at y 20 of it, over row 1, under SET0. No caption (Automatic off): row 0 stays as it is.
 def zone_caption(light,text=1):
-    z=classic_light_on(classic_light_new(ZoneRowMachine)) if light else ZoneRowMachine()
+    z=ZoneRowMachine()
     z.mock('image_create','hscroll_label_create','widget_use_style','widget_set_name','toolsSetTimeZone','image_set_draw_type','image_base_set_image','set_hscroll_label_attribute','widget_set_tr_text','widget_on','tk_snprintf')
     cap=z.node('hscroll_label','',text='Time Zone Selection') if text else z.node('button','0'); first=z.node('list_item'); capitem=z.node('list_item','',[cap]); item=z.node('list_item')
     sv=z.node('scroll_view','scroll_view',[first,capitem,item]); parents(z,sv); place(z,cap,0,20,375,20)
     z.call(address=HOOKS['timezone_row'][0],args=(item,1,0,0),gap=0); return z,cap
-z,zc=zone_caption(1); assert wbox(z,zc)==(0,0,375,32) and z.nodes[zc]['style:normal:font_name']=='classic-light' and z.nodes[zc]['style:normal:font_size']==17
-z,zc=zone_caption(1,0); assert wbox(z,zc)==(0,20,375,20)
+z,zc=zone_caption(0,0); assert wbox(z,zc)==(0,20,375,20)
 z,zc=zone_caption(0); assert wbox(z,zc)==(0,20,375,20); passed()
 def texts(w): return [t for t in labels(w) if t is not None]
 
@@ -9297,10 +6192,10 @@ for v,on in (('1',1),('2',0),('0',0)):
     lm,*_=settings_page('display','scroll_view_display',{'CFARTLOG':v},stock_rows=3,sub=2)
     assert art_log(lm)==on,v
 passed()
-# Show Sample Rate (Appearance's row after Show Wordmark, samplerate.c): a switch, off by default, saving SAMPLERATE,
+# Show Sample Rate (Appearance's row after the Shortcut, samplerate.c): a switch, off by default, saving SAMPLERATE,
 # read at once; a stored value other than 1 is off.
 sm,srows,stexts,sicons,sclick=settings_page('display','scroll_view_display',stock_rows=3,sub=1)
-sr=stexts().index('Show Sample Rate'); assert stexts()[sr-1].startswith('Show Wordmark') and sicons[sr]=='system_display',(stexts(),sicons)
+sr=stexts().index('Show Sample Rate'); assert stexts()[sr-1].startswith('Shortcut') and sicons[sr]=='system_display',(stexts(),sicons)
 show_rate=lambda sm: sm.call(address=payload_syms['pod_value'],args=(POD['POD_SAMPLERATE'],0,0,0),gap=0)
 assert show_rate(sm)==0 and sclick(sr)==[(1,'Q2POD','SAMPLERATE')] and show_rate(sm)==1
 assert sclick(sr)==[(0,'Q2POD','SAMPLERATE')] and show_rate(sm)==0
@@ -9718,33 +6613,15 @@ row,button,label=layout_row(m,3)
 m.calls=[]; f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
 assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'Q2POD','LOCKSLIDER')]
 assert [m.nodes[c].get('image') for c in m.nodes[button]['children'] if 'text' not in m.nodes[c]]==['switch_on']; passed()
-# Classic hides this page's toolbar: its switch is the list's first row, reading what stock's hidden img_switch shows; the row's click is
-# that image's, a loop pass later as stock rebuilds the list it's in. Stock's rows follow. Minimal keeps its toolbar and gets no row.
+# The theme keeps this page's toolbar under SET0 and gets no row: stock's rows alone.
 def lock_switch(boot):
-    SETUP[:]=[classic_light] if boot is classic_light_on else []; m=lock_machine(); SETUP.clear(); boot(m); sw=m.node('image','img_switch',image='switch_off'); stock=[m.entry(0) for _ in range(2)]
+    m=lock_machine(); boot(m); sw=m.node('image','img_switch',image='switch_off'); stock=[m.entry(0) for _ in range(2)]
     view=m.node('scroll_view','scroll_view',stock); m.top=m.node('window','screensaver_page',[m.node('view','view_navbar',[sw],visible=0),m.node('list_view','list_view',[view])])
     for e in stock: m.word(e+O['W_PARENT'],view)
     m.nodes[m.wm]={'children':[m.top]}; m.handlers[syms['button_create']]='button_create'
     assert m.call(address=HOOKS['screensaver_rows'][0],args=(m.top,0,0,0),gap=0)==0
     return m,sw,view,stock
-m,sw,view,stock=lock_switch(classic_light_on)
-rows=m.nodes[view]['children']; assert len(rows)==6 and rows[1]==stock[0] and rows[5]==stock[1]  # the switch, Show Time, Layout, Clock, Return Unlocks, Custom
-button=m.nodes[rows[0]]['children'][0]; label,value=m.nodes[button]['children'][:2]
-assert m.nodes[label]['text']=='Lock Screen' and m.nodes[value]['text']=='Off'
-f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not m.dispatched()
-m.nodes[sw]['image']='switch_on'; m.advance(0); assert [c[1] for c in m.dispatched()]==[sw] and m.nodes[value]['text']=='On'; passed()
 m,sw,view,stock=lock_switch(lambda _:None); assert m.nodes[view]['children'][0]==stock[0] and len(m.nodes[view]['children'])==5; passed()
-# The sleep timer has no list: the row sits over its fields, in the row's font. With the switch off only the row shows, and Centre is its click; on, Centre walks the fields as
-# stock's page has it. Minimal has no row, and its Centre walks the fields either way.
-m,sw,fields_,ok=sleep_page(classic_light_on); button=m.nodes[m.top]['children'][-1]; label,value=m.nodes[button]['children'][:2]
-assert geometry(m,button)==(0,0,375,32) and geometry(m,label)[3]==32 and geometry(m,value)[3]==32 and m.nodes[label]['text']=='Sleep Timer' and m.nodes[value]['text']=='Off'
-assert m.nodes[label]['style:normal:font_name']=='classic-light' and m.nodes[label]['style:normal:font_size']<=28 and geometry(m,label)[0]==20
-m.nodes[sw]['image']='switch_on'; assert m.confirm()==11 and [c[1] for c in m.dispatched()]==[sw] and m.nodes[value]['text']=='On' and not m.nodes[m.top].get('_edit_field')
-m.nodes[fields_]['visible']=1; assert m.confirm()==11 and m.nodes[m.top]['_edit_field']==1; passed()
-m,sw,fields_,ok=sleep_page(lambda _:None); assert len(m.nodes[m.top]['children'])==2 and m.confirm()==11 and m.nodes[m.top]['_edit_field']==1 and not m.dispatched(); passed()
-# The sleep timer under Classic stays its two fields, OK stop and outline.
-m,sw,fields_,ok=sleep_page(classic_light_on); m.nodes[fields_]['visible']=1; slide=m.nodes[fields_]['children'][0]; hour=m.nodes[slide]['children'][0]
-assert m.confirm()==11 and m.nodes[m.top]['_edit_field']==1 and m.confirm()==11 and m.nodes[m.top]['_edit_field']==2 and not m.clicks and m.confirm()==11 and m.clicks==[ok]; passed()
 # The lock window: a built-in drops stock's picture name (the wallpaper paints over it); Large lays
 # the date, battery and time out across the top; Standard and card pictures stay stock's.
 def lock_window(picture,config={}):
@@ -9762,9 +6639,9 @@ assert m.nodes[w['img_screensaver']]['image']=='' and box('clock_time')[::2]==(0
 assert m.nodes[w['clock_time']]['style:normal:text_align_h']=='center' and m.nodes[w['clock_time']]['style:normal:font_size']>70
 assert signed(m.get(info+O['W_Y']))+box('clock_time')[1]+box('clock_time')[3]<=190 and not m.nodes[w['img_battery']]['visible']
 assert box('label_battery')[2]>=60 and box('label_battery')[0]+box('label_battery')[2]<=375; passed()
-# Battery: Icon keeps the percentage off the Large clock; every percentage mode shows it (iPod only).
-for mode in range(4):
-    CONFIG.update(BATTERY=str(mode)); m,w,_,_=lock_window('q2pod:aurora',{'LOCKCLOCK':'1'}); CONFIG.clear()
+# The battery's percentage shows on the Large clock (iPod only).
+for mode in (2,):
+    m,w,_,_=lock_window('q2pod:aurora',{'LOCKCLOCK':'1'})
     assert m.nodes[w['label_battery']]['visible']==(mode!=0) and not m.nodes[w['img_battery']]['visible']
 passed()
 m,w,info,box=lock_window(cards[0])
@@ -9773,300 +6650,25 @@ assert m.nodes[w['img_screensaver']]['image']==cards[0] and 'style:normal:font_s
 m=lock_machine(); cover=m.node('image','img_playcover'); m.top=m.node('window','saverscreen_page',[m.node('view','view_playinfo',[cover])])
 assert m.call(address=HOOKS['saver_cover'][0],args=(m.top,0,0,0),gap=0)==0
 assert [c[:2] for c in m.calls if c[0] in ('stock_savercover','widget_invalidate_force')]==[('stock_savercover',m.top),('widget_invalidate_force',cover)]; passed()
-# Classic's info screen: stock's window, its widgets in screen pixels, painted in the picture's border hook.
 def put(m,w,*g):
     for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
 def blank(m): m.bands=[]; m.letters=[]; m.rounded=[]; m.image_draws=[]; m.calls=[]
-def lock_cl(large=0,light='1',picture='screensaver_default',battery='1',status=0,clock=(16,42),bar_y=None):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light,LOCKCLOCK=str(large),BATTERY=battery),k)]
-    try: m=lock_machine(picture)
-    finally: SETUP.clear()
-    w={n:m.node(k,n) for k,n in (('image','img_screensaver'),('view','view_shade'),('digit_clock','clock_time'),('digit_clock','clock_date'),('label','label_battery'),
-                                  ('progress_bar','pgbar_battery'),('image','img_playcover'),('hscroll_label','scrlabel_title'),('hscroll_label','scrlabel_artist'),('image','img_slide'))}
-    w['img_battery']=m.node('image','img_battery',[w['pgbar_battery']]); m.nodes[w['img_battery']]['image']='scrsaver_battery'
-    w['view_timeinfo']=m.node('view','view_timeinfo',[w[n] for n in ('clock_time','label_battery','img_battery','clock_date')])
-    w['view_playinfo']=m.node('view','view_playinfo',[w[n] for n in ('img_playcover','scrlabel_title','scrlabel_artist')])
-    m.nodes[w['img_screensaver']]['image']=picture; m.nodes[w['clock_date']]['format']='Y-MM-DD'; m.nodes[w['clock_date']]['text']='Nov 5, 2026'; m.nodes[w['label_battery']]['text']='82%'
-    put(m,w['img_screensaver'],0,0,375,320); put(m,w['clock_time'],72,0,151,50)
-    m.top=m.node('window','saverscreen_page',[m.node('gesture','app_gesture',[w['img_screensaver'],w['view_shade'],w['view_timeinfo'],w['view_playinfo'],w['img_slide']])]); parents(m,m.top)
-    m.handlers.pop(syms['mclGetPlayStatus'],None); m.word(0xa50084,status); m.clock=clock; m.mock('widget_paint')  # paint_bar's, of the real bar
-    if bar_y is not None:  # the bar's title found first, as on a lock that isn't right after boot
-        bar_t=m.node('hscroll_label','label_title'); m.word(bar_t+O['W_X'],6); m.word(bar_t+O['W_Y'],bar_y&0xffffffff); bg(m,classic_light_bar(m,bar_t))
-    assert m.call(address=HOOKS['saverscreen_page_init'][0],args=(m.top,0,0,0),gap=0)==0
-    m.image_size=(96,96); return m,w
-def lock_paint(m,w): blank(m); m.call(address=HOOKS['widget_on_paint_border'][0],args=(w['img_screensaver'],m.canvas,0,0),gap=0,count=400000); return m.image_draws
-# The info screen under Classic, Standard: the page, no bar of its own (it paints the real one, below), face at 29,54, both trays; date's format "MMM D, Y"; no shade.
-lk,w=lock_cl(); box_=lambda n: screen_box(lk,w[n]); font_=lambda n:(lk.nodes[w[n]]['style:normal:font_name'],lk.nodes[w[n]]['style:normal:font_size'])
-assert lk.nodes[w['clock_date']]['format']=='MMM D, Y' and box_('clock_date')==(0,0,187,25) and lk.nodes[w['view_shade']]['visible']==0
-# ... the date is the real bar's title: at its text's column (2 px into the label's box) and row, wherever the set puts them, left, as far as the bar's middle; with no bar title yet, at 0.
-for bar_y in (-1,2): lkb,wb=lock_cl(bar_y=bar_y); assert screen_box(lkb,wb['clock_date'])==(8,bar_y,179,25) and lkb.nodes[wb['clock_date']]['style:normal:text_align_h']=='left',bar_y
-assert box_('clock_time')==(134,44,219,116) and font_('clock_time')==('classic-light',112) and lk.nodes[w['clock_time']]['style:normal:text_align_h']=='center'
-assert lk.nodes[w['label_battery']]['visible']==0  # the status bar has the battery
-assert box_('img_playcover')==(28,198,60,60) and box_('scrlabel_title')==(100,202,245,28) and font_('scrlabel_title')==('classic-light',27) and box_('scrlabel_artist')==(100,229,245,22) and font_('scrlabel_artist')==('classic-light',21)
-assert box_('img_slide')==(177,288,21,7) and lk.nodes[w['img_slide']]['draw_type']==O['IMAGE_DRAW_FILL'] and lk.get(w['img_slide']+0x34)&255==216 and lk.nodes[w['scrlabel_artist']]['style:normal:text_color']>>24&255==0xc8 and lk.nodes[w['view_playinfo']]['style:normal:bg_color']==0
-draws=lock_paint(lk,w)
-assert [d[1][:2] for d in draws]==[(173,284),(29,54)] and (0,26,375,294,color_t(0x63717b)) in [b[:5] for b in lk.bands] and lk.nodes[w['img_screensaver']]['image']==''
-assert [lk.text(c[2]) for c in lk.calls if c[0]=='widget_load_image']==['classic_light_hint_shadow','classic_light_clock_dark']
-assert not [b for b in lk.bands if b[1]<26]  # nothing of its own on the bar's rows
-trays=[b for b in lk.bands if b[0]>=16 and b[0]+b[2]<=359 and b[3]==1 and b[4]>>24==0xff and b[4] in (color_t(0x474e58),color_t(0x14161b))]
-tray_in=corner_in(9); assert [b[:4] for b in trays]==[(16+tray_in,y,343-2*tray_in,1) for y in (44,159,186,269)]  # each opaque between its corners' pixels
-assert not lk.letters and box_('clock_date')[2:]==(187,25) and font_('clock_date')==('classic-light',21) and lk.lcd_colors()==LCD_COLORS; passed()
-# ... each label takes the face its text has, as stock writes it after the window loads: bold for Cyrillic, the system font for CJK, at the fallback's size; a paint with nothing new restyles nothing.
-lk.nodes[w['scrlabel_title']]['text']='Песня'; lk.nodes[w['scrlabel_artist']]['text']='歌手'; lk.nodes[w['clock_date']]['text']='Ноя 5, 2026'; lock_paint(lk,w)
-assert font_('scrlabel_title')[0]=='bold' and font_('scrlabel_title')[1]<27 and font_('scrlabel_artist')[0]=='default' and font_('clock_date')==('bold',17)
-lk.calls=[]; lock_paint(lk,w); assert not [c for c in lk.calls if c[0]=='widget_set_prop_str']; passed()
-# Its lock screen hides stock's battery image: stock's timer writes the image back, never its visibility.
-lk,w=lock_cl(); assert lk.nodes[w['img_battery']]['visible']==0 and lk.nodes[w['pgbar_battery']]['visible']==0
-passed()
-# Its labels reach the screen white in either half, as the wallpapers want: the style hook turns what they store. The date is the bar's title, in its ink: dark on Light Mode's bar.
-for light in '01':
-    lc,lw=lock_cl(light=light)
-    for n in ('clock_time','clock_date','scrlabel_title'):
-        begin(lc,lw[n]); out=lc.alloc(4); lc.word(out,lc.nodes[lw[n]]['style:normal:text_color']&0xffffffff); lc.handlers[int(manifest['patch_symbols']['stock_color_trampoline'],16)]='stock_color'
-        lc.call(address=HOOKS['style_get_color'][0],args=(out,0x1234,lc.string('text_color'),0),gap=0); ink=lc.get(out)
-        assert (ink==0xffffffff)==(n!='clock_date' or light=='0'),(light,n,hex(ink))
-    passed()
-# ... Large: clock_time at 166 px, in a box that holds it, its middle the tray's, no face, tray 128 high.
-lk,w=lock_cl(large=1); assert screen_box(lk,w['clock_time'])==(16,24,343,168) and wbox(lk,w['view_timeinfo'])[3]>=192 and lk.nodes[w['clock_time']]['style:normal:font_size']==166 and lk.nodes[w['clock_time']]['style:normal:font_name']=='classic-light'
-draws=lock_paint(lk,w); assert [d[1][:2] for d in draws]==[(173,284)] and color_t(0x14161b) in [b[4] for b in lk.bands if b[1]==171]; passed()
-# ... Large's clock box reaches y 192, over the card's top rows: AWTK looks through a widget's children last to first, stock's window has the card after the clock, so those taps are the card's.
-gesture=lk.nodes[lk.top]['children'][0]; kids=lk.nodes[gesture]['children']
-stock_kids=[c[2]['name'] for c in decode(subprocess.check_output(['unsquashfs','-cat',str(B/'rootfs.squashfs'),'release/assets/default/raw/ui/saverscreen_page.bin']))[3][0][3]]
-assert [lk.nodes[k]['name'] for k in kids]==stock_kids
-def tapped(x,y):
-    for k in reversed(kids):
-        bx,by,bw,bh=screen_box(lk,k)
-        if lk.nodes[k]['visible'] and bx<=x<bx+bw and by<=y<by+bh: return k
-assert all(tapped(x,y)==w['view_playinfo'] for x in (16,187,358) for y in range(185,192)) and tapped(187,184)==w['view_timeinfo']; passed()
-# A corner painter with no table for its radius takes a hard corner: a ring whose radius, or its radius less one, has none (and 0, its less-one off the table's front).
-def ring(R):
-    lk,_=lock_cl(); r=lk.alloc(16)
-    for i,v in enumerate((20,40,60,30)): lk.word(r+4*i,v)
-    blank(lk); lk.call(address=payload_syms['round_ring'],args=(lk.canvas,r,R,0xff112233),gap=0); return lk
-for R in (14,5,0):  # 14 has no table; 5 has, 4 hasn't
-    rows={}; [rows.setdefault(b[1],[]).append(b) for b in ring(R).bands]; assert sorted(rows)==list(range(40,70))
-    for y in range(41,69): assert len(rows[y])==2 and rows[y][0][0]<=rows[y][1][0] and rows[y][0][0]-20==20+60-1-rows[y][1][0],(R,y)  # its sides, mirrored
-    assert rows[55][0][0]==20 and rows[55][1][0]==79 and (R in (0,5) or rows[42][0][0]>20)  # 5's arc is in by row 2 less than a pixel
-passed()
-# The pale form's lit cell keeps its fade's 30 rows: a taller cell has no shade past them.
-lk,_=lock_cl(); r=lk.alloc(16)
-for i,v in enumerate((20,40,60,44)): lk.word(r+4*i,v)
-blank(lk); lk.call(address=payload_syms['pale_lit'],args=(lk.canvas,r,1,0),gap=0); assert all(fill_at(lk,80,y) for y in (42,46)) and not [b for b in lk.bands if b[0]>=80 and b[1]>=40+27]; passed()
-# ... a picture: no page image; a chosen picture the same; the trays still paint, and nothing of its own on the bar's rows.
-for pic in ('q2pod:aurora','/mnt/mmc/lockscreenimage/a.jpg'):
-    lk,w=lock_cl(picture=pic); draws=lock_paint(lk,w); assert [d[1][:2] for d in draws][-1]==(29,54) and not [b for b in lk.bands if b[:4]==(0,26,375,294)] and [lk.text(c[2]) for c in lk.calls if c[0]=='widget_load_image']==['classic_light_hint_shadow','classic_light_clock_dark']
-    assert not [b for b in lk.bands if b[1]<26] and color_t(0x474e58) in [b[4] for b in lk.bands] and lk.nodes[w['img_screensaver']]['image']==('' if 'q2pod' in pic else pic)
-    passed()
-lk,w=lock_cl(picture='q2pod:black',light='1'); lock_paint(lk,w); assert (0,26,375,294,color_t(0)) in [b[:5] for b in lk.bands]; passed()  # Black keeps black, in the light half too
-# ... Auto Light Mode's turn with the screen up: time, title and artist, the artist keeping its alpha; the date, on the bar, keeps the plain white the style hook flips, as the bar's title.
-lk,w=lock_cl(light='2'); lk.nodes[lk.wm]={'children':[lk.top]}; links=lambda: [lk.nodes[w[n]]['style:normal:text_color']&0xffffffff for n in ('clock_date','clock_time','scrlabel_title','scrlabel_artist')]
-lock_paint(lk,w); assert links()==[color_t(0xffffff)]+[color_t(0)]*2+[color_t(0)&0xffffff|0xc8000000]; half_turn(lk,19); assert links()==[color_t(0xffffff)]*3+[color_t(0xffffff)&0xffffff|0xc8000000]; passed()
-# ... stock's battery is hidden whatever the Battery setting says: the bar's own shows it.
-for mode in range(4):
-    lk,w=lock_cl(battery=str(mode)); assert [lk.nodes[w[n]]['visible'] for n in ('label_battery','img_battery','pgbar_battery')]==[0,0,0]
-    lock_paint(lk,w); assert not [b for b in lk.bands if b[1]<26]
-passed()
-# ... the window is full-screen, so it paints the real status bar itself, with the bar's own play state and battery; a hidden card has no tray.
-lk,w=lock_cl(status=2); lbar=classic_light_bar(lk,lk.node('hscroll_label','label_title')); draws=lock_paint(lk,w)
-assert [c[1:3] for c in lk.calls if c[0]=='widget_paint']==[(lbar,lk.canvas)] and not [b for b in lk.bands if b[1]<26] and (278,7) not in [d[1][:2] for d in draws]; passed()
-lk,w=lock_cl(); lk.nodes[w['view_playinfo']]['visible']=0; lock_paint(lk,w); assert not [b for b in lk.bands if b[1]==186 and b[2]>300]; passed()
-# ... the bar's battery starting to charge, as its icon says, repaints the screen at the next look: nothing else repaints the bar under a full-screen window.
-lk,w=lock_cl(); icon=lk.node('image','img_battery',image='bar_battery'); pct=lk.node('label','label_battery',text='82%'); sbar=lk.node('system_bar','system_bar',[icon,pct]); parents(lk,sbar); lk.word(sbar+O['W_PARENT'],lk.wm); lk.word(syms['system_bar'],sbar)
-bg(lk,sbar); lock_paint(lk,w); assert [c[1] for c in lk.calls if c[0]=='widget_paint'][-1]==sbar; lk.advance(1000)
-lk.calls=[]; lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) not in [c[:2] for c in lk.calls]
-lk.nodes[icon]['image']='bar_charge'; lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) in [c[:2] for c in lk.calls]; passed()
-# ... hands at 16:42 on the dark face; a minute later the timer repaints it; the timer goes with the page.
-lk,w=lock_cl(); lock_paint(lk,w); info_tick=payload_syms['info_tick']; ticks=lambda: [t for t in lk.timers.values() if t[1]==info_tick]
-assert hand_tip(lk,44,112) and hand_tip(lk,94,121) and not hand_tip(lk,110,102) and len(ticks())==1  # minute at 252 degrees, hour at 138
-lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) not in [c[:2] for c in lk.calls]
-lk.clock=(16,43); lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) in [c[:2] for c in lk.calls]
-lock_paint(lk,w); assert hand_tip(lk,44,109) and not hand_tip(lk,43,114); lk.calls=[]; lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) not in [c[:2] for c in lk.calls]
-lk.word(0xa50084,2); lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) in [c[:2] for c in lk.calls]  # the play state the same (the bar's battery: above)
-lk.clock=(16,44); lock_paint(lk,w); lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) in [c[:2] for c in lk.calls]  # a paint clipped to stock's clock, as its minute turns, doesn't hide the new minute from the tick
-# ... the screen off, the timer stops at its next look; the first loop pass with it lit starts it again and repaints the whole screen, so no stale hands show.
-lock_paint(lk,w); lk.advance(1000); lk.byte(syms['g_backlight_status'],0); lk.clock=(16,45); lk.calls=[]; lk.advance(1000); assert not ticks() and ('widget_invalidate_force',w['img_screensaver']) not in [c[:2] for c in lk.calls]; lk.advance(5000); assert not ticks()
-lk.handlers[HOOKS['main_loop_sleep_default'][0]+12]='stock_sleep'; loop=lambda: lk.call(address=HOOKS['main_loop_sleep_default'][0],args=(0x1234,0,0,0),gap=0)
-loop(); assert not ticks()  # dark: still nothing armed
-lk.byte(syms['g_backlight_status'],1); lk.calls=[]; loop(); assert len(ticks())==1 and ('widget_invalidate_force',lk.wm) in [c[:2] for c in lk.calls]
-lock_paint(lk,w); assert hand_tip(lk,42,102) and not hand_tip(lk,44,112); lk.calls=[]; lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) not in [c[:2] for c in lk.calls]; loop(); assert len(ticks())==1
-lk.clock=(16,46); lk.advance(1000); assert ('widget_invalidate_force',w['img_screensaver']) in [c[:2] for c in lk.calls]
-f,ctx=next((f,c) for t,f,c in lk.nodes[w['img_screensaver']]['handlers'] if t==O['EVT_DESTROY']); lk.call(address=f,args=(ctx,lk.event,0,0),gap=0); assert not ticks(); passed()
-# Classic's T9 keyboard: stock's window, each key painted under stock's text in the background hook.
-def kb_new(light='1',theme_='1'):
-    k=LoadPlain(); k.config.update(THEME=theme_,LIGHT=light); keys={}
-    def row(*names):
-        v=k.node('view','',[]); 
-        for n,t in names: keys[n]=k.node('button',n,text=t); k.nodes[v]['children'].append(keys[n]); put(k,keys[n],0,0,68,50)
-        return v
-    lower=k.node('clip_view','lower',[row(('page:symnum','123'),('opt:abc','abc'),('key:backspace','')),row(('page:upper',''),('action','')),row(('_','_'),('.','.'),('space',''))])
-    cand=k.node('candidates','candidates'); root=k.node('keyboard','kb_default_t9',[cand,k.node('pages','panel',[lower])]); parents(k,root); k.word(root+O['W_PARENT'],k.wm)
-    put(k,root,0,60,375,260); ui_loaded(k,'kb_default_t9',root); k.image_size=(22,18); return k,root,keys,cand
-def key_paint(k,b): blank(k); bg(k,b); return [c for c in k.bands if c[3]==1 and c[4]>>24==0xff]
-# The T9 keyboard: plain, function and Done keys' stops by name; Light and dark identical; the space key; the delete glyph.
-for light in '01':
-    k,root,keys,cand=kb_new(light); key=lambda n: key_paint(k,keys[n])
-    assert key('opt:abc')[0][4]==color_t(0xfbfbfb) and key('opt:abc')[-1][4]==color_t(0xdadbdd) and key('page:symnum')[0][4]==color_t(0x9aa1a9) and key('action')[0][4]==color_t(0x7cb0ec) and key('key:backspace')[-1][4]==color_t(0x6a7384)
-    key('opt:abc'); assert [(l['text'],l['rect'][:2],l['color'],l['font']) for l in k.letters]==[('abc',(0,1),0xffffffff,('classic-light',27)),('abc',(0,0),color_t(0x111111),('classic-light',27))]
-    assert [b[:4] for b in k.bands if b[4]>>24==0xcc]==[(corner_in(6,1),50,68-2*corner_in(6,1),1),(corner_in(6),51,68-2*corner_in(6),1)]  # the foot's two rows, between their corners' pixels
-    assert 'stock_paint_bg' not in [c[0] for c in k.calls] and k.lcd_colors()==LCD_COLORS
-    key('page:symnum'); assert [(l['text'],l['rect'][:2],l['color'],l['font']) for l in k.letters]==[('123',(0,-1),0x77000000,('classic-light',24)),('123',(0,0),0xffffffff,('classic-light',24))]
-    key('action'); assert k.letters[1]['text']=='Done' and k.letters[1]['font']==('classic-light',24)
-    key('space'); assert k.letters[1]['text']=='space' and k.letters[1]['font']==('classic-light',24) and k.letters[1]['color']==color_t(0x555555)
-    key('key:backspace'); assert not k.letters and k.image_draws[0][1][:2]==(23,16) and [k.text(c[2]) for c in k.calls if c[0]=='widget_load_image']==['classic_light_kb_del']
-    key('page:upper'); assert [k.text(c[2]) for c in k.calls if c[0]=='widget_load_image']==['classic_light_kb_shift']
-    blank(k); bg(k,root); ramp=[b for b in k.bands if b[2]==375]; assert [b[1] for b in ramp]==list(range(260)) and ramp[0][4]==color_t(0x8b93a0) and ramp[259][4]==color_t(sum(((a*(70-69)+b*69)//70)<<sh for a,b,sh in ((0x53,0x44,16),(0x5d,0x4e,8),(0x69,0x5a,0))))
-    assert k.nodes[cand]['style:normal:bg_color']==0
-    key('opt:abc'); assert key_ink(k)==0xffffff  # stock's own text clears while a key paints
-passed()
-# Search under Classic: stock's dialog, over the bar, which it paints; the rows' sites hold the approved pitch.
-def search_new(light='1',theme_='1'):
-    q=LoadPlain(); q.config.update(THEME=theme_,LIGHT=light); q.mock('widget_paint')
-    if theme_=='1': classic_light_boot(q)
-    n={}
-    def add(kind,name,*kids,**kw): n[name]=q.node(kind,name,list(kids),**kw); return n[name]
-    tabs=[add('tab_button',t,text=l) for t,l in (('btn_track','track'),('btn_artist','Artist'),('btn_album','Album'),('btn_genre','Genre'))]  # stock's init writes these
-    q.nodes[n['btn_track']]['value']=1
-    group=add('tab_button_group','tab_button_group',*tabs)
-    views=[add('view','view_'+t,q.node('list_view','list_view',[add('scroll_view','scroll_view_'+t)]),add('label',f'label_{t}_msg')) for t in ('track','artist','album','genre')]
-    win=q.node('dialog','search_dialog',[add('view','view_navbar',add('image','img_return')),add('list_item','list_item_search',add('edit','search_edit'),add('image','img_search')),
-        add('view','view',q.node('list_view','list_view',[])),add('tab_control','tab_control',group,add('pages','pages',*views)),add('view','view_tip',add('label','label_tip'))])
-    parents(q,win); q.word(win+O['W_PARENT'],q.wm); put(q,win,0,0,375,320); q.top=win; q.nodes[q.wm]=dict(type='window_manager',name='',children=[win],visible=1)
-    q.bar_title=q.node('hscroll_label','label_title'); q.bar=q.node('window','system_bar',[q.bar_title]); q.word(q.bar+O['W_PARENT'],q.wm); q.word(syms['system_bar'],q.bar)
-    ui_loaded(q,'dialog/search_dialog',win); q.image_size=(34,33)
-    q.handlers[int(manifest['patch_symbols']['stock_search_init_trampoline'],16)]='stock_search_init'
-    assert q.call(address=HOOKS['dialog_search_dialog_init'][0],args=(win,0,0,0),gap=0)==0
-    q.nodes[n['tab_control']]['visible']=q.nodes[n['view_tip']]['visible']=0; return q,win,n  # stock's init shows the history (0x49cf08 with 0)
-TABS=('btn_track','btn_artist','btn_album','btn_genre')
-# Search: the flat dark bar's rows and line in the strip at 26, in either half, field 24,33, tabs 24,71, the lit tab's cell; a tab's tap is stock's; rows at 52 with their fonts; the bar says Search.
-for light in '10':
-    q,win,n=search_new(light); q.nodes[n['tab_control']]['visible']=1  # results: stock shows the tabs
-    blank(q); bg(q,win); strip=[b[:5] for b in q.bands if b[2]==375 and (b[3]==1 or b[1]==26)]  # its rows one fill: one colour
-    assert strip==[(0,26,375,81,color_t(0x1c1c1c)),(0,107,375,1,color_t(0x333333))] and q.lcd_colors()==LCD_COLORS
-    assert ('widget_paint',q.bar) in [c[:2] for c in q.calls] and q.nodes[q.bar_title]['text']=='Search' and q.nodes[n['view_navbar']]['visible']==0 and q.nodes[n['view_navbar']]['enable']==0
-    assert sb(q,n['list_item_search'])==(24,33,327,30) and sb(q,n['search_edit'])==(24,33,327,30) and sb(q,n['tab_button_group'])==(24,71,327,30) and sb(q,n['pages'])==(0,108,375,212) and q.nodes[n['pages']]['self_layout']==('0','44','375','212')
-    assert [d[1] for d in q.image_draws[:3]]==[(24,33,15,31),(39,33,297,31),(336,33,15,31)] and q.image_draws[3][1][:2]==(34,40) and [d[0] for d in q.image_draws[:3]]==[(0,0,15,31),(15,0,2,31),(17,0,15,31)]
-    assert [q.text(c[2]) for c in q.calls if c[0]=='widget_load_image']==['classic_light_field','classic_light_field_glass']
-    assert q.nodes[n['search_edit']]['style:normal:bg_color']==0 and q.nodes[n['search_edit']]['style:empty:margin_left']==32 and q.nodes[n['search_edit']]['style:focused:font_size']==26 and q.nodes[n['img_search']]['image']==''
-    assert all(q.nodes[n['search_edit']][f'style:{state}:font_size']==19 for state in ('empty','empty_focus','empty_over')) and 14.8*19<=327-32 and wbox(q,n['search_edit'])[3]>=26  # stock's long hint fits the field, a size of its own; typed text keeps 26
-    assert all(q.nodes[n['search_edit']][f'style:{state}:margin_{side}']==0 for state in ('normal','focused','disable','error','empty','empty_focus','over','empty_over','changed') for side in ('top','bottom'))  # a 26 px font in a 30 px box: nothing of stock's style to eat its height
-    assert q.nodes[n['btn_track']]['style:normal_of_active:bg_color']==0 and q.nodes[n['btn_genre']]['style:focused_of_active:font_size']==21 and q.nodes[n['btn_album']]['style:normal:font_name']=='classic-light'
-    assert [wbox(q,n[t])[0] for t in TABS]==[0,81,163,245] and [wbox(q,n[t])[2] for t in TABS]==[81,82,82,82] and not q.nodes[n['btn_track']].get('handlers')  # the tabs' clicks stay stock's
-    blank(q); q.call(address=HOOKS['widget_on_paint_border'][0],args=(win,q.canvas,0,0),gap=0); assert (0,108,375,1,0x55000000) in [b[:5] for b in q.bands]
-    blank(q); bg(q,n['tab_button_group']); cells=[b for b in q.bands if b[4]==color_t(0x08a6e7)]
-    assert {l['font'] for l in q.letters}=={('classic-light',21)} and 0x4dffffff not in [b[4] for b in q.bands] and not [b for b in q.bands if b[2]==1 and 81<=b[0]<=84] and not [b for b in q.bands if b[4]>>24==0x44 and b[4]&0xffffff==0]
-    assert cells and all(b[0]>=0 and b[0]+b[2]<=81 for b in cells) and [l['text'] for l in q.letters]==['Songs','Artists','Albums','Genres'] and q.letters[0]['rect']==(0,-1,81,30) and q.letters[0]['color']==0x4d000000
-    assert color_t(0x647ca0 if light=='1' else 0x14171c) in [b[4] for b in q.bands if b[1]==0]
-    lit=lambda y: [b[:3] for b in q.bands if b[1]==y and b[4]>>24==0xff and b[2]>1 and b[2]<300]  # a row of the lit cell, the track's own rows aside
-    assert all(len(lit(y))==1 and 0<lit(y)[0][0]<=6 and sum(lit(y)[0][::2])==81 for y in (0,29,30)) and lit(15)==[(0,15,81)]  # the first: the track's round end left, square right
-    q.nodes[n['btn_track']]['value']=0; q.nodes[n['btn_album']]['value']=1; blank(q); bg(q,n['tab_button_group']); cells=[b for b in q.bands if b[4]==color_t(0x08a6e7)]; assert cells and all(b[0]>=163 and b[0]+b[2]<=245 for b in cells)
-    assert all(lit(y)==[(163,y,82)] for y in (0,15,30)) and not [b for b in q.bands if b[2]==1 and 245<=b[0]<=248]  # a middle one fills its slot, square both sides
-    q.nodes[n['btn_album']]['value']=0; q.nodes[n['btn_genre']]['value']=1; blank(q); bg(q,n['tab_button_group']); assert not fill_at(q,327,2)  # the last tab: no shade past the track
-    assert all(len(lit(y))==1 and lit(y)[0][0]==245 and 321<=sum(lit(y)[0][::2])<327 for y in (0,29,30)) and lit(15)==[(245,15,82)]  # square left, the track's round end right
-    for t in ('track','artist','album','genre'):
-        assert q.nodes[q.get(n['scroll_view_'+t]+O['W_PARENT'])]['default_item_height']==52 and q.nodes[n[f'label_{t}_msg']]['style:normal:font_size']==15
-    assert all(q.nodes[n['label_tip']][f'style:{state}:font_size']==15 for state in ('normal','disable','focused'))
-    f,ctx=next((f,c) for t,f,c in q.nodes[win]['handlers'] if t==O['EVT_DESTROY']); q.call(address=f,args=(ctx,q.event,0,0),gap=0); blank(q); bg(q,win); bg(q,n['tab_button_group']); assert not q.image_draws and color_t(0x1c1c1c) not in [b[4] for b in q.bands]  # gone with the dialog
-    passed()
-# ... the history (stock's view, and view_tip when there is none) shows without the tabs, so it sits in their place, right under the
-# field: the strip ends 7 rows under it, as it starts 7 above, with its line and shadow there, and the list fills the rest. Results
-# put the strip back to 108 under the tabs, and the history comes back where it was; stock never moves either view.
-for light in '10':
-    q,win,n=search_new(light); hl=q.nodes[n['view']]['children'][0]
-    def strip_at(end):
-        blank(q); bg(q,win); strip=[b[:5] for b in q.bands if b[2]==375 and (b[3]==1 or b[1]==26)]
-        assert strip==[(0,26,375,end-27,color_t(0x1c1c1c)),(0,end-1,375,1,color_t(0x333333))] and q.lcd_colors()==LCD_COLORS
-        blank(q); q.call(address=HOOKS['widget_on_paint_border'][0],args=(win,q.canvas,0,0),gap=0); assert [b[1] for b in q.bands if b[4]==0x55000000]==[end]
-    strip_at(71); assert sb(q,n['view'])==(0,71,375,249) and sb(q,hl)[2:]==(375,199) and sb(q,n['view_tip'])==(0,71,375,249) and 71+50+199==320
-    assert sb(q,n['list_item_search'])==(24,33,327,30)  # the field stays: 33 to 64, its strip 26 to 71
-    q.nodes[n['tab_control']]['visible']=1; strip_at(108); assert sb(q,n['tab_button_group'])==(24,71,327,30) and sb(q,n['pages'])==(0,108,375,212)
-    q.nodes[n['tab_control']]['visible']=0; strip_at(71); assert sb(q,n['view'])==(0,71,375,249) and sb(q,hl)[2:]==(375,199)
-    passed()
-q,win,n=search_new(theme_='0'); assert sb(q,n['view'])[1]!=71 and sb(q,n['view_tip'])[1]!=71; passed()  # Minimal keeps stock's
-# ... the tabs' words go on once, after stock's init wrote its own, and no paint writes them; Minimal keeps stock's.
-q,win,n=search_new(); order=[c[0] for c in q.calls]; assert order.index('stock_search_init')<order.index('widget_set_text') and order.count('widget_set_text')==4,order
-q.nodes[n['btn_album']]['text']='Album'; q.calls=[]; blank(q); bg(q,n['tab_button_group']); assert 'widget_set_text' not in [c[0] for c in q.calls] and q.nodes[n['btn_album']]['text']=='Album'; passed()
-q,win,n=search_new(theme_='0'); assert q.nodes[n['btn_track']]['text']=='track' and 'widget_set_text' not in [c[0] for c in q.calls] and 'stock_search_init' in [c[0] for c in q.calls]; passed()
-# ... Auto Light Mode's turn: the tabs' and the field's ink follow the half, in every state.
-q,win,n=search_new('2'); tinks=lambda: {q.nodes[n['btn_album']][f'style:{s}:text_color']&0xffffffff for s in ('normal','pressed','over','disable','focused','normal_of_active','pressed_of_active','over_of_active','disable_of_active','focused_of_active')}
-einks=lambda: {q.nodes[n['search_edit']][f'style:{s}:text_color']&0xffffffff for s in ('normal','focused','disable','error','empty','empty_focus','over','empty_over','changed')}
-fresh=search_new('0')[0:3:2]; fresh_e=fresh[0].nodes[fresh[1]['search_edit']]['style:empty:text_color']&0xffffffff
-blank(q); bg(q,win); assert tinks()=={color_t(0)} and len(einks())==1
-half_turn(q,19); assert tinks()=={color_t(0xffffff)} and einks()=={fresh_e}; passed()
-# The history's delete buttons, stock's s_btn_cancel_navbar (each row's X) and s_btn_delete_navbar (the header's trash): no border, whose
-# opaque black Light Mode turns white over the selection; the X is the theme's mark in the half's ink, 3 px runs 15 x 13 centred,
-# not stock's image; the trash keeps stock's.
-inks=set()
-for light in '10':
-    q,win,n=search_new(light); lv=q.nodes[n['view']]['children'][0]
-    x=q.node('button','',[],style='s_btn_cancel_navbar'); trash=q.node('button','',[],style='s_btn_delete_navbar'); other=q.node('button','',[],style='s_btn_listitem')
-    q.nodes[lv]['children']=[q.node('list_item','',[x,other])]; q.nodes[n['view']]['children'].insert(0,q.node('list_item','saerch_list_item',[trash])); parents(q,win)
-    for b in (x,trash,other): put(q,b,325,0,50,50)
-    blank(q); bg(q,x); runs=[b[:4] for b in q.bands]; inks|={b[4] for b in q.bands}
-    assert len(runs)==25 and {r[2:] for r in runs}=={(3,1)} and {r[1] for r in runs}==set(range(19,32)) and min(r[0] for r in runs)==18 and max(r[0]+r[2] for r in runs)==33 and 'stock_paint_bg' not in [c[0] for c in q.calls]
-    assert len({b[4] for b in q.bands})==1 and q.lcd_colors()==LCD_COLORS
-    blank(q); bg(q,trash); assert 'stock_paint_bg' in [c[0] for c in q.calls] and not q.bands
-    for b,stock in ((x,0),(trash,0),(other,1)):
-        blank(q); q.call(address=HOOKS['widget_on_paint_border'][0],args=(b,q.canvas,0,0),gap=0); assert ('stock_paint' in [c[0] for c in q.calls])==stock
-    passed()
-assert len(inks)==2; passed()  # each half its own ink
-# Stock's search_edit is disabled, so hint and query paint in that state: the hint's size while it's empty, the typed text's otherwise; written once per change.
-q,win,n=search_new(); dis=lambda: q.nodes[n['search_edit']]['style:disable:font_size']
-blank(q); bg(q,win); assert dis()==19; q.nodes[n['search_edit']]['text']='abc'; blank(q); bg(q,win); assert dis()==26
-q.calls=[]; blank(q); bg(q,win); assert not [c for c in q.calls if c[0]=='widget_set_prop_int' and c[1]==n['search_edit']]
-q.nodes[n['search_edit']]['text']=''; kroot=q.node('keyboard','kb_default_t9',[]); q.word(kroot+O['W_PARENT'],q.wm); ui_loaded(q,'kb_default_t9',kroot); blank(q); bg(q,win); assert dis()==14 and 14.8*14<=244-32 and 14.8*19<=327-32; passed()
-# ... the keyboard up: the dark bar's rows from row 0, its line above the keyboard, the chevron and the field at 72,15; the toolbar back for the chevron's tap; no bar under it; closed, as it was.
-q,win,n=search_new(); kroot=q.node('keyboard','kb_default_t9',[]); q.word(kroot+O['W_PARENT'],q.wm); ui_loaded(q,'kb_default_t9',kroot)
-HINT_W=14.8  # stock's hint in default.ttf, px across per px of font
-assert all(q.nodes[n['search_edit']][f'style:{state}:font_size']==14 for state in ('empty','empty_focus','empty_over')) and HINT_W*14<=244-32 and q.nodes[n['search_edit']]['style:focused:font_size']==26  # over the keyboard the hint fits the shorter field
-assert sb(q,n['list_item_search'])==(72,15,244,30) and q.nodes[n['view_navbar']]['visible']==1 and q.nodes[n['view_navbar']]['enable']==1 and wbox(q,n['img_return'])==(30,10,40,40) and q.nodes[n['img_return']]['style']=='default'
-blank(q); bg(q,win); ramp=[b for b in q.bands if b[2]==375]; assert [b[:5] for b in ramp]==[(0,0,375,59,color_t(0x1c1c1c)),(0,59,375,1,color_t(0x333333))] and 'widget_paint' not in [c[0] for c in q.calls]
-assert [d[1][:2] for d in q.image_draws]==[(42,18),(72,15),(87,15),(301,15),(82,22)] and [q.text(c[2]) for c in q.calls if c[0]=='widget_load_image'][0]=='classic_light_kb_back'
-f,ctx=next((f,c) for t,f,c in q.nodes[kroot]['handlers'] if t==O['EVT_DESTROY']); q.call(address=f,args=(ctx,q.event,0,0),gap=0)
-assert sb(q,n['list_item_search'])==(24,33,327,30) and q.nodes[n['view_navbar']]['visible']==0; blank(q); bg(q,kroot); assert not q.bands; passed()
-# Every Search row site holds the set's value, Row Art off too, and stock's under Minimal.
-SEARCH_SITES={0x49d470:52,0x49e7b0:52,0x49f320:52,0x49d4a8:52,0x49e7e8:52,0x49f35c:52,0x49f6fc:52,0x49cdd8:52,0x49cec4:52,0x49d62c:52,0x49e970:52,0x49f164:52,0x49cde0:0,0x49d67c:1,0x49e9c0:1,0x49d670:28,0x49e9b4:28,0x49d724:29,0x49ea28:29,0x49d718:20,0x49ea1c:20}
+# Every Search row site holds stock's value under SET0.
 STOCK_SITES={0x49d470:78,0x49e7b0:78,0x49f320:78,0x49d4a8:70,0x49e7e8:70,0x49f35c:70,0x49f6fc:70,0x49cdd8:70,0x49cec4:70,0x49d62c:70,0x49e970:70,0x49f164:70,0x49cde0:50,0x49d67c:11,0x49e9c0:14,0x49d670:24,0x49e9b4:24,0x49d724:41,0x49ea28:41,0x49d718:16,0x49ea1c:16}
 imm=lambda m,a: m.get(a)&0xffff
-for boot in (classic_light_on,lambda k: classic_light_on(k,'0')):
-    k=boot(Machine()); assert {a:imm(k,a) for a in SEARCH_SITES}==SEARCH_SITES
-for t_ in '0':
-    k=Machine(); k.config.update(THEME=t_); assert {a:imm(k,a) for a in STOCK_SITES}==STOCK_SITES
-passed()
-# Stock's Songs builder under Classic: rows at 52, two lines of text, the title 28 px and the second line 17, each box holding its font; under Minimal, stock's rows of 78.
-k=search_rows(classic_light_on); button,=[n_ for n_,v in k.nodes.items() if v['type']=='button']; native_row_layout(k,button); kids=k.nodes[button]['children']
-items=[n_ for n_,v in k.nodes.items() if v['type']=='list_item']; assert [signed(k.get(i+O['W_H'])) for i in items]==[52] and signed(k.get(button+O['W_H']))==52
-info=next(c for c in kids if k.nodes[c]['type']=='view'); title,meta=k.nodes[info]['children'][:2]
-assert k.nodes[kids[0]]['visible']==0 and k.nodes[title]['style:normal:font_size']==28 and k.nodes[meta]['style:normal:font_size']==17 and k.nodes[title]['style:normal:font_name']=='classic-light'
-assert geometry(k,title)[1]==1 and geometry(k,title)[3]==28 and geometry(k,meta)[1]==29 and geometry(k,meta)[3]==20; passed()
-# ... a row with stock's chevron last (Artists, Albums, Genres): its text ends before the chevron at 323; with none, at the set's 350.
-k=search_rows(classic_light_on); button,=[n_ for n_,v in k.nodes.items() if v['type']=='button']; native_row_layout(k,button); info=next(c for c in k.nodes[button]['children'] if k.nodes[c]['type']=='view')
-sr_end=lambda: signed(k.get(info+O['W_W']))
-sr_w=sr_end(); sr_into=k.node('image','img_into',image='list_into'); k.nodes[button]['children'].append(sr_into); k.word(sr_into+O['W_PARENT'],button); k.word(sr_into+O['W_W'],50); k.word(sr_into+O['W_H'],52); native_row_layout(k,button)
-assert sr_w-sr_end()==40,(sr_w,sr_end()); passed()
-k=search_rows(lambda k: k.config.update(THEME='0')); button,=[n_ for n_,v in k.nodes.items() if v['type']=='button']; items=[n_ for n_,v in k.nodes.items() if v['type']=='list_item']
+k=Machine(); assert {a:imm(k,a) for a in STOCK_SITES}==STOCK_SITES; passed()
+# Stock's Songs builder under SET0: stock's rows of 78.
+k=search_rows(lambda k: None); button,=[n_ for n_,v in k.nodes.items() if v['type']=='button']; items=[n_ for n_,v in k.nodes.items() if v['type']=='list_item']
 assert [signed(k.get(i+O['W_H'])) for i in items]==[78] and signed(k.get(button+O['W_H']))==70; passed()
-# Boxes hold their fonts and nothing crosses the glass: every rect above, at y 280 for the hint.
-RECTS=[(226,0,48,26),(278,7,10,11),(294,7,26,13),(16,44,343,128),(16,186,343,84),(29,54,96,96),(134,44,219,116),(28,198,60,60),(100,202,245,28),(100,229,245,22),(172,281,30,16),
-       (42,18,13,24),(72,15,244,30),(5,104,68,50),(302,212,68,50),(55,266,68,50),(24,33,327,30),(24,71,327,30),(0,108,375,1)]
-def clear_glass(x,y,w,h):
-    return x==0 and w==375 or (corner_inset(y)<=x and corner_inset(y+h-1)<=x and x+w<=375-max(corner_inset(y),corner_inset(y+h-1)))
-assert not [r for r in RECTS if not clear_glass(*r)],[r for r in RECTS if not clear_glass(*r)]
-for h,px in ((25,22),(26,13),(116,112),(168,166),(28,27),(22,21),(30,26),(28,27),(20,17),(30,21),(48,27),(48,24)): assert h>px
-cf=TTFont(CLASSIC_LIGHT_FONT_SRC,lazy=True); cs=lambda px: px/(cf['hhea'].ascent-cf['hhea'].descent); adv=lambda s: sum(cf['hmtx'][cf.getBestCmap()[ord(c)]][0] for c in s)
-assert adv('23:58')*cs(112)<=219 and adv('23:58')*cs(166)<=343 and adv('Genres')*cs(21)<=81; passed()
-# Minimal: stock's clock format, stock's layout (Large as today), the keyboard and Search as today, no images.
+# The lock screen: stock's clock format, stock's layout (Large as today), no images.
 for t_ in '0':
-    SETUP[:]=[lambda k,t_=t_:(k.config.update(THEME=t_,LOCKCLOCK='1'),k)]
+    SETUP[:]=[lambda k,t_=t_:(k.config.update(LOCKCLOCK='1'),k)]
     try: lk=lock_machine()
     finally: SETUP.clear()
     d=lk.node('digit_clock','clock_date'); d_=lk.node('digit_clock','clock_time'); pc=lk.node('label','label_battery'); bt_=lk.node('image','img_battery'); inf=lk.node('view','view_timeinfo',[d_,pc,bt_,d]); im=lk.node('image','img_screensaver'); lk.nodes[d]['format']='Y-MM-DD'
     lk.top=lk.node('window','saverscreen_page',[lk.node('gesture','app_gesture',[im,inf])]); parents(lk,lk.top); lk.call(address=HOOKS['saverscreen_page_init'][0],args=(lk.top,0,0,0),gap=0)
     blank(lk); lk.call(address=HOOKS['widget_on_paint_border'][0],args=(im,lk.canvas,0,0),gap=0)
-    assert lk.nodes[d]['format']=='Y-MM-DD' and not lk.image_draws and not lk.bands and wbox(lk,d_)[2:]==(375,124) and lk.nodes[d_]['style:normal:font_size']==116 and not [t for t in lk.timers.values() if t[1]==payload_syms['info_tick']]
-    k_,root,keys,cand=kb_new('1',t_); blank(k_); bg(k_,keys['opt:abc']); assert key_ink(k_)>>24==0xff; bg(k_,root); assert not k_.bands and 'style:normal:bg_color' not in k_.nodes[cand]
-    q,win,n=search_new('1',t_); blank(q); bg(q,win); bg(q,n['tab_button_group'])
-    assert not q.image_draws and not q.bands,(q.image_draws,q.bands)
-    assert 'widget_paint' not in [c[0] for c in q.calls] and q.nodes[n['view_navbar']]['visible']==1 and wbox(q,n['tab_control'])[1]==0 and 'style:normal:bg_color' not in q.nodes[n['btn_track']] and q.nodes[q.bar_title].get('text')!='Search'
+    assert lk.nodes[d]['format']=='Y-MM-DD' and not lk.image_draws and not lk.bands and wbox(lk,d_)[2:]==(375,124) and lk.nodes[d_]['style:normal:font_size']==116
     passed()
 
 # The power poll, on the UI loop. Charge limit: the charger stops (switch_charge_enable(0), the
@@ -10224,13 +6826,6 @@ assert any(c[0]=='navigator_back' for c in m.calls); passed()
 for count,failed,title in ((0,False,'No embedded chapters'),(0,True,'Could not read chapters')):
     m=ChapterMachine(count,failed); m.open_chapters(); m.advance(50)
     assert title in m.texts() and not m.rows(); passed()
-# An empty page under Classic, one per module: the message stays as the first line, and the bar reads the page's name.
-for count_failed,title in (((0,False),'No embedded chapters'),((0,True),'Could not read chapters')):
-    m=classic_light_new(ChapterMachine,count=count_failed[0],failed=count_failed[1]); ebar=page_bar(m); m.open_chapters(); m.advance(50); shows_empty(m,ebar,title,'Chapters'); passed()
-m=classic_light_new(PhotosMachine,tree={'/mnt/mmc':[('photos',4)],'/mnt/mmc/photos':[]},data={}); ebar=page_bar(m); empty_row(m,-4); shows_empty(m,ebar,'No photos','Photos'); passed()
-m=classic_light_new(ShuffleMachine); ebar=page_bar(m); empty_row(m,11); shows_empty(m,ebar,'No plays yet','Most Played'); passed()
-m=classic_light_new(CoverflowMachine,page='playing_page',pos=0); ebar=page_bar(m); q=m.deque([m.song('A')]); m.word(syms['mcl_pdeqplaylist'],q); m.word(O['MCL_POOL'],m.deque([0],'int')); assert m.call(address=payload_syms['playback_set'],args=(0,1,0,0),gap=0)==1
-m.press(10); assert m.hold()==11; m.release(); m.pick(m.labels().index('View Queue')); m.advance(0); m.page=m.top; shows_empty(m,ebar,'Nothing to play next','View Queue'); passed()
 m=ChapterMachine(ready=False); m.open_chapters(); m.advance(50)
 f,ctx=m.handler(m.page,O['EVT_DESTROY']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
 assert m.cancelled==1
@@ -10291,114 +6886,15 @@ for config,on in (({},0),({'EQOUTPUT':'1'},1)):
     assert m.forgets==on and m.call(address=payload_syms['pod_value'],args=(POD['POD_EQ_OUTPUT'],0,0,0),gap=0)==1-on,config
 passed()
 
-# Light Mode's inverse flip (games.c's card faces) follows the scheme's paper and ink, clamped as tools/theme.py's;
-# Classic's flip returns a face's grey exactly; dark: v itself.
-for own,v,want in ((False,0x40,(0xf4-0x40)*255//(0xf4-0x16)),(False,0x10,255),(False,0xf8,0),(True,0x40,0xbf),(True,0,0xff),(True,0xff,0)):
-    um=Machine(); um.config.update(THEME='0',LIGHT='1')
-    if own: classic_light_on(um)
-    assert um.call(address=payload_syms['unflip'],args=(v,0,0,0),gap=0)==want,(own,v)
-um=Machine(); um.config.update(THEME='1',LIGHT='1'); classic_light_on(um); face=um.call(address=payload_syms['unflip'],args=(0xf2,0,0,0),gap=0)
-assert um.call(address=payload_syms['ui_ink'],args=(0xff000000|face*0x010101,0,0,0),gap=0)&0xffffffff==0xfff2f2f2
-um=Machine(); um.config.update(THEME='0',LIGHT='0'); assert um.call(address=payload_syms['unflip'],args=(0x40,0,0,0),gap=0)==0x40; passed()
-# Classic's scrollbar: a thumb alone, no track, 4 px wide and 2 px in from the list's right edge, its ends round
-# (their corner pixels at a radius 2 corner's coverage); in proportion to the page and at its place, clear of the glass
-# (from screen y 59 to 261), over the rows. Stock's bar is clear. Its own h is not the list's: a list of 96 under a bar of 240.
-m_,parent,bar=sb_machine(True,960,480); before=m_.lcd_colors()
-assert sb_drawn(m_,parent)==sb_thumb(40,16,0x8f98a8)  # the 16 px floor, halfway
-assert m_.lcd_colors()==before
-assert sb_stock(m_,bar)==0x808080 and sb_stock(m_,bar,'bg_color')==0x808080; passed()
-# Its length is the page's share of the whole content: 96 of 480 is 19 rows of the 96 px track, and at the content's
-# last value it ends with the track.
-m_,parent,bar=sb_machine(True,480,240); assert sb_drawn(m_,parent)==sb_thumb(38,19,0x8f98a8)
-m_.word(bar+O['BAR_VALUE'],480); assert sb_drawn(m_,parent)==sb_thumb(77,19,0x8f98a8); passed()
-# The dark half (LIGHT=0).
-m_,parent,bar=sb_machine(True,960,480,'0'); assert sb_drawn(m_,parent)==sb_thumb(40,16,0x6e7380); passed()
-# The longest thumb, content just over the list on a track of 202: its ends and one fill, inside the instruction cap; five rows has a middle of one.
-m_,parent,bar=sb_machine(True,257,0,y=26,h=256); assert sb_drawn(m_,parent)==sb_thumb(33,201,0x8f98a8); passed()
-m_,parent,bar=sb_machine(True,960,0,y=256); assert sb_drawn(m_,parent)==sb_thumb(0,5,0x8f98a8); passed()
-# A huge list doesn't overflow: halfway and the end of 100 M px, on the 96 px track; a value past its range stays on the track.
-m_,parent,bar=sb_machine(True,100_000_000,50_000_000); assert sb_drawn(m_,parent)==sb_thumb(40,16,0x8f98a8)
-m_.word(bar+O['BAR_VALUE'],100_000_000); assert sb_drawn(m_,parent)==sb_thumb(80,16,0x8f98a8)
-m_.word(bar+O['BAR_VALUE'],(-20)&0xffffffff); assert sb_drawn(m_,parent)==sb_thumb(0,16,0x8f98a8); passed()
-# Its ends stop at the glass: a list from screen y 30 starts the track at 59, 29 rows into the list; one running to 296
-# ends it at 261; a track shorter than the floor is the whole thumb.
-m_,parent,bar=sb_machine(True,960,0,y=30); assert sb_drawn(m_,parent)==sb_thumb(29,16,0x8f98a8); passed()
-m_,parent,bar=sb_machine(True,960,960,y=200); assert sb_drawn(m_,parent)==sb_thumb(45,16,0x8f98a8); passed()
-m_,parent,bar=sb_machine(True,960,960,y=250); assert sb_drawn(m_,parent)==sb_thumb(0,11,0x8f98a8); passed()
-# A table_view's the same: stock's virtual height is its content, its own code run here: rows x row height, at least the client's h.
-m_,parent,bar=sb_machine(True,960,480,table=True); sb_w=m_.nodes[parent]['children'][0]; assert m_.call(address=syms['table_client_get_virtual_h'],args=(sb_w,0,0,0),gap=0)==960,m_.call(address=syms['table_client_get_virtual_h'],args=(sb_w,0,0,0),gap=0)
-assert sb_drawn(m_,parent)==sb_thumb(40,16,0x8f98a8),sb_drawn(m_,parent)
-m_.word(sb_w+O['ROW_HEIGHT'],40); assert sb_drawn(m_,parent)==sb_thumb(48,16,0x8f98a8); passed()  # 800 of content moves the thumb: the row height is stock's, not the fixture's 48
-# ... before its first scroll too: stock sets a table's bar only from its client's scroll, so its max is still none (Songs builds its bar in code), or an asset's 1000.
-for at_rest in (0,1000):
-    m_,parent,bar=sb_machine(True,960,0,table=True); m_.word(bar+O['BAR_MAX'],at_rest); assert sb_drawn(m_,parent)==sb_thumb(0,16,0x8f98a8)
-    m_.word(bar+O['BAR_MAX'],960); assert sb_drawn(m_,parent)==sb_thumb(0,16,0x8f98a8)
-m_,parent,bar=sb_machine(True,480,0,table=True); m_.word(bar+O['BAR_MAX'],0); assert sb_drawn(m_,parent)==sb_thumb(0,19,0x8f98a8); passed()
-# Nothing scrolls, nothing drawn, though stock's max is never under the bar's own 240 (a 6-row menu); stock's bar stays clear.
+# The theme's scrollbar draws nothing where nothing scrolls, and stock's bar stays clear (its grey asked for is stock's).
 for table in (False,True):
-    m_,parent,bar=sb_machine(True,96,0,table=table); assert sb_drawn(m_,parent)==[]
+    m_,parent,bar=sb_machine(96,0,table=table); assert sb_drawn(m_,parent)==[]
     assert sb_stock(m_,bar)==0x808080; passed()
 # A list with no bar, a bar that has no range yet, a track wholly under the glass: nothing, and no crash.
-m_,parent,bar=sb_machine(True,960,0); m_.nodes[parent]['children']=m_.nodes[parent]['children'][:1]; assert sb_drawn(m_,parent)==[]
-m_,parent,bar=sb_machine(True,960,0); m_.word(bar+O['BAR_MAX'],0); assert sb_drawn(m_,parent)==[]
-m_,parent,bar=sb_machine(True,960,0,y=261); assert sb_drawn(m_,parent)==[]; passed()
-# Minimal: nothing drawn, stock's bar keeps its colour.
-m_,parent,bar=sb_machine(False,960,0); m_.config['THEME']='0'; assert sb_drawn(m_,parent)==[]
-assert sb_stock(m_,bar)>>24==0xff; passed()
-# New Playlist and Rename under Classic, as they load: stock's edit at the keyboard's field, stock's Return under the chevron,
-# the status bar over the page's ramp, a field with no glass, a hint in the muted that holds in either half, and the bar's word.
-def pl_box(name,item,edit,light='1'):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]  # stored before QueueMachine's constructor reads it
-    try: q=LoadQueue()
-    finally: SETUP.clear()
-    q.mock('widget_paint'); classic_light_boot(q)
-    n={}
-    def add(kind,w,*kids): n[w]=q.node(kind,w,list(kids)); return n[w]
-    win=q.node('dialog',name,[add('list_item',item,add('edit',edit)),add('image','img_return')])
-    parents(q,win); q.word(win+O['W_PARENT'],q.wm); put(q,win,0,0,375,320); q.top=win; q.nodes[q.wm]=dict(type='window_manager',name='',children=[win],visible=1)
-    q.bar_title=q.node('hscroll_label','label_title'); q.bar=q.node('window','system_bar',[q.bar_title]); q.word(q.bar+O['W_PARENT'],q.wm); q.word(syms['system_bar'],q.bar)
-    ui_loaded(q,'dialog/'+name,win); q.image_size=(34,33); return q,win,n
-for name,item,edit,title,tips in (('addplaylist_dialog','list_item_ssedit','ssedit','New Playlist','Playlist Name'),
-                                  ('renameplaylist_dialog','list_item_edit','edit','Rename','Road Trip')):
-    q,win,n=pl_box(name,item,edit)
-    r=q.song('x'); q.word(r+O['REC_TITLE'],q.string('Road Trip')); q.word(syms['p_deque_playlist'],q.deque([q.song('y'),r])); q.word(0xa3b7e0,1)
-    bg(q,q.bar); q.nodes[n[edit]]['tips']='stock'; q.advance(0,clear=False)  # stock's init wrote its own
-    assert q.nodes[n[edit]]['tips']==tips and q.nodes[n[edit]]['style:empty:margin_left']==15
-    assert sb(q,n[item])==sb(q,n[edit])==(72,28,244,30) and sb(q,n['img_return'])==(30,26,42,34) and q.nodes[n['img_return']]['style']=='default'
-    assert q.nodes[n[item]]['style:normal:bg_color']==0 and q.nodes[q.bar_title]['text']==title
-    blank(q); bg(q,win)
-    assert [q.text(c[2]) for c in q.calls if c[0]=='widget_load_image']==['classic_light_kb_back','classic_light_field'] and ('widget_paint',q.bar) in [c[:2] for c in q.calls]
-    rows=[b[1] for b in q.bands if b[2]==375 and b[3]==1]; assert rows==list(range(320)); passed()
-
-# A long name's hint takes the size that fits, at the field's own width.
-q,win,n=pl_box('renameplaylist_dialog','list_item_edit','edit')
-r=q.song('x'); q.word(r+O['REC_TITLE'],q.string('Coding - Hacking Mode and Then Some')); q.word(syms['p_deque_playlist'],q.deque([r])); q.word(0xa3b7e0,0); q.advance(0,clear=False)
-assert q.nodes[n['edit']]['style:empty:font_size']==214*100//(39*35+1); passed()
-
-# More: its rows from the top under Classic, the row's whole width; Rename and Edit Playlist drill, Delete Playlist asks.
-def pl_more():
-    m=classic_light_new(PlaylistEditMachine); classic_light_boot(m,'1'); more=m.node('window','playlistsmore_page'); m.word(more+O['W_PARENT'],m.wm)
-    m.word(more+O['W_W'],375); m.word(more+O['W_H'],290); m.top=more; m.stack.append(more); rows=[]
-    for i,(item,name) in enumerate((('item_rename','label_rename'),('item_del','label_del'))):
-        button=m.node('button'); label=m.node('hscroll_label',name); m.nodes[button]['children'].append(label); m.word(label+O['W_PARENT'],button)
-        row=m.node('list_item',item,children=[button]); m.word(button+O['W_PARENT'],row); m.word(row+O['W_PARENT'],more); m.word(row+O['W_Y'],i*32); m.nodes[more]['children'].append(row); rows.append(row)
-    m.call(address=HOOKS['localmusic_playlistsmore_page_init'][0],args=(more,0,0,0),gap=0)
-    return m,more,rows
-m,more,rows=pl_more(); added=m.nodes[more]['children'][-1]
-assert wbox(m,added)[1]==64 and wbox(m,added)[3]==32
-for row,mark in zip((rows[0],rows[1],added),(True,False,True)):
-    button=m.nodes[row]['children'][0]; label=next(k for k in m.nodes[button]['children'] if m.nodes[k]['type']=='hscroll_label')
-    assert wbox(m,button)==(0,0,375,32) and wbox(m,label)[0]==20
-    last=m.nodes[row]['children'][-1]; assert (last!=button and m.nodes[last]['visible']==0 and wbox(m,last)[0]==302)==mark
-passed()
-
-# Add Songs: the bar holds the task's name and the list starts at its Search row, its long rows still only as selected.
-m,more,rows=pl_more(); f,ctx=m.handler(m.nodes[m.nodes[more]['children'][-1]]['children'][0],O['EVT_CLICK'])
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.page=m.top; m.view=m.find('scroll_view')
-m.choose(0); assert m.showlabels()[0]=='Search' and m.nodes[m.nodes[m.page]['children'][0]]['text']=='Add Songs'
-assert any(c[0]=='hscroll_label_set_only_focus' for c in m.calls); passed()
+m_,parent,bar=sb_machine(960,0); m_.nodes[parent]['children']=m_.nodes[parent]['children'][:1]; assert sb_drawn(m_,parent)==[]
+m_,parent,bar=sb_machine(960,0); m_.word(bar+O['BAR_MAX'],0); assert sb_drawn(m_,parent)==[]
+m_,parent,bar=sb_machine(960,0,y=261); assert sb_drawn(m_,parent)==[]; passed()
 import scenarios.flat_pages  # last: its cases follow every other's
-import scenarios.classic_modern  # after flat_pages: its cases follow
-import scenarios.rotate  # after classic_modern: its cases follow
+import scenarios.rotate  # after flat_pages: its cases follow
 import scenarios.name_sort  # after rotate: its cases follow
 print(f'{q2emu.checks} MIPS execution scenarios passed; toolkit services mocked, stock lock filter executed.')

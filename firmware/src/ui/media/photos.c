@@ -263,8 +263,6 @@ static int to_grid(const void *unused) {
                                  : ph.nalbums ? tr("All Photos")
                                               : tr("Photos"),
                                  n);
-    if (!n) page_empty(ph.grid, tr("Photos"));
-    if (!theme()->page_title_h) title_gone(0, 0), bar_title_sync(ph.page); /* no more the albums' */
     /* A bare scroll view: a list_view would lay its children out as full-width rows. */
     int rows = (n + PH_COLS - 1) / PH_COLS;
     /* With the title in the bar, down to the page's foot: part of a fourth row. */
@@ -494,7 +492,7 @@ void photos_paint(widget_t *w, canvas_t *canvas) {
         unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
         canvas_set_fill_color(canvas, PH_GREY);
         canvas_fill_rect(canvas, x, y, PH_THUMB_W, PH_THUMB_H);
-        stock_canvas_set_fill_color(canvas, fill);
+        canvas_set_fill_color(canvas, fill);
     } else if (ph.screen == VIEWER && w == ph.slide) {
         int c, frac, stride = visual(w, ph.n, &c, &frac), h = I(w, W_H);
         if (!stride) return;

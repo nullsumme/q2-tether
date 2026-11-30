@@ -110,7 +110,7 @@ static int dac_mode(void) { return g_usbdac_chargeflag == 1 ? 1 : usb_charge.nev
 static void dac_text(void) {
     char text[96];
     tk_snprintf(text, sizeof text, tr("USB DAC Charging: %s"), tr(dac_names[dac_mode()]));
-    row_label(usb_charge.row, text);
+    widget_set_text_utf8(usb_charge.row, text);
 }
 static int dac_click(void *ctx, event_t *event) {
     int mode = (dac_mode() + 1) % 3;

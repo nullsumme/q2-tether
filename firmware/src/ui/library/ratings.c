@@ -31,10 +31,8 @@ static struct {
 /* Now Playing's heart click (playing_page_init binds it to img_fav with the window): stock's My
  * Fav toggled for the playing track (manage_myfav), and the heart's image with it. */
 #define FAV_CLICK ((int (*)(void *, event_t *))0x53c968)
-/* The heart's rows in its image, which the fill cuts: 21 from row 3 in play_fav's 28 px (its foot
- * clear, NP_ICON_PAD; test/build.py measures it) and from row 6 in the flat look's 32 px
+/* The heart's rows in its image, which the fill cuts: 21 from row 6 in the flat look's 32 px
  * (tools/art.py np_heart). */
-#define FAV_HEART_TOP 3
 #define FAV_HEART_ROWS 21
 #define FLAT_HEART_TOP 6
 
@@ -140,15 +138,6 @@ const char *hearts_text(char *s, int n) {
     return s;
 }
 
-/* A theme's glyph on w (tools/art.py): the half's image, set only on a change. */
-static void np_image(widget_t *w, const char *glyph) {
-    char name[40];
-    tk_snprintf(name, sizeof name, "classic_light_%s_%s", glyph, ipod_light() ? "l" : "d");
-    if (w && tk_strcmp(widget_get_prop_str(w, "image", ""), name)) {
-        image_base_set_image(w, name);
-        widget_invalidate_force(w, (void *)0);
-    }
-}
 /* The fill on an empty heart: the playing track's 1-4 hearts, hidden for none and on a full heart
  * (My Fav, whatever was kept before). */
 static void rate_fill_sync(void) {
@@ -165,20 +154,14 @@ static void rate_fill_sync(void) {
 
 /* ringnav_paint calls this for every widget after stock painted it, in the widget's own
  * coordinates. The fill (rate_bind's overlay, the heart's size and place) is the bottom n/5 of the
- * heart's area, drawn from the image a full heart shows and centred as the heart is: play_fav, or
- * the flat look's np_heart_on as np_marks.c picks it. */
+ * heart's area, drawn from the image a full heart shows and centred as the heart is: the flat
+ * look's np_heart_on, as np_marks.c picks it. */
 void rate_fill_paint(widget_t *w, canvas_t *canvas) {
     int n = ra.rate_shown - 1;
     if (!w || w != ra.rate_fill || n < 1 || !P(canvas, CANVAS_LCD)) return;
-    const char *image = "play_fav";
-    char name[40];
-    int top = FAV_HEART_TOP;
-    if (flat_pages()) {
-        tk_snprintf(name, sizeof name, FLAT_ART "np_heart_on_%s", ipod_light() ? "l" : "d");
-        image = name, top = FLAT_HEART_TOP;
-    }
+    int top = FLAT_HEART_TOP;
     unsigned bitmap[64]; /* bitmap_t: width @0, height @4 */
-    if (widget_load_image(w, image, bitmap)) return;
+    if (widget_load_image(w, FLAT_ART "np_heart_on_d", bitmap)) return;
     int bw = (int)bitmap[0], bh = (int)bitmap[1];
     /* rows of the heart's 21 per rating, set by eye on the Q2: 1 a sliver over the outline at the
      * tip, then even steps, 4 leaving a gap the eye sees at the top */
@@ -195,56 +178,25 @@ static int rate_tick(const void *unused) {
 }
 
 static int rate_tap(void *ctx, event_t *event);
-static int rate_out(void *ctx, event_t *event);
 static int rate_press(void *ctx, event_t *event);
 /* The picker goes down with its page or panel (Coverflow's load destroys the page's children). */
 static int rate_panel_gone(void *win, event_t *event) {
     if (win == st.rate_on) st.rate_on = (void *)0;
-    st.rate_box = (void *)0; /* rate_panel names it again */
     return 0;
 }
 /* The picker on win, made on first use: a dark rounded panel, its caption, then five of the
  * heart's own images. */
 static widget_t *rate_panel(widget_t *win) {
     widget_t *panel = widget_lookup(win, "rate_panel", 0);
-    /* Classic's panel paints itself (ringnav_paint_bg) */
-    int gloss = classic_pages();
-    if (panel) {
-        if (gloss) st.rate_box = panel;
-        return panel;
-    }
+    if (panel) return panel;
     int h = 110, w = 5 * 56 + 24;
-    /* Classic's widget also holds the panel's ring and soft shadow, so they repaint with it
-     */
-    int mx = gloss ? PANEL_PAD : 0, my = gloss ? PANEL_PAD - PANEL_DROP : 0;
-    if (gloss) { /* under the panel, over the page: a tap outside leaves it as Return does */
-        widget_t *out = image_create(win, 0, 0, I(win, W_W), I(win, W_H));
-        widget_set_name(out, "rate_out");
-        widget_set_prop_str(out, "clickable", "true");
-        widget_on(out, EVT_CLICK, rate_out, (void *)0);
-        widget_on(out, EVT_POINTER_DOWN, rate_press, (void *)0);
-    }
-    panel =
-        text(win, (I(win, W_W) - w) / 2 - mx, (I(win, W_H) - h) / 2 - my, w + 2 * mx, h + 2 * mx);
+    panel = text(win, (I(win, W_W) - w) / 2, (I(win, W_H) - h) / 2, w, h);
     widget_set_name(panel, "rate_panel");
-    if (gloss) {
-        st.rate_box = panel;
-        widget_set_prop_int(panel, "style:normal:bg_color", 0);
-    } else {
-        widget_set_prop_int(panel, "style:normal:bg_color",
-                            (int)(0xff000000u | FILL_RGB)); /* opaque */
-        widget_set_prop_int(panel, "style:normal:round_radius", LETTER_RADIUS);
-    }
-    widget_t *caption = text(panel, mx, my + 8, w, 28);
-    if (gloss) { /* the ink, which Light Mode's style hook flips back */
-        widget_set_prop_int(caption, "style:normal:text_color",
-                            (int)RGBA(flip_if(ipod_light(), scheme()->ink)));
-        widget_set_prop_str(caption, "style:normal:font_name", "classic-light");
-        widget_set_prop_int(caption, "style:normal:font_size", 22);
-    }
+    widget_set_prop_int(panel, "style:normal:bg_color", (int)(0xff000000u | FILL_RGB)); /* opaque */
+    widget_set_prop_int(panel, "style:normal:round_radius", LETTER_RADIUS);
+    text(panel, 0, 8, w, 28); /* the caption */
     for (int i = 0; i < 5; i++) {
-        /* centred in it, Classic's 32 x 30 heart starts 58 down the panel */
-        widget_t *heart = image_create(panel, mx + 12 + i * 56, my + 44 + gloss, 56, 56);
+        widget_t *heart = image_create(panel, 12 + i * 56, 44, 56, 56);
         image_set_draw_type(heart, IMAGE_DRAW_CENTER);
         widget_set_prop_str(heart, "clickable", "true");
         widget_on(heart, EVT_CLICK, rate_tap, (void *)(long)(i + 1));
@@ -259,30 +211,15 @@ static widget_t *rate_panel(widget_t *win) {
 static void rate_paint(void) {
     widget_t *panel = rate_panel(st.rate_on);
     char t[64] = "";
-    int gloss = classic_pages();
-    for (int i = 0; i < 5; i++) {
-        widget_t *heart = widget_get_child(panel, (unsigned)i + 1);
-        if (gloss)
-            np_image(heart, i < ra.rate_pick ? "heart_on" : "heart_off");
-        else
-            image_base_set_image(heart, i < ra.rate_pick ? "play_fav" : "play_unfav");
-    }
+    for (int i = 0; i < 5; i++)
+        image_base_set_image(widget_get_child(panel, (unsigned)i + 1),
+                             i < ra.rate_pick ? "play_fav" : "play_unfav");
     const char *caption = t;
     if (!ra.rate_pick)
         caption = tr("Unrated");
-    else if (gloss && ra.rate_pick == 1)
-        caption = tr("1 Heart");
     else
-        tk_snprintf(t, sizeof t, gloss ? tr("%d Hearts") : tr("%d of 5"), ra.rate_pick);
+        tk_snprintf(t, sizeof t, tr("%d of 5"), ra.rate_pick);
     widget_set_text_utf8(widget_get_child(panel, 0), caption);
-}
-
-/* What's under the picker takes a touch again, or doesn't. */
-static void rate_outside(widget_t *win, int on) {
-    widget_t *out = widget_lookup(win, "rate_out", 0);
-    if (!out) return;
-    widget_set_visible(out, on, 0);
-    widget_set_sensitive(out, on);
 }
 
 /* Closes the picker, and with save rates rate_pick: an album (rate_album) if still Coverflow's
@@ -295,7 +232,6 @@ static void rate_close(int save) {
     widget_t *panel = rate_panel(win);
     widget_set_visible(panel, 0, 0);
     widget_set_sensitive(panel, 0); /* stock's hit test skips only the insensitive, hidden or not */
-    rate_outside(win, 0);
     int n = ra.rate_pick;
     if (save && ra.rate_album) { /* the menu's album, still on its page */
         void *a = window_manager_get_top_window(window_manager()) == win ? qm_record() : (void *)0;
@@ -339,10 +275,6 @@ static int rate_tap(void *ctx, event_t *event) {
     rate_close(1);
     return STOP;
 }
-static int rate_out(void *ctx, event_t *event) {
-    if (rate_tapped()) rate_close(0);
-    return STOP;
-}
 
 /* The picker over win on pick hearts, for the queue menu's album album or, with 0, the playing
  * track: the wheel moves the rating, Centre saves it and Return leaves it as it was; a tap on a
@@ -357,7 +289,6 @@ int rate_show(widget_t *win, int pick, unsigned album) {
     widget_t *panel = rate_panel(win);
     widget_set_visible(panel, 1, 0);
     widget_set_sensitive(panel, 1);
-    rate_outside(win, 1);
     return 1;
 }
 /* Now Playing's, on the playing track's rating. */

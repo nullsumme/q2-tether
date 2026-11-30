@@ -93,16 +93,6 @@ for w,px in zip(m.nodes[items[0]]['children'],(20,16)):  # the title, and a leng
     _,y,_,lh=cf_geometry(m,w); assert clear(E,base+y+(lh-px)//2,375-2*E,px)  # in the lowest full row
 passed()
 
-# Cover Flow's caption, Classic: album and artist both in its face at 27 px, their middles on screen rows 262 and 286, each box holding the font; the artist the album's ink in
-# the light half, #8a8a8a in the dark. A Cyrillic title falls to bold, by its text. Minimal's stays as above.
-for half,ink in (('1',0xffffffff),('0',O['CF_GREY_BOLD'])):
-    CONFIG['LIGHT']=half; m=classic_light_new(CoverflowMachine); del CONFIG['LIGHT']; m.open(); name,artist=[w for w in m.nodes[m.get(m.slide+O['W_PARENT'])]['children'] if m.nodes[w]['type']=='hscroll_label']
-    ng,ag=cf_geometry(m,name),cf_geometry(m,artist)
-    assert 26+ng[1]+ng[3]//2==262 and 26+ag[1]+ag[3]//2==286 and ng[3]>=27 and ag[3]>=27
-    for w in (name,artist): assert m.nodes[w]['style:normal:font_name']=='classic-light' and m.nodes[w]['style:normal:font_size']==27
-    assert m.nodes[artist]['style:normal:text_color']&0xffffffff==ink&0xffffffff,half
-passed()
-
 from build import PLAYER_COVER
 assert struct.unpack_from('<I',demo,fileoff(demo,PLAYER_COVER[0]))[0]==jal(payload_syms['coverflow_player_cover'])
 for sizes in ((2,2,1,1),(1,1,1,1)):

@@ -197,7 +197,7 @@ for config,kw in (({},{}),({'NIGHTSHIFT':'1'},{'mode':4}),({'NIGHTSHIFT':'1'},{'
     m,fb,end=tint_machine(config,**kw); m.call(address=payload_syms['night_paint'],args=(m.canvas,0,0,0),gap=0)
     assert m.get(m.lcd+0x7c)==end,(config,kw)
 passed()
-# Auto (NIGHTSHIFT 2) warms the screen in Light Mode's dark hours, 19:00 to 7:00. Booted by day (the mock's
+# Auto (NIGHTSHIFT 2) warms the screen in the dark hours, 19:00 to 7:00. Booted by day (the mock's
 # clock is 18:14) a paint leaves the lcd alone; the crossing (clock_show's night_clock) repaints the screen and
 # the next paint takes it, warmed as On's; the same hour again changes nothing, and day gives stock's
 # end_frame back. Booted in the dark hours it starts warm; off while the clock can't be read.

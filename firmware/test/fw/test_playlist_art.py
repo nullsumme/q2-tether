@@ -1,5 +1,5 @@
 """playlist_art.c's pure parts: the songs' hash that names a playlist's art, a playlist name as a FAT
-file name and the 2x2's cells; its reads of the table on real SQLite; a playlist row's art."""
+file name and the 2x2's cells; its reads of the table on real SQLite."""
 import ctypes as C
 import ctypes.util
 import pathlib
@@ -8,11 +8,8 @@ import sqlite3
 
 import pytest
 
-import struct
-
 import host
 import messy_playlists
-from conftest import O, Deques
 from conftest import Mallinfo2
 
 
@@ -315,22 +312,3 @@ def test_a_playlist_s_own_read_pages_every_row(fw, messy):
     assert len(selects) == rows // PL_PAGE + 1 and not any(b'cd_num=' in q for q in selects)
     mine = songs(fw, messy[1][3])
     assert (s.hash, s.songs, s.cd_num) == (mine.hash, mine.songs, 3) and s.songs == len(messy[1][3])
-
-
-def test_a_row_whose_art_is_gone_shows_the_placeholder(fw):
-    """A playlist emptied, or left with albums without art: its row's re-ask finds no art (playlist_art 0)
-    and its image goes back to stock's placeholder, never left on the old 2x2."""
-    art, name = 0x5a, C.create_string_buffer(b'0')
-    title, rec = C.create_string_buffer(b'Mix'), C.create_string_buffer(0x60)
-    struct.pack_into('<i', rec, O['REC_DISC'], 3)
-    struct.pack_into('<Q', rec, O['REC_TITLE'], C.addressof(title))
-    fw.var('fw_ctx_p_deque_playlist', C.c_uint).value = Deques(fw).new([C.addressof(rec)])
-    fw.mock('widget_lookup', lambda w, n, *_: art)
-    fw.mock('widget_get_visible', lambda w, *_: 1)
-    fw.mock('widget_get_prop_str', lambda w, n, *_: C.addressof(name))
-    fw.mock('fw___xstat', lambda *_: -1)  # no picture of its own
-    shown = []
-    fw.mock('image_base_set_image', lambda w, image, *_: shown.append((w, C.string_at(image))))
-    asked = C.c_int(1)
-    fw.fn('playlists__pl_art_row', None, C.c_void_p, C.c_void_p)(0x77, C.byref(asked))
-    assert shown == [(art, b'playlist_default')]

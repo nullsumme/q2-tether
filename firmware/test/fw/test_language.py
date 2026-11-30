@@ -428,20 +428,19 @@ def test_sync_never_copies_a_font_that_is_cut_short(fw, lang, bad):
 
 
 def test_a_cut_face_takes_a_letter_it_lacks_from_stock_s(fw):
-    """script.c ringnav_font_glyph: bold.ttf's and classic-light.ttf's missing characters come from
-    default.ttf; what they have, and other faces, stay theirs."""
+    """script.c ringnav_font_glyph: bold.ttf's missing characters come from default.ttf; what it has, and other
+    faces, stay theirs."""
     got, asked = [], []
-    bold, light, default, other = (font(got, n) for n in ('bold', 'classic-light', 'default', 'other'))
+    bold, default, other = (font(got, n) for n in ('bold', 'default', 'other'))
     fw.mock('font_manager', lambda *_: 0x1234)
     fw.mock('font_manager_get_font', lambda m, name, size, *_: asked.append((m, C.string_at(name), size))
             or C.addressof(default))
     glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
     g = C.create_string_buffer(32)
-    for f, c, size in ((bold, 65, 20), (bold, 0x4e2d, 20), (light, 0x416, 24), (light, 65, 24), (other, 0x4e2d, 20)):
+    for f, c, size in ((bold, 65, 20), (bold, 0x4e2d, 20), (other, 0x416, 24), (other, 0x4e2d, 20)):
         assert glyph(C.addressof(f), c, size, g) == 0
-    assert got == [('bold', 65, 20), ('default', 0x4e2d, 20), ('default', 0x416, 24), ('classic-light', 65, 24),
-                   ('other', 0x4e2d, 20)]  # Zhe: bold has Cyrillic, classic-light none
-    assert asked == [(0x1234, b'default', 20), (0x1234, b'default', 24)]
+    assert got == [('bold', 65, 20), ('default', 0x4e2d, 20), ('other', 0x416, 24), ('other', 0x4e2d, 20)]
+    assert asked == [(0x1234, b'default', 20)]
 
 
 def test_an_era_and_a_playlist_s_delete_button_say_the_language_s_words(fw, lang):

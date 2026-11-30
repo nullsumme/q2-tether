@@ -1,16 +1,16 @@
-/* Podcasts under a theme with list.podcasts.pages (Tether): the card's Podcasts folder as a page of
- * shows and a page of a show's episodes, where other themes open stock's folder browser there
- * (media_click). A show is a folder in it holding songs, its cover the folder's image (cover.jpg,
- * folder.jpg, cover.png, folder.png) or else its newest episode's embedded art, read once a boot
- * into /tmp; its episodes the folder's songs, newest first: by the number their file names lead
- * with, then by date. A show's page is headed by the album page's card (album_page.c): the cover,
- * the show's name, its episodes' artist and "3 episodes · 2 h 10 min". An episode's row is its
- * title (the library's tag, else the file's name less its number) over "#12 · 42 min"; one with a
- * saved place (Resume) leads with an accent ring, says "18 min left" and has a progress line at its
- * foot. Its length is the duration cache's (Scan Song Durations). The firmware keeps no played or
- * new state: a finished episode forgets its place, as one never played has none, so the pages have
- * no NEW or PLAYED tags and no filled dot. Centre plays the show's episodes from the row's, oldest
- * first as stock's folder play does, each resuming where it stopped. */
+/* Podcasts under list.podcasts.pages (media_click; without it, stock's folder browser): the card's
+ * Podcasts folder as a page of shows and a page of a show's episodes. A show is a folder in it
+ * holding songs, its cover the folder's image (cover.jpg, folder.jpg, cover.png, folder.png) or
+ * else its newest episode's embedded art, read once a boot into /tmp; its episodes the folder's
+ * songs, newest first: by the number their file names lead with, then by date. A show's page is
+ * headed by the album page's card (album_page.c): the cover, the show's name, its episodes' artist
+ * and "3 episodes · 2 h 10 min". An episode's row is its title (the library's tag, else the file's
+ * name less its number) over "#12 · 42 min"; one with a saved place (Resume) leads with an accent
+ * ring, says "18 min left" and has a progress line at its foot. Its length is the duration cache's
+ * (Scan Song Durations). The firmware keeps no played or new state: a finished episode forgets its
+ * place, as one never played has none, so the pages have no NEW or PLAYED tags and no filled dot.
+ * Centre plays the show's episodes from the row's, oldest first as stock's folder play does, each
+ * resuming where it stopped. */
 #include "ui/core/navigation.h"
 
 #define SHOWS_PAGE "podcasts_page"
@@ -35,8 +35,8 @@
 #define EPISODES_MAX 500 /* ponytail: ringnav navigates at most MAX_ENTRIES rows */
 #define COVER_PX 144     /* an embedded cover, read at twice the card's */
 
-/* final, [0] dark, [1] light: a missing cover's tile, the progress line's track */
-static const unsigned pod_none[2] = { 0x1d1d20, 0xe3e3e8 }, pod_s3[2] = { 0x36363b, 0xdcdce1 };
+/* final: a missing cover's tile, the progress line's track */
+static const unsigned pod_none = 0x1d1d20, pod_s3 = 0x36363b;
 
 typedef struct {
     char *name, *newest; /* the folder's name; its newest episode's path, for its art */
@@ -179,7 +179,7 @@ static void cover_paint(canvas_t *canvas, void *tile, int x, int y, int side, in
         return;
     }
     rect_t r = { x, y, side, side };
-    round_fill(canvas, &r, pod_none[ipod_light()], R);
+    round_fill(canvas, &r, pod_none, R);
     cover_icon(canvas, "podcasts", x + side / 2, y + side / 2, side / 2);
 }
 
@@ -336,9 +336,8 @@ static void ring_paint(canvas_t *canvas, int x, int y, unsigned rgb) {
 static void episode_paint(widget_t *row, unsigned i, canvas_t *canvas) {
     if (!pod.eps || i >= deque_size(pod.eps)) return;
     void *r = deque_at(pod.eps, i);
-    int light = ipod_light(), h = I(row, W_H), len = episode_length(r),
-        at = resume_place(P(r, REC_PATH));
-    unsigned ac = flip_if(light, accent_tone(TONE_RED));
+    int h = I(row, W_H), len = episode_length(r), at = resume_place(P(r, REC_PATH));
+    unsigned ac = accent_tone(TONE_RED);
     char line[64];
     episode_line(i, line, sizeof line);
     widget_t *label = widget_count_children(row) > 1 ? widget_get_child(row, 1) : 0;
@@ -351,7 +350,7 @@ static void episode_paint(widget_t *row, unsigned i, canvas_t *canvas) {
     if (len <= 0) return;
     int y = h - 2 - BAR_FOOT - 2, w = TAIL_END - BAR_X, part = at >= len ? w : w * at / len;
     rect_t track = { BAR_X, y, w, 2 }, fill = { BAR_X, y, part, 2 };
-    round_fill(canvas, &track, pod_s3[light], 1);
+    round_fill(canvas, &track, pod_s3, 1);
     if (part > 0) round_fill(canvas, &fill, ac, 1);
 }
 
@@ -486,7 +485,7 @@ void podcasts_paint(widget_t *w, canvas_t *canvas) {
         card_paint(canvas);
     else
         episode_paint(w, i - 1, canvas);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* queue_menu.c's hold on page: the open show's episodes, as its rows list them; else 0 */

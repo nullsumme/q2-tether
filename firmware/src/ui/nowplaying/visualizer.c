@@ -751,8 +751,7 @@ void visualizer_attach(widget_t *win) {
     vz.slide = slide;
     vz.cover = widget_lookup(win, "img_cover", 1);
     vz.w = I(slide, W_W) > 0 && I(slide, W_W) <= 375 ? I(slide, W_W) : 375;
-    /* Classic's slide starts higher, its lyrics down it as far (tools/ipod.py NP_IPOD_LIFT): the
-     * page starts where they do, so it stays where the others have it on screen */
+    /* the page starts where the lyrics do, so it stays where they have it on screen */
     widget_t *lrc = widget_lookup(slide, "view_lrc", 1);
     int top = lrc ? I(lrc, W_Y) : 0;
     vz.page = list_item_create(slide, 0, top, vz.w, VIS_H);

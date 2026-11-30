@@ -733,7 +733,6 @@ static void stop(void) {
 static void fx_close(void);
 
 static void drop(void) {
-    land_drop(); /* its shelf is fx.frame */
     stop();
     fx_close();
     if (cf.tracks) deque_destroy(cf.tracks);
@@ -1659,24 +1658,13 @@ widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
 
 #define TITLE_ON_SHOW 0 /* page_title's n when the caller writes the title again */
 
-/* A page's title row, the theme's height. 0: the bar holds the caption, and this hidden label is
- * what it reads, unless the page also needs it as a first line, a row high: with no rows (n 0),
- * when it's all the page says, or when it doesn't fit the bar's box (bar_title_fits). Shared with
- * photos.c. */
+/* A page's title row, the theme's height (list_head.c draws the header from it). n: its rows, or
+ * TITLE_ON_SHOW. Shared with photos.c. */
 widget_t *page_title(widget_t *body, const char *caption, int n) {
     const theme_t *T = theme();
-    int x = T->page_x, w = 375 - 2 * x;
-    widget_t *title = text(body, x, 0, w, T->page_title_h);
+    int x = T->page_x;
+    widget_t *title = text(body, x, 0, 375 - 2 * x, T->page_title_h);
     widget_set_text_utf8(title, caption);
-    if (T->page_title_h) return title;
-    widget_set_name(title, PAGE_TITLE);
-    if (n && bar_title_fits(title)) {
-        widget_set_visible(title, 0, 0);
-    } else {
-        widget_use_style(title, "s_scrlabel_white20l");
-        widget_move_resize(title, x, 0, w, T->page_row);
-        theme_font(title, ROLE_TITLE, FONT_ROW);
-    }
     return title;
 }
 
@@ -1708,18 +1696,14 @@ widget_t *page_list(widget_t *page, widget_t *body, widget_t **title, const char
     widget_t *t = page_title(body, caption, title ? TITLE_ON_SHOW : n);
     if (title) *title = t;
     widget_t *view = rows_view(body, I(t, W_H), 375, h - I(t, W_H), n, item_h);
-    if (!theme()->page_title_h) bar_title_sync(page);
     widget_invalidate_force(page, 0);
     return view;
 }
 
-/* page_list for a page with a name of its own and a message for no rows (page_empty): the bar still
- * reads the name. */
+/* page_list for a page with a name of its own and a message for no rows, its title then. */
 widget_t *page_list_or(widget_t *page, widget_t *body, const char *name, const char *none, int n,
                        int item_h) {
-    widget_t *view = page_list(page, body, 0, n ? name : none, n, item_h);
-    if (!n) page_empty(body, name);
-    return view;
+    return page_list(page, body, 0, n ? name : none, n, item_h);
 }
 
 /* The stock page_list heights, 48 a row and 64 a row with a detail, as the theme's. */
@@ -1731,10 +1715,9 @@ int page_h(int h) {
 /* The theme's page rows' text column. */
 int page_x(void) { return theme()->page_x; }
 
-/* A page_list caption written again, and the bar's when it holds it. */
+/* A page_list caption written again. */
 void page_retitle(widget_t *page, widget_t *title, const char *caption) {
     widget_set_text_utf8(title, caption);
-    if (!theme()->page_title_h) bar_title_sync(page);
 }
 
 static widget_t *list(const char *title, int n) {
@@ -1743,25 +1726,19 @@ static widget_t *list(const char *title, int n) {
 
 /* One row of a page_list (48px, the theme's page_h) or, with a detail (library_lists.c's Most
  * Played), a taller one: the caption over the detail in 16px #AAAAAA, stock's s_scrlabel_gray24l
- * grey, in the theme's boxes and fonts. Under a theme's separators an empty detail centres the
- * caption above them, its label kept for whoever writes it. iPod left-aligns them, as every stock
- * list. Returns the row. Shared with photos.c. */
+ * grey, in the theme's boxes and fonts. iPod left-aligns them, as every stock list. Returns the
+ * row. Shared with photos.c. */
 widget_t *page_row_detail(widget_t *view, int index, const char *caption, const char *detail,
                           int (*click)(void *, event_t *)) {
     const theme_t *T = theme();
-    int h = page_h(detail ? 64 : 48), x = T->page_x, w = 375 - 2 * x,
-        sep = detail && !*detail ? T->sep[0].n : 0;
+    int h = page_h(detail ? 64 : 48), x = T->page_x, w = 375 - 2 * x;
     widget_t *item = list_item_create(view, 0, index * h, 375, h);
     widget_use_style(item, "s_listitem_black");
-    widget_t *label = text(item, x, !detail || sep ? 0 : T->page_cap_y, w,
-                           !detail ? h
-                           : sep   ? h - sep
-                                   : T->page_cap_h);
+    widget_t *label = text(item, x, detail ? T->page_cap_y : 0, w, detail ? T->page_cap_h : h);
     widget_use_style(label, "s_scrlabel_white20l");
     widget_set_text_utf8(label, caption);
     theme_font(label, detail ? ROLE_TALL : ROLE_TITLE, FONT_ROW);
     if (detail) {
-        if (T->sep[0].n) widget_set_name(item, PAGE_TALL);
         label = text(item, x, T->page_det_y, w, T->page_det_h);
         widget_use_style(label, "s_scrlabel_white20l");
         widget_set_prop_int(label, "style:normal:text_color", (int)0xffaaaaaau);
@@ -1782,7 +1759,6 @@ void row_into(widget_t *item, int h) {
     }
     widget_t *into = image_create(item, 302, 0, 50, h);
     image_base_set_image(into, "list_into");
-    if (theme()->chevron_sel) widget_set_visible(into, 0, 0); /* the selection's chevron instead */
 }
 
 /* A page_row_detail row that opens another page, with row_into's chevron. An empty detail centres
@@ -1793,8 +1769,7 @@ widget_t *page_row_detail_into(widget_t *view, int index, const char *caption, c
     const theme_t *T = theme();
     int h = page_h(detail ? 64 : 48);
     if (detail && !*detail)
-        widget_move_resize(widget_get_child(item, 0), T->page_x, 0, 375 - 2 * T->page_x,
-                           h - T->sep[0].n);
+        widget_move_resize(widget_get_child(item, 0), T->page_x, 0, 375 - 2 * T->page_x, h);
     row_into(item, h);
     return item;
 }
@@ -1882,9 +1857,6 @@ static int cf_top256 __attribute__((section(".scratch")));
 #define CF_SWING_T (CF_ONE * 45 / 100)
 /* the horizon every cover shares, and a cover h high (1/256 px)'s top row on it */
 #define CF_TOP256(h) (cf_top256 - (h) * cfs.horizon / 100)
-/* A cover drawn off the shelf's line (back_pose): its top at cf_lift_y - h cf_lift_hz / 256, both
- * 1/256 px; cf_lift_hz 0, the shelf's. */
-int cf_lift_y, cf_lift_hz;
 
 int cf_floor(float x) {
     int i = (int)x;
@@ -2021,17 +1993,13 @@ HOT void put(unsigned *px, unsigned colour, unsigned cov) {
     *px = ((*px & 0xffffffu) + shade(colour, w)) | (have > 255 ? 255u : have) << 24;
 }
 
-/* What dimming washes towards: black, or Light Mode's paper (set per frame). */
-static unsigned cf_paper;
-
 /* One texture column (its texels adjacent: coverflow.h's CF_TEXELS) h high (1/256 px) on the
  * horizon at frame column col, its partial end rows by coverage, then its reflection fading out
- * below. */
+ * below; dimmed towards black. */
 static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, int inset) {
     if (h < 16) return;
     unsigned *d = f->d + col;
-    int top = cf_lift_hz ? cf_lift_y - h * cf_lift_hz / 256 : CF_TOP256(h), bottom = top + h,
-        step = (ART_SIZE << 20) / (h >> 4);
+    int top = CF_TOP256(h), bottom = top + h, step = (ART_SIZE << 20) / (h >> 4);
     int ins = h * inset / (ART_SIZE * 256), clipped_top = top + ins, clipped_bottom = bottom - ins;
     int solid_top = f->solid_top[col], solid_bottom = f->solid_bottom[col];
     int y = clipped_top >> 8, end = (clipped_bottom + 255) >> 8,
@@ -2039,8 +2007,8 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     int first = y, final = end - 1; /* the rows the edges cross */
     int v = (((y << 8) + 128 - top) >> 4) * step >> 4, pitch = f->pitch; /* v: 16.16 texel row */
     if (y < 0) v -= y * step, y = 0;
-    unsigned *px = d + y * pitch, wash = shade(cf_paper, 256u - (unsigned)bright);
-    int whole = bright >= 256; /* the texel as it is: shade(t, 256) is its colour, and no wash */
+    unsigned *px = d + y * pitch;
+    int whole = bright >= 256; /* the texel as it is: shade(t, 256) is its colour */
     while (y < last) {
         if (y >= solid_top && y < solid_bottom) {
             int skip = solid_bottom - y;
@@ -2057,14 +2025,13 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
                 t = tex[v < 0 ? 0 : v >> 16 >= ART_SIZE ? ART_SIZE - 1 : v >> 16];
             } else
                 t = tex[v >> 16];
-            put(px, whole ? t : shade(t, (unsigned)bright) + wash, cov); /* put ignores t's alpha */
+            put(px, whole ? t : shade(t, (unsigned)bright), cov); /* put ignores t's alpha */
         }
     }
     /* The reflection starts where the body ends, sharing the row the body only partly covers. */
     int reflect = h * cfs.reflect / ART_SIZE, stop = (bottom + reflect + 255) >> 8;
     int fade = (256 << 16) / reflect; /* fading per 1/256 px, 16.16 */
     unsigned dim = (unsigned)bright * cfs.reflect_top >> 8;
-    wash = shade(cf_paper, 256u - dim);
     if (stop > cfs.view_h) stop = cfs.view_h;
     for (y = (bottom + ins) >> 8, px = d + y * pitch; y < stop; ++y, px += pitch) {
         int from = y << 8 > bottom + ins ? y << 8 : bottom + ins,
@@ -2075,7 +2042,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
         int row = ART_SIZE - 1 - (mirrored >= ART_SIZE ? ART_SIZE - 1 : mirrored);
         unsigned cov =
             (unsigned)(((y + 1) << 8) - from) * (256u - (unsigned)(dist * fade >> 16)) >> 8;
-        put(px, shade(tex[row], dim) + wash, cov);
+        put(px, shade(tex[row], dim), cov);
     }
     /* The rows this body covers whole are opaque now: join them to the known span, or keep the
      * longer of the two. */
@@ -2092,12 +2059,10 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
 
 #ifdef PEQ_HOST
 /* test/coverflow.py's column_fuzz: column() alone, on the caller's frame and solid span (solid[0]
- * its top, solid[1] its bottom, kept), the open page's values, the light half's paper as the
- * render takes it. */
+ * its top, solid[1] its bottom, kept), the open page's values. */
 void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *tex, int h,
                int bright, int inset) {
     static shelf_t f;
-    cf_paper = flat_page() & 0xffffff;
     f.d = d, f.pitch = pitch, f.solid_top[col] = solid[0], f.solid_bottom[col] = solid[1];
     column(&f, col, tex, h, bright, inset);
     solid[0] = f.solid_top[col], solid[1] = f.solid_bottom[col];
@@ -2116,10 +2081,10 @@ void cf_restyle(void) {
     cf_s1 = rest.s, cf_rest16 = project(&rest, CF_HALF16);
     cf_top256 = 256 * cfs.top + 40960 * cfs.horizon / 100;
 }
-/* cf_inset follows the theme's radius, or none under square art. */
+/* cf_inset follows the theme's radius. */
 static void cf_corners(void) {
     static short filled __attribute__((section(".scratch")));
-    int radius = ipod_square_art() ? 0 : cfs.radius;
+    int radius = cfs.radius;
     if (radius == filled) return;
     filled = (short)radius;
     int r = ART_SIZE * radius / 166;
@@ -2164,7 +2129,7 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
     pose_t p;
     int side = t < 0 ? -1 : 1;
     arch_pose(t * side, &p);
-    if (!back_pose(f, t, &p, tex)) draw_posed(f, &p, side, tex);
+    draw_posed(f, &p, side, tex);
 }
 
 /* A cover whose near and far edges have left its pose, between xl and xr (1/16 px right of the
@@ -2188,7 +2153,7 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
 static int fx_reach(void) { return cfs.thumb ? CF_WIDE_REACH : CF_REACH; }
 
 /* Whether the shelf draws its cover t (16.16) out. Still (nothing moving: cf_still, set only for
- * coverflow_paint's and flip_sides' own renders), the seven it always has. Moving, all of the
+ * coverflow_paint's own render), the seven it always has. Moving, all of the
  * ring, fx_reach each side: the cover coming in at either edge is whole from its first pixel, its
  * reflection too, and the ring's ends add nothing to the frame. */
 static int cf_still, fx_still; /* fx_still: the frame's, drawn */
@@ -2210,7 +2175,6 @@ static int slot(int frac, int k, int i) {
 void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *ring) {
     if (!cfs.eye) cf_restyle(); /* once, for callers which render without opening the page */
     cf_corners();
-    cf_paper = flat_page() & 0xffffff; /* 0xRRGGBB: the texels' order, the screen's */
     shelf_t f;
     f.d = d, f.pitch = pitch;
     for (int x = 0; x < CF_VIEW_W; ++x) f.solid_top[x] = f.solid_bottom[x] = 0;
@@ -2225,19 +2189,13 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
                 int j = slot(frac, k, i), t = (j - CF_REACH) * CF_ONE - frac;
                 if (shelf_draws(t)) draw_cover(&f, t, ring[j]);
             }
-    /* Over black, or Light Mode's paper as the page's black flips to it, opaque, as stock copies it
-     * (opaque_frame): stock's blends and Night Shift read the alpha it leaves on the screen. The
-     * texels are the screen's BGRA8888 already. */
+    /* Over black, opaque, as stock copies it (opaque_frame): stock's blends and Night Shift read
+     * the alpha it leaves on the screen. The texels are the screen's BGRA8888 already. */
     for (int y = 0; y < cfs.view_h; ++y) {
         unsigned *p = d + y * pitch;
-        int x = CF_VIEW_W; /* count-down loops, which -Oz keeps tight */
-        if (cf_paper) {
-            do put(p, cf_paper, 256), ++p; /* put leaves every pixel's alpha 255 */
-            while (--x);
-        } else {
-            do *p++ |= 0xff000000u;
-            while (--x);
-        }
+        int x = CF_VIEW_W; /* a count-down loop, which -Oz keeps tight */
+        do *p++ |= 0xff000000u;
+        while (--x);
     }
 }
 
@@ -2277,7 +2235,7 @@ unsigned *fx_buf(int i) { /* slot i's texture */
  * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
  * BGRA8888, opaque, so a frame needs no swap.
  * Only 32-bit formats (BITMAP_RGBA_AT); stock decodes covers to RGBA8888 with straight alpha,
- * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
+ * composited over the page's black. The image manager's copy is only read,
  * and a cover's load is dropped again at once, as stock does. */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
@@ -2289,7 +2247,6 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     if (data) {
         const unsigned char *o = at[format];
         unsigned stride = bitmap_get_line_length(bitmap), side = w > h ? w : h, xoff[ART_SIZE];
-        unsigned paper = RGBA(flat_page());
         for (unsigned x = 0; x < ART_SIZE; ++x) { /* ~0u: a bar; left of the image wraps to one */
             unsigned sx = x * side / ART_SIZE - (side - w) / 2;
             xoff[x] = sx < w ? sx * 4 : ~0u;
@@ -2302,12 +2259,9 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
                     continue;
                 }
                 const unsigned char *px = data + sy * stride + xoff[x];
-                unsigned a = px[o[3]], r = px[o[0]], g = px[o[1]], b = px[o[2]], k = 255 - a;
-                /* over the page: black, or Light Mode's paper (the placeholder's corners) */
-                if (a < 255)
-                    r = (r * a + (paper & 255) * k) / 255,
-                    g = (g * a + (paper >> 8 & 255) * k) / 255,
-                    b = (b * a + (paper >> 16 & 255) * k) / 255;
+                unsigned a = px[o[3]], r = px[o[0]], g = px[o[1]], b = px[o[2]];
+                /* over the page's black (the placeholder's corners) */
+                if (a < 255) r = r * a / 255, g = g * a / 255, b = b * a / 255;
                 out[x * ART_SIZE + y] = 0xff000000u | r << 16 | g << 8 | b;
             }
         }
@@ -2338,7 +2292,6 @@ static void fx_placeholder(void) {
     unsigned *placeholder = FX_PLACEHOLDER;
     if (!cf_decode(PLACEHOLDER, placeholder, 0, 0)) /* a theme image: the manager keeps it */
         for (int i = 0; i < CF_TEXELS; ++i) placeholder[i] = 0xff3a3a3au;
-    fx.light = ipod_light();
 }
 /* A w x h bitmap of format (1 RGBA8888, or LCD_BGRA8888) the renderers fill whole, so flagged
  * opaque; 0 when out of memory. Stock's draw_image copies an opaque 1:1 image of the screen's own
@@ -2583,213 +2536,12 @@ int coverflow_slide(widget_t *w) { return w && w == cf.slide; }
 
 static int retitle(const void *unused);
 
-/* The covers round album c of n for this frame, in Light Mode's colours. */
+/* The covers round album c of n for this frame. */
 static void fx_ring(int c, int n, const unsigned **ring) {
-    if (fx.light != ipod_light()) {
-        fx_placeholder();
-        memset(fx.album, 0, sizeof fx.album); /* decoded art may have transparent corners too */
-        fx.drawn = 0;
-    }
     fx_window(c, n, ring);
     if (coverflow_bounded(cf.slide)) /* no wrap: only the artist's real neighbours, never repeats */
         for (int j = -fx_reach(); j <= fx_reach(); ++j)
             if ((unsigned)(c + j) >= (unsigned)n) ring[j + CF_REACH] = 0;
-}
-
-/* The flip (docs/ipod.md#cover-flow), under Classic's painter: Centre on a cover turns it
- * about the vertical axis on the centre line, right edge toward the viewer, and it grows into the
- * tracks panel on its back, the side covers parting; Return runs the same path backwards. The
- * shelf's frame, rendered once without the centre cover, holds the side covers. fl.frame and
- * fl.back live only while a turn runs (about 776 KB): at rest the panel stands over the shelf's
- * frame, parted, drawn as it is. */
-#define FLIP_MS 270
-#define FLIP_EYE_Y 147 /* the row the eye looks along, the frame's middle */
-#define PANEL_Y 9
-#define PANEL_HEAD 57
-#define PANEL_MUTED 0xffaaaaaau /* stock's second line: the theme's muted, white when selected */
-#define PANEL_TWO 45 /* a playlist's rows, title over artist: five show, an album's seven */
-/* Under the flat look (flat_pages) the panel wears the hold menu's card (hold_card_flat) a pixel
- * in, so the turn carries its ring: whole rows in CARD_ROWS, HOLD_FOOT of paper under them, the
- * ring no lower than QM_FOOT; below it the shelf's ground. */
-#define CARD_ROWS (QM_FOOT - (320 - FLIP_H) - PANEL_Y - PANEL_HEAD - HOLD_FOOT)
-cf_flip_t fl __attribute__((section(".scratch")));
-
-/* The flip's turn, or the landing from its click until its motion ends (coverflow_land.c). */
-int coverflow_turning(void) { return fl.dir != 0 || land_turning(); }
-
-/* Where the turn stands (16.16, the cover's 0 to the panel's CF_ONE) at ms of FLIP_MS, dir 1 to
- * the panel and -1 back: the landing's cubic ease-out either way, so it moves from the press. */
-int coverflow_flip_eased(int ms, int dir) {
-    int e = (int)(land_ease((float)ms / FLIP_MS) * CF_ONE);
-    return dir > 0 ? e : CF_ONE - e;
-}
-
-/* The frame at e (16.16, the cover's 0 to the panel's CF_ONE), BGRA8888 as the screen, from tex:
- * the side covers (CF_VIEW_W x view_h, the shelf's frame), the cover (a texture), the back. e sets
- * the turn (180 degrees), the parting and, linearly, the quad's size and place. A flat BACK_W wide
- * face seen from FLIP_EYE: the size shrinks x and y but not depth, so u (-1 to 1 across the face,
- * 12 bits) reaches 147 px towards the eye at any size. Each screen column is one texture column,
- * nearest, its slanted ends by row coverage. */
-void coverflow_flip_render(unsigned *d, int pitch, int e, const unsigned *const tex[3]) {
-    unsigned paper = bgra(ipod_light() ? scheme()->paper : 0);
-    int part = FLIP_PART * e >> 16, right = CF_CX + part;
-    for (int y = 0; y < FLIP_H; ++y) {
-        unsigned *o = d + y * pitch;
-        const unsigned *s = tex[0] + y * CF_VIEW_W;
-        int shelf = y < cfs.view_h, from = shelf ? CF_CX - part : 0, to = shelf ? right : CF_VIEW_W;
-        if (shelf) {
-            memcpy(o, s + part, (unsigned)from * 4);
-            memcpy(o + right, s + CF_CX, (unsigned)(CF_VIEW_W - right) * 4);
-        }
-        for (int x = from; x < to; ++x) o[x] = paper;
-    }
-    /* cos and sin of 180 e from the quarter's table, mirrored past 90 */
-    int a = e <= CF_ONE / 2 ? e : CF_ONE - e, pos = a * 32, i = pos >> 16, f = (pos & 65535) >> 4;
-    int c = cf_cos90[i] + (i < 16 ? (cf_cos90[i + 1] - cf_cos90[i]) * f >> 12 : 0);
-    int sn = cf_sin90[i] + (i < 16 ? (cf_sin90[i + 1] - cf_sin90[i]) * f >> 12 : 0);
-    int back = a != e, at = e >> 4; /* at: 12 bits */
-    const unsigned *t = tex[back ? 2 : 1];
-    if (!c || !t) return; /* edge on */
-    int aw = back ? BACK_W : ART_SIZE, ah = back ? BACK_H : ART_SIZE;
-    int half = 1280 + (16 * (BACK_W / 2 - ART_SIZE / 2) * at >> 12);  /* half the width, 1/16 px */
-    int top = 256 * cfs.top + (256 * (PANEL_Y - cfs.top) * at >> 12); /* 1/256 px */
-    int bottom = top + 40960 + (256 * (BACK_H - ART_SIZE) * at >> 12), eye_y = 256 * FLIP_EYE_Y;
-    int depth = sn * (BACK_W / 2) / FLIP_EYE, cw = half * (back ? -c : c) >> 12;
-    for (int x = 0; x < CF_VIEW_W; ++x) {
-        int dx = (2 * x + 1 - 2 * CF_CX) * 8, den = cw + (dx * depth >> 12);
-        if (!den) continue;
-        int u = dx * 65536 / den;
-        if (u < -4096 || u >= 4096) continue;
-        int k = (1 << 28) / (65536 - (depth * u >> 12)); /* the eye's scale there, 12 bits */
-        int y0 = eye_y + ((top - eye_y) * k >> 12), y1 = eye_y + ((bottom - eye_y) * k >> 12);
-        int h = y1 - y0;
-        if (h < 16) continue;
-        int col = (back ? 4095 - u : u + 4096) * aw >> 13, step = (ah << 20) / (h >> 4);
-        int ins = back ? 0 : h * cf_inset[col] / (ART_SIZE * 256), from = y0 + ins, to = y1 - ins;
-        int first = from >> 8, last = (to - 1) >> 8, y = first < 0 ? 0 : first;
-        unsigned *o = d + y * pitch + x;
-        /* the texel column: the back is a capture, by rows; the front a texture, by columns */
-        const unsigned *tc = back ? t + col : t + col * ART_SIZE;
-        int down = back ? aw : 1;
-        for (; y <= last && y < FLIP_H; ++y, o += pitch) {
-            int v = (((y << 8) + 128 - y0) >> 4) * step >> 20; /* texel row */
-            unsigned px = tc[(v < 0 ? 0 : v >= ah ? ah - 1 : v) * down];
-            px |= 0xff000000u; /* both the screen's: the back a capture, the front a texture */
-            if (y != first && y != last) {
-                *o = px;
-                continue;
-            }
-            int a0 = y << 8 > from ? y << 8 : from, a1 = (y + 1) << 8 < to ? (y + 1) << 8 : to;
-            *o = tilt_mix(*o, px, (unsigned)(a1 - a0)) | 0xff000000u;
-        }
-    }
-}
-
-/* The side covers round cf.album, in the shelf's frame, which is drawn afresh back on the shelf;
- * the cover is the ring's middle: the no-art cover when it has no texture. */
-static void flip_sides(void) {
-    const unsigned *wide[CF_WIDE], **ring = wide + CF_WIDE_REACH - CF_REACH;
-    fx_ring(cf.album, (int)widget_count_children(cf.slide), ring);
-    fl.front = ring[CF_REACH];
-    ring[CF_REACH] = 0;
-    unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(fx.frame);
-    cf_still = 1; /* the flip turns a cover at rest */
-    if (d) {
-        coverflow_render(d, (int)(bitmap_get_line_length(fx.frame) / 4), 0, ring);
-        bitmap_unlock_buffer(fx.frame);
-    }
-    cf_still = 0;
-    fx.drawn = 0;
-    fl.light = ipod_light();
-}
-
-/* White on the header in either half: the grey Light Mode turns white. On the card's paper stock's
- * raw white, which Light Mode turns to the ink, as the hold card's title. */
-static void panel_ink(void) {
-    unsigned white = fl.card ? 0xffffffu : unflip(255) * 0x010101u;
-    widget_set_prop_int(fl.title, "style:normal:text_color", (int)(0xff000000u | white));
-    widget_set_prop_int(fl.artist, "style:normal:text_color", (int)(0xc0000000u | white));
-}
-
-/* The panel BACK_W wide from (x, y), h rows, its header head: before its rows (over 0) its paper
- * and the header's fill, after them (over 1) the header's shadow over the rows and a 1 px border
- * just outside it, flat and opaque, so its four sides are one colour whatever lies under them
- * (a translucent ring took Cover Flow's sides under it). Shared with navigation.c's hold menu. */
-void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over) {
-    if (!over) {
-        stock_canvas_set_fill_color(canvas, (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
-        canvas_fill_rect(canvas, x, y, BACK_W, h);
-        for (int j = 0; j < head; ++j) {
-            unsigned rgb = RGBA(mix(0x6d8db2, 0x8bacd0, j, head - 1)) & 0xffffff;
-            stock_canvas_set_fill_color(canvas, rgb | 0xf0000000u);
-            canvas_fill_rect(canvas, x, y + j, BACK_W, 1);
-        }
-        return;
-    }
-    static const unsigned char shadow[8] = { 0, 28, 54, 50, 41, 27, 14, 0 };
-    for (int j = 0; j < 8; ++j) {
-        stock_canvas_set_fill_color(canvas, (unsigned)shadow[j] << 24);
-        canvas_fill_rect(canvas, x, y + head - 2 + j, BACK_W, 1);
-    }
-    stock_canvas_set_fill_color(canvas, RGBA(ipod_light() ? 0xb4b9c0 : 0x333333));
-    canvas_fill_rect(canvas, x - 1, y - 1, BACK_W + 2, 1);
-    canvas_fill_rect(canvas, x - 1, y + h, BACK_W + 2, 1);
-    canvas_fill_rect(canvas, x - 1, y, 1, h);
-    canvas_fill_rect(canvas, x + BACK_W, y, 1, h);
-}
-
-/* The panel's paint (coverflow_panel_paint), or the card's on the shelf's ground (fl.card). */
-static void panel_paint(canvas_t *canvas, int over) {
-    rect_t card = { 1, 1, BACK_W - 2, fl.card };
-    if (!fl.card) {
-        coverflow_panel_paint(canvas, 0, 0, PANEL_HEAD, BACK_H, over);
-        return;
-    }
-    if (!over) {
-        stock_canvas_set_fill_color(canvas, (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
-        canvas_fill_rect(canvas, 0, 0, BACK_W, BACK_H);
-    }
-    hold_card_flat(canvas, &card, PANEL_HEAD - 1, over);
-}
-
-/* ringnav_paint over the panel's widgets; 1 when w was the frame's. */
-static int flip_paint(widget_t *w, canvas_t *canvas) {
-    if (w == fl.sheet || w == fl.panel) /* the sheet first in the panel, the panel last */
-        panel_paint(canvas, w == fl.panel);
-    if (w != cf.covers) return 0;
-    if (fl.light != ipod_light()) {
-        flip_sides();
-        panel_ink();
-        fl.drawn = -1;
-    }
-    if (!fl.frame) { /* at rest: the turn's last frame where the panel doesn't cover it */
-        unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-        int h = cfs.view_h, side = CF_VIEW_W - CF_CX - FLIP_PART;
-        int ls[4] = { FLIP_PART, 0, CF_CX - FLIP_PART, h }, ld[4] = { 0, 0, CF_CX - FLIP_PART, h };
-        int rs[4] = { CF_CX, 0, side, h }, rd[4] = { CF_CX + FLIP_PART, 0, side, h };
-        canvas_draw_image(canvas, fx.frame, ls, ld);
-        canvas_draw_image(canvas, fx.frame, rs, rd);
-        stock_canvas_set_fill_color(canvas, (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
-        canvas_fill_rect(canvas, CF_CX - FLIP_PART, 0, 2 * FLIP_PART, h);
-        canvas_fill_rect(canvas, 0, h, CF_VIEW_W, FLIP_H - h);
-        stock_canvas_set_fill_color(canvas, fill);
-        return 1;
-    }
-    int ms = (int)((unsigned)time_now_ms() - fl.t0);
-    int e = !fl.dir ? CF_ONE : coverflow_flip_eased(ms, fl.dir);
-    if (e != fl.drawn) {
-        unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(fl.frame);
-        const unsigned *tex[3] = { (const unsigned *)bitmap_lock_buffer_for_read(fx.frame),
-                                   fl.front, fl.back };
-        if (d && tex[0])
-            coverflow_flip_render(d, (int)(bitmap_get_line_length(fl.frame) / 4), e, tex);
-        if (tex[0]) bitmap_unlock_buffer(fx.frame);
-        if (d) bitmap_unlock_buffer(fl.frame);
-        fl.drawn = e;
-    }
-    int r[4] = { 0, 0, CF_VIEW_W, FLIP_H };
-    canvas_draw_image(canvas, fl.frame, r, r);
-    return 1;
 }
 
 #if Q2POD_DEV
@@ -2837,10 +2589,8 @@ static int touched(void);
  * for every widget: over Coverflow's slide_menu it draws the frame, rendered again only when the
  * position or a texture has changed. */
 void coverflow_paint(widget_t *w, canvas_t *canvas) {
-    land_paint(w, canvas);
     coverflow_position_paint(w, canvas);
     int c, frac, n;
-    if (fl.panel && w && flip_paint(w, canvas)) return;
     if (!w || w != cf.slide || !fx.frame || cf.screen != COVERS ||
         !visual(w, n = (int)widget_count_children(w), &c, &frac))
         return;
@@ -2865,11 +2615,10 @@ void coverflow_paint(widget_t *w, canvas_t *canvas) {
 #if Q2POD_DEV
     unsigned gap_t1 = (unsigned)time_now_ms();
 #endif
-    /* the way back's clock read before the test, which a changed frame cuts short */
-    int still = !th.on && !P(w, SLIDE_ANIMATOR) && !touched(), back = back_frame();
+    int still = !th.on && !P(w, SLIDE_ANIMATOR) && !touched();
     if (!fx.drawn || c != fx.c || frac != fx.frac || lead != fx.lead || arch != fx.arch ||
-        mode != fx.mode || still != fx_still || mode == FX_FOLD || mode == FX_ENTRY ||
-        back) { /* the fold and the way back: the clock, the entry: passes */
+        mode != fx.mode || still != fx_still || mode == FX_FOLD ||
+        mode == FX_ENTRY) { /* the fold: the clock, the entry: passes */
         unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(fx.frame);
         if (!d) return;
         cf_still = still;
@@ -3112,9 +2861,6 @@ static void cover(widget_t *img, unsigned i, int near) {
         image_base_set_image(img, PLACEHOLDER);
 }
 
-/* Classic's caption: both lines in its face, Now Playing's title's. */
-static int caption_bold(void) { return theme()->font[ROLE_TITLE] == FONT_CLASSIC_LIGHT; }
-
 /* A playlist's count, in buf of size: "1 song", "N songs". */
 static const char *songs_text(char *buf, unsigned size, unsigned k) {
     tk_snprintf(buf, size, k == 1 ? tr("%u song") : tr("%u songs"), k);
@@ -3137,10 +2883,6 @@ void titles(unsigned c) {
                                   : cf.scoped == ARTIST_ALBUMS ? tr("All albums")
                                                                : tr(sort_names[cf.sort]));
     widget_set_text_utf8(cf.artist, by); /* NULL leaves the old one */
-    if (caption_bold()) {                /* by its text */
-        theme_font(cf.name, ROLE_NP, FONT_ROW);
-        theme_font(cf.artist, ROLE_NP, FONT_ROW);
-    }
     /* Stock draws even a centred caption at -xoffset: a long one's scroll would shift the next
      * left. */
     widget_set_prop_int(cf.name, "xoffset", 0);
@@ -3208,10 +2950,7 @@ static void covers(int dir) {
         cf.artist =
             text(cf.covers, CF_EDGE, cfs.text_y + cfs.artist_y, 375 - 2 * CF_EDGE, CF_ARTIST_H);
         widget_set_prop_int(cf.artist, "style:normal:font_size", cfs.artist_px);
-        widget_set_prop_int(cf.artist, "style:normal:text_color",
-                            !caption_bold() ? (int)CF_GREY
-                            : ipod_light()  ? (int)0xffffffffu /* the ink, as the album's */
-                                            : (int)CF_GREY_BOLD);
+        widget_set_prop_int(cf.artist, "style:normal:text_color", (int)CF_GREY);
         slide_menu_set_value(cf.slide, cf.album);
         widget_on(cf.slide, EVT_VALUE_CHANGED, changed, 0);
         tc.down = th.on = 0; /* a touch or thumb on the covers these replace */
@@ -3228,7 +2967,7 @@ static int to_covers(const void *unused) {
     cf.timer = 0;
     stop();
     covers(-1); /* the text list's only way back here is from its tracks */
-    if (cf.scoped == PLAYLISTS) rearm(&pl_again, playlists_again, 0); /* edits from the panel */
+    if (cf.scoped == PLAYLISTS) rearm(&pl_again, playlists_again, 0);
     return 0;
 }
 
@@ -3402,9 +3141,9 @@ static void load_albums(unsigned t0) {
 /* Every UI pass: the queue's song moved to another album (Next, Previous, a track's end) while
  * the covers rest on its last one, so the covers follow it, a few albums at a tap's glide, farther
  * at once. Covers moved, held or showing another album are left alone, and so are the scoped
- * lists, the panel and the tracks; a song with no album tag is never looked for, as at open. */
+ * lists and the tracks; a song with no album tag is never looked for, as at open. */
 void coverflow_tail(void) {
-    if (!covers_live() || cf.scoped || fl.panel || th.on || touched() || !cf.albums) return;
+    if (!covers_live() || cf.scoped || th.on || touched() || !cf.albums) return;
     unsigned at, n;
     void *now = P(mcl_pdeqplaylist, 0) ? queue_now(&at, &n) : 0;
     if (now == tail.song) return;
@@ -3451,17 +3190,15 @@ void coverflow_play(int row) {
     int cls = cf.scoped == PLAYLISTS ? 0xf001 : 0xff10;
     play_folder(cf.tracks, row, cls);
     if (cls == 0xf001) cover_load = playback_loads; /* its load, play_folder's */
-    back_arm();
 }
 
-/* Minimal's and Modern's album name over its songs (a page_title_h), between two short 1 px rules
- * at the text's mid-line: each at most TITLE_RULE_W long, TITLE_RULE_GAP from the text, inside the
- * title's box. None for a side shorter than TITLE_RULE_MIN, a name that scrolls (wider than its
- * box less hscroll_label's two 2 px margins), or no canvas. White, which the style hook paints as
- * the half's ink, the name's. Placed again whenever cf.title's text changes. Measured in the
- * default face at cfs.name_px, as panel_fit measures. ponytail: the logical string is measured, so
- * a right-to-left name, drawn joined and mostly narrower, gets its rules further out than
- * TITLE_RULE_GAP, or none. */
+/* The album name over its songs (a page_title_h), between two short 1 px rules at the text's
+ * mid-line: each at most TITLE_RULE_W long, TITLE_RULE_GAP from the text, inside the title's box.
+ * None for a side shorter than TITLE_RULE_MIN, a name that scrolls (wider than its box less
+ * hscroll_label's two 2 px margins), or no canvas. White, as the name. Placed again whenever
+ * cf.title's text changes. Measured in the default face at cfs.name_px. ponytail: the logical
+ * string is measured, so a right-to-left name, drawn joined and mostly narrower, gets its rules
+ * further out than TITLE_RULE_GAP, or none. */
 #define TITLE_RULE_W 75
 #define TITLE_RULE_GAP 12
 #define TITLE_RULE_MIN 16
@@ -3495,8 +3232,6 @@ static void title_rules(void) {
 }
 
 static int play(void *ctx, event_t *event) {
-    unsigned t0 = (unsigned)time_now_ms();
-    if (coverflow_landing()) return 0; /* picked already: its press runs */
     int i = (int)(long)ctx;
     void *t = deque_at(cf.tracks, (unsigned)i);
     if (!t || access(P(t, REC_PATH), 0)) {
@@ -3504,7 +3239,7 @@ static int play(void *ctx, event_t *event) {
         title_rules();
         return 0;
     }
-    if (!land_start(t, i, t0)) coverflow_play(i);
+    coverflow_play(i);
     return 0;
 }
 /* The queue is a playlist's songs played from its cover, no queue loaded since: Now Playing's More
@@ -3584,248 +3319,31 @@ void *coverflow_cover_tracks(void *r) {
     return pod_value(POD_CF_DUP_SONGS) && I(r, REC_ID) != -1 ? without_copies(t, song_cmp, 1) : t;
 }
 
-/* A label's face at px, in every state the labels style: bold, the theme's (bold itself), by its
- * text as theme_font has it; else stock's regular, as the theme's rows' second lines. */
-void panel_font(widget_t *label, int px, int bold) { /* shared with navigation.c */
-    const char *face = bold ? theme_face(widget_get_text(label), -1, &px) : (const char *)0;
-    font_weight_mark(label, bold && !face && caption_bold());
-    face_states(label, face ? face : "default", px);
+/* A label in stock's face at px, in every state the labels style; bold or not, the one face. */
+void panel_font(widget_t *label, int px, int bold) { /* shared with queue_menu.c */
+    face_states(label, "default", px);
 }
 
-static widget_t *panel_label(widget_t *parent, int x, int y, int w, int h, const char *s, int px,
-                             int bold) {
-    widget_t *label = text(parent, x, y, w, h);
-    widget_use_style(label, "s_scrlabel_white20l");
-    widget_set_text_utf8(label, s);
-    panel_font(label, px, bold);
-    return label;
-}
-
-/* A row's title runs to its length's own text, not to the box reserved for the widest length: the
- * length is cut to its measured width plus hscroll_label's two 2 px margins (it scrolls a text
- * wider than its width less those), at the right margin, and the title ends PANEL_TIME_GAP before
- * it. No canvas, or a text that doesn't measure or fit the reserve: the reserve stands. ponytail:
- * measured once at the build, in the default face at 20 px, which is the label's. */
-#define PANEL_TIME_GAP 8
-static void panel_fit(widget_t *title, widget_t *time, unsigned n) {
-    canvas_t *canvas = widget_get_canvas(time);
-    if (!canvas) return;
-    canvas_set_font(canvas, (const char *)0, 20);
-    int w = (int)(canvas_measure_text(canvas, widget_get_text(time), n) + 0.5f);
-    if (w <= 0 || w + 4 > I(time, W_W)) return;
-    w += 4;
-    widget_move_resize(time, BACK_W - 12 - w, 0, w, I(time, W_H));
-    widget_resize(title, BACK_W - 12 - w - PANEL_TIME_GAP - 12, I(title, W_H));
-}
-
-/* The panel as it stands into fl.back, hidden after: painted by stock on an offline canvas of the
- * screen's size and format, at its screen place, as stock's window snapshots are, so the paint
- * hooks' coordinates hold. The screen's lcd is BGRA8888, as the frame. No canvas, or a layout not
- * the screen's: the paper, so the turn still runs; whether it was painted. */
-int flip_capture(void) {
-    canvas_t *c = canvas_offline_create(CF_VIEW_W, 320, LCD_BGRA8888);
-    const unsigned *fb = 0;
-    if (c) {
-        canvas_offline_begin_draw(c);
-        int sy = I(cf.page, W_Y);
-        canvas_translate(c, I(cf.page, W_X), sy);
-        widget_set_visible(fl.panel, 1, 0);
-        widget_layout(fl.panel);
-        widget_paint(fl.panel, c);
-        canvas_offline_end_draw(c);
-        void *lcd = P(c, CANVAS_LCD);
-        if (I(lcd, LCD_W) == CF_VIEW_W && I(lcd, LCD_H) == 320 &&
-            I(lcd, LCD_LINE_LENGTH) == CF_VIEW_W * 4 && I(lcd, LCD_FORMAT) == LCD_BGRA8888 &&
-            sy + PANEL_Y + BACK_H <= 320)
-            fb = (const unsigned *)P(lcd, LCD_OFFLINE_FB);
-        if (fb) fb += (sy + PANEL_Y) * CF_VIEW_W + PANEL_X + I(cf.page, W_X);
-    }
-    unsigned *o = fl.back, paper = bgra(ipod_light() ? scheme()->paper : 0);
-    for (int y = 0; y < BACK_H; ++y)
-        for (int x = 0; x < BACK_W; ++x) *o++ = fb ? fb[y * CF_VIEW_W + x] | 0xff000000u : paper;
-    if (c) canvas_offline_destroy(c);
-    widget_set_visible(fl.panel, 0, 0);
-    return fb != 0;
-}
-
-static int flip_tick(const void *unused);
-static void flip_start(int dir) {
-    fl.dir = dir, fl.drawn = -1;
-    fl.t0 = (unsigned)time_now_ms();
-    if (!(fl.timer = timer_add(flip_tick, 0, FLIP_TICK_MS))) flip_done();
-    widget_invalidate_force(cf.covers, 0);
-}
-
-static int flip_tick(const void *unused) {
-    if ((unsigned)time_now_ms() - fl.t0 < FLIP_MS) {
-        widget_invalidate_force(cf.covers, 0);
-        return 8; /* RET_REPEAT */
-    }
-    fl.timer = 0;
-    flip_done();
-    return 0;
-}
-
-/* The turn's buffers go, as each turn ends. */
-static void flip_drop(void) {
-    if (fl.frame) bitmap_destroy(fl.frame);
-    free(fl.back);
-    fl.frame = 0, fl.back = 0;
-}
-
-/* A turn's buffers, both or neither. */
-int flip_alloc(void) {
-    fl.frame = opaque_frame(CF_VIEW_W, FLIP_H, LCD_BGRA8888);
-    fl.back = fl.frame ? calloc(BACK_W * BACK_H, 4) : 0;
-    if (!fl.back) flip_drop();
-    return fl.back != 0;
-}
-
-/* Everything goes; the widgets are the page's, or flip_done's. */
-static void flip_free(void) {
-    stop_timer(&fl.timer);
-    flip_drop();
-    memset(&fl, 0, sizeof fl);
-}
-
-/* Captions and the wheel's surface: off for the panel, on again for the shelf. */
-static void flip_shelf(int on) {
-    widget_set_visible(cf.slide, on, 0);
-    widget_set_visible(cf.name, on, 0);
-    widget_set_visible(cf.artist, on, 0);
-}
-
-/* The album's panel and its first turn, or 0: not this theme or page, or no room, so the text list.
- * Nothing starts until the panel is built and painted: a slow album waits at the cover. Stock's
- * hit test skips insensitive widgets, and the wheel a hidden slide_menu. A playlist's: its name
- * over its count, and each song's artist under its title, as a playlist mixes artists. */
-static int flip_open(void *r, int n) {
-    if (fl.panel) return 1; /* Centre before flip_close's timer: the panel stands */
-    if (!classic_pages() || !cf.covers || !fx.frame || !flip_alloc()) return 0;
-    widget_factory_t *f = widget_factory();
-    fl.panel = widget_factory_create_widget(f, "view", cf.page, PANEL_X, PANEL_Y, BACK_W, BACK_H);
-    fl.sheet = widget_factory_create_widget(f, "view", fl.panel, 0, 0, BACK_W, BACK_H);
-    /* Font sizes are AWTK's, a face's whole height: 1.43 of its em in the theme's face. */
-    int pl = cf.scoped == PLAYLISTS, row = pl ? PANEL_TWO : theme()->page_row,
-        rows = flat_pages() ? CARD_ROWS / row * row : BACK_H - PANEL_HEAD;
-    fl.card = flat_pages() ? PANEL_HEAD - 1 + rows + HOLD_FOOT : 0;
-    widget_t *view = rows_view(fl.panel, PANEL_HEAD, BACK_W, rows, n, row);
-    char name[512];
-    int total = 0, timed = n > 0; /* the header's total: only when every song has a length */
-    for (int i = 0; i < n; ++i) {
-        void *t = deque_at(cf.tracks, (unsigned)i);
-        widget_t *item = list_item_create(view, 0, i * row, BACK_W, row);
-        widget_use_style(item, "s_listitem_black");
-        char duration[24];
-        duration_text(duration, sizeof duration, t);
-        int sec =
-            *duration ? duration_seconds(t) : 0; /* empty: switch off, unmeasured or unreadable */
-        timed &= sec > 0, total += sec;
-        int time_w = strlen(duration) > 5 ? 88 : 66; /* h:mm:ss */
-        widget_t *title = panel_label(item, 12, 0, *duration ? 260 - time_w : 270, pl ? 26 : row,
-                                      track_name(name, sizeof name, t), 25, 1);
-        if (*duration) {
-            widget_t *label =
-                panel_label(item, BACK_W - 12 - time_w, 0, time_w, pl ? 26 : row, duration, 20, 0);
-            widget_set_prop_str(label, "style:normal:text_align_h", "right");
-            widget_set_prop_int(label, "style:normal:text_color", (int)PANEL_MUTED);
-            panel_fit(title, label, (unsigned)strlen(duration));
-        }
-        if (pl) {
-            const char *by = P(t, REC_ARTIST);
-            widget_t *artist = panel_label(item, 12, 25, 270, 20, by ? by : "", 18, 0);
-            widget_set_prop_int(artist, "style:normal:text_color", (int)PANEL_MUTED);
-        }
-        widget_on(item, EVT_CLICK, play, (void *)(long)i);
-    }
-    /* cf.title: where a row's "Storage unavailable" goes */
-    char songs[64], sub[300];
-    const char *by = pl ? songs_text(songs, sizeof songs, (unsigned)n) : cover_artist(r);
-    if (timed && by) { /* ponytail: a long artist's ellipsis hides the total; a separate label would
-                          keep it */
-        char time[16];
-        toolsTimeItoa(time, total);
-        tk_snprintf(sub, sizeof sub, "%s · %s", by, time);
-        by = sub;
-    }
-    cf.title = fl.title =
-        panel_label(fl.panel, 12, 1, 270, 33, pl ? P(r, REC_TITLE) : album_name(r), 31, 1);
-    fl.artist = panel_label(fl.panel, 12, 30, 270, 20, by, 18, 0);
-    panel_ink();
-    widget_set_sensitive(cf.covers, 0);
-    flip_shelf(0);
-    flip_sides();
-    flip_capture();
-    flip_start(1);
-    return 1;
-}
-
-/* Return on the panel, once a click's handling is over: its selection and scroll as they stand. */
-static int flip_close(const void *unused) {
-    cf.timer = 0;
-    if (!flip_alloc()) { /* no room to turn back: straight to the covers */
-        flip_done();
-        return 0;
-    }
-    flip_capture();
-    flip_start(-1);
-    return 0;
-}
-
-void flip_done(void) {
-    int to_panel = fl.dir > 0;
-    fl.dir = 0;
-    if (to_panel) {
-        flip_drop();
-        widget_set_visible(fl.panel, 1, 0);
-        widget_invalidate_force(cf.page, 0);
-        return;
-    }
-    widget_destroy(fl.panel);
-    flip_free();
-    cf.title = 0;
-    flip_shelf(1);
-    to_covers(0);
-}
-
-static int playlist_query(void *r) { return getMusicByPlayList(I(r, REC_DISC)); }
-extern int music_records(void *list, int discovery); /* navigation.c: spoken tracks left out */
 static widget_t *page_under(void);
-/* ponytail: Classic's panel builds every row at once (about 3 KB each), so a longer playlist opens
- * in stock's list. 500, under navigation's MAX_ENTRIES (512) for the wheel to reach every row, as
- * Photos' and Up Next's; past it ringnav would need rows it doesn't build. */
-#define PANEL_ROWS 500
 static int to_tracks(const void *unused) {
     cf.timer = 0;
-    int n = 0;
     char name[512];
     void *r = deque_at(cf.albums, (unsigned)cf.album);
-    widget_t *under;
     if (cf.tracks) deque_destroy(cf.tracks), cf.tracks = 0;
     if (cf.scoped == PLAYLISTS) {
-        /* Classic's turn: the songs as the playlist's own list shows them, spoken ones left out.
-         * Minimal's and Modern's Centre, or a longer playlist (by its count, or, not read yet, by
-         * the songs loaded), opens the playlist's own list over the covers, as its row on the
-         * Playlists page under them does: Return comes back to them, as from an album's */
-        if (classic_pages() && playlist_songs(I(r, REC_DISC)) <= PANEL_ROWS) {
-            cf.tracks = staged(playlist_query, r, &n);
-            n = music_records(cf.tracks, 0);
-        }
-        if (!cf.tracks || n > PANEL_ROWS) {
-            if (cf.tracks) deque_destroy(cf.tracks), cf.tracks = 0;
-            if ((under = page_under())) playlist_open(under, I(r, REC_DISC));
-            return 0;
-        }
-    } else {
-        if (!cf.scoped) {
-            cf.saved_album = album_key(r);
-            BLOB_IO(LAST_ALBUM, cf.saved_album, 1); /* a power-off on the tracks keeps it too */
-        }
-        cf.tracks = coverflow_cover_tracks(r);
-        n = (int)deque_size(cf.tracks);
+        /* the playlist's own list over the covers, as its row on the Playlists page under them
+         * opens it: Return comes back to them, as from an album's */
+        widget_t *under = page_under();
+        if (under) playlist_open(under, I(r, REC_DISC));
+        return 0;
     }
+    if (!cf.scoped) {
+        cf.saved_album = album_key(r);
+        BLOB_IO(LAST_ALBUM, cf.saved_album, 1); /* a power-off on the tracks keeps it too */
+    }
+    cf.tracks = coverflow_cover_tracks(r);
+    int n = (int)deque_size(cf.tracks);
     cf.screen = TRACKS;
-    if (flip_open(r, n)) return 0;
     /* none in the text list; stock's hit test skips insensitive, not hidden, widgets, and the
      * covers' view over the list would take its taps and swipes */
     if (cf.covers) home_show(cf.covers, 0);
@@ -3982,17 +3500,13 @@ static widget_t *page_under(void) {
  * opened over this one (Now Playing from a pick) takes keys only from its open event, after the
  * pass's input: a Return before then is dropped, not this page's. Under a dialog or a toast, it
  * is this page's, as before. ponytail: so is one under a dialog over such a page (a volume pop-up
- * a landing's wheel tick opens, then a Return, in one pass); the topmost page under the dialogs
+ * a wheel tick opens, then a Return, in one pass); the topmost page under the dialogs
  * would cover it. */
 static int keyup(void *ctx, event_t *event) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     widget_t *top = window_manager_get_top_window(window_manager());
     if (top && top != cf.page && !tk_strcmp(widget_get_type(top), "window"))
-        return 11;  /* RET_STOP */
-    if (fl.panel) { /* the panel's way back; during a turn, nothing */
-        if (!coverflow_turning()) rearm(&cf.timer, flip_close, 0);
         return 11; /* RET_STOP */
-    }
     if ((cf.screen == TRACKS && cf.scoped != ALBUM_TRACKS) || cf.screen == PREPARING)
         rearm(&cf.timer, to_covers, 0);
     else if (cf.scoped) {
@@ -4029,7 +3543,6 @@ static int closed(void *ctx, event_t *event) {
     th.on = 0; /* the poll kept the album named (the page may be part-destroyed here) */
     coverflow_letter(0, 0, 0); /* a held letter has no lift left to end it, and its surface goes */
     if (cf.saved_album) BLOB_IO(LAST_ALBUM, cf.saved_album, 1);
-    flip_free();
     drop();
     cf.page = cf.body = cf.covers = cf.slide = 0;
     if (cf.scoped == RATED_ALBUMS) {
@@ -4280,9 +3793,7 @@ const char *now_tag(void *r, int field) {
 /* iPod Home (docs/ipod.md): the playing track's art beside the list. */
 static struct {
     widget_t *win, *art, *list, *sets; /* sets: the Settings list, in the list's place while open */
-    widget_t *lib;         /* the Library's rows the same way: only a set with home_lib has it */
-    widget_t *carousel[3]; /* Home: Carousel's slide_menu and its img_left, img_right */
-    unsigned key, repaint; /* repaint: the timer of home_repaint */
+    unsigned key, repaint;             /* repaint: the timer of home_repaint */
     /* drift: home_drift's timer; drift_ms: the pan's phase, ms shown */
     unsigned drift, drift_ms, drift_last;
     /* home_tex's zoomed cover (tw 0: the still stock image, which never pans) and the panel's
@@ -4305,11 +3816,11 @@ static struct {
     int clip[4]; /* the canvas clip while the art paints, restored after */
     int clipped;
     int playing; /* Now Playing's row shown, as last laid out (queue_loaded) */
-    /* A card theme's pane (home_card): the four newest albums' Cover Flow keys, newest first, 0
-     * none (count_worker reads them into got_newest, got_new 1 once it has), which have their
-     * cover file (bit i); shows: the Podcasts folder's, -1 no folder; its two pictures, CARD_W
-     * square (Now Playing's cover, the Library's covers), and what each holds; now_ground: the
-     * cover's colour, 0 none; bar: Now Playing's progress as last painted, px; card_url: the
+    /* The pane's card (pane_card, home_card): the four newest albums' Cover Flow keys, newest
+     * first, 0 none (count_worker reads them into got_newest, got_new 1 once it has), which have
+     * their cover file (bit i); shows: the Podcasts folder's, -1 no folder; its two pictures,
+     * CARD_W square (Now Playing's cover, the Library's covers), and what each holds; now_ground:
+     * the cover's colour, 0 none; bar: Now Playing's progress as last painted, px; card_url: the
      * playing song's cover, "" none */
     unsigned newest[4], got_newest[4], have;
     int got_new, shows, bar;
@@ -4319,9 +3830,7 @@ static struct {
     /* the Library's count of artists (list.library.tiles: library_total), as songs and albums */
     int artists, got_artists, want_artists;
 } home __attribute__((section(".scratch")));
-extern int ipod_home(void), ipod_home_shown(void), home_shortcut_open(void *, event_t *),
-    home_lib_on(void), row_preview_on(void), show_q2pod(void), library_search(void);
-extern void library_rows(widget_t *list);
+extern int ipod_home_shown(void), home_shortcut_open(void *, event_t *);
 extern void home_pane_read(int *games, int *free_tenths);
 extern int library_count(const char *sql), msg_counting(void);
 extern const char *ipod_home_shortcut(void);
@@ -4411,29 +3920,23 @@ enum {
     PANE_FOLDER,
     PANE_GAMES,
     PANE_SETTINGS,
-    PANE_SHORTCUT /* a card theme's Shortcut row (home_card): what the Shortcut opens */
+    PANE_SHORTCUT /* the card's Shortcut row (home_card): what the Shortcut opens */
 };
-static const char *const pane_icons[] = { "classic_light_note",        "classic_light_note",
-                                          "classic_light_icon_note",   "classic_light_icon_stack",
-                                          "classic_light_icon_folder", "classic_light_icon_game",
-                                          "classic_light_icon_gear" };
+/* each kind's but the Shortcut's flat_pane_* image */
+static const char *const pane_icons[] = { "note",        "note",      "note",     "icon_stack",
+                                          "icon_folder", "icon_game", "icon_gear" };
 static int pane_covers(void) {
     return home.kind <= PANE_LIBRARY && !home.pane && !theme()->pane_card;
 }
-/* A row's image: the theme's, or in the flat look the flat family's (tools/art.py flat_pane_*), the
- * ink's (_l) on the light half's pane; a flat pane that doesn't follow the rows shows the note. */
+/* A row's image (tools/art.py flat_pane_*); a pane that doesn't follow the rows shows the note. */
 static const char *pane_art(unsigned kind, char *to, unsigned size) {
-    if (!flat_pages()) return pane_icons[kind];
-    const char *name = pane_icons[kind] + sizeof "classic_light_" - 1;
-    if (!theme()->pane_icon_x || !tk_strcmp(name, "icon_note"))
-        name = "note"; /* the same drawing */
-    tk_snprintf(to, (int)size, FLAT_ART "pane_%s%s", name, ipod_light() ? "_l" : "");
+    tk_snprintf(to, (int)size, FLAT_ART "pane_%s",
+                theme()->pane_icon_x ? pane_icons[kind] : "note");
     return to;
 }
 
 /* The pan runs only while it shows: Home on top and not sliding (its snapshot would not move), the
- * screen lit, a cover that pans (the placeholder does not; Full never paints the art), on a row
- * that shows it. */
+ * screen lit, a cover that pans (the placeholder does not), on a row that shows it. */
 static int drift_live(void) {
     widget_t *wm = window_manager();
     return home.tw && pane_covers() && g_backlight_status && !g_lockscreen_pageflag &&
@@ -4492,12 +3995,10 @@ void home_sharpen(unsigned *t, int n, int step) { /* test/coverflow.py */
 }
 
 /* The decoded image (data, stride, channel order o, w x h) box filtered to aw x ah texels at out,
- * ostride texels a row, over paper (a texel, red low). Alpha-weighted sums, so only the average
- * divides; at most 4 x 4 samples a texel, so a huge embedded cover filters as quickly as a small
- * one. */
+ * ostride texels a row, over black. Alpha-weighted sums, so only the average divides; at most
+ * 4 x 4 samples a texel, so a huge embedded cover filters as quickly as a small one. */
 static void box_filter(const unsigned char *data, unsigned stride, const unsigned char *o,
-                       unsigned w, unsigned h, unsigned *out, int ostride, int aw, int ah,
-                       unsigned paper) {
+                       unsigned w, unsigned h, unsigned *out, int ostride, int aw, int ah) {
     for (int y = 0; y < ah; ++y) {
         unsigned *px_out = out + y * ostride;
         unsigned y0 = (unsigned)y * h / (unsigned)ah, y1 = (unsigned)(y + 1) * h / (unsigned)ah;
@@ -4505,20 +4006,16 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
         for (int x = 0; x < aw; ++x) {
             unsigned x0 = (unsigned)x * w / (unsigned)aw, x1 = (unsigned)(x + 1) * w / (unsigned)aw;
             x1 += x1 == x0;
-            unsigned r = 0, g = 0, b = 0, a = 0, n = 0, xs = (x1 - x0 + 3) / 4 * 4,
-                     ys = (y1 - y0 + 3) / 4;
+            unsigned r = 0, g = 0, b = 0, n = 0, xs = (x1 - x0 + 3) / 4 * 4, ys = (y1 - y0 + 3) / 4;
             for (unsigned sy = y0; sy < y1; sy += ys)
                 for (const unsigned char *px = data + sy * stride + x0 * 4,
                                          *end = data + sy * stride + x1 * 4;
                      px < end; px += xs, n += 255) {
                     unsigned k = px[o[3]];
-                    r += px[o[0]] * k, g += px[o[1]] * k, b += px[o[2]] * k, a += k;
+                    r += px[o[0]] * k, g += px[o[1]] * k, b += px[o[2]] * k;
                 }
-            unsigned m = n - a;
             /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): n >= 255: x1 > x0, y1 > y0 */
-            *px_out++ = 0xff000000u | (r + (paper & 255) * m) / n |
-                        (g + (paper >> 8 & 255) * m) / n << 8 |
-                        (b + (paper >> 16 & 255) * m) / n << 16;
+            *px_out++ = 0xff000000u | r / n | g / n << 8 | b / n << 16;
         }
     }
 }
@@ -4530,8 +4027,7 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
  * the stock fill shows still. home.tex holds it inside a border of its edges, a texel left and
  * above and two right and below (aw + 3 texels a row): home_render reads that far past the panel.
  * ponytail: only the playing track's cover, no iPod slideshow of library covers or crossfades;
- * library thumbnails are too small for the panel, so each change would decode a full cover. Light
- * Mode's paper behind a transparent cover changes with the next cover. */
+ * library thumbnails are too small for the panel, so each change would decode a full cover. */
 static int home_tex(const char *url) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned bitmap[64]; /* bitmap_t */
@@ -4548,10 +4044,10 @@ static int home_tex(const char *url) {
         data = home.tex ? bitmap_lock_buffer_for_read(bitmap) : 0;
     }
     if (data) {
-        unsigned stride = bitmap_get_line_length(bitmap), paper = RGBA(flat_page()) & 0xffffff;
+        unsigned stride = bitmap_get_line_length(bitmap);
         int ts = aw + 3;                   /* home.tex's row, its border included */
         unsigned *tex = home.tex + ts + 1; /* texel 0, 0 */
-        box_filter(data, stride, at[format], w, h, tex, ts, aw, ah, paper);
+        box_filter(data, stride, at[format], w, h, tex, ts, aw, ah);
         bitmap_unlock_buffer(bitmap);
         for (int y = 0; y < ah; ++y) home_sharpen(tex + y * ts, aw, 1);
         for (int x = 0; x < aw; ++x) home_sharpen(tex + x, ah, ts);
@@ -4628,130 +4124,6 @@ HOT unsigned lerp(unsigned a, unsigned b, unsigned k) {
     return tap4(a, b, 0, 0, w);
 }
 
-/* The t x t texture at u, v (texels from its top-left corner), bilinear, its edge texels held. */
-HOT unsigned bilerp(const unsigned *tex, int t, float u, float v) {
-    int x = (int)(u * 256) - 128, y = (int)(v * 256) - 128, end = (t - 1) * 256 - 1;
-    x = x < 0 ? 0 : x > end ? end : x, y = y < 0 ? 0 : y > end ? end : y;
-    unsigned xf = (unsigned)x & 255, yf = (unsigned)y & 255,
-             w[4] = { (256 - xf) * (256 - yf) >> 8, xf * (256 - yf) >> 8, (256 - xf) * yf >> 8, 0 };
-    w[3] = 256 - w[0] - w[1] - w[2];
-    const unsigned *p = tex + (y >> 8) * t + (x >> 8);
-    return tap4(p[0], p[1], p[t], p[t + 1], w);
-}
-
-/* Classic's Now Playing art (docs/internals.md#slanted-art), an iPod classic's: the cover turned in
- * perspective, its near (left) edge the art's side high, its far edge SLANT_FAR/256 of that,
- * centred; under it the reflection, each column mirrored about its own bottom edge, from
- * SLANT_REFLECT_A/256 fading to the paper over SLANT_REFLECT_PCT of the column's height. Into d
- * (pitch pixels a row), side wide and rows high, from tex, the cover box filtered to t x t, twice
- * the art: each pixel is two half columns of two bilinear taps, the slanted edges by coverage.
- * test/coverflow.py */
-void slant_render(unsigned *d, int pitch, int side, int rows, const unsigned *tex, int t,
-                  unsigned paper) {
-    unsigned bg = 0xff000000u | paper * 0x010101u;
-    float near = (float)side, far = side * SLANT_FAR / 256.f;
-    for (int x = 0; x < side; ++x)
-        for (int half = 0; half < 2; ++half) {
-            /* u: the texture is linear in depth, so in 1 / h */
-            float c = x + .25f + .5f * half, h = near - (near - far) * c / near,
-                  top = (near - h) / 2, bot = top + h, fade = h * SLANT_REFLECT_PCT / 100,
-                  u = t * (near - h) * far / (h * (near - far)), k = t / h;
-            for (int y = 0; y < rows; ++y) {
-                /* the pixel's shares of the cover, the reflection and the paper, of 256 */
-                unsigned cover = bg, mirror = bg, w[4] = { 0, 0, 256, 0 };
-                float a = y > top ? y : top, b = y + 1 < bot ? y + 1 : bot, q = (b - a) / 4;
-                if (b > a) {
-                    cover = lerp(bilerp(tex, t, u, (a + q - top) * k),
-                                 bilerp(tex, t, u, (b - q - top) * k), 128);
-                    w[0] = (unsigned)((b - a) * 256);
-                }
-                a = y > bot ? y : bot, b = y + 1 < bot + fade ? y + 1 : bot + fade, q = (b - a) / 4;
-                if (b > a) {
-                    unsigned s = lerp(bilerp(tex, t, u, t - (a + q - bot) * k),
-                                      bilerp(tex, t, u, t - (b - q - bot) * k), 128);
-                    mirror =
-                        lerp(bg, s, (unsigned)(SLANT_REFLECT_A * (1 - ((a + b) / 2 - bot) / fade)));
-                    w[1] = (unsigned)((b - a) * 256);
-                }
-                w[2] = 256 - w[0] - w[1];
-                unsigned out = tap4(cover, mirror, bg, bg, w), *px = d + y * pitch + x;
-                *px = half ? lerp(*px, out, 128) : out;
-            }
-        }
-}
-
-/* Classic's art over stock's flat cover, on the page's grey paper (a byte): slant.frame, rendered
- * again only when the cover (its url, size and 8 x 8 of its pixels: the player writes every track's
- * cover to the same file, so its name tells none apart) or the paper changes. The one frame serves
- * local Now Playing: the key says whose cover it holds, so the page coming back redraws its own.
- * Its layout (fixed while the page is open) makes the art's widget taller than wide (tools/ipod.py
- * np_ipod), room for the reflection under it, so a repaint of the bar below repaints it too.
- * ponytail: stock still draws its flat cover under the frame each paint, as it always did; a 16-bit
- * decode, or no memory for the frame or texture, leaves stock's, scale_auto in the taller box. */
-static struct {
-    void *frame;
-    unsigned key;
-} slant;
-
-void coverflow_slant_close(void) {
-    if (slant.frame) bitmap_destroy(slant.frame);
-    memset(&slant, 0, sizeof slant);
-}
-
-void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
-    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned bitmap[64];       /* bitmap_t */
-    if (coverflow_landing()) { /* the landing's art, not rendered under it */
-        land_art(w, canvas);
-        return;
-    }
-    const char *url = widget_get_prop_str(w, "image", (void *)0);
-    if (!url || !*url || widget_load_image(w, url, bitmap)) return; /* stock's copy: kept loaded */
-    unsigned bw = bitmap[0], bh = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
-    const unsigned char *data = format < 4 && bw && bh && bw <= 8192 && bh <= 8192
-                                    ? bitmap_lock_buffer_for_read(bitmap)
-                                    : 0;
-    if (!data) return;
-    int side = I(w, W_W), rows = I(w, W_H), t = 2 * side;
-    unsigned stride = bitmap_get_line_length(bitmap),
-             key = hash_bytes(fnv(FNV_SEED, (const unsigned char *)url),
-                              (const unsigned char *)bitmap, 8) ^
-                   paper;
-    for (unsigned j = 1; j < 16; j += 2)
-        for (unsigned i = 1; i < 16; i += 2)
-            key = hash_bytes(key, data + bh * j / 16 * stride + bw * i / 16 * 4, 4);
-    const unsigned *f = slant.frame; /* bitmap_t: width @0, height @4 */
-    if (f && (f[0] != (unsigned)side || f[1] != (unsigned)rows)) coverflow_slant_close();
-    if (!slant.frame) slant.frame = opaque_frame(side, rows, 1);
-    unsigned *tex = slant.frame && key != slant.key ? calloc((unsigned)(t * t), 4) : 0;
-    unsigned *d = tex ? (unsigned *)bitmap_lock_buffer_for_write(slant.frame) : 0;
-    if (d) { /* fitted whole and centred on the paper */
-        unsigned fit = bw > bh ? bw : bh;
-        int aw = (int)(t * bw / fit), ah = (int)(t * bh / fit);
-        for (int i = 0; i < t * t; ++i) tex[i] = 0xff000000u | paper * 0x010101u;
-        box_filter(data, stride, at[format], bw, bh, tex + (t - ah) / 2 * t + (t - aw) / 2, t, aw,
-                   ah, paper * 0x010101u);
-        slant_render(d, (int)(bitmap_get_line_length(slant.frame) / 4), side, rows, tex, t, paper);
-        bitmap_unlock_buffer(slant.frame);
-        slant.key = key;
-    }
-    free(tex);
-    bitmap_unlock_buffer(bitmap);
-    int r[4] = { 0, 0, side, rows };
-    if (slant.frame && slant.key == key) canvas_draw_image(canvas, slant.frame, r, r);
-}
-
-/* The theme's pane shadow down the panel's left edge at x, y. */
-static void pane_shadow(canvas_t *canvas, int x, int y, int h) {
-    const theme_t *T = theme();
-    int sw = T->pane_shadow_w;
-    for (int i = 0; i < sw; ++i) {
-        stock_canvas_set_fill_color(canvas, (RGBA(T->pane_shadow) & 0xffffff) |
-                                                (unsigned)T->pane_shadow_a[i] << 24);
-        canvas_fill_rect(canvas, x + i, y, 1, h);
-    }
-}
-
 /* n of what the caption counts, in t: "1 Song", "12 Songs"; 0: unknown, none. */
 static int pane_count(char *t, unsigned size, unsigned n, const char *one, const char *many) {
     return !n ? 0 : tk_snprintf(t, size, n == 1 ? one : many, n);
@@ -4781,8 +4153,8 @@ static int pane_caption(char *t, unsigned size) {
     return 0;
 }
 
-/* A card theme's pane (theme pane_card, Tether's Home): a card inset in the panel, card_radii
- * corners, in the half's pane colour, showing what the selected row holds. Now Playing: the cover
+/* The pane a card (theme pane_card, Tether's Home): a card inset in the panel, card_radii
+ * corners, in the pane's colour, showing what the selected row holds. Now Playing: the cover
  * across its top on the cover's colour, the title, artist and progress under it; the Library: the
  * four newest albums' Cover Flow covers two by two and the counts; the other rows an icon on a
  * tile, the row's name and a line under it. Final colours. */
@@ -4829,9 +4201,9 @@ static const unsigned char card_radii[4] = { CARD_R, CARD_R_TOP, CARD_R_FOOT, CA
 static const unsigned char glass_radii[4] = { 16, 72, 72, 16 };
 _Static_assert(GLASS_ART <= CARD_W, "the D's pictures fit the card's frames");
 static int glass(void) { return theme()->pane_glass; }
-/* [0] dark, [1] light: the text, the second lines, the tile, a missing cover */
-static const unsigned card_t1[2] = { 0xf5f5f7, 0x1c1c1e }, card_t2[2] = { 0xa1a1a6, 0x6e6e73 },
-                      card_s3[2] = { 0x36363b, 0xdcdce1 }, card_none[2] = { 0x1d1d20, 0xe3e3e8 };
+/* the text, the second lines, the tile, a missing cover */
+static const unsigned card_t1 = 0xf5f5f7, card_t2 = 0xa1a1a6, card_s3 = 0x36363b,
+                      card_none = 0x1d1d20;
 
 /* The cover at url, its middle square, box filtered into d (pitch texels a row), side texels
  * square; its colour (cover_ground) into *ground when asked. 0 when it doesn't load. Decoded once,
@@ -4846,7 +4218,7 @@ static int card_cover(unsigned *d, int pitch, const char *url, int side, unsigne
     if (data) {
         unsigned s = w < h ? w : h, stride = bitmap_get_line_length(bitmap);
         box_filter(data + (h - s) / 2 * stride + (w - s) / 2 * 4, stride, at[format], s, s, d,
-                   pitch, side, side, 0);
+                   pitch, side, side);
         if (ground) *ground = cover_ground(data, at[format], w, h, stride);
         bitmap_unlock_buffer(bitmap);
     }
@@ -4905,34 +4277,32 @@ static int card_frame(void **frame, unsigned *at, unsigned key, unsigned **d, in
 }
 
 /* Now Playing's picture: the cover, or a missing cover's tile; now_ground the cover's colour. The
- * D's (glass) GLASS_ART square, rounded onto that colour, or the card's with none. */
-static void card_now_frame(unsigned ground, int light) {
+ * D's (glass) GLASS_ART square, rounded onto that colour, or the card's with none; else its top
+ * corners rounded onto the panel's black. */
+static void card_now_frame(void) {
     unsigned *d = 0, g = 0, D = (unsigned)glass(), side = D ? GLASS_ART : CARD_W;
     int pitch = 0;
-    if (!card_frame(&home.card_now, &home.now_key, home.key ^ (unsigned)light ^ D << 30, &d,
-                    &pitch) ||
-        !d)
-        return;
+    if (!card_frame(&home.card_now, &home.now_key, home.key ^ D << 30, &d, &pitch) || !d) return;
     home.now_ground = card_cover(d, pitch, home.card_url, (int)side, &g) ? g | 0xff000000u : 0;
-    if (!home.now_ground) card_fill(d, pitch, (int)side, (int)side, card_none[light]);
+    if (!home.now_ground) card_fill(d, pitch, (int)side, (int)side, card_none);
     if (D)
         round_square(d, pitch, GLASS_ART, GLASS_NOW_R,
-                     home.now_ground ? home.now_ground & 0xffffff
-                                     : theme()->home_pane[light].rgb[0]);
+                     home.now_ground ? home.now_ground & 0xffffff : theme()->home_pane.rgb[0]);
     else
-        card_corners(d, pitch, ground);
+        card_corners(d, pitch, 0);
     bitmap_unlock_buffer(home.card_now);
 }
 
 /* The Library's picture: the newest albums' covers, two by two, the ground between them; the D's
- * (glass) GLASS_ART square on the card's colour, its corners rounded onto it */
-static void card_lib_frame(unsigned ground, int light) {
+ * (glass) GLASS_ART square on the card's colour, its corners rounded onto it, else on the panel's
+ * black */
+static void card_lib_frame(void) {
     int D = glass(), side = D ? GLASS_ART : CARD_W, tile = D ? GLASS_TILE : CARD_TILE;
     unsigned *d = 0,
              key = hash_bytes(FNV_SEED, (const unsigned char *)home.newest, sizeof home.newest) ^
-                   home.have << 1 ^ (unsigned)light ^ (unsigned)D << 30;
+                   home.have << 1 ^ (unsigned)D << 30,
+             ground = D ? theme()->home_pane.rgb[0] : 0;
     int pitch = 0;
-    if (D) ground = theme()->home_pane[light].rgb[0];
     if (!card_frame(&home.card_lib, &home.lib_key, key, &d, &pitch) || !d) return;
     card_fill(d, pitch, side, side, ground);
     for (int i = 0; i < 4; ++i) {
@@ -4940,7 +4310,7 @@ static void card_lib_frame(unsigned ground, int light) {
         char url[600] = "file://";
         art_path(url + 7, home.newest[i], "");
         if (!(home.have >> i & 1) || !card_cover(at, pitch, url, tile, 0))
-            card_fill(at, pitch, tile, tile, card_none[light]);
+            card_fill(at, pitch, tile, tile, card_none);
     }
     if (D)
         round_square(d, pitch, GLASS_ART, GLASS_LIB_R, ground);
@@ -4966,16 +4336,16 @@ static void card_text(canvas_t *canvas, const char *face, const char *text, cons
 /* Lines up from the card's foot at CARD_PAD: a title 15 px bold, then 13 px lines in t2 (an
  * empty one left out), a 3 px gap before each; bar more px under them (Now Playing's progress). */
 static void card_lines(canvas_t *canvas, const rect_t *card, const char *const *lines, int n,
-                       int bar, int light) {
+                       int bar) {
     int h = 18, y;
     for (int i = 1; i < n; ++i) h += lines[i] && *lines[i] ? 19 : 0;
     y = card->y + card->h - CARD_PAD - bar - h;
     int box[4] = { card->x + CARD_PAD, y, card->w - CARD_PAD - CARD_PAD_END, 18 };
-    card_text(canvas, "bold", lines[0], box, 15, card_t1[light], 0);
+    card_text(canvas, "bold", lines[0], box, 15, card_t1, 0);
     for (int i = 1; i < n; ++i)
         if (lines[i] && *lines[i]) {
             box[1] += box[3] + 3, box[3] = 16;
-            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2[light], 0);
+            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2, 0);
         }
 }
 
@@ -4986,11 +4356,11 @@ static const char *card_count(char *t, unsigned size, int n, const char *one, co
     return t;
 }
 
-/* A card icon (tools/art.py CARD_ICONS) in the half's ink, centred on cx, cy */
-static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy, int light) {
+/* A card icon (tools/art.py CARD_ICONS), centred on cx, cy */
+static void card_icon(canvas_t *canvas, const char *icon, int cx, int cy) {
     unsigned bitmap[64]; /* bitmap_t */
     char art[40];
-    tk_snprintf(art, sizeof art, FLAT_ART "card_%s%s", icon, light ? "_l" : "");
+    tk_snprintf(art, sizeof art, FLAT_ART "card_%s", icon);
     if (widget_load_image(home.art, art, bitmap)) return;
     int src[4] = { 0, 0, (int)bitmap[0], (int)bitmap[1] },
         dst[4] = { cx - src[2] / 2, cy - src[3] / 2, src[2], src[3] };
@@ -5013,19 +4383,18 @@ static struct {
 } sq[2] __attribute__((section(".scratch")));
 void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int side, int R,
                            unsigned ground) {
-    int light = ipod_light();
     unsigned *d = 0;
     __typeof__(&sq[0]) q = &sq[sq[0].frame && sq[0].side != side]; /* the first, or its own */
     if (q->frame && q->side != side) bitmap_destroy(q->frame), q->frame = 0;
     if (!q->frame) q->frame = opaque_frame(side, side, 1), q->side = side, q->at = 0;
-    unsigned at = key ^ ground ^ (unsigned)light << 31 ^ (unsigned)R << 24;
+    unsigned at = key ^ ground ^ (unsigned)R << 24;
     if (q->frame && (at != q->at || !at) &&
         (d = (unsigned *)bitmap_lock_buffer_for_write(q->frame))) {
         int pitch = (int)(bitmap_get_line_length(q->frame) / 4);
         char url[600] = "file://";
         art_path(url + 7, key, "");
         q->have = key && !access(url + 7, 0) && card_cover(d, pitch, url, side, 0);
-        if (!q->have) card_fill(d, pitch, side, side, card_none[light]);
+        if (!q->have) card_fill(d, pitch, side, side, card_none);
         for (int j = 0; j < R; ++j) /* each corner texel toward the ground by its share outside */
             for (int i = 0; i < R; ++i) {
                 unsigned in = corner_in(R, i, j), *c[4];
@@ -5037,7 +4406,7 @@ void coverflow_cover_paint(canvas_t *canvas, unsigned key, int x, int y, int sid
     }
     int src[4] = { 0, 0, side, side }, dst[4] = { x, y, side, side };
     if (q->frame && q->at == at) canvas_draw_image(canvas, q->frame, src, dst);
-    if (!q->have) card_icon(canvas, "songs", x + side / 2, y + side / 2, light);
+    if (!q->have) card_icon(canvas, "songs", x + side / 2, y + side / 2);
 }
 
 /* podcasts.c's covers: the picture at url (file://), side px square, its corners rounded R into
@@ -5059,11 +4428,11 @@ void *cover_tile(const char *url, int side, int R) {
     if (b && !ok) bitmap_destroy(b), b = 0;
     return b;
 }
-/* A card icon (tools/art.py CARD_ICONS) px square, its middle at cx, cy, in the half's ink */
+/* A card icon (tools/art.py CARD_ICONS) px square, its middle at cx, cy */
 void cover_icon(canvas_t *canvas, const char *icon, int cx, int cy, int px) {
     unsigned bitmap[64]; /* bitmap_t */
     char art[40];
-    tk_snprintf(art, sizeof art, FLAT_ART "card_%s%s", icon, ipod_light() ? "_l" : "");
+    tk_snprintf(art, sizeof art, FLAT_ART "card_%s", icon);
     if (widget_load_image(home.art, art, bitmap)) return;
     int src[4] = { 0, 0, (int)bitmap[0], (int)bitmap[1] },
         dst[4] = { cx - px / 2, cy - px / 2, px, px };
@@ -5080,50 +4449,50 @@ static int card_bar(void) {
 /* The D's lines (glass): n of them centred in the card from y in it, the first 15 px bold, then 13
  * px in t2 (an empty one left out), 3 px apart */
 static void glass_lines(canvas_t *canvas, const rect_t *card, int y, const char *const *lines,
-                        int n, int light) {
+                        int n) {
     int box[4] = { card->x + GLASS_PAD, card->y + y, card->w - 2 * GLASS_PAD, 18 };
-    card_text(canvas, "bold", lines[0], box, 15, card_t1[light], 1);
+    card_text(canvas, "bold", lines[0], box, 15, card_t1, 1);
     for (int i = 1; i < n; ++i)
         if (lines[i] && *lines[i]) {
             box[1] += box[3] + 3, box[3] = 16;
-            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2[light], 1);
+            card_text(canvas, (const char *)0, lines[i], box, 13, card_t2, 1);
         }
 }
 
-static void card_now(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
+static void card_now(canvas_t *canvas, const rect_t *card) {
     unsigned at, n;
     void *r = queue_now(&at, &n);
     const char *title = now_tag(r, REC_TITLE), *artist = now_tag(r, REC_ARTIST);
     int D = glass(), side = D ? GLASS_ART : CARD_W;
-    card_now_frame(ground, light);
+    card_now_frame();
     if (home.now_ground)
         corners_fill(canvas, card, home.now_ground & 0xffffff, D ? glass_radii : card_radii);
     int src[4] = { 0, 0, side, side },
         dst[4] = { card->x + (D ? GLASS_ART_X : 0), card->y + (D ? GLASS_NOW_Y : 0), side, side };
-    if (home.card_now && home.now_key == (home.key ^ (unsigned)light ^ (unsigned)D << 30))
+    if (home.card_now && home.now_key == (home.key ^ (unsigned)D << 30))
         canvas_draw_image(canvas, home.card_now, src, dst);
     if (!home.now_ground) /* no cover: the note on a missing cover's tile */
-        card_icon(canvas, "songs", dst[0] + side / 2, dst[1] + side / 2, light);
+        card_icon(canvas, "songs", dst[0] + side / 2, dst[1] + side / 2);
     const char *lines[2] = { title && tk_strcmp(title, "(null)") ? title : "",
                              artist && tk_strcmp(artist, "(null)") ? artist : "" };
     if (D)
-        glass_lines(canvas, card, GLASS_NOW_TEXT, lines, 2, light);
+        glass_lines(canvas, card, GLASS_NOW_TEXT, lines, 2);
     else
-        card_lines(canvas, card, lines, 2, 13, light);
+        card_lines(canvas, card, lines, 2, 13);
     int y = D ? card->y + GLASS_BAR_Y : card->y + card->h - CARD_PAD - 3,
         w = D ? GLASS_BAR_W : card->w - CARD_PAD - CARD_PAD_END,
         x = card->x + (D ? GLASS_BAR_X : CARD_PAD);
     home.bar = card_bar();
-    stock_canvas_set_fill_color(canvas, (RGBA(card_t1[light]) & 0xffffffu) | 0x33000000u);
+    canvas_set_fill_color(canvas, (RGBA(card_t1) & 0xffffffu) | 0x33000000u);
     canvas_fill_rect(canvas, x, y, w, 3);
-    stock_canvas_set_fill_color(canvas, RGBA(card_t1[light]));
+    canvas_set_fill_color(canvas, RGBA(card_t1));
     if (home.bar) canvas_fill_rect(canvas, x, y, home.bar, 3);
 }
 
-static void card_lib(canvas_t *canvas, const rect_t *card, unsigned ground, int light) {
+static void card_lib(canvas_t *canvas, const rect_t *card) {
     char albums[48], songs[48];
     int D = glass(), side = D ? GLASS_ART : CARD_W;
-    card_lib_frame(ground, light);
+    card_lib_frame();
     int src[4] = { 0, 0, side, side },
         dst[4] = { card->x + (D ? GLASS_ART_X : 0), card->y + (D ? GLASS_LIB_Y : 0), side, side };
     if (home.card_lib) canvas_draw_image(canvas, home.card_lib, src, dst);
@@ -5134,9 +4503,9 @@ static void card_lib(canvas_t *canvas, const rect_t *card, unsigned ground, int 
         card_count(songs, sizeof songs, home.songs, tr("%u song"), tr("%u songs"))
     };
     if (D)
-        glass_lines(canvas, card, GLASS_LIB_TEXT, lines, 2, light);
+        glass_lines(canvas, card, GLASS_LIB_TEXT, lines, 2);
     else
-        card_lines(canvas, card, lines, 2, 0, light);
+        card_lines(canvas, card, lines, 2, 0);
 }
 
 /* Another row's icon (tools/art.py CARD_ICONS), name and line, into *icon, name and line */
@@ -5182,36 +4551,35 @@ static const char *card_info(int kind, const char **icon, char *line, unsigned s
     return tr(ipod_home_shortcut());
 }
 
-static void card_other(canvas_t *canvas, const rect_t *card, int light) {
+static void card_other(canvas_t *canvas, const rect_t *card) {
     char line[80];
     const char *icon = "apps", *name = card_info(home.kind, &icon, line, sizeof line);
     /* the D's (glass): the tile, name and line as one block, centred down the card */
     int top = glass() ? (card->h - (CARD_BOX + 14 + 18 + 3 + 16)) / 2 : CARD_BOX_Y;
     rect_t tile = { card->x + (card->w - CARD_BOX) / 2, card->y + top, CARD_BOX, CARD_BOX };
-    round_fill(canvas, &tile, card_s3[light], CARD_BOX_R);
-    card_icon(canvas, icon, tile.x + CARD_BOX / 2, tile.y + CARD_BOX / 2, light);
+    round_fill(canvas, &tile, card_s3, CARD_BOX_R);
+    card_icon(canvas, icon, tile.x + CARD_BOX / 2, tile.y + CARD_BOX / 2);
     int box[4] = { card->x + CARD_PAD, tile.y + CARD_BOX + 14, card->w - 2 * CARD_PAD, 18 };
-    card_text(canvas, "bold", name, box, 15, card_t1[light], 1);
+    card_text(canvas, "bold", name, box, 15, card_t1, 1);
     box[1] += 18 + 3, box[3] = 16;
-    card_text(canvas, (const char *)0, line, box, 13, card_t2[light], 1);
+    card_text(canvas, (const char *)0, line, box, 13, card_t2, 1);
 }
 
+/* The card on the panel's black */
 static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
-    int light = ipod_light(), tall = glass() && glass_bare();
-    unsigned ground = flat_page();
+    int tall = glass() && glass_bare();
     rect_t card = { x, y + CARD_TOP, w - CARD_END, h - CARD_TOP - CARD_END };
     if (tall) /* from the screen's GLASS_TOP, over the bar's foot */
         card.y = y - (320 - client_h()) + GLASS_TOP, card.h = 320 - 2 * GLASS_TOP;
-    stock_canvas_set_fill_color(canvas, RGBA(ground));
+    canvas_set_fill_color(canvas, RGBA(0));
     canvas_fill_rect(canvas, x, y, w, h);
-    corners_fill(canvas, &card, theme()->home_pane[light].rgb[0],
-                 glass() ? glass_radii : card_radii);
+    corners_fill(canvas, &card, theme()->home_pane.rgb[0], glass() ? glass_radii : card_radii);
     if (home.kind == PANE_NOW)
-        card_now(canvas, &card, ground, light);
+        card_now(canvas, &card);
     else if (home.kind == PANE_LIBRARY)
-        card_lib(canvas, &card, ground, light);
+        card_lib(canvas, &card);
     else
-        card_other(canvas, &card, light);
+        card_other(canvas, &card);
     if (tall)
         glass_head(canvas, home.art, card.x + card.w / 2, card.y + GLASS_HEAD_Y, home_pane_rgb(), 1,
                    0);
@@ -5220,31 +4588,20 @@ static void home_card(canvas_t *canvas, int x, int y, int w, int h) {
 /* The D's colour as it paints now: Now Playing's cover's, else the pane's */
 unsigned home_pane_rgb(void) {
     return home.kind == PANE_NOW && home.now_ground ? home.now_ground & 0xffffff
-                                                    : theme()->home_pane[ipod_light()].rgb[0];
+                                                    : theme()->home_pane.rgb[0];
 }
 
-/* Split's panel in the theme's home_pane, the half's: the stops, its light, a shadow down its left
- * edge, the row's image from the theme (tools/art.py) and its caption. Raw colours, but the
- * caption's: ui_ink flips black to the light half's white paper, and the dark half draws white as
- * it is. The flat look's (flat_pages) is its own note, white or the ink on the light half's pane,
- * and the caption quiet in the system's face, final. */
+/* Split's panel in the theme's home_pane: the card (pane_card), else the stops, the row's image
+ * (pane_art) and its caption, quiet in the system's face, final. */
 void home_pane_paint(canvas_t *canvas, int x, int y, int w, int h) {
     const theme_t *T = theme();
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), bitmap[64]; /* bitmap_t */
     if (T->pane_card) {
         home_card(canvas, x, y, w, h);
-        stock_canvas_set_fill_color(canvas, fill);
+        canvas_set_fill_color(canvas, fill);
         return;
     }
-    paint_stops(canvas, x, y, w, h, &T->home_pane[ipod_light()]);
-    /* the light: a band per alpha, as eight bits can tell no finer */
-    for (int a = T->pane_light_a, n = a; a > 0; --a) {
-        int x0 = w * (n - a) / n;
-        stock_canvas_set_fill_color(canvas, 0xffffffu | (unsigned)a << 24);
-        canvas_fill_rect(canvas, x + x0, y, w * (n - a + 1) / n - x0, h);
-    }
-    pane_shadow(canvas, x, y, h);
-    int flat = flat_pages(), light = ipod_light();
+    paint_stops(canvas, x, y, w, h, &T->home_pane);
     char name[40];
     if (!widget_load_image(home.art, pane_art(home.kind, name, sizeof name), bitmap)) {
         int note = home.kind <= PANE_SHUFFLE;
@@ -5255,15 +4612,12 @@ void home_pane_paint(canvas_t *canvas, int x, int y, int w, int h) {
     }
     char t[80]; /* "%u Albums" in any language */
     if (pane_caption(t, sizeof t) > 0) {
-        unsigned s[40], len = wide_text(s, 40, t);
+        unsigned s[40];
+        wide_text(s, 40, t);
         int box[4] = { x, y + T->pane_count_y, T->pane_count_w, 24 }; /* rect_t */
-        if (flat)
-            final_text(canvas, (const char *)0, s, box, T->pane_count_px,
-                       0xff000000u | flat_quiet[light]);
-        else
-            draw_centred(canvas, s, len, box, T->pane_count_px, RGBA(light ? 0u : 0xffffffu));
+        final_text(canvas, (const char *)0, s, box, T->pane_count_px, 0xff000000u | FLAT_QUIET);
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* A paint can't invalidate (AWTK drops it with the frame), so the frame after. */
@@ -5278,20 +4632,16 @@ static int pane_after(const void *unused) {
  * row's frame; a paint catches every other way a row changes (Return's first row, a tap, a list
  * sliding in). Names are compared only when the row changes. */
 void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) {
-    if (row == home.row || !home.art || !theme()->pane_icon_x || ipod_home()) return;
+    if (row == home.row || !home.art || !theme()->pane_icon_x) return;
     home.row = row;
     void *list = P(surface, W_PARENT);
     const char *name = widget_get_prop_str(row, "name", "");
     int kind = PANE_LIBRARY;
-    if (!row_preview_on())
-        kind = PANE_NOW; /* Row Preview off: Now Playing's on every row */
-    else if (list == home.sets)
+    if (list == home.sets)
         kind = PANE_SETTINGS;
-    else if (list == home.lib)
-        kind = id == library_search() ? PANE_SHUFFLE : PANE_LIBRARY;
     else if (!tk_strcmp(name, "img_shortcut")) {
         /* the Shortcut row: the Games icon, its count only for Games; the Podcasts and Audiobooks
-         * folders, Folder's icon; a card theme's, what the Shortcut opens */
+         * folders, Folder's icon; the card's, what the Shortcut opens */
         const char *s = ipod_home_shortcut();
         kind = theme()->pane_card                                         ? PANE_SHORTCUT
                : !tk_strcmp(s, "Games")                                   ? PANE_GAMES
@@ -5317,7 +4667,7 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
 #define PANE_COUNT_MS 400  /* once Home has slid back */
 #define PANE_BOOT_MS 1500  /* once boot's first paints are over */
 #define PANE_READ_MS 60000 /* the card's I/O, at most this often */
-/* A card theme's four newest albums (home_card): each album's art track (ALBUM_TRACK, as Cover Flow
+/* The card's four newest albums (home_card): each album's art track (ALBUM_TRACK, as Cover Flow
  * lists it) by its newest song, then that track's row for the artist Cover Flow keys its cover by
  * (album_key). A file two rows share (a CUE image's) answers twice: the key once. */
 #define NEWEST_SQL                                                                                 \
@@ -5345,7 +4695,7 @@ static void card_have(void) {
 }
 
 /* The two counts, a whole library's grouping among them, take seconds on a large one: off the UI
- * thread, and home_counts publishes them. -1: no answer. A card theme's newest albums too (got_new
+ * thread, and home_counts publishes them. -1: no answer. The card's newest albums too (got_new
  * 1 once read; home_counts asks only then). */
 static void *count_worker(void *unused) {
     if (home.got_new) {
@@ -5368,10 +4718,9 @@ static void *count_worker(void *unused) {
 
 /* The pane's captions and images, once Home's window is back on top and after boot: not on a wheel
  * move, and at most one query per library change, or per Home after one that failed. A scan
- * running: the counts it will change are unknown, and this looks again until it ends. Home in Full
- * or Carousel, or Row Preview off, shows no count and asks nothing; the next foreground asks.
- * ponytail: home_pane_read's card I/O stays on the UI thread at most once a PANE_READ_MS, so the
- * free space can lag that long. */
+ * running: the counts it will change are unknown, and this looks again until it ends. ponytail:
+ * home_pane_read's card I/O stays on the UI thread at most once a PANE_READ_MS, so the free space
+ * can lag that long. */
 static int home_counts(const void *unused) {
     int answered = home.counting == 2;
     if (answered) {
@@ -5391,8 +4740,7 @@ static int home_counts(const void *unused) {
         home.songs = home.albums = home.artists = home.counted = 0;
         return 8;
     }
-    int pane = !ipod_home() && row_preview_on(); /* the counts' only reader */
-    if (pane && (gen != home.asked || (!home.counted && !answered))) {
+    if (gen != home.asked || (!home.counted && !answered)) {
         home.asked = gen;
         /* Coverflow's own list when it has one */
         home.got_albums = cf.stock && !cf.scoped && cf.albums_gen == gen && !stock_dups
@@ -5405,7 +4753,6 @@ static int home_counts(const void *unused) {
         home.counting = 0;
     }
     home.count_timer = 0;
-    if (!pane) return 0; /* RET_REMOVE */
     unsigned now = time_now_ms();
     if (!home.pane_read || now - home.pane_read >= PANE_READ_MS) {
         home.pane_read = now | 1;
@@ -5422,7 +4769,7 @@ static int home_counts(const void *unused) {
 
 static int home_foreground(void *ctx, event_t *event) {
     rearm(&home.count_timer, home_counts, PANE_COUNT_MS);
-    home.row = 0; /* the pane's kind again: Row Preview may have changed in Settings */
+    home.row = 0; /* the pane's kind again: Settings may have changed the Shortcut */
     return 0;
 }
 
@@ -5447,7 +4794,6 @@ void coverflow_home_art(widget_t *top) {
     unsigned key = hash_bytes(hash_bytes(fnv(FNV_SEED, (const unsigned char *)path), &type, 1),
                               (const unsigned char *)&album, sizeof(album)) ^
                    now_cover_written(cover);
-    if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     /* a card's progress: the pane again, the frame after, once the bar has moved a pixel */
     if (theme()->pane_card && home.kind == PANE_NOW && card_bar() != home.bar)
         rearm(&home.pane_timer, pane_after, 0);
@@ -5480,7 +4826,7 @@ void coverflow_home_art(widget_t *top) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
         int shown = pans == 0 && image_show(home.art, src, size);
-        if (!shown && theme()->home_pane[ipod_light()].n) {
+        if (!shown && theme()->home_pane.n) {
             image_base_set_image(home.art, ""); /* home_pane_paint draws it, the whole panel */
             home.pane = 1;
         } else {
@@ -5500,19 +4846,13 @@ void coverflow_home_art(widget_t *top) {
  * origin is the widget's) before stock draws it, and ringnav_paint puts the old clip back after its
  * children, the pan's frame painted inside it first. */
 void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
-    if (!w || (w != home.art && w != home.list && w != home.sets && w != home.lib)) return;
+    if (!w || (w != home.art && w != home.list && w != home.sets)) return;
     if (!begin) {
         int covers = pane_covers();
         if (w == home.art && covers && home.tw) home_paint(canvas);
         /* The art's box is the image's fit, so the panel's edge and rows are measured from it. */
         else if (w == home.art && !covers)
             home_pane_paint(canvas, pane_x() - I(w, W_X), -I(w, W_Y), 375 - pane_x(), client_h());
-        /* a cover: the pane's own shadow over it, where the left column meets it */
-        if (w == home.art && covers && theme()->pane_shadow_w) {
-            unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-            pane_shadow(canvas, HOME_SPLIT_W - I(w, W_X), -I(w, W_Y), client_h());
-            stock_canvas_set_fill_color(canvas, fill);
-        }
         if (home.clipped) canvas_set_clip_rect(canvas, home.clip);
         home.clipped = 0;
         return;
@@ -5525,26 +4865,25 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
     home.clipped = 1;
 }
 
-/* Whether w is in one of Home's menus (Minimal draws their labels, paint_caps). */
+/* Whether w is in one of Home's menus (navigation.c paint_caps draws their labels). */
 int coverflow_home_owns(widget_t *w) {
     for (; w && home.list; w = P(w, W_PARENT))
-        if (w == home.list || w == home.sets || w == home.lib) return 1;
+        if (w == home.list || w == home.sets) return 1;
     return 0;
 }
 
-/* Both menus' lists span outer, their rows and tap targets inner; labels start at x and end end
- * before the row's edge (Classic: before the chevron). */
-static void home_width(widget_t *w, int outer, int inner, int x, int end, int depth) {
-    widget_move_resize(w, I(w, W_X), depth ? I(w, W_Y) : theme()->home_top,
-                       depth < 2 ? outer : inner, I(w, W_H));
+/* A menu's list and its rows HOME_SPLIT_W wide; labels start at x and end end before the row's
+ * edge, in the theme's Home size (paint_caps draws them). */
+static void home_width(widget_t *w, int x, int end, int depth) {
+    widget_move_resize(w, I(w, W_X), depth ? I(w, W_Y) : theme()->home_top, HOME_SPLIT_W,
+                       I(w, W_H));
     for (unsigned i = 0, n = widget_count_children(w); i < n; ++i) {
         widget_t *child = widget_get_child(w, i);
         if (!tk_strcmp(widget_get_type(child), "hscroll_label")) {
-            widget_move_resize(child, x, I(child, W_Y), inner - x - end, I(child, W_H));
-            /* Classic's face; Minimal paints its own (paint_caps) */
+            widget_move_resize(child, x, I(child, W_Y), HOME_SPLIT_W - x - end, I(child, W_H));
             theme_font(child, ROLE_HOME, -1);
         } else
-            home_width(child, outer, inner, x, end, depth + 1);
+            home_width(child, x, end, depth + 1);
     }
 }
 
@@ -5554,25 +4893,19 @@ static void home_show(widget_t *w, int on) {
     widget_set_sensitive(w, on);
 }
 
-/* Stored HOME=0/1/2 is Split/Full/Carousel in every theme: Split halves the screen, the art in the
- * right panel; Full hides the art and widens the list, its rows to the theme's home_full_row;
- * Carousel hides the art and shows stock's cards (tools/ipod.py ipod_home) in the
- * lists' place, and leaving it, the main list. Now Playing with no song loaded (queue_loaded, as an
- * iPod's), the Shortcut set to None and Folder hidden in Appearance are restacked last, as the
- * native layout includes hidden rows, and made insensitive, as hidden rows keep their taps. Now
- * Playing's row moves the list's count and selection with it (list_row_show): it comes and goes
- * while Home shows (bar_sync). */
+/* Home is Split: the list halves the screen, the art in the right panel. Now Playing with no song
+ * loaded (queue_loaded, as an iPod's), the Shortcut set to None and Folder hidden in Appearance are
+ * restacked last, as the native layout includes hidden rows, and made insensitive, as hidden rows
+ * keep their taps. Now Playing's row moves the list's count and selection with it (list_row_show):
+ * it comes and goes while Home shows (bar_sync). */
 void coverflow_home_layout(void) {
-    int mode = ipod_home(), full = mode == 1, carousel = mode == 2;
     const theme_t *T = theme();
     /* The art goes back to the panel; Split's next paint resumes the pan. */
     stop_timer(&home.drift);
     if (!home.list) return;
     /* Now Playing, Folder and the Shortcut in their places (HOME_ROWS), then the hidden ones last,
      * as the native layout includes hidden rows; hidden, they take no taps (the Shortcut would take
-     * Settings'). ponytail: Carousel keeps Now Playing's and Folder's cards, as it keeps the
-     * Shortcut's (below); Now Playing's card with nothing loaded opens nothing (ringnav_playing).
-     * Building the carousel's cards again would take it out. */
+     * Settings'). */
     static const char *const rows[] = { "btn_playing", "btn_folder", "btn_shortcut" };
     /* a theme's Shortcut after the Library, before Cover Flow */
     const unsigned char at[] = { 0, 3, T->home_shortcut_up ? 2 : 4 };
@@ -5586,30 +4919,15 @@ void coverflow_home_layout(void) {
             if (!i && !pass) list_row_show(row, shown[i]); /* in its place: the selection's row */
             home_show(row, shown[i]);
         }
-    if (widget_lookup(home.win, "btn_shortcut", 1)) {
+    if (widget_lookup(home.win, "btn_shortcut", 1))
         widget_set_text_utf8(widget_lookup(home.win, "label_shortcut", 1),
                              tr(ipod_home_shortcut()));
-        if (home.carousel[0])
-            widget_set_text_utf8(widget_lookup(home.carousel[0], "label_shortcut", 1),
-                                 tr(ipod_home_shortcut()));
-    }
-    if (card_home & CARD_HOME_ROWS) card_rules_home(home.list); /* a card theme's, before widths */
-    int split = HOME_SPLIT_W, outer = full ? 375 : split, inner = !full ? split : T->home_full_row,
-        x = T->home_text_x, end = T->home_label_end[full];
-    home_width(home.list, outer, inner, x, end, 0);
-    if (home.sets) home_width(home.sets, outer, inner, x, end, 0);
-    home_menu_layout(home.list, !mode); /* home.rows.glass: on the glass's curve, Split's */
+    int x = T->home_text_x, end = T->home_label_end[0];
+    home_width(home.list, x, end, 0);
+    if (home.sets) home_width(home.sets, x, end, 0);
+    home_menu_layout(home.list, 1); /* home.rows.glass: on the glass's curve */
     widget_move_resize(home.art, pane_x(), 0, 375 - pane_x(), client_h());
-    widget_set_visible(home.art, !mode, 0);
-    if (mode && home.lib && widget_get_visible(home.lib)) { /* Split's alone */
-        home_show(home.lib, 0);
-        home_show(home.list, 1);
-    }
-    if (home.carousel[0] && carousel != widget_get_visible(home.carousel[0])) {
-        for (int i = 0; i < 3; ++i) home_show(home.carousel[i], carousel);
-        home_show(home.list, !carousel);
-        if (home.sets) home_show(home.sets, 0);
-    }
+    widget_set_visible(home.art, 1, 0);
     home.key = ~0u; /* Split shows the current cover again, next frame if laid out mid-paint */
     rearm(&home.repaint, home_repaint, 0);
 }
@@ -5646,11 +4964,10 @@ static int push_x(widget_t *w, int dx, const motion_t *m) {
     return 1;
 }
 
-/* After page_list rebuilt a level: its list (view's list_view parent; the title is the bar's under
- * Classic) slides in from the right (dir 1, deeper) or the left (-1, back) over the theme's
- * inplace motion. No window animates, so keys and the wheel act on the new list at once. 0 for a
- * null view or dir 0, when the theme keeps levels still (push_x touches nothing), or when no
- * animator could be made: the list is at x 0. */
+/* After page_list rebuilt a level: its list (view's list_view parent) slides in from the right (dir
+ * 1, deeper) or the left (-1, back) over the theme's inplace motion. No window animates, so keys
+ * and the wheel act on the new list at once. 0 for a null view or dir 0, when the theme keeps
+ * levels still (push_x touches nothing), or when no animator could be made: the list is at x 0. */
 int page_push(widget_t *view, int dir) {
     if (!theme()->motion[MOTION_INPLACE].ms) return 0;
     widget_t *w = view ? P(view, W_PARENT) : (void *)0;
@@ -5669,7 +4986,6 @@ static void home_swap(widget_t *from, widget_t *to, int dx) {
     if (I(to, W_X)) widget_move_resize(to, 0, I(to, W_Y), I(to, W_W), I(to, W_H));
     push_x(to, dx, &theme()->motion[MOTION_SWAP]);
     home_show(to, 1);
-    bar_title_sync(home.win); /* the bar's text follows the list at once, not at its next second */
 }
 
 static int home_settings(void *ctx, event_t *event) {
@@ -5678,36 +4994,9 @@ static int home_settings(void *ctx, event_t *event) {
     return 0;
 }
 
-/* A list its page's constructor just filled, slid in in Home's rows' shape. */
-static void home_fill(widget_t *list) {
-    const theme_t *T = theme();
-    home_width(list, HOME_SPLIT_W, HOME_SPLIT_W, T->home_text_x, T->home_label_end[0], 0);
-    widget_t *view = widget_count_children(list) ? widget_get_child(list, 0) : (void *)0;
-    for (unsigned i = 0, n = view ? widget_count_children(view) : 0; i < n; ++i) {
-        widget_t *row = widget_get_child(view, i);
-        widget_t *b = widget_count_children(row) ? widget_get_child(row, 0) : (void *)0;
-        if (b) widget_move_resize(b, 0, I(b, W_Y), HOME_SPLIT_W, I(b, W_H));
-    }
-    widget_layout(list);
-    home_swap(home.list, list, I(home.list, W_W));
-}
-
-/* Home's Library row in Split (a set with home_lib, Library on Home on): its rows slide in as
- * Settings' do, each filled by the page's own constructor (home.c library_rows) in Home's rows'
- * shape, and open what they open from the page. Full and Carousel keep the page. */
-static int home_library(void *ctx, event_t *event) {
-    if (ipod_home() || !home.lib || !home_lib_on()) return on_home_music_onclick(ctx, event);
-    if (widget_get_visible(home.lib)) return 0;
-    library_rows(home.lib);
-    home_fill(home.lib);
-    return 0;
-}
-
 /* The list open on Home, 0: its main list. */
 static widget_t *home_open(void) {
-    return home.lib && widget_get_visible(home.lib)     ? home.lib
-           : home.sets && widget_get_visible(home.sets) ? home.sets
-                                                        : (void *)0;
+    return home.sets && widget_get_visible(home.sets) ? home.sets : (void *)0;
 }
 
 /* Return on Home with a list open: 1 when it went back to the main list. */
@@ -5716,26 +5005,6 @@ int coverflow_home_back(widget_t *top) {
     if (!open) return 0;
     home_swap(open, home.list, -I(home.list, W_W));
     return 1;
-}
-
-/* A hold going Home (navigation.c compact_now_playing) from under a list open there: the main list,
- * with no slide, as the windows over it are about to close. Only while this Home is the bottom
- * window but the bar (application_init's first), so its lists are alive. */
-void coverflow_home_top(void) {
-    widget_t *wm = window_manager();
-    unsigned n = widget_count_children(wm),
-             bottom = n && widget_get_child(wm, 0) == *(void *const *)system_bar;
-    if (!home.win || bottom >= n || widget_get_child(wm, bottom) != home.win) return;
-    widget_t *open = home_open();
-    if (!open) return;
-    home_show(open, 0);
-    home_show(home.list, 1);
-}
-
-/* Classic's bar title on Home (navigation.c bar_title_sync). */
-const char *coverflow_home_title(void) {
-    widget_t *open = home_open();
-    return !open ? show_q2pod() ? "Q2 Pod" : "" : open == home.lib ? tr("Library") : tr("Settings");
 }
 
 /* home_page_init: stock binds the name-matched img_* cards, then the Coverflow card binds here,
@@ -5755,16 +5024,6 @@ int coverflow_home(widget_t *win, void *ctx) {
     home.list = list; /* a new Home window's own, so still the asset's width */
     home.sets = widget_lookup(win, "list_view_homeset", 1);
     if (home.sets) widget_set_sensitive(home.sets, 0);
-    home.lib = widget_lookup(win, "list_view_homelib", 1);
-    if (home.lib) {
-        widget_set_sensitive(home.lib, 0);
-        widget_on(widget_lookup(win, "img_library", 1), EVT_CLICK, home_library, win);
-    }
-    static const char *const carousel[] = { "slide_menu", "img_left", "img_right" };
-    for (int i = 0; i < 3; ++i) home.carousel[i] = widget_lookup(win, carousel[i], 1);
-    /* The carousel's own Coverflow and Shortcut cards; the lists' come first in the window. */
-    widget_on(widget_lookup(home.carousel[0], "img_cover_flow", 1), EVT_CLICK, coverflow_open, 0);
-    widget_on(widget_lookup(home.carousel[0], "img_shortcut", 1), EVT_CLICK, home_shortcut_open, 0);
     coverflow_home_layout();
     if (theme()->pane_icon_x) {
         widget_on(win, EVT_WINDOW_FOREGROUND, home_foreground, 0);
@@ -5784,7 +5043,7 @@ int library_total(int what) {
  * records and directory lists they would read. */
 int library_scanning(void) { return *(volatile int *)SCAN_THREAD && !*(volatile int *)SCAN_DONE; }
 /* A song count reads songtable on its own connection: Home's count_worker or the scan dialog's
- * msg_count (classic_pages.c). Each flag is set on the UI thread before its thread starts:
+ * msg_count (flat_pages.c). Each flag is set on the UI thread before its thread starts:
  * msg_count's as the dialog loads, before stock's init starts the scan's thread, and Home starts no
  * count while a scan runs. So a scan that finds neither can drop the table. */
 int library_counting(void) { return home.counting == 1 || msg_counting(); }

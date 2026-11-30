@@ -56,7 +56,7 @@ def platform_header():
         if name not in PURE:
             lines.append(f'#define {name} fw_{name}')
         lines.append(f'extern {ret} {name}({args});')
-    # Stock's functions as tools/peq.py lays them out, so peq.h's Light Mode wrappers compile here too:
+    # Stock's functions as tools/peq.py lays them out, so peq.h's inline helpers compile here too:
     # an address cast to the function's type, here its stub's (a char array to GCC, so no call is
     # "through a non-compatible type").
     lines += [f'extern char {name}[];' for name in tools_build.FUNCTIONS]
@@ -65,13 +65,11 @@ def platform_header():
     return '\n'.join(lines) + '\n'
 
 
-# A fresh Q2 here boots Minimal, upstream q2-pod's, which these tests were written against; a fresh
-# Q2 boots Tether on the device (test/unit/test_build.py test_stock_header_default_theme).
-def stock_header(themes, default='minimal'):
+def stock_header():
     lines = [f'extern unsigned char fw_ctx_{name}[{size}];' for name, size in CONTEXT.items()]
-    ranges = [tools_build.bold_font()[1], tools_build.classic_light_font()[1], tools_build.GLYPH_FALLBACK_MACRO]
+    ranges = [tools_build.bold_font()[1], tools_build.GLYPH_FALLBACK_MACRO]
     context = {name: f'fw_ctx_{name}' for name in tools_build.CONTEXT_DATA}
-    return '\n'.join(lines) + '\n' + tools_build.stock_header(context, ranges, themes, default=default)
+    return '\n'.join(lines) + '\n' + tools_build.stock_header(context, ranges)
 
 
 def nm(path, *flags):
@@ -125,10 +123,9 @@ def compile_one(source, out, extra):
 def headers(out):
     """The headers SOURCES compile against into out (tools/tidy.sh's too)."""
     out.mkdir(parents=True, exist_ok=True)
-    themes = tools_theme.builtins()
     (out/'peq_platform.h').write_text(platform_header())
-    (out/'stock.h').write_text(stock_header(themes))
-    tools_theme.emit(themes, out)
+    (out/'stock.h').write_text(stock_header())
+    tools_theme.emit(tools_theme.builtin(), out)
 
 
 def globalize(obj):

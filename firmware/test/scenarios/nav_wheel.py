@@ -169,31 +169,6 @@ m.paint(w); assert m.selected(w)==0
 assert m.call(O['KEY_NEXT'])==11 and m.selected(w)==1
 m.click(deep); assert m.selected(w)==0
 m.click(m.node('button')); assert m.selected(w)==0; passed()
-# Real canvas ABI, translation and clip code execute; only the LCD rectangle sink is mocked.
-# A 20px row at canvas origin (7,20) under a (10,30)-(229,199) clip. Classic's band is one-pixel rows, each reaching the
-# LCD from the clip's left edge; Modern's Rounded pill only its row pixels inside the clip.
-pill=[]
-for band_y in range(10,20):
-    n,frac=chord(band_y,20)
-    pill.append((7+O['SEL_INSET']+n,20+band_y))
-    if frac: pill.extend([(7+O['SEL_INSET']+n-1,20+band_y),(7+240-O['SEL_INSET']-n,20+band_y)])
-for config,want in (({'THEME':'1'},[(10,y) for y in range(30,40)]),({'THEME':'2','ROUNDED':'1'},[(x,y) for x,y in pill if 10<=x<=229])):
-    m=Machine(); w=m.page(); m.word(w+O['W_H'],96)
-    m.config.update(config)
-    e=m.entry(w,0); m.word(e+O['W_H'],20); m.nodes[w]['children']=[e]
-    sink='lcd_fill_rect'
-    for name in ('canvas_get_clip_rect','canvas_set_clip_rect',
-                 'canvas_fill_rect'):
-        del m.handlers[syms[name]]
-    m.mock(sink)
-    m.word(m.lcd+0x3c,1); m.word(m.lcd+0xb0,240); m.word(m.lcd+0xb4,240)
-    m.word(m.canvas+O['CANVAS_X'],7); m.word(m.canvas+O['CANVAS_Y'],20)
-    for off,val in [(0x10,10),(0x14,30),(0x18,229),(0x1c,199)]: m.word(m.canvas+off,val)
-    m.paint(w)
-    assert [(c[2],c[3]) for c in m.calls if c[0]==sink]==want
-    assert [m.get(m.canvas+off) for off in (0x10,0x14,0x18,0x1c)]==[10,30,229,199]
-    assert m.lcd_colors()==LCD_COLORS
-passed()
 # Wheel selection is immediate even when restoration animations would still be running.
 m=Machine(); w,es=m.page_list(6)
 m.paint(w); m.glide=False

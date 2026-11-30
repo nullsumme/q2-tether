@@ -1,4 +1,4 @@
-"""Rows: the hit test, Classic's row layouts, pooled rows and their selection; long keys and Hold Return."""
+"""Rows: the hit test, pooled rows and their selection; long keys and Hold Return."""
 from q2emu import *
 
 # With three rows in view the difference shows: the middle one wins, not the top edge.
@@ -39,8 +39,7 @@ def check_album_tile(m, button):
             else: assert actual==(x,y,w,h)
     m.calls=[]; m.call(address=payload_syms['album_children'],args=(button,0,0,0),gap=0)
     assert not any(c[0] in ('widget_move_resize','image_set_draw_type') for c in m.calls)
-    # The public paint hook keeps the same geometry, in Classic too.
-    m.config['THEME']='1'
+    # The public paint hook keeps the same geometry.
     m.paint(button)
     assert all(geometry(c)[2]==98 for c in children if original[c][2]==110)
     passed()
@@ -103,103 +102,6 @@ for address in (0x533bc4, 0x4ac588, 0x4b39f4, 0x4a6910):
         else:
             assert all(m.get(n+O['W_CHILDREN_LAYOUT'])==0 for row in rows for n in m.nodes[row]['children'])
 passed()
-
-# Classic's Artists/Composers/Genres rows are one 32 px line: the leading artwork and playing gif
-# and the second line hide, and the title sits centred in the row.
-for address in (0x4b39f4,):
-    m=Machine(); classic_light_boot(m); w=m.page('folder_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-           'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-           'set_hscroll_label_attribute','widget_set_visible')
-    assert m.call(address=address,args=(w,w,4,0))==0
-    rows=m.nodes[w]['children']; button=m.nodes[rows[0]]['children'][0]
-    assert {m.get(r+O['W_H']) for r in rows}=={32} and m.get(button+O['W_H'])==32
-    native_row_layout(m,button)
-    kids=m.nodes[button]['children']
-    text=next(c for c in kids if m.nodes[c]['type']=='hscroll_label' or any(m.nodes[t]['type']=='hscroll_label' for t in m.nodes[c]['children']))
-    title=next((c for c in m.nodes[text]['children'] if m.nodes[c]['type']=='hscroll_label'),text)
-    assert [m.nodes[c]['name'] for c in kids[:kids.index(text)] if m.nodes[c]['visible'] and not m.nodes[c]['name'].startswith('img_choice')]==[],address
-    assert [c for c in m.nodes[text]['children'] if c!=title and m.nodes[c]['visible']]==[],address
-    y,h=(signed(m.get(title+O[k])) for k in ('W_Y','W_H')); assert 2*y+h==32,(address,y,h)
-    # Outside multi-select (img_choice hidden) the title container starts at text_x on screen, clear of
-    # the glass: the button sits at 20. In multi-select stock's box keeps its place and the text its own.
-    kx=lambda c: signed(m.get(c+O['W_X']))
-    multi=kx(text); assert multi>8 and kx(button)==20,address
-    for c in kids:
-        if m.nodes[c]['name'].startswith('img_choice'): m.nodes[c]['visible']=0
-    native_row_layout(m,button); assert kx(button)+kx(text)==20,address
-    m.word(button+O['W_X'],30); native_row_layout(m,button); assert kx(text)==0,address  # a row further in than text_x: its text at its start
-    m.word(button+O['W_X'],20); native_row_layout(m,button)
-    edge=kx(text)+m.get(text+O['W_W'])  # the right edge stays where the layout put it
-    for c in kids:
-        if m.nodes[c]['name'].startswith('img_choice'): m.nodes[c]['visible']=1
-    native_row_layout(m,button); assert kx(text)==multi and kx(text)+m.get(text+O['W_W'])==edge,address
-    for c in kids:
-        if m.nodes[c]['name'].startswith('img_choice'): m.nodes[c]['visible']=0
-    # A leading child stock left unnamed (a Playlists row's) hides like the others, and does not fault.
-    unnamed=m.node('image'); m.nodes[button]['children'].insert(0,unnamed); native_row_layout(m,button)
-    assert not m.nodes[unnamed]['visible'],address
-passed()
-
-# Classic's Songs rows are two lines at 52 px under Row Art On and Off alike: the artwork and playing gif hide, the title and
-# stock's artist line stay at the set's y, in one box on screen from 20 (text at 22) to 352 (text to 350), the second line
-# at its full width as well. In multi-select stock's box keeps its place and the text its own, inside the row.
-for rowart in ('1','0'):
-    m=Machine(); classic_light_boot(m,rowart); w=m.page('allmusic_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-           'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-           'set_hscroll_label_attribute','widget_set_visible')
-    assert m.call(address=0x4ac588,args=(w,w,4,0))==0
-    rows=m.nodes[w]['children']; button=m.nodes[rows[0]]['children'][0]
-    assert {m.get(r+O['W_H']) for r in rows}=={52} and m.get(button+O['W_H'])==52
-    byname=lambda name: next(n for n in m.nodes[button]['children']+[g for c in m.nodes[button]['children'] for g in m.nodes[c]['children']]+[g for c in m.nodes[button]['children'] for t in m.nodes[c]['children'] for g in m.nodes[t]['children']] if m.nodes[n]['name']==name)
-    info,title,view,meta,badge=(byname(n) for n in ('view_info','scrlabel_name','view_artist','scrlabel_artist','img_pic'))
-    m.nodes[badge]['visible']=0  # the bind's ringnav_badge "null"
-    box=lambda c: tuple(signed(m.get(c+O[k])) for k in ('W_X','W_Y','W_W','W_H'))
-    choice=next(c for c in m.nodes[button]['children'] if m.nodes[c]['name'].startswith('img_choice'))
-    native_row_layout(m,button); multi=box(info)
-    assert multi[0]>8 and multi[0]+multi[2]<=375,multi
-    m.nodes[choice]['visible']=0; native_row_layout(m,button)
-    kids=m.nodes[button]['children']
-    assert [m.nodes[c]['name'] for c in kids[:kids.index(info)] if m.nodes[c]['visible']]==[],rowart
-    rx=m.get(button+O['W_X'])
-    assert rx+box(info)[0]==20 and box(info)[2]==332,(rx,box(info))
-    assert m.nodes[title]['visible'] and m.nodes[view]['visible'] and m.nodes[meta]['visible']
-    assert box(title)[2]==332 and box(view)[2]==332 and box(meta)[2]==332,(box(title),box(view),box(meta))
-    assert box(title)[1]==1 and box(view)[1]==29,(box(title),box(view))
-    native_row_layout(m,button); assert rx+box(info)[0]==20 and box(info)[2]==332 and box(meta)[2]==332  # a relayout keeps them
-    assert (m.nodes[meta]['style:normal:font_name'],m.nodes[meta]['style:normal:font_size'])==('default',17)
-    assert (m.nodes[title]['style:normal:font_name'],m.nodes[title]['style:normal:font_size'])==('classic-light',28)
-passed()
-# Classic's Songs rows stay stock's 72 px rows with their art.
-m=Machine(); m.config.update(THEME='1'); w=m.page('allmusic_page','table_client')
-m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-       'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-       'set_hscroll_label_attribute','widget_set_visible')
-assert m.call(address=0x4ac588,args=(w,w,1,0))==0
-button=m.nodes[m.nodes[w]['children'][0]]['children'][0]; assert m.get(button+O['W_H'])==68
-native_row_layout(m,button); assert [m.nodes[c]['visible'] for c in m.nodes[button]['children']][1]; passed()
-
-# Classic's Albums row: the second line, nested in stock's view_artist, takes the meta role: stock's regular face at
-# meta_px, and stock's secondary grey in its one state a row uses, which the style hook turns to the theme's
-# muted. Its colour is written once. Classic's second line stays the style's, its row's calls unchanged.
-
-m,button=album_row(classic_light_boot); native_row_layout(m,button)
-title,meta=(next(n for n,v in m.nodes.items() if v['name']==name) for name in ('scrlabel1_name','scrlabel2_name'))
-for st_ in ('normal','focused','disable'):
-    assert (m.nodes[title][f'style:{st_}:font_name'],m.nodes[title][f'style:{st_}:font_size'])==('classic-light',28),st_
-    assert (m.nodes[meta][f'style:{st_}:font_name'],m.nodes[meta][f'style:{st_}:font_size'])==('default',17),st_
-assert m.nodes[meta]['style:normal:text_color']==signed(0xffaaaaaa) and 'style:normal:text_color' not in m.nodes[title]
-# Classic's columns, on screen: the cover at x 22 (the row sits at 20), the text's box from 80 (hscroll_label's 2 px: text at
-# 82) to 312, whichever stock's layout gave them.
-info=next(n for n,v in m.nodes.items() if v['name']=='view_info'); art_=next(n for n,v in m.nodes.items() if v['name']=='img_icon')
-rx=m.get(button+O['W_X'])
-assert rx+m.get(art_+O['W_X'])!=22  # stock's choice box showing (multi-select): stock's places
-m.nodes[next(n for n,v in m.nodes.items() if v['name']=='img_choice')]['visible']=0; native_row_layout(m,button)
-assert rx+m.get(art_+O['W_X'])==22 and rx+m.get(info+O['W_X'])==80 and m.get(info+O['W_W'])==232,(rx,m.get(art_+O['W_X']),m.get(info+O['W_X']),m.get(info+O['W_W']))
-m.nodes[meta]['style:normal:text_color']=0; native_row_layout(m,button); assert m.nodes[meta]['style:normal:text_color']==0
-m,button=album_row(lambda k: k.config.update(THEME='2')); native_row_layout(m,button)
-assert not [k for n in m.nodes.values() for k in n if str(k).startswith('style:')]; passed()
 
 # The three non-pooled constructors: album tracks, artist tracks and playlists.
 # These use distinct title/container names and must receive the same native layout behavior;

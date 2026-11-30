@@ -14,7 +14,6 @@ import pytest
 
 import build
 import ipod
-import theme
 
 
 def image(size=0x400000, base=0x400000, null=False):
@@ -482,41 +481,12 @@ def test_bold_font_must_keep_its_characters(monkeypatch):
         build.bold_font()
 
 
-def test_classic_light_font():
-    from fontTools.ttLib import TTFont
-    font_bytes, ranges = build.classic_light_font()
-    font, source = TTFont(io.BytesIO(font_bytes)), TTFont(build.ROOT/'assets/fonts/texgyreheros-bold.otf')
-    have = sorted(u for u in source.getBestCmap() if any(a <= u <= b for a, b in build.FACE_RANGES)) + [build.PLAY_MARK]
-    assert sorted(font.getBestCmap()) == have and 0x41 in have and 0xe9 in have
-    assert all(u in have and in_macro(ranges, u) for u in VIETNAMESE)
-    names = {rec.nameID: str(rec) for rec in font['name'].names}
-    assert names[1].replace(' ', '').startswith('Q2PodClassicLight') and names[6].startswith('Q2PodClassicLight')  # the Windows record is TeXGyreHeros, unspaced
-    assert all(len(names[i]) <= 31 for i in (1, 4, 6))  # AWTK font names
-    for i in (1, 3, 4, 6, 16, 17, 18, 21, 22):
-        assert 'TeX Gyre' not in names.get(i, '') and 'TeXGyre' not in names.get(i, '')
-    assert names[0] == str(source['name'].getName(0, 3, 1, 0x409))
-    assert names[7] == str(source['name'].getName(7, 3, 1, 0x409))
-    assert 'Modified version of TeX Gyre Heros Bold' in names[10] and 'gust.org.pl' in names[10]  # LPPL 6(a), 6(b), 6(d)2
-    assert 'U+25B6' in names[10] and 'U+25B6' in (build.ROOT/'assets/fonts/README-classic-light.txt').read_text()  # 6(b): every change
-    assert 'hints removed' in names[10] and 'hints removed' in (build.ROOT/'assets/fonts/README-classic-light.txt').read_text()
-    assert (build.ROOT/'assets/fonts/README-classic-light.txt').exists() and (build.ROOT/'assets/fonts/GUST-FONT-LICENSE.txt').exists()
-    if 'CFF ' in font:
-        assert 'TeXGyre' not in str(font['CFF '].cff.fontNames) + font['CFF '].cff.topDictIndex[0].FullName + font['CFF '].cff.topDictIndex[0].FamilyName
-        hints = {'hstem', 'vstem', 'hstemhm', 'vstemhm', 'hintmask', 'cntrmask'}
-        for charstring in font['CFF '].cff.topDictIndex[0].CharStrings.values():
-            charstring.decompile()
-            assert not hints & set(charstring.program)  # stb_truetype runs no hints: none are kept
-    assert re.fullmatch(r'#define CLASSIC_LIGHT_RANGES \{0x20,0x7e,[0-9a-fx,]+\}', ranges)
-    assert 'CFF ' in font and 'glyf' not in font  # the chosen outline form
-
-
-@pytest.mark.parametrize('face', ['bold_font', 'classic_light_font'])
-def test_both_faces_are_given_a_play_mark_on_the_middle_of_their_capitals(face):
-    """View Queue's mark (navigation.c stock_row_style): neither source has U+25B6, and a title holding
+def test_the_bold_face_is_given_a_play_mark_on_the_middle_of_its_capitals():
+    """View Queue's mark (navigation.c stock_row_style): the source has no U+25B6, and a title holding
     a character its face lacks leaves that face."""
     from fontTools.pens.recordingPen import RecordingPen
     from fontTools.ttLib import TTFont
-    font_bytes, ranges = getattr(build, face)()
+    font_bytes, ranges = build.bold_font()
     font = TTFont(io.BytesIO(font_bytes))
     assert ranges.endswith(',0x25b6,0x25b6}')
     name, cap = font.getBestCmap()[build.PLAY_MARK], font['OS/2'].sCapHeight
@@ -528,32 +498,18 @@ def test_both_faces_are_given_a_play_mark_on_the_middle_of_their_capitals(face):
     assert xs[0] == xs[1] and ys[1] == (ys[0] + ys[2]) // 2  # an upright edge on the left, its point level with the middle
     assert abs(ys[0] + ys[2] - cap) <= 1  # on the capitals' middle
     assert abs((ys[2] - ys[0]) / cap - .78) < .005 and abs((xs[2] - xs[0]) / cap - .70) < .005
-    # at a Classic row's title px, bold standing in at FACE_FALLBACK_PCT of it (script.c),
-    # the upright edge lies on a pixel's, so it is drawn sharp
-    px = next(t for t in theme.builtins() if t['id'] == 'classic-light')['font_px[ROLE_TITLE]']
-    pct = re.search(r'#define FACE_FALLBACK_PCT (\d+)', (build.ROOT/'src/ui/text/script.c').read_text())
-    assert pct
-    pixel = (font['hhea'].ascent - font['hhea'].descent) / (px if face == 'classic_light_font' else (px * int(pct[1]) + 50) // 100)
-    assert abs(xs[0] / pixel - 1) < .02
     advance, bearing = font['hmtx'][name]
     assert bearing == xs[0] and advance == xs[2] + bearing  # as much room after it as before
     area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
-    if 'CFF ' in font:  # the charstring's own width is the advance; outer contours run counter-clockwise
-        charstring = font['CFF '].cff.topDictIndex[0].CharStrings[name]
-        charstring.draw(RecordingPen())
-        assert charstring.width == advance and area > 0
-    else:  # and clockwise in glyf
-        assert area < 0
+    assert 'glyf' in font and area < 0  # clockwise, as glyf's outer contours run
     assert font['maxp'].numGlyphs == len(font.getGlyphOrder()) and font.getGlyphOrder()[-1] == name
 
 
-@pytest.mark.parametrize('face, src', [('bold_font', 'LiberationSans-Bold.ttf'), ('classic_light_font', 'texgyreheros-bold.otf')])
-def test_the_faces_keep_every_other_glyph_as_drawn(face, src):
-    """assets/fonts/README-classic-light.txt: no outline or metric of the original's is changed; the
-    mark is the one glyph added, at the end."""
+def test_the_bold_face_keeps_every_other_glyph_as_drawn():
+    """No outline or metric of the original's is changed; the mark is the one glyph added, at the end."""
     from fontTools.pens.recordingPen import DecomposingRecordingPen
     from fontTools.ttLib import TTFont
-    font, source = TTFont(io.BytesIO(getattr(build, face)()[0])), TTFont(build.ROOT/'assets/fonts'/src)
+    font, source = TTFont(io.BytesIO(build.bold_font()[0])), TTFont(build.ROOT/'assets/fonts/LiberationSans-Bold.ttf')
     def drawn(font, name):  # components decomposed: the subset drops post's names, so a component's is uniXXXX
         glyphs = font.getGlyphSet()
         pen = DecomposingRecordingPen(glyphs)
@@ -1150,22 +1106,12 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
         build.patch_m4b_cover(bytes(raw))
 
 
-RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']
+RANGES = ['#define BOLD_RANGES {0x20,0x7e}']
 
 
 def stock_h(dev=0):
-    from theme import builtins
     context = {name: f'0x{0x700000 + 16 * i:x}u' for i, name in enumerate(build.CONTEXT_DATA)}  # as demo's symbols
-    return build.stock_header(context, RANGES, builtins(), dev)
-
-
-def test_stock_header_default_theme():
-    """A fresh Q2 boots Tether; the host tests' stock.h asks for Minimal, upstream's."""
-    from theme import builtins
-    context = {name: '0u' for name in build.CONTEXT_DATA}
-    index = {t['id']: t['index'] for t in builtins()}
-    assert f"#define THEME_DEFAULT {index['tether']}\n" in stock_h()
-    assert f"#define THEME_DEFAULT {index['minimal']}\n" in build.stock_header(context, RANGES, builtins(), default='minimal')
+    return build.stock_header(context, RANGES, dev)
 
 
 @pytest.mark.parametrize('dev,beta,version,flag', [(0, 0, build.VERSION, '0'), (0, 2, f'{build.VERSION} beta 2', '0'),
@@ -1176,7 +1122,7 @@ def test_stock_header_versions(dev, beta, version, flag, monkeypatch):
     lines = header.splitlines()
     assert header.endswith('\n') and all(line.startswith('#define ') for line in lines)
     macros = dict(line.split(' ', 2)[1:] for line in lines)
-    assert len(macros) == len(lines) and [f'#define {name} {macros[name]}' for name in ('BOLD_RANGES', 'CLASSIC_LIGHT_RANGES')] == RANGES
+    assert len(macros) == len(lines) and [f'#define {name} {macros[name]}' for name in ('BOLD_RANGES',)] == RANGES
     assert macros['Q2POD_VERSION'] == f'"{version}"' and macros['Q2POD_DEV'] == flag
     assert macros['Q2POD_ID'] == f'"{build.dev_tag(dev) if dev else build.TAG}"'  # what build() writes in firmware_v20.info
     assert macros['Q2POD_UA'] == f'"Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)"'  # the app's contact
@@ -1189,22 +1135,19 @@ def test_stock_header_is_c(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'BETA', 0)
     import art
     import ipod
-    import theme
-    themes = theme.builtins()
     (tmp_path/'stock.h').write_text(stock_h())
     (tmp_path/'h.c').write_text(f'''#include "stock.h"
-const int h_ints[] = {{RING_STEP, THEME_N, THEME_KEYS, Q2POD_DEV}};
+const int h_ints[] = {{RING_STEP, Q2POD_DEV}};
 const char *const h_strings[] = {{STOCK_VERSION, Q2POD_VERSION, Q2POD_ID, Q2POD_UA}};
 const char *const h_zones[] = TIMEZONE_NAMES;
 const char *const h_cities[] = TIMEZONE_CITIES;
 const int h_order[] = TIMEZONE_ORDER;
 const char h_icons[] = SETTINGS_ICON_NAMES;
-const char h_lit[] = QS_LIT;
 const unsigned char *const h_context[] = {{{', '.join(build.CONTEXT_DATA)}}};
 const unsigned char *const h_round[] = ROUND_COVER;
 const unsigned short h_bold[] = BOLD_RANGES;
 const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cities / sizeof *h_cities,
-    sizeof h_order / sizeof *h_order, sizeof h_icons, sizeof h_lit, sizeof h_round / sizeof *h_round, sizeof h_bold / sizeof *h_bold}};
+    sizeof h_order / sizeof *h_order, sizeof h_icons, sizeof h_round / sizeof *h_round, sizeof h_bold / sizeof *h_bold}};
 ''')
     subprocess.run(['clang', '-shared', '-fPIC', '-std=c11', '-Wall', '-Wextra', '-Werror', str(tmp_path/'h.c'), '-o', str(tmp_path/'h.so')],
                    check=True)
@@ -1212,8 +1155,8 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
 
     def array(kind, name, n):
         return list((kind * n).in_dll(lib, name))
-    zones, cities, order, icons, lit, rounds, bold = array(ctypes.c_ulong, 'h_sizes', 7)
-    assert array(ctypes.c_int, 'h_ints', 4) == [build.RING_STEP, len(themes), len(theme.theme_keys(themes)), 0]
+    zones, cities, order, icons, rounds, bold = array(ctypes.c_ulong, 'h_sizes', 6)
+    assert array(ctypes.c_int, 'h_ints', 2) == [build.RING_STEP, 0]
     assert [s.decode() for s in array(ctypes.c_char_p, 'h_strings', 4)] == [
         'V1.36', build.VERSION, build.TAG, f'Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)']
     assert [s.decode() for s in array(ctypes.c_char_p, 'h_zones', zones)] == [zone for _, zone in build.TIMEZONES]
@@ -1226,10 +1169,9 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
     rows = [(build.timezone_offset(build.TIMEZONES[i][0]), build.TIMEZONES[i][0]) for i in order]
     assert sorted(order) == list(range(len(build.TIMEZONES))) and rows == sorted(rows)
     # named_in's lists: NUL-separated names, an empty one last
-    icons, lit = ((ctypes.c_char * n).in_dll(lib, name).raw for n, name in ((icons, 'h_icons'), (lit, 'h_lit')))
+    icons = (ctypes.c_char * icons).in_dll(lib, 'h_icons').raw
     assert icons.endswith(b'\0\0') and all(n.endswith('.png') for n in ipod.SETTINGS_ICONS)
     assert sorted(icons[:-2].split(b'\0')) == sorted(n.removesuffix('.png').encode() for n in ipod.SETTINGS_ICONS)
-    assert lit.endswith(b'\0\0') and lit[:-2].split(b'\0') == [f'drop_{n}'.encode() for n, (_, on, _) in art.QS_BUTTONS.items() if on]
     assert array(ctypes.c_void_p, 'h_context', len(build.CONTEXT_DATA)) == [0x700000 + 16 * i for i in range(len(build.CONTEXT_DATA))]
     # by radius: r rows of r pixels for each corner, NULL between
     assert rounds == max(art.CORNERS) + 1

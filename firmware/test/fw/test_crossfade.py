@@ -826,13 +826,12 @@ def test_a_press_after_an_overdue_first_switches_at_once(fw):
 
 # Swap L/R's row.
 class Row:
-    """A settings row's label in its button, its switch (or, for a set_text theme, its value) found: what it shows."""
+    """A settings row's label in its button, its switch found: what it shows."""
     def __init__(self, fw, maker):
         self.label, self.button, self.shown = C.create_string_buffer(0x60), C.create_string_buffer(0x60), {}
         struct.pack_into('<Q', self.label, O['W_PARENT'], C.addressof(self.button))
         fw.mock('widget_lookup', lambda *_: 0x7300)
         fw.mock('image_base_set_image', lambda w, image, *_: self.shown.__setitem__('image', C.string_at(image)))
-        fw.mock('widget_set_text_utf8', lambda w, t, *_: w == 0x7300 and self.shown.__setitem__('value', C.string_at(t)))
         fw.fn(maker, None, C.c_void_p)(self.label)
 
     def state(self):

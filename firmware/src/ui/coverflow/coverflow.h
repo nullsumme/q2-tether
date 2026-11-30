@@ -1,9 +1,9 @@
 #ifndef Q2_COVERFLOW_H
 #define Q2_COVERFLOW_H
 /* What coverflow.c shares with coverflow_thumb.c, coverflow_letters.c, coverflow_loader.c and
- * coverflow_land.c: the page's state, the depth renderer's and the flip's, which the thumb reads,
- * the thumb's follower, which the renderer reads, the poses and columns the letters draw with, the
- * texture pool the loader fills, and the flip's geometry, buffers and pixels the landing turns. */
+ * coverflow_position.c: the page's state, the depth renderer's, which the thumb reads, the thumb's
+ * follower, which the renderer reads, the poses and columns the letters draw with, and the texture
+ * pool the loader fills. */
 #include "stock/demo/offsets.inc"
 #include "common/peq.h"
 #ifndef PEQ_HOST
@@ -99,19 +99,19 @@ enum { FX_SHELF, FX_HELD, FX_FOLD, FX_HELD_LEFT, FX_ENTRY };
 /* The depth renderer's state: the frame, the textures of the covers around the visual position
  * and the placeholder's. No frame: the flat fallback (stock images on the slide_menu). */
 typedef struct {
-    void *frame;                     /* bitmap_t *, CF_VIEW_W x cfs.view_h BGRA8888 */
-    unsigned *tex;                   /* fx_base()'s slots, then the placeholder */
-    int album[FX_POOL];              /* each slot's album + 1; 0 is empty */
-    const unsigned *art[FX_POOL];    /* its texture: the slot's own, or the placeholder */
-    unsigned char half[FX_POOL];     /* it holds the album's half copy (half_read) */
-    int c, frac, drawn, light, lead; /* the position and Light Mode the frame holds, once drawn */
-    int arch;                        /* and how far its arch had formed (16.16) */
-    int todo;                        /* a cover wanted still waits for its load (FX_BUDGET_MS) */
-    int mode;                        /* what the frame holds (FX_SHELF ...) */
-    int letters_at, next, prev; /* the album + 1 the letters' windows are of, and those letters */
-    int halves;                 /* coverflow_halves' next album */
-    unsigned half_at;           /* and when it last made a copy, ms (HALF_GAP_MS) */
-    int half_ms, full_ms;       /* the last load's ms, a half copy wanted or not */
+    void *frame;                  /* bitmap_t *, CF_VIEW_W x cfs.view_h BGRA8888 */
+    unsigned *tex;                /* fx_base()'s slots, then the placeholder */
+    int album[FX_POOL];           /* each slot's album + 1; 0 is empty */
+    const unsigned *art[FX_POOL]; /* its texture: the slot's own, or the placeholder */
+    unsigned char half[FX_POOL];  /* it holds the album's half copy (half_read) */
+    int c, frac, drawn, lead;     /* the position the frame holds, once drawn */
+    int arch;                     /* and how far its arch had formed (16.16) */
+    int todo;                     /* a cover wanted still waits for its load (FX_BUDGET_MS) */
+    int mode;                     /* what the frame holds (FX_SHELF ...) */
+    int letters_at, next, prev;   /* the album + 1 the letters' windows are of, and those letters */
+    int halves;                   /* coverflow_halves' next album */
+    unsigned half_at;             /* and when it last made a copy, ms (HALF_GAP_MS) */
+    int half_ms, full_ms;         /* the last load's ms, a half copy wanted or not */
     /* The loader: a thread that reads the half copies fx_window asks for into stage, ld[s]'s
      * at stage + s * HALF_TEXELS. state (LD_*) hands each request over, atomically; the rest of
      * a request is the UI thread's while it is LD_FREE, ok the loader's while LD_READ. */
@@ -141,28 +141,6 @@ HOT unsigned shade(unsigned p, unsigned b) {
 HOT unsigned bgra(unsigned p) { /* R and B from p turned half way round (one rotr) */
     return 0xff000000u | (p & 0xff00u) | ((p >> 16 | p << 16) & 0xff00ffu);
 }
-HOT unsigned tilt_mix(unsigned a, unsigned b, unsigned w) { /* a to b, w of 256 */
-    return shade(a, 256 - w) + shade(b, w);
-}
-
-/* Classic's flip to the tracks panel (flip_open): its frame, the panel as painted and the turn. */
-#define FLIP_TICK_MS 16
-#define FLIP_H 294   /* the frame's rows, the client area's */
-#define FLIP_EYE 700 /* px; the shelf's eye can be nearer than the panel's half width */
-#define FLIP_PART 24 /* px each way */
-#define BACK_H 285
-typedef struct {
-    void *frame;    /* bitmap_t *, CF_VIEW_W x FLIP_H */
-    unsigned *back; /* BACK_W x BACK_H, the panel as painted */
-    const unsigned *front;
-    widget_t *panel, *sheet, *title, *artist;
-    unsigned timer, t0;
-    int dir;   /* 1 turning to the panel, -1 back, 0 at rest */
-    int drawn; /* the e the frame holds */
-    int light;
-    int card; /* the flat look's card's height (flip_open), 0 for Classic's panel */
-} cf_flip_t;
-extern cf_flip_t fl;
 
 /* The covers held by the thumb (docs/internals.md#coverflow-thumb): one follower per UI pass, in
  * albums from SLIDE_INDEX, its speeds a ms. on: it owns the offset, until it commits. */
@@ -192,10 +170,6 @@ extern cf_thumb_t th;
 void coverflow_play(int row);
 void *queue_now(unsigned *pos, unsigned *n);
 int queue_loaded(void);
-int flip_alloc(void);
-int flip_capture(void);
-void slant_render(unsigned *d, int pitch, int side, int rows, const unsigned *tex, int t,
-                  unsigned paper);
 unsigned album_key(void *r);
 unsigned tags_key(const char *artist, const char *album);
 unsigned album_ident(const char *album, const char *album_artist, const char *path);
@@ -256,21 +230,6 @@ void ld_ask(const int *want, int k);
 void ld_take(int s, int i, int a);
 void ld_quit(void);
 void coverflow_halves(void);
-
-/* coverflow_land.c: Classic's landing */
-int coverflow_landing(void);
-int land_turning(void);
-int land_start(void *t, int row, unsigned t0);
-void land_paint(widget_t *w, canvas_t *canvas);
-void land_art(widget_t *w, canvas_t *canvas);
-void land_drop(void);
-int land_key(unsigned key);
-/* coverflow_land.c: the way back from Now Playing to the shelf */
-void back_arm(void);
-int back_frame(void);
-int back_pose(shelf_t *f, int t, pose_t *p, const unsigned *tex);
-extern int cf_lift_y, cf_lift_hz;
-void flip_done(void); /* coverflow.c: the panel's turn over; at rest, the panel shut */
 
 /* Optional browsing position, and its scrub by touch. */
 void coverflow_position_paint(widget_t *w, canvas_t *canvas);

@@ -540,7 +540,7 @@ def test_a_long_preset_name_ellipsises_right_aligned_clear_of_its_caption(fw):
     x, _, w, _ = struct.unpack_from('<4i', p.blocks[value], 0)
     assert style[value] == 's_scrlabel_white20r' and p.props[(value, 'style:normal:margin_right')] == 0
     assert (value, 1) in cut and (value, 1) in focus  # without only_focus stock scrolls it from its first paint
-    assert x > 118 and x + w == 316  # past Classic's 27 px caption; ends where the other values do
+    assert x > 118 and x + w == 316  # past "Presets" even at 27 px; ends where the other values do
 
 
 def test_a_file_s_name_too_long_for_its_row_ellipsises_in_the_box_a_plain_row_s_text_has(fw):

@@ -9,10 +9,9 @@
  * button both named "0" (its index), the title the button's hscroll_label with tr_text
  * powerm_sleep. Running, the title reads "Sleep Timer: 45 min", from an hour "Sleep Timer: 1:30",
  * minutes rounded up, so it reads what was just set where the page's own fields round down (00:44).
- * The longest, "59 min" and "23:59", are 176 and 163 px at Classic's 27, 181 and 171 at the
- * others' 24. Otherwise stock's tr_text again, translated.
- * ponytail: read as Power opens and comes back to the front, it doesn't tick while Power stays
- * open; the page's timer would. */
+ * The longest, "59 min" and "23:59", are 181 and 171 px at 24 px. Otherwise stock's tr_text again,
+ * translated. ponytail: read as Power opens and comes back to the front, it doesn't tick while
+ * Power stays open; the page's timer would. */
 static int sleep_text(void *ctx, event_t *event) {
     widget_t *view = widget_lookup(ctx, "scroll_view_powermanager", 1),
              *item = view ? widget_lookup(view, "0", 0) : (void *)0,

@@ -996,39 +996,6 @@ def test_no_window_no_page(fw):
 SCREEN_W, SCREEN_H = 375, 320
 
 
-def classic(fw):
-    """THEME 1, Classic: the bar holds a page's title (page_title_h 0) and lists slide in place. Before anything reads
-    the theme."""
-    Config(fw, THEME='1')
-
-
-def classic_bar(fw, page):
-    """Classic's status bar over page, the top window: its title label, found where navigation.c looks for it
-    (bar_state_sync: label_title), and AWTK's answers to what the title's paint (bar_title_sync, page_caption) asks of
-    the page's widgets: their types, children, visibility and names. Returns the bar's title label."""
-    w, keep = page.w, {}
-    bar, title = w.new('view', 0, 0, 0, SCREEN_W, 30), w.new('label', 0, 0, 0, 200, 30)
-
-    def c(s):  # a C string as long as the test
-        return C.addressof(keep.setdefault(s, C.create_string_buffer(s.encode())))
-
-    def kind(x):
-        return next((k for k, y, _ in w.made if y == x), 'label').removesuffix('_create')
-
-    def shown(x):
-        return ([a[1] for _, a in fw.calls('widget_set_visible') if a[0] == x] or [1])[-1]
-
-    fw.mock('window_manager_get_top_window', lambda *_: page.ph.page)
-    fw.mock('widget_lookup', lambda x, name, *_: title if x == bar and C.string_at(name) == b'label_title' else 0)
-    fw.mock('widget_get_type', lambda x, *_: c(kind(x)))
-    fw.mock('widget_count_children', lambda x, *_: len(w.children(x)))
-    fw.mock('widget_get_visible', lambda x, *_: shown(x))
-    fw.mock('widget_get_prop_str', lambda x, key, default, *_:
-            c(w.names[x]) if C.string_at(key) == b'name' and x in w.names else default)
-    fw.fn('navigation__bar_state_sync', C.c_int, C.c_void_p)(bar)
-    return title
-
-
 def prop(fw, w, name):
     """The last int w's name was set to."""
     return [a[2] for _, a in fw.calls('widget_set_prop_int') if a[0] == w and C.string_at(a[1]) == name.encode()][-1]
@@ -1045,12 +1012,6 @@ def media_name(fw):
     media = fw.var('MEDIA', C.c_char_p * (fw.sizes['MEDIA'] // C.sizeof(C.c_char_p)))
     (name,) = [m.decode() for m in media if m.decode().lower() == folder]
     return name
-
-
-def bar_label(page):
-    """The grid's label Classic's bar reads its title from (peq.h PAGE_TITLE)."""
-    (label,) = [w for w in page.w.children(page.ph.grid) if page.w.names.get(w) == '_page_title']
-    return label
 
 
 def test_the_page_opens_on_its_albums_over_two_hidden_views(fw):
@@ -1106,16 +1067,13 @@ def test_the_grid_scrolls_whole_rows_of_four(fw, n, rows):
     assert prop(fw, page.ph.view, 'virtual_h') == rows * TILE_H
 
 
-@pytest.mark.parametrize('bar_titles', [False, True])
-def test_the_grid_scrolls_up_and_down_below_its_title(fw, bar_titles):
-    """Under a title row (Minimal), three whole rows; where the bar holds the title (Classic), on to the page's foot."""
-    if bar_titles:
-        classic(fw)
+def test_the_grid_scrolls_up_and_down_below_its_title(fw):
+    """Under its title row, three whole rows."""
     page = Page(fw, Card(fw, files(*[f'{i:02}.jpg' for i in range(10)])))
     title = page.w.children(page.ph.grid)[0]
     x, y, w, h = box(page.ph.view)
     assert (x, y, w) == (0, box(title)[3], box(page.ph.grid)[2])
-    assert y + h == fw.fn('client_h', C.c_int)() if bar_titles else h == 3 * TILE_H
+    assert h == 3 * TILE_H
     assert (prop(fw, page.ph.view, 'yslidable'), prop(fw, page.ph.view, 'xslidable')) == (1, 0)
 
 
@@ -1131,53 +1089,7 @@ def test_a_tile_is_styled_as_a_list_row(fw):
     assert styles[row] and [styles[t] for t in page.tiles()] == [styles[row]] * 2
 
 
-def test_classic_s_bar_reads_the_folder_s_name_over_no_photos(fw):
-    classic(fw)
-    page = Page(fw, Card(fw, folders=[ROOT]))
-    label = bar_label(page)
-    assert page.w.texts[label] == media_name(fw) and visible(fw, label) == 0
-    (line,) = [w for w in page.w.children(page.ph.grid) if page.w.kind(w) == 'hscroll_label_create' and w != label]
-    assert page.w.texts[line] not in ('', page.w.texts[label])  # the message, not the name
-    assert not [a for _, a in fw.calls('widget_set_visible') if a[0] == line]  # the page's one line
-
-
-def test_classic_s_bar_names_an_album_s_grid_by_its_album(fw):
-    classic(fw)
-    page = Page(fw, Card(fw, files('Trip/1.jpg', 'Beach/2.png')))
-    page.clicks()[2][1]()
-    page.fire()
-    assert page.w.texts[bar_label(page)] == 'Trip'
-
-
-def test_classic_s_bar_names_an_album_s_grid_as_it_opens(fw):
-    """The bar finds a window's title label once, and the albums' stays alive under the grid, hidden: opening the grid
-    has the bar drop it and read the grid's, at once."""
-    classic(fw)
-    page = Page(fw, Card(fw, files('Trip/1.jpg', 'Beach/2.png')))
-    bar = classic_bar(fw, page)
-    fw.fn('bar_title_sync', None, C.c_void_p)(page.ph.page)  # the bar's paint over the albums
-    albums = page.w.labels(page.ph.albums)[0]
-    assert page.w.texts[bar] == albums
-    page.clicks()[2][1]()
-    page.fire('to_grid')
-    assert page.w.texts[bar] == page.w.texts[bar_label(page)] != albums
-
-
-def test_classic_slides_an_album_s_grid_in_and_the_albums_back(fw):
-    classic(fw)
-    page = Page(fw, Card(fw, files('Trip/1.jpg', 'Beach/2.png')))
-    def start(w):  # where its slide starts: its first move
-        return [C.c_int(a[1]).value for _, a in fw.calls('widget_move_resize') if a[0] == w][:1]
-    page.clicks()[2][1]()
-    page.fire()
-    assert start(page.ph.grid) == [box(page.ph.grid)[2]]  # in from the right, deeper
-    keyup(page)
-    page.fire()
-    assert start(page.ph.albums) == [-box(page.ph.albums)[2]]  # back in from the left
-
-
-def test_classic_opens_a_folder_without_albums_on_its_grid_still(fw):
-    classic(fw)
+def test_a_folder_without_albums_opens_on_its_grid(fw):
     page = Page(fw, Card(fw, files('a.jpg')))
     assert page.ph.screen == GRID and not [a for _, a in fw.calls('widget_move_resize') if a[0] == page.ph.grid]
 

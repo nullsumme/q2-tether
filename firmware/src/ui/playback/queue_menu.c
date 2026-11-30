@@ -60,7 +60,6 @@ enum {
     QA_CHAPTERS,
     QA_MORE,
     QA_NEW_PLAYLIST,
-    QA_EDIT_PLAYLISTS,
     QA_TETHER_REMOVE, /* a managed item's (link_journal.c), under a sheet theme */
     QA_TETHER_KEEP
 };
@@ -302,15 +301,15 @@ static void qm_goto(void *r, int album) {
 /* Deferred so the dialog is never closed under its own click dispatch. */
 static int qm_open(const void *unused);
 
-/* New Playlist (edit 0) and Select Playlists… run once the dialog is destroyed, so the Playlists
- * page is on top however its close animates (playlists.c's click acts on the top page only), and
- * from the pass after, so the covers never close inside the dialog's destroy. */
+/* New Playlist runs once the dialog is destroyed, so the Playlists page is on top however its
+ * close animates (playlists.c's click acts on the top page only), and from the pass after, so the
+ * covers never close inside the dialog's destroy. */
 static int qm_edit_run(const void *info) {
-    playlists_edit((int)(long)P(info, TIMER_CTX));
+    playlists_new();
     return 0;
 }
-static int qm_edit_due(void *edit, event_t *event) {
-    timer_add(qm_edit_run, edit, 0);
+static int qm_edit_due(void *unused, event_t *event) {
+    timer_add(qm_edit_run, (void *)0, 0);
     return 0;
 }
 
@@ -338,9 +337,8 @@ static int qm_lit(const void *unused) {
 static int qm_run(const void *unused) {
     qm.qm_timer = 0;
     if (!st.qm_dialog) return 0;
-    if (qm.qm_action == QA_NEW_PLAYLIST || qm.qm_action == QA_EDIT_PLAYLISTS)
-        widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due,
-                  (void *)(long)(qm.qm_action == QA_EDIT_PLAYLISTS));
+    if (qm.qm_action == QA_NEW_PLAYLIST)
+        widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due, (void *)0);
     if (qm.qm_action != QA_NEXT && qm.qm_action != QA_ADD) qm_close(); /* they may blink first */
     void *r = qm_record();
     int a = qm.qm_action, cls = qm.qm_kind == QM_COVERFLOW ? 0xf001 : (int)qm.qm_cls;
@@ -365,7 +363,7 @@ static int qm_run(const void *unused) {
             navigator_to("playerqueue_page");
     } else if (a == QA_MORE && qm.qm_kind == QM_PLAYLIST) {
         if (r) navigator_to_with_context("localmusic/playlistsmore_page", (void *)(long)st.qm_idx);
-    } else if (a == QA_NEW_PLAYLIST || a == QA_EDIT_PLAYLISTS) {
+    } else if (a == QA_NEW_PLAYLIST) {
         /* the page's own, not the playlist's: qm_edit_due */
     } else if (a == QA_MORE) {
         widget_t *more = np_more(); /* clicked as a tap would, so stock's own handler opens it */
@@ -476,17 +474,13 @@ static int qm_pick(void *action, event_t *event) {
 
 /* Deferred out of the long-press dispatch. The sortselect init is synchronous and non-modal
  * (it clears to_modal), so the dialog is the top window once navigator_to returns. */
-/* Hold menu rows: stock sortselect's list is 210, so three whole rows and the reading margin
- * (SCROLL_MARGIN) show at every scroll, never a half row under the title. */
-#define QM_ROW 66
-/* Under Classic (classic_dialogs) the hold menu is Cover Flow's flip panel
- * (docs/ipod.md#cover-flow) centred under the bar, opaque: QM_HEAD rows of header holding the
- * navbar's title, then the theme's page rows, QM_ROWS at most (past them it scrolls), all clear of
- * the glass. Under the flat look (flat_dialogs) a round card as wide, HOLD_FOOT of paper under its
- * rows, and as many as keep its ring above QM_FOOT. No dim; hold_paint draws the panel or card. */
+/* The hold menu: a round card as wide as Cover Flow's flip panel (docs/ipod.md#cover-flow),
+ * centred under the bar, opaque: QM_HEAD rows of header holding the navbar's title, then the
+ * theme's page rows, QM_ROWS at most (past them it scrolls), HOLD_FOOT of black under them, and as
+ * many as keep its ring above QM_FOOT, all clear of the glass; or a sheet (hold_sheet). No dim;
+ * hold_paint draws the card. */
 #define QM_HEAD 44
 #define QM_ROWS 6
-static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
 /* A sheet theme's (Tether, dialog.hold.sheet) flat card: a sheet from the bottom, SHEET_INSET from
  * the panel's sides and SHEET_FOOT from its foot, concentric with the glass, its top corners
  * rounded SHEET_R and its bottom ones SHEET_R_FOOT, with a SHEET_PAD foot. Its head, SHEET_HEAD
@@ -532,7 +526,7 @@ static int own_hold(void) { return classic_dialogs() || flat_dialogs(); }
 #define SHEET_S3 0x36363b
 #define SHEET_T3 0x6e6e73
 #define SHEET_RED 0xff6b61 /* removing only */
-static int hold_sheet(void) { return flat_dialogs() && theme()->hold_sheet; }
+static int hold_sheet(void) { return theme()->hold_sheet; }
 static int hold_w(void) { return hold_sheet() ? 375 - 2 * SHEET_INSET : BACK_W; }
 static int hold_row(void) { return hold_sheet() ? SHEET_ROW : theme()->page_row; }
 /* The sheet laid out from the bottom: its head (the title beside the cover, over the line when
@@ -564,8 +558,8 @@ static void hold_open(widget_t *dialog, int n, int ops) {
         sheet_open(dialog, nav, list, ops);
         return;
     }
-    int flat = flat_dialogs(), row = theme()->page_row, foot = flat ? HOLD_FOOT : 0, w = hold_w(),
-        x = PANEL_X, fit = (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
+    int row = theme()->page_row, foot = HOLD_FOOT, w = hold_w(), x = PANEL_X,
+        fit = (2 * QM_FOOT - 320 - BAR_ROWS - QM_HEAD - foot) / row,
         rows = n < QM_ROWS ? n : QM_ROWS;
     if (rows > fit) rows = fit;
     int h = QM_HEAD + rows * row + foot, y = BAR_ROWS + (320 - BAR_ROWS - h) / 2;
@@ -576,20 +570,15 @@ static void hold_open(widget_t *dialog, int n, int ops) {
     widget_move_resize(nav, x, y, w, QM_HEAD);
     widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
     widget_move_resize(title, 12, (QM_HEAD - 33) / 2, w - 24, 33);
-    if (flat) { /* the rows' size and ink: white, which Light Mode turns on the paper */
-        panel_font(title, 25, 1);
-        widget_set_prop_int(title, "style:normal:text_color", (int)0xffffffffu);
-    } else {
-        panel_font(title, 31, 1);
-        text_ink(title, 0xffffffffu, INK_LABEL); /* white on the header in either half */
-    }
+    panel_font(title, 25, 1); /* the rows' size and ink: white */
+    widget_set_prop_int(title, "style:normal:text_color", (int)0xffffffffu);
     widget_set_prop_int(list, "style:normal:bg_color", 0);
     widget_move_resize(list, x, y + QM_HEAD, w, rows * row);
     widget_set_prop_str(widget_lookup(list, "scroll_view", 1), "self_layout",
                         "default(x=0,y=0,w=100%,h=100%)");
 }
-/* A row's label as the flip panel's track: the theme's face, left; Light Mode flips its white. A
- * sheet's after its icon's column, 15 px, regular. */
+/* A row's label as the flip panel's track: the theme's face, left. A sheet's after its icon's
+ * column, 15 px, regular. */
 static void hold_label(widget_t *item, widget_t *label) {
     widget_set_prop_int(item, "style:normal:bg_color", 0);
     if (hold_sheet()) {
@@ -865,20 +854,20 @@ static int qm_open(const void *unused) {
         qm_title(dialog, kind == 0 ? tr("Shuffle") : kind == 1 ? tr("Repeat") : tr("Group by"));
         *qm.qm_line = 0; /* a sheet's head: the choice's name alone */
         widget_destroy_children(view);
-        int painted = own_hold(), row = painted ? hold_row() : QM_ROW, w = painted ? hold_w() : 375;
+        int row = hold_row(), w = hold_w();
         for (int i = 0; i < count; ++i) {
             widget_t *item = list_item_create(view, 0, i * row, w, row);
             widget_use_style(item, "s_listitem_black");
             widget_t *label = hscroll_label_create(item, 30, 0, 310, row);
             widget_use_style(label, "s_scrlabel_white24l");
             widget_set_text_utf8(label, tr(names[i]));
-            if (painted) hold_label(item, label);
+            hold_label(item, label);
             if (i == playback_option(kind))
                 image_base_set_image(image_create(item, w - 35, 0, 24, row), "select");
             widget_on(item, EVT_CLICK, qm_pick, (void *)(long)(100 + i));
         }
         widget_set_prop_int(view, "virtual_h", count * row);
-        if (painted) hold_open(dialog, count, count * row);
+        hold_open(dialog, count, count * row);
         st.qm_dialog = dialog;
         ringnav_select(view, playback_option(kind), count);
         return 0;
@@ -942,12 +931,8 @@ static int qm_open(const void *unused) {
         if (np_more()) acts[n++] = QA_MORE; /* last: Now Playing's own menu */
     }
     if (qm.qm_kind == QM_PLAYLIST) acts[n++] = QA_MORE; /* its dots' page */
-    /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode; a
-     * toolbar's page edits from its toolbar */
-    if (qm.qm_kind == QM_PLAYLIST && coverflow_playlist(page)) {
-        acts[n++] = QA_NEW_PLAYLIST;
-        if (!geom_val(V_TOOLBAR)) acts[n++] = QA_EDIT_PLAYLISTS;
-    }
+    /* the list's own New, which its covers hide */
+    if (qm.qm_kind == QM_PLAYLIST && coverflow_playlist(page)) acts[n++] = QA_NEW_PLAYLIST;
     /* a song, album or folder the Tether desktop placed: asked to leave at the next sync, or to
      * stay after all; after the rest, under the sheet's TETHER label */
     int tether = hold_sheet() ? journal_managed(tether_item(r, song)) : 0, group = n;
@@ -972,12 +957,11 @@ static int qm_open(const void *unused) {
                                         N_("Chapters"),
                                         N_("More…"),
                                         N_("New Playlist"),
-                                        N_("Select Playlists…"),
                                         N_("Remove at Next Sync"),
                                         N_("Keep After All") };
     char rated[128];
     /* stock sortselect row styles */
-    int painted = own_hold(), pitch = painted ? hold_row() : QM_ROW, y = 0;
+    int pitch = hold_row(), y = 0;
     for (int i = 0; i < n; ++i) {
         if (tether && i == group) { /* a label, not a row: no click, so the wheel passes it */
             widget_t *label = list_item_create(view, 0, y, hold_w(), SHEET_GROUP);
@@ -986,7 +970,7 @@ static int qm_open(const void *unused) {
             widget_set_prop_int(label, "_q2_group", 1); /* hold_sheet_row paints it */
             y += SHEET_GROUP;
         }
-        widget_t *item = list_item_create(view, 0, y, painted ? hold_w() : 375, pitch);
+        widget_t *item = list_item_create(view, 0, y, hold_w(), pitch);
         y += pitch;
         widget_use_style(item, "s_listitem_black");
         widget_t *label = hscroll_label_create(item, 30, 0, 266, pitch);
@@ -1004,14 +988,14 @@ static int qm_open(const void *unused) {
                    : acts[i] == QA_NEXT_GROUP && playback_option(2) ? tr("Next Folder")
                    : acts[i] == QA_PREV_GROUP && playback_option(2) ? tr("Previous Folder")
                                                                     : tr(rows[acts[i] - 1]));
-        if (painted) hold_label(item, label);
+        hold_label(item, label);
         if (acts[i] == QA_TETHER_REMOVE) /* in red, as its icon */
             widget_set_prop_int(label, "style:normal:text_color", (int)(0xff000000u | SHEET_RED));
         widget_set_prop_int(item, "_q2_act", acts[i]); /* a sheet's icon (hold_sheet_row) */
         widget_on(item, EVT_CLICK, qm_pick, (void *)(long)acts[i]);
     }
     widget_set_prop_int(view, "virtual_h", y);
-    if (painted) hold_open(dialog, n, y);
+    hold_open(dialog, n, y);
     st.qm_dialog = dialog;
     return 0;
 }

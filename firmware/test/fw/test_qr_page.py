@@ -4,7 +4,6 @@ import ctypes as C
 
 import pytest
 
-import host
 from conftest import O, Config, Dirent, block, card_fread
 from fuzz import hostile
 
@@ -307,18 +306,6 @@ def test_a_code_page_that_cant_open_keeps_nothing(fw):
     assert not qp.page and not qp.hex and not qp.timer
 
 
-@pytest.fixture(scope='module')
-def settings_read(library):
-    """navigation.c's st.settings_read in this build (test_navigation.py's scratch): theme() reads config.ini once."""
-    return host.offsets(library.parent/'navigation.o', 'scratch_t')['settings_read']
-
-
-def boot(fw, settings_read, theme):
-    """theme() as a boot under theme has it: config.ini read again at its next use."""
-    Config(fw, THEME=theme)
-    C.c_int.from_address(C.addressof(fw.var('st', C.c_char)) + settings_read).value = 0
-
-
 def drawn(fw, paint, rounds=True):
     """What paint(canvas) draws: the rounded plates it asks for, (x, y, w, h, colour), and its fills, (x, y, w, h,
     the colour set then). A canvas that can't round (rounds False) leaves it to fill square ones."""
@@ -352,28 +339,18 @@ def code_in(plate, fills, n=21):
     return m
 
 
-def test_classics_code_is_smaller_on_a_shadowed_plate_its_name_the_bars(fw, settings_read):
-    looks = []
-    for theme in (b'0', b'1'):  # Minimal, then Classic
-        boot(fw, settings_read, theme)
-        named = len(fw.calls('widget_set_name'))
-        q = Qr(fw, qr_state())
-        plates, fills = drawn(fw, paint_of(fw, q.qp.qr))
-        looks.append(dict(titled=b'_page_title' in [C.string_at(a[1]) for _, a in fw.calls('widget_set_name')[named:]],
-                          plates=plates, module=code_in(plates[-1], fills), view=q.widths[q.qp.qr]))
-        assert b'Title' in q.texts and plates[-1][2] == q.widths[q.qp.qr]  # the plate is the code's whole view
-        fw.fn('qr_page__qr_closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
-    minimal, classic = looks
-    assert not minimal['titled'] and len(minimal['plates']) == 1
-    assert classic['titled'] and len(classic['plates']) == 2  # its title the bar's; a shadow first, under the plate
-    (sx, sy, sw, sh, shade), (px, py, pw, ph, white) = classic['plates']
-    assert sx < px and sy < py and sx + sw > px + pw and sy + sh > py + ph and shade >> 24 < white >> 24
-    assert classic['view'] < minimal['view'] and classic['module'] < minimal['module']
+def test_the_code_sits_on_one_plate_as_wide_as_its_view_and_names_no_title(fw):
+    Config(fw)
+    named = len(fw.calls('widget_set_name'))
+    q = Qr(fw, qr_state())
+    plates, fills = drawn(fw, paint_of(fw, q.qp.qr))
+    code_in(plates[-1], fills)
+    assert b'Title' in q.texts and len(plates) == 1 and plates[0][2] == q.widths[q.qp.qr]  # the plate is the code's whole view
+    assert b'_page_title' not in [C.string_at(a[1]) for _, a in fw.calls('widget_set_name')[named:]]
 
 
-@pytest.mark.parametrize('theme', [b'0', b'1'])  # Minimal, Classic
-def test_a_canvas_that_cant_round_gets_square_plates(fw, theme):
-    Config(fw, THEME=theme)
+def test_a_canvas_that_cant_round_gets_square_plates(fw):
+    Config(fw)
     q = Qr(fw, qr_state())
     plates, code = drawn(fw, paint_of(fw, q.qp.qr))
     # each plate filled square where it would have been rounded, in its colour, under the same code

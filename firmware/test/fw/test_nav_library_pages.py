@@ -34,6 +34,7 @@ DOT = '·'
 HEART, NO_HEART = '♥', '♡'
 CLICK = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
 EVT_WINDOW_FOREGROUND = O['EVT_WINDOW_FOREGROUND']
+TETHER_SET = host.tools_theme.geometry_sets(host.tools_theme.builtin()).index(host.tools_theme.geometry(host.tools_theme.builtin()))  # st.geom Tether boots
 ROW = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.POINTER(C.c_char_p))  # sqlite3_exec's
 TICK = C.CFUNCTYPE(C.c_int, C.c_void_p)
 TYPES = {'window_create': 'window', 'list_item_create': 'list_item', 'hscroll_label_create': 'hscroll_label',
@@ -1392,32 +1393,6 @@ def test_the_picker_is_made_once_per_window(fw, ui, song, mcl):
     assert len(ui.kids[heart.win]) == made and heart.picker() == ('1 of 5', hearts(1))
 
 
-def test_classic_s_picker_counts_hearts_and_a_tap_outside_leaves_it(fw, ui, song, mcl):
-    Config(fw, THEME=b'1')
-    heart = Heart(fw, ui, song, mcl, kept=1)
-    heart.hold()
-    caption, images = heart.picker()
-    on, off = images[0], images[1]  # Classic's own lit and unlit heart
-    assert caption == '1 Heart' and images == hearts(1, on, off) and on != off
-    assert not {on, off} & {'play_fav', 'play_unfav'}  # not Now Playing's
-    heart.key(KEY_NEXT)
-    assert heart.picker() == ('2 Hearts', hearts(2, on, off))
-    out = ui.lookup(heart.win, 'rate_out', 0)
-    assert out not in ui.hidden and out not in ui.dull  # a tap outside the panel reaches it
-    assert ui.handler(out, EVT_CLICK)() == STOP and heart.picker() is not None  # the opening hold's release
-    assert heart.tap(out) == STOP
-    assert heart.picker() is None and heart.kept() == 1 and out in ui.hidden and out in ui.dull
-
-
-def test_classic_s_hearts_are_set_only_when_they_change(fw, ui, song, mcl):
-    Config(fw, THEME=b'1')
-    heart = Heart(fw, ui, song, mcl, kept=2)
-    heart.hold()
-    sets = len(fw.calls('image_base_set_image'))
-    heart.key(KEY_NEXT)  # one heart changes
-    assert len(fw.calls('image_base_set_image')) == sets + 1
-
-
 def test_the_picker_goes_with_its_window(fw, ui, song, mcl, st):
     heart = Heart(fw, ui, song, mcl, kept=1)
     heart.hold()
@@ -1891,22 +1866,17 @@ def library(fw, ui, folders=(), token=b'', extra=0, files=None, **config):
     return win, view
 
 
-def boot(fw, st, theme=None):
-    """config.ini's THEME (None: never set, Minimal) and the geometry set theme_boot writes for it (st.geom)."""
-    Config(fw, **({} if theme is None else {'THEME': theme}))
-    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+def boot(fw, st):
+    """The geometry set theme_boot writes, Tether's (st.geom)."""
+    Config(fw)
+    st('geom').value = TETHER_SET
 
 
-# Minimal's set has Library icons; Classic's has none, so its Library leads with Search (library_search).
-LEADS = [(None, []), (b'1', ['Search'])]
-
-
-@pytest.mark.parametrize('theme, lead', LEADS)
-def test_the_library_s_rows_in_their_order(fw, ui, st, theme, lead):
-    boot(fw, st, theme)
+def test_the_library_s_rows_in_their_order(fw, ui, st):
+    boot(fw, st)
     win, view = library(fw, ui)
     # My Fav and Frequent hidden, kept in the page for stock's index: Ratings and Most Played list theirs
-    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent')) for c in lead + [
+    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent')) for c in [
         'Shuffle', 'Artist', 'Album', 'All Songs', 'Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added', 'Recent',
         'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Games', 'Update Library']]
 
@@ -1952,35 +1922,6 @@ def test_the_library_s_added_rows_have_no_name_for_stock_s_click(fw, ui):
 def test_a_library_that_is_not_stock_s_is_left(fw, ui):
     win, view = library(fw, ui, extra=1)
     assert [c for c, _ in page_rows(ui, view)] == LIBRARY_STOCK + ['more']
-
-
-def test_classic_s_library_leads_with_search_and_drops_its_icons(fw, ui, st):
-    boot(fw, st, b'1')
-    assert fw.fn('library_search', C.c_int)() == 1  # Classic's set has no Library icons
-    win, view = library(fw, ui)
-    assert page_rows(ui, view)[:2] == [('Search', True), ('Shuffle', True)]
-    images = [w for item in ui.kids[view] for w in ui.subtree(item) if ui.kind[w] == 'image_create']
-    icons = [w for w in images if ui.image[w] != 'list_into']
-    assert icons and all(w in ui.hidden for w in icons)
-    assert not [w for w in images if ui.image[w] == 'list_into' and w in ui.hidden]  # the chevrons stay
-    search, = [ui.kids[item][0] for item in ui.kids[view] if row_text(ui, item) == 'Search']
-    assert [fn for w, e, fn, _ in ui.handlers if w == search and e == EVT_CLICK] == [C.cast(fw.lib.stock_search, C.c_void_p).value]
-
-
-@pytest.mark.parametrize('theme, lead', LEADS)
-@in_fork
-def test_home_s_library_list_is_the_library_s_rows(fw, ui, st, theme, lead):
-    log = (C.c_long * 3)()
-    stock_stub(O['LOCALMUSIC_BG'], 0, log)
-    boot(fw, st, theme)
-    _, page = library(fw, ui, HIDEGAMES=b'1')  # the Library page's own rows
-    win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
-    fw.fn('library_rows', None, C.c_void_p)(win)
-    rows = [c for c, _ in page_rows(ui, view)]
-    assert page_rows(ui, view) == page_rows(ui, page) and rows[:len(lead) + 2] == lead + ['Shuffle', 'Artist']
-    assert rows[-2:] == ['Long Songs', 'Update Library']
-    assert log[0] == win  # its play gif's timer stopped, as the page's background does
-    assert [c[1][:2] for c in fw.calls('widget_off_by_ctx')] == [(win, win)]
 
 
 ABOUT = [('Model', 'Q2'), ('FW. Version', 'V100I'), ('Storage', '-'), ('Remaining', '-'),
@@ -2344,12 +2285,12 @@ def test_library_count_is_the_query_s_number(fw):
     assert count(b'select count(*) from songtable') == -1
 
 
-# Podcasts and Audiobooks: Folder view at the card's folder.
+# Audiobooks: Folder view at the card's folder (Podcasts open their own pages, podcasts.c).
 def test_a_media_row_opens_folder_view_at_its_folder(fw, ui, st):
-    Disk(fw, folders=['/mnt/mmc/PODCASTS', '/mnt/mmc/Music'])
-    Config(fw, THEME=b'0')  # Tether opens its own Podcasts pages
-    call(fw, 'media_click', 1)
-    assert ui.went == ['folder_page'] and st('media_root', C.c_char * 32).value == b'/mnt/mmc/PODCASTS'
+    Disk(fw, folders=['/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Music'])
+    Config(fw)
+    call(fw, 'media_click', 2)
+    assert ui.went == ['folder_page'] and st('media_root', C.c_char * 32).value == b'/mnt/mmc/AUDIOBOOKS'
 
 
 @pytest.mark.parametrize('kind, name', [(1, 'Podcasts'), (2, 'Audiobooks')])
@@ -2428,7 +2369,7 @@ class PodCard(Card):
 
 def podcasts(fw, ui, song):
     card = PodCard(fw, ui, song, POD_SONGS)
-    Config(fw, THEME=b'4')
+    Config(fw)
     call(fw, 'media_click', 1)
     return card, ui.top()
 
@@ -2479,7 +2420,7 @@ def timed_podcasts(fw, ui, song, places=(), files=None):
         card.records[path] = song(path, **tags)
     card.files[RESUME_FILE] = spots(*((fnv1a(p) * FNV_PRIME & 0xffffffff, sec) for p, sec in places))  # fnv's key
     card.files.update(files or {})
-    Config(fw, THEME=b'4', SCANDURATIONS=b'1')
+    Config(fw, SCANDURATIONS=b'1')
     call(fw, 'media_click', 1)
     return card, ui.top()
 
@@ -2644,7 +2585,7 @@ def test_closed_podcasts_pages_let_go_of_their_shows_and_episodes(fw, ui, song):
 
 def test_no_shows_says_no_podcasts(fw, ui, song):
     PodCard(fw, ui, song, {PODS + b'/Empty/notes.txt': 1})
-    Config(fw, THEME=b'4')
+    Config(fw)
     call(fw, 'media_click', 1)
     assert 'No podcasts' in ui.shown(ui.top()) and ui.rows(ui.top()) == []
 
@@ -2714,18 +2655,18 @@ def test_go_to_folder_opens_folder_view_there_once(fw, ui, st):
 
 
 def test_back_below_the_root_is_stock_s(fw, ui, st):
-    Disk(fw, {'/tmp/mmc_add': b''}, folders=['/mnt/mmc/Podcasts'])
-    Config(fw, THEME=b'0')
+    Disk(fw, {'/tmp/mmc_add': b''}, folders=['/mnt/mmc/Audiobooks'])
+    Config(fw)
     folder = Folder(fw, ui)
-    call(fw, 'media_click', 1)
+    call(fw, 'media_click', 2)
     folder.open()
-    folder.path.value, folder.layer.value = b'/mnt/mmc/Podcasts/Show', 4
+    folder.path.value, folder.layer.value = b'/mnt/mmc/Audiobooks/Book', 4
     folder.back()
-    assert folder.layer.value == 3 and st('media_root', C.c_char * 32).value == b'/mnt/mmc/Podcasts'
+    assert folder.layer.value == 3 and st('media_root', C.c_char * 32).value == b'/mnt/mmc/Audiobooks'
 
 
-def test_classic_s_folder_levels_slide_in(fw, ui):
-    Config(fw, THEME=b'1')  # its levels move in place
+def test_tether_s_folder_levels_change_in_place(fw, ui):
+    Config(fw)  # Tether's motion.inplace is 0 ms: a level's list is swapped, not slid
     folder = Folder(fw, ui)
     table = ui.new('list_view_create', folder.win, 0, 0, 375, 300)
     ui.name[table] = 'tableview_folder'
@@ -2736,10 +2677,8 @@ def test_classic_s_folder_levels_slide_in(fw, ui):
     fw.mock('stock_folder_click_trampoline', lambda *_: setattr(folder.layer, 'value', folder.layer.value + 1) or 2)
     assert fw.fn('ringnav_folder_click', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 2
     folder.layer.value = 1
-    folder.back()  # out of Folder view: no level to slide
-    # Back's level comes in from the left, a deeper one from the right: each starts a width off, animated to 0
-    assert [signed(c[1][1]) for c in fw.calls('widget_move_resize') if c[1][0] == table] == [-375, 375]
-    assert len(fw.calls('widget_animator_start')) == 2
+    folder.back()
+    assert not [c for c in fw.calls('widget_move_resize') if c[1][0] == table] and not fw.calls('widget_animator_start')
 
 
 @pytest.mark.parametrize('otg, roots', [(0, 1), (1, 2)])

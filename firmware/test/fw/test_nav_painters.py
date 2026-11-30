@@ -1,7 +1,7 @@
-"""src/ui/core/navigation.c's painters and settings rows, with the scheme and Light Mode (now theme_engine.c's)
-and a row action's confirm (now playlists.c's): the marquee's lull, Classic's dialogs and toast, the
-selection, separators, marks and scrollbar, ringnav_paint, the settings pages' rows, the tag and scan
-hooks, the lyrics' follow and the status bar's play state.
+"""src/ui/core/navigation.c's painters and settings rows, with the scheme (now theme_engine.c's) and a row
+action's confirm (now playlists.c's): the marquee's lull, the confirm and the toast, the selection and the
+scrollbar, ringnav_paint, the settings pages' rows and Quick Settings, the tag and scan hooks, the lyrics'
+follow and the status bar's play state.
 
 The widgets are a small AWTK of their own (Ui): each a zeroed block whose box and parent the C reads
 by offset, its type, name, props, text and children answered by the stubs; the canvas (Canvas) keeps
@@ -19,17 +19,16 @@ import host
 from conftest import NAVIGATION_SOURCE, O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, libc, rgba, ui_name, opus
 
 STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'stock/demo/offsets.inc').read_text(), re.M))
-LIST_INTO_WHITE, BT_GLYPH = STRINGS['LIST_INTO_WHITE'], STRINGS['BT_GLYPH']
+BT_GLYPH = STRINGS['BT_GLYPH']
 
 W_X, W_Y, W_W, W_H, W_PARENT, W_EMITTER = O['W_X'], O['W_Y'], O['W_W'], O['W_H'], O['W_PARENT'], O['W_EMITTER']
 EVT_CLICK, EVT_DESTROY = O['EVT_CLICK'], O['EVT_DESTROY']
 CANVAS_X, CANVAS_Y, CANVAS_LCD = O['CANVAS_X'], O['CANVAS_Y'], O['CANVAS_LCD']
 LCD_FILL, LCD_STROKE = O['LCD_FILL_COLOR'], O['LCD_STROKE_COLOR']
-THEMES = host.tools_theme.builtins()
-MINIMAL, CLASSIC, MODERN = (next(i for i, t in enumerate(THEMES) if t['name'] == name) for name in ('Minimal', 'Classic', 'Modern'))
-SETS = host.tools_theme.geometry_sets(THEMES)  # boot_values' rows: st.geom indexes them
-SET0 = SETS[0]  # the set st.geom 0 reads: theme_boot's before it writes one
-CLASSIC_SET = next(i for i, s in enumerate(SETS) if s.name == 'classic-light')
+THEMES = [host.tools_theme.builtin()]  # the one theme, Tether
+TETHER = 0
+SETS = host.tools_theme.geometry_sets(THEMES[TETHER])  # boot_values' rows: st.geom indexes them
+TETHER_SET = SETS.index(host.tools_theme.geometry(THEMES[TETHER]))  # the set theme_boot writes
 
 
 def i32(v):
@@ -45,7 +44,7 @@ def bright(c):
     return sum(c >> s & 255 for s in (0, 8, 16))
 
 
-SETTING = c_enum('SETTING_ACCENT')  # Display's rows, st.setting_label's slots
+SETTING = c_enum('SETTING_SHORTCUT')  # Display's rows, st.setting_label's slots
 
 
 class Node:
@@ -352,10 +351,10 @@ def strings(fw):
     fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
 
 
-def theme(fw, index, **values):
-    """The theme config.ini names, read as accent() reads it."""
-    settings = Settings(fw, THEME=str(index).encode(), **values)
-    fw.fn('ipod_light', C.c_int)()
+def theme(fw, **values):
+    """config.ini's [IPOD] values, read as accent() reads them."""
+    settings = Settings(fw, **values)
+    fw.fn('accent', C.c_int)()
     return settings
 
 
@@ -528,12 +527,16 @@ def test_a_marquee_off_its_row_or_screen_ends_with_the_pass(fw, st, lit, moved):
 
 # The theme's scrollbar: a thumb alone, drawn after a list's children (ringnav_paint).
 class Lists:
-    """A list_view holding its scroll_view (or a table's client) and stock's scroll_bar_m, under Classic's
-    thumb: the list's top at screen row y."""
-    def __init__(self, fw, y=26, h=294, content=1200, value=0, table=0):
+    """A list_view holding its scroll_view (or a table's client) and stock's scroll_bar_m, under Tether's thumb
+    on its own set: the list's top at screen row y, under the bar."""
+    def __init__(self, fw, st, y=24, h=296, content=1200, value=0, table=0):
         self.ui, self.fw = Ui(fw), fw
-        theme(fw, CLASSIC)
-        self.T = THEMES[CLASSIC]
+        theme(fw)
+        st('geom').value = TETHER_SET
+        self.T, self.content = THEMES[TETHER], content
+        s = SETS[TETHER_SET]
+        band = s.bar + s.list_end - y  # list.chin: the rows above the band, where whole rows end
+        self.shown = band if 0 < band < h else h
         win = self.ui.window('allmusic_page')
         self.list = self.ui.add('list_view', win, (0, y, 375, h))
         client = self.ui.add('table_client' if table else 'scroll_view', self.list, (0, 0, 375, h))
@@ -553,77 +556,73 @@ class Lists:
         y, h = struct.unpack_from('<i', self.canvas.block, CANVAS_Y)[0], self.list.box[3]
         return max(y, self.T['sb_top']) - y, min(y + h, self.T['sb_bottom']) - y
 
+    def length(self):
+        """The thumb's length: the shown rows' share of the track, never under sb_min."""
+        top, bottom = self.track()
+        return min(max((bottom - top) * self.shown // self.content, self.T['sb_min']), bottom - top)
+
 
 def thumb_box(pixels):
     xs, ys = [x for x, _ in pixels], [y for _, y in pixels]
     return min(xs), min(ys), max(xs) + 1, max(ys) + 1
 
 
-def test_the_thumb_sits_at_the_lists_right_edge_and_starts_at_the_tracks_top(fw):
-    lists = Lists(fw)
+def test_the_thumb_sits_at_the_lists_right_edge_and_starts_at_the_tracks_top(fw, st):
+    lists = Lists(fw, st)
     x0, y0, x1, y1 = thumb_box(lists.paint())
     top, bottom = lists.track()
     T = lists.T
     assert (x0, x1) == (375 - T['sb_right'] - T['sb_w'], 375 - T['sb_right'])
-    assert y0 == top and y1 - y0 == (bottom - top) * 294 // 1200  # the screenful's share of the content
+    assert y0 == top and y1 - y0 == (bottom - top) * lists.shown // 1200  # the shown rows' share of the content
     assert lists.canvas.restored()
 
 
-def test_the_thumb_ends_at_the_tracks_bottom_at_the_lists_end(fw):
-    lists = Lists(fw, value=1200)
+def test_the_thumb_ends_at_the_tracks_bottom_at_the_lists_end(fw, st):
+    lists = Lists(fw, st, value=1200)
     _, y0, _, y1 = thumb_box(lists.paint())
     assert y1 == lists.track()[1]
 
 
 @pytest.mark.parametrize('value', [-50, 0, 300, 906, 1200, 5000])
-def test_the_thumb_moves_with_the_list_and_stays_on_its_track(fw, value):
-    lists = Lists(fw, value=value)
+def test_the_thumb_moves_with_the_list_and_stays_on_its_track(fw, st, value):
+    """Under the chin the thumb is where the band's top is: the scrolled share of the whole track."""
+    lists = Lists(fw, st, value=value)
     _, y0, _, y1 = thumb_box(lists.paint())
     top, bottom = lists.track()
     length, at = y1 - y0, max(0, min(value, 1200))
-    assert top <= y0 and y1 <= bottom
-    assert y0 == top + (bottom - top - length) * at // 1200
+    assert top <= y0 and y1 <= bottom and length == lists.length()
+    assert y0 == top + min((bottom - top) * at // 1200, bottom - top - length)
 
 
-def test_a_long_list_keeps_the_thumbs_least_length(fw):
-    lists = Lists(fw, content=100000)
+def test_a_long_list_keeps_the_thumbs_least_length(fw, st):
+    lists = Lists(fw, st, content=100000)
     _, y0, _, y1 = thumb_box(lists.paint())
     assert y1 - y0 == lists.T['sb_min']
 
 
-def test_a_list_that_fits_has_no_thumb(fw):
-    lists = Lists(fw, content=294)
+def test_a_list_that_fits_has_no_thumb(fw, st):
+    lists = Lists(fw, st, content=296)
     assert lists.paint() == []
 
 
-def test_a_table_measures_by_its_virtual_height(fw):
+def test_a_table_measures_by_its_virtual_height(fw, st):
     """Before its first scroll a table's bar holds an asset's 1000: the client's height counts."""
-    lists = Lists(fw, content=2940, table=1)
+    lists = Lists(fw, st, content=2000, table=1)
     _, y0, _, y1 = thumb_box(lists.paint())
     top, bottom = lists.track()
-    assert y1 - y0 == (bottom - top) * 294 // 2940
+    assert y1 - y0 == (bottom - top) * lists.shown // 2000 > lists.T['sb_min']
 
 
-def test_a_list_under_the_bar_keeps_the_thumb_below_it(fw):
+def test_a_list_under_the_bar_keeps_the_thumb_below_it(fw, st):
     """The track's ends are screen rows: a list from the top of the screen starts its thumb at sb_top."""
-    lists = Lists(fw, y=0, h=320)
+    lists = Lists(fw, st, y=0, h=320)
     _, y0, _, _ = thumb_box(lists.paint())
     assert y0 == lists.T['sb_top']
 
 
-def test_the_thumb_is_the_themes_in_either_half(fw, st):
-    lists = Lists(fw)
-    dark = set(lists.canvas.px[p] for p in lists.paint())
-    st('light').value = 1
-    lists.canvas.px.clear()
-    light = set(lists.canvas.px[p] for p in lists.paint())
-    assert rgba(lists.T['sb_thumb']) in dark and dark != light
-
-
-def test_minimal_has_no_thumb(fw, st):
-    lists = Lists(fw)
-    st('theme').value = MINIMAL
-    assert lists.paint() == [] and fw.calls('stock_paint_trampoline')
+def test_the_thumb_is_the_themes_colour(fw, st):
+    lists = Lists(fw, st)
+    assert {c & 0xffffff for c in (lists.canvas.px[p] for p in lists.paint())} == {rgba(lists.T['sb_thumb']) & 0xffffff}  # its round ends blended
 
 
 # The status bar's play state (ringnav_showface, each second).
@@ -647,16 +646,16 @@ class Bar:
 
 @pytest.mark.parametrize('status, shown, image', [(2, 1, 'bar_play'), (3, 1, 'bar_pause'), (0, 0, None), (1, 0, None)])
 def test_the_bar_shows_whats_playing(fw, status, shown, image):
-    theme(fw, MODERN)
+    theme(fw)
     bar = Bar(fw, status)
     bar.w['label_eq'].visible = 0
     bar.sync()
     assert bar.w['img_state'].visible == shown and bar.w['img_state'].props.get('image') == image
-    assert bar.w['label_idle'].visible == (not shown)  # idle when neither the state nor EQ shows
+    assert not bar.w['label_idle'].visible  # no idle wordmark, whatever shows
 
 
 def test_idle_stays_hidden_under_eq(fw):
-    theme(fw, MODERN)
+    theme(fw)
     bar = Bar(fw, 0)
     bar.sync()
     assert bar.w['label_eq'].visible and not bar.w['label_idle'].visible
@@ -665,7 +664,7 @@ def test_idle_stays_hidden_under_eq(fw):
 def test_a_second_sync_with_nothing_new_sets_no_image(fw):
     """The image is set only when it changes (a set image is a relayout and a repaint); visibility
     writes are stock's no-ops when unchanged."""
-    theme(fw, MODERN)
+    theme(fw)
     bar = Bar(fw, 2)
     bar.sync()
     shown = {n: w.visible for n, w in bar.w.items()}
@@ -676,21 +675,10 @@ def test_a_second_sync_with_nothing_new_sets_no_image(fw):
     assert bar.w['img_state'].props['image'] == 'bar_pause'
 
 
-@pytest.mark.parametrize('light', [0, 1])
-@pytest.mark.parametrize('status', [2, 3])
-def test_classic_draws_its_own_state_by_half(fw, light, status):
-    theme(fw, CLASSIC, LIGHT=str(light).encode())
-    bar = Bar(fw, status)
-    bar.sync()
-    state = 'play' if status == 2 else 'pause'
-    assert bar.w['img_state'].props['image'] == f'classic_light_{state}_{"dl"[light]}'
-    assert bar.w['label_eq'].visible  # stock's, left alone: Classic's bar keeps it off-screen (tools/ipod.py)
-
-
 @pytest.mark.parametrize('status', [2, 3])
 def test_on_homes_list_the_state_stays_by_the_battery_and_the_title_shows(fw, status):
-    """Home's own list is like any page: Classic's play state shows in img_state and leaves the title alone."""
-    theme(fw, CLASSIC)
+    """Home's own list is like any page: the play state shows in img_state and leaves the title alone."""
+    theme(fw)
     bar = Bar(fw, status)
     home = bar.ui.window('home_page')
     bar.sync()
@@ -715,39 +703,20 @@ def layout(library):
 class Scheme:
     """The live scheme's fields (theme.h scheme_t), as the theme table states them."""
     def __init__(self, fw, layout):
-        at, stops = layout
+        at, _ = layout
         base = fw.fn('scheme', C.c_void_p)()
         tones = C.c_void_p.from_address(base + at['tones']).value or 0
         self.tones = [C.c_uint.from_address(tones + 4 * i).value for i in range(5)]
-        self.flags = C.c_ubyte.from_address(base + at['flags']).value
         get = lambda name: C.c_uint.from_address(base + at[name]).value
-        self.fill, self.muted, self.sel_text, self.ink = get('fill'), get('muted'), get('sel_text'), get('ink')
-        self.sel_top, self.sel_edge, self.sel_tall_edge, self.sel_tall_line = (get('sel_top'), get('sel_edge'),
-                                                                               get('sel_tall_edge'), get('sel_tall_line'))
-        sel = base + at['sel']
-        n = C.c_ubyte.from_address(sel + stops['n']).value
-        self.sel = [C.c_uint.from_address(sel + stops['rgb'] + 4 * i).value for i in range(n)]
-        self.sel_pos = [C.c_ubyte.from_address(sel + stops['pos'] + i).value for i in range(n)]
-        self.paper = C.c_uint.from_address(base + at['paper']).value
-
-    def sel_row(self, j, h):
-        """Row j of h of the selection's stops: j / (h - 1) of the way down, mixed between the stops
-        around it (theme.h stops_t)."""
-        pos, rgb = self.sel_pos, self.sel
-        if len(rgb) == h:
-            return rgb[j]
-        p, k = j * 25600 // (h - 1), 0
-        while k + 2 < len(rgb) and p > pos[k + 1] * 256:
-            k += 1
-        return mix(rgb[k], rgb[k + 1], p - pos[k] * 256, (pos[k + 1] - pos[k]) * 256)
+        self.fill, self.chevron, self.muted = get('fill'), get('chevron'), get('muted')
 
 
 class Page:
-    """A list page under a theme, its row sel the one selected and settled (its count and scope the
-    view's), painted as stock paints a widget's background."""
-    def __init__(self, fw, which, rows=4, pitch=48, sel=1, name='localmusic_page', **config):
+    """A list page, its row sel the one selected and settled (its count and scope the view's), painted as stock
+    paints a widget's background."""
+    def __init__(self, fw, rows=4, pitch=48, sel=1, name='localmusic_page', **config):
         self.fw = fw
-        theme(fw, which, **config)
+        theme(fw, **config)
         self.ui = Ui(fw)
         self.view, self.rows = library(fw, self.ui, rows, pitch, name)
         if sel is not None:
@@ -760,24 +729,13 @@ class Page:
         self.fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)((w or self.view).addr, self.canvas.addr)
         return self.canvas
 
-    def band(self):
-        """The rows painted, top to bottom, each (x0, x1, colours across)."""
-        rows = {}
-        for (x, y), c in self.canvas.px.items():
-            rows.setdefault(y, {})[x] = c
-        return {y: (min(r), max(r) + 1, [r[x] for x in sorted(r)]) for y, r in sorted(rows.items())}
-
-
-def solid(row):
-    return len(set(row[2])) == 1 and row[2][0]
-
 
 @pytest.mark.parametrize('rgb, h', [((0x1c1c1c, 0x1c1c1c), 320), ((0x1c1c1c,) * 3, 7), ((0x1c1c1c, 0x2c2c2c), 320),
                                     ((0x1c1c1c, 0x1c1c1c, 0x2c2c2c), 7), ((0x1c1c1c, 0x2c2c2c, 0x1c1c1c), 7),
                                     ((0x1c1c1c, 0x1c1c1c), 0), ((0x1c1c1c,), 5)])
 def test_stops_of_one_colour_are_one_fill_of_the_box(fw, layout, rgb, h):
-    """paint_stops: a rect a row down a ramp; stops all one colour (Quick Settings' and Home's pane's ground, Classic's
-    bar) one opaque rect of the whole box, the same pixels; no rows, or under two stops, nothing."""
+    """paint_stops: a rect a row down a ramp; stops all one colour (Quick Settings' and Home's pane's ground) one opaque
+    rect of the whole box, the same pixels; no rows, or under two stops, nothing."""
     _, at = layout
     stops = C.create_string_buffer(at['rgb'] + 4 * 13)
     struct.pack_into('B', stops, at['n'], len(rgb))
@@ -792,17 +750,6 @@ def test_stops_of_one_colour_are_one_fill_of_the_box(fw, layout, rgb, h):
         assert canvas.rects == [((3, 4, 50, h), rgba(rgb[0]))]
     else:
         assert [r[0] for r in canvas.rects] == [(3, 4 + j, 50, 1) for j in range(h)]
-
-
-def mix(a, b, j, n):
-    """0xRRGGBB j/n of the way from a to b, per channel."""
-    return sum((((a >> s & 255) * (n - j) + (b >> s & 255) * j) // n) << s for s in (0, 8, 16))
-
-
-def neutral(c):
-    """A grey: its channels within 16 of each other."""
-    ch = [c >> s & 255 for s in (0, 8, 16)]
-    return max(ch) - min(ch) <= 16
 
 
 def style_ink(fw, color=0xffffffff):
@@ -820,110 +767,57 @@ def text_ink(fw, st, w, color=0xffffffff):
     return style_ink(fw, color)
 
 
-def test_modern_bars_the_selected_row_full_width(fw, st, layout):
-    page = Page(fw, MODERN)
+def card(y, h=48):
+    """Tether's card for a row at y, h high: inset from the glass by the theme's sel_inset, its corners sel_radius."""
+    T = THEMES[TETHER]
+    return (T['sel_inset_x'], y + T['sel_inset_y'], 375 - 2 * T['sel_inset_x'], h - 2 * T['sel_inset_y'])
+
+
+def test_the_selected_row_is_a_card_of_the_scheme_s_fill_inset_from_the_glass(fw, st, layout):
+    page = Page(fw)
     S = Scheme(fw, layout)
-    band = page.band() if page.paint() else {}
-    assert list(band) == list(range(48, 96)) and all(r[:2] == (0, 375) for r in band.values())
-    # a one-pixel highlight over the accent's gradient, each row j / 47 of the way top tone to bottom
-    assert solid(band[48]) == rgba(S.tones[4])
-    assert [solid(band[48 + j]) for j in (1, 24, 47)] == [rgba(mix(S.tones[0], S.tones[1], j, 47)) for j in (1, 24, 47)]
+    page.paint()
+    assert page.canvas.boxes == [(card(48), rgba(S.fill), THEMES[TETHER]['sel_radius'])]
     assert page.canvas.restored() and page.canvas.clip == [0, 0, 375, 320]
-
-
-def test_rounded_corners_make_modern_a_pill_inset_from_the_glass(fw, layout):
-    page = Page(fw, MODERN, ROUNDED=b'1')
-    band = page.band() if page.paint() else {}
-    inset = O['SEL_INSET']
-    assert band[72][:2] == (inset, 375 - inset)
-    assert band[48][0] > inset and band[95][0] > inset  # its ends round in
-
-
-def test_minimal_ivory_lays_a_card_under_the_row(fw, st, layout):
-    page = Page(fw, MINIMAL, MINIMAL_ACCENT=b'7', ROUNDED=b'0')
-    S = Scheme(fw, layout)
-    page.paint()
-    assert S.flags & 1  # Ivory: SCHEME_CARD
-    assert page.canvas.boxes == [((0, 48, 375, 48), rgba(S.fill), 0)]  # Corners: Square, full width
-    # the card's row takes a dark ink on it; the other rows keep stock's
-    lit, other = (text_ink(fw, st, page.rows[k].children[0]) for k in (1, 2))
-    assert bright(lit) < bright(S.fill) <= bright(other)
-
-
-def test_minimal_rounded_card_is_a_pill_inset_from_the_glass(fw, layout):
-    page = Page(fw, MINIMAL, ROUNDED=b'1')
-    page.paint()
-    inset = O['SEL_INSET']
-    assert page.canvas.boxes[0][0] == (inset, 48, 375 - 2 * inset, 48) and page.canvas.boxes[0][2] == 24
-
-
-@pytest.mark.parametrize('coloured', [1, 0])
-def test_minimal_accent_card_is_its_tone_and_a_coloured_ones_row_keeps_white_ink(fw, st, layout, coloured):
-    page = Page(fw, MINIMAL)
-    for accent in range(len(THEMES[MINIMAL]['schemes'])):
-        st('minimal_accent').value = accent
-        S = Scheme(fw, layout)
-        if not S.flags & 1 and neutral(S.tones[0]) != coloured:
-            break
-    page.paint()
-    assert page.canvas.boxes[0][1] == rgba(S.tones[0])
-    # Light Mode keeps the row's white text white on a coloured card, and flips it on a grey one
-    st('light').value = 1
-    assert (text_ink(fw, st, page.rows[1].children[0]) == 0xffffffff) == bool(coloured)
-
-
-@pytest.mark.parametrize('tall', [0, 1])
-def test_classic_lays_its_stops_band_with_its_lines(fw, layout, tall):
-    """A crisp top line, the stops, an edge; a row taller than the set's pitch ends on its two rows."""
-    pitch = SET0.pitch + 16 if tall else SET0.pitch
-    page = Page(fw, CLASSIC, pitch=pitch)
-    S = Scheme(fw, layout)
-    band = page.band() if page.paint() else {}
-    y0, y1 = pitch, 2 * pitch
-    assert list(band) == list(range(y0, y1)) and all(r[:2] == (0, 375) for r in band.values())
-    assert solid(band[y0]) == rgba(S.sel_top)
-    if tall:
-        assert solid(band[y1 - 2]) == rgba(S.sel_tall_edge) and solid(band[y1 - 1]) == rgba(S.sel_tall_line)
-    else:
-        assert solid(band[y0 + 1]) == rgba(S.sel[0]) and solid(band[y1 - 2]) == rgba(S.sel[-1])
-        assert solid(band[y1 - 1]) == rgba(S.sel_edge)
+    # the card's row keeps its own white ink, as the other rows do
+    assert text_ink(fw, st, page.rows[1].children[0]) == text_ink(fw, st, page.rows[2].children[0]) == 0xffffffff
 
 
 def test_a_fresh_page_settles_on_its_first_row(fw, layout):
-    page = Page(fw, MODERN, sel=None)
-    band = page.band() if page.paint() else {}
-    assert min(band) == 0 and max(band) == 47
+    page = Page(fw, sel=None)
+    page.paint()
+    assert [b[0] for b in page.canvas.boxes] == [card(0)]
     assert page.view.props['_ringnav_index'] == 0 and page.view.props['_ringnav_count'] == 4
 
 
 def test_touch_hides_the_selection_until_the_wheel(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     st('touch_mode').value = 1
     assert not page.paint().px and page.view.props['_ringnav_index'] == 1
 
 
-def test_a_boundary_bump_nudges_the_band_by_the_themes_detent(fw, st):
-    page = Page(fw, MODERN)
+def test_a_boundary_bump_nudges_the_card_by_the_themes_detent(fw, st):
+    page = Page(fw)
     st('fx_surface', C.c_void_p).value, st('fx_token').value, st('bump_dir').value = page.view.addr, 5, 1
     page.view.props['_ringnav_fx'] = 5
-    band = page.band() if page.paint() else {}
-    assert min(band) == 48 - THEMES[MODERN]['bump_px'] and len(band) == 48
+    page.paint()
+    assert [b[0] for b in page.canvas.boxes] == [card(48 - THEMES[TETHER]['bump_px'])]
 
 
-def test_the_band_takes_a_rows_whole_pitch_under_its_button(fw):
-    """The Library's row is a button over its pitch's top: the bar fills the row."""
-    page = Page(fw, MODERN)
+def test_the_card_takes_a_rows_whole_pitch_under_its_button(fw):
+    """The Library's row is a button over its pitch's top: the card fills the row."""
+    page = Page(fw)
     for item in page.view.children:
         item.move(*item.box[:3], 56)
         item.children[0].move(20, 0, 335, 48)
     for i, item in enumerate(page.view.children):
         item.move(0, 56 * i, 375, 56)
-    band = page.band() if page.paint() else {}
-    assert (min(band), max(band) + 1) == (56, 112)
+    page.paint()
+    assert [b[0] for b in page.canvas.boxes] == [card(56, 56)]
 
 
 def test_a_new_row_starts_its_marquee_timer_and_the_same_row_doesnt(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     marq_moved = C.cast(fw.lib.navigation__marq_moved, C.c_void_p).value
     page.paint()
     assert page.timers.count(marq_moved) == 1 and st('marq_row', C.c_void_p).value == page.rows[1].addr
@@ -944,73 +838,49 @@ def grid(page, columns=3):
             page.ui.add('button', item, (k * w, 0, w - 1, item.box[3]), f'{button.name}.{k}').clickable()
 
 
-@pytest.mark.parametrize('rounded, radius', [(b'0', 0), (b'1', O['SEL_RADIUS'])])
-def test_a_grid_tile_keeps_its_own_card_inset_all_round(fw, rounded, radius):
-    page = Page(fw, MINIMAL, ROUNDED=rounded)
+def test_a_grid_tile_keeps_its_own_card_inset_all_round(fw):
+    page = Page(fw)
     grid(page)
     page.view.props.update({'_ringnav_count': 12, '_ringnav_index': 4})  # the second row's middle tile
     page.paint()
     t = O['TILE_INSET']
-    assert page.canvas.boxes == [((125 + t, 48 + t, 124 - 2 * t, 48 - 2 * t), page.canvas.boxes[0][1], radius)]
+    assert page.canvas.boxes == [((125 + t, 48 + t, 124 - 2 * t, 48 - 2 * t), page.canvas.boxes[0][1], O['SEL_RADIUS'])]
 
 
 def test_a_page_under_a_sliding_one_draws_the_row_it_holds(fw, st):
     """The snapshot of the page under a sliding page: its own held row, nothing loaded or settled."""
-    page = Page(fw, MODERN)
+    page = Page(fw)
     top = page.ui.window('playset_page')
     top.props['anim_hint'] = 'htranslate'
     page.view.props['_ringnav_index'] = 3
-    band = page.band() if page.paint() else {}
-    assert (min(band), max(band) + 1) == (144, 192)
+    page.paint()
+    assert [b[0] for b in page.canvas.boxes] == [card(144)]
 
 
-def test_classics_speed_row_is_one_band_its_stops_on_the_paper(fw, st, layout):
-    """More's Speed row under the stops band: the band the row's whole height, each speed's 24 px
-    button a plate of the paper on it so their marks read, the wheel's framed white, and the row's
-    text the band's."""
-    theme(fw, CLASSIC)
-    st('geom').value = CLASSIC_SET
-    ui = Ui(fw)
-    view, _ = library(fw, ui, rows=0, name='playermore_page')
-    item = ui.add('list_item', view, (0, 0, 375, 70))
-    button = ui.add('button', item, (0, 20, 375, 40), style='s_btn_forwardspeed')
-    for k in range(4):
-        ui.add('image', button, (40 + 80 * k, 0, 60, 61)).clickable()
-    view.props.update({'_ringnav_count': 4, '_ringnav_scope': 0, '_ringnav_index': 2})  # a dynamic page: no scope
-    canvas = Canvas(fw)
-    paint_bg(fw, view, canvas)
-    S = Scheme(fw, layout)
-    rows = sorted({y for _, y in canvas.px})
-    assert (rows[0], rows[-1] + 1) == (0, 70) and canvas.row(10) == canvas.row(10)[:1] * 375  # one band
-    assert [b[:2] for b in canvas.boxes] == [((40 + 80 * k, 20, 60, 24), rgba(0)) for k in range(4)]
-    assert canvas.frames[0][:2] == ((200, 20, 60, 24), 0xffffffff)
-    assert text_ink(fw, st, button) == rgba(S.sel_text)
-
-
-def test_minimals_home_list_marks_its_row_with_a_dot(fw, st):
-    theme(fw, MINIMAL)
+def test_homes_list_marks_its_row_with_the_accent_s_dot(fw, st, layout):
+    theme(fw)
     ui = Ui(fw)
     view, rows = library(fw, ui, name='home_page')
     view.props.update({'_ringnav_count': 4, '_ringnav_scope': 0, '_ringnav_index': 2})
     canvas = Canvas(fw)
     paint_bg(fw, view, canvas)
     dot = O['HOME_DOT']
-    assert canvas.boxes == [((O['HOME_DOT_X'], 96 + (48 - dot) // 2, dot, dot), 0xffffffff, dot // 2)]
+    assert canvas.boxes == [((O['HOME_DOT_X'], 96 + (48 - dot) // 2, dot, dot), rgba(Scheme(fw, layout).tones[0]), dot // 2)]
     lit, other = (text_ink(fw, st, rows[k].children[0]) for k in (2, 0))
     assert bright(lit) > bright(other)  # the dot's row bright, the rest of the list dimmed
 
 
 def test_a_list_mid_layout_paints_nothing_and_ends_a_pending_centre(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     page.view.int_at(O['VIEW_CONTENT_H']).value = -1  # stock's relayout under way
     st('center_timer').value = 7  # a centre press pending on this list
     st('center_top', C.c_void_p).value, st('center_surface', C.c_void_p).value = page.ui.top.addr, page.view.addr
     assert not page.paint().px and st('center_timer').value == 0 and fw.calls('timer_remove')
 
 
-def buttons_page(fw, which, name='playlistsmore_page', **config):
+def buttons_page(fw, name='playlistsmore_page', **config):
     """A BUTTONS window, its own tappable buttons the rows: three tiles side by side."""
-    theme(fw, which, **config)
+    theme(fw, **config)
     ui = Ui(fw)
     for flag, value in (('g_backlight_status', 1), ('g_usblink_status', 0)):
         g(fw, flag, value)
@@ -1020,16 +890,15 @@ def buttons_page(fw, which, name='playlistsmore_page', **config):
     return ui, win, tiles
 
 
-@pytest.mark.parametrize('which', [MINIMAL, MODERN])
-def test_a_pop_ups_button_is_framed_white_on_its_accent(fw, which):
-    ui, win, tiles = buttons_page(fw, which)
+def test_a_pop_ups_button_is_framed_white(fw):
+    ui, win, tiles = buttons_page(fw)
     canvas = Canvas(fw)
     fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(win.addr, canvas.addr)
     assert canvas.frames[0][:2] == (tiles[1].box, 0xffffffff)  # the selected tile's own box
     assert canvas.restored()
 
 
-# Classic's confirm pop-up: Form A's page or, for a row action's question, the tray.
+# The confirm pop-up, the flat look's: the page or, for a row action's question, the tray.
 def paint_bg(fw, w, canvas):
     return fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(w.addr, canvas.addr)
 
@@ -1058,19 +927,20 @@ class Confirm:
         return self.canvas
 
 
-def classic(fw, st, light=0, **config):
-    theme(fw, CLASSIC, LIGHT=str(light).encode(), **config)
-    st('geom').value = CLASSIC_SET
+def tether(fw, st, **config):
+    """Tether on its own set, the screen lit and no USB link."""
+    theme(fw, **config)
+    st('geom').value = TETHER_SET
     for flag, value in (('g_backlight_status', 1), ('g_usblink_status', 0)):
         g(fw, flag, value)
     return Ui(fw)
 
 
 def test_a_confirm_lays_its_buttons_side_by_side_centred_under_its_prompt(fw, st):
-    confirm = Confirm(fw, classic(fw, st))
+    confirm = Confirm(fw, tether(fw, st))
     confirm.paint()
     (x0, y0, w0, h0), (x1, y1, w1, h1) = confirm.cancel.box, confirm.enter.box
-    assert (y0, h0) == (y1, h1) and x0 + w0 == x1  # one track, the cells abutting
+    assert (y0, h0) == (y1, h1) and x0 + w0 + 8 == x1  # one row, the cells 8 apart
     assert abs((x0 + x1 + w1) - 375) <= 1 and y0 + h0 <= 320  # centred, on the screen
     assert w0 > 6 * 10 and w1 > 2 * 10  # each wider than its text
     lx, ly, lw, lh = confirm.lines[0].box
@@ -1088,7 +958,7 @@ def test_a_cell_grows_with_its_text_past_a_least_width(fw, st):
     """Short words share one least width, wider than either; past it a cell grows as its text does."""
     widths = []
     for cells in (('No', 'Yes'), ('Cancel', 'Remove'), ('Cancel!!', 'Remove')):
-        confirm = Confirm(fw, classic(fw, st), cells=cells)
+        confirm = Confirm(fw, tether(fw, st), cells=cells)
         confirm.paint()
         widths.append((confirm.cancel.box[2], confirm.enter.box[2]))
     (no, yes), (cancel, remove), (longer, _) = widths
@@ -1098,7 +968,7 @@ def test_a_cell_grows_with_its_text_past_a_least_width(fw, st):
 
 def test_a_long_prompt_line_breaks_at_its_last_space_that_fits(fw, st):
     text = 'Remove every song of this album from the playlist?'
-    confirm = Confirm(fw, classic(fw, st), [text])
+    confirm = Confirm(fw, tether(fw, st), [text])
     confirm.paint()
     line, rest = confirm.lines[0], confirm.win.children[-1]
     head, tail = confirm.ui.text(line), confirm.ui.text(rest)
@@ -1109,86 +979,19 @@ def test_a_long_prompt_line_breaks_at_its_last_space_that_fits(fw, st):
 
 
 def test_a_long_prompt_with_nowhere_to_break_keeps_its_marquee(fw, st):
-    confirm = Confirm(fw, classic(fw, st), ['x' * 60])
+    confirm = Confirm(fw, tether(fw, st), ['x' * 60])
     confirm.paint()
     assert confirm.ui.text(confirm.lines[0]) == 'x' * 60 and len(confirm.win.children) == 3
 
 
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_page_form_lays_paper_under_the_bar_and_the_track_under_the_cells(fw, st, layout, light):
-    confirm = Confirm(fw, classic(fw, st, light))
-    S = Scheme(fw, layout)
-    canvas = confirm.paint()
-    bar = SETS[CLASSIC_SET].bar
-    assert ((0, bar, 375, 320 - bar), rgba(S.paper)) in canvas.rects
-    x0, y0, w0, h0 = confirm.cancel.box
-    track = [x for x in range(375) if canvas.px.get((x, y0 + h0 // 2)) != rgba(S.paper)]
-    assert (min(track), max(track) + 1) == (x0, x0 + w0 + confirm.enter.box[2])  # the track spans both cells
-    assert canvas.restored()
-
-
-@pytest.mark.parametrize('light', [0, 1])
-def test_the_pop_up_opens_on_cancel_and_the_wheel_lights_the_other(fw, st, layout, light):
-    confirm = Confirm(fw, classic(fw, st, light))
-    S = Scheme(fw, layout)
-    canvas = confirm.paint()
-    mid = lambda cell: canvas.px[cell.box[0] + cell.box[2] // 2, cell.box[1] + 15]
-    assert confirm.win.props['_ringnav_index'] == 0
-    assert mid(confirm.cancel) == rgba(S.sel_row(15, 30)) != mid(confirm.enter)
-    texts = {t: c for t, r, c in canvas.texts if r[1] == confirm.cancel.box[1]}
-    assert texts['Cancel'] != texts['OK'] or light  # dark: the unlit cell's text is dimmer
-    confirm.win.props['_ringnav_index'] = 1
-    confirm.paint()
-    assert mid(confirm.enter) == rgba(S.sel_row(15, 30)) != mid(confirm.cancel)
-
-
-def test_the_cells_texts_sit_over_their_shadows_a_row_up(fw, st):
-    confirm = Confirm(fw, classic(fw, st))
-    canvas = confirm.paint()
-    for cell, text in ((confirm.cancel, 'Cancel'), (confirm.enter, 'OK')):
-        drawn = [(r, c) for t, r, c in canvas.texts if t == text]
-        (shadow, shade), (box, ink) = drawn
-        assert box == cell.box and shadow == (box[0], box[1] - 1, box[2], box[3])
-        assert shade >> 24 < 0xff and shade & 0xffffff == 0  # black, part transparent
-    inks = {t: c for t, r, c in canvas.texts[1::2]}
-    assert inks['Cancel'] == rgba(0xffffff) != inks['OK']  # the dark half's unlit cell is dimmer
-
-
-def test_delete_files_check_is_drawn_where_the_icon_goes(fw, st, layout):
-    """Stock centres the check's icon, its spacer and its text together, and the box is drawn in the
-    icon's place: on the button's middle row, left of the text, a shorter text moving it right by
-    half the width it lost. Checked, the box holds the tick."""
-    confirm = Confirm(fw, classic(fw, st), check=0)
-    S = Scheme(fw, layout)
-    x0, y0, w0, h0 = confirm.check.box
-
-    def inked(value, text):
-        confirm.check.props['value'] = value
-        confirm.ui.set_text(confirm.check, text)
-        confirm.canvas = Canvas(fw)
-        px = confirm.paint().px
-        return {(x, y) for (x, y), c in px.items() if c == rgba(S.ink) and x0 <= x < x0 + w0 and y0 <= y < y0 + h0}
-
-    ring = inked(0, 'Also delete source file')
-    rx0, ry0, rx1, ry1 = thumb_box(ring)
-    assert ry0 + ry1 == 2 * y0 + h0 and rx1 <= x0 + w0 // 2  # on the middle row, its text to its right
-    tick = inked(1, 'Also delete source file') - ring
-    tx0, ty0, tx1, ty1 = thumb_box(tick)
-    assert rx0 < tx0 and tx1 < rx1 and ry0 < ty0 and ty1 < ry1  # inside the box
-    assert abs((tx0 + tx1) - (rx0 + rx1)) <= 1 and abs((ty0 + ty1) - (ry0 + ry1)) <= 1  # in its middle
-    assert thumb_box(inked(0, 'Delete source file')) == (rx0 + 25, ry0, rx1 + 25, ry1)  # 50 px of text fewer
-
-
 def test_a_row_actions_question_is_the_tray_its_cell_the_verb(fw, st):
-    ui = classic(fw, st)
+    ui = tether(fw, st)
     seen: dict = {}
 
     def open_dialog(name, prompt, *_):
         confirm = Confirm(fw, ui, ['Delete "Song"?'])
-        confirm.canvas.art['classic_light_confirm_shadow'] = (315, 70)
-        canvas = confirm.paint()
-        seen['tray'] = (ui.text(confirm.enter), confirm.lines[0].visible, list(canvas.images),
-                        [confirm.cancel.box, confirm.enter.box], {t: c for t, r, c in canvas.texts[1::2]})
+        confirm.paint()
+        seen['tray'] = (ui.text(confirm.enter), confirm.lines[0].visible)
         g(fw, 'g_poweroff_state', 1)  # a held power key: stock opens Shut Down? over it, a question
         over = Confirm(fw, ui, ['Shut down?'])
         over.paint()
@@ -1199,12 +1002,8 @@ def test_a_row_actions_question_is_the_tray_its_cell_the_verb(fw, st):
     fw.mock('navigator_to_with_context', open_dialog)
     verb = C.create_string_buffer(b'Delete')
     assert fw.fn('confirm_over', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'', verb, 1) == 1
-    text, shown, images, cells, inks = seen['tray']
+    text, shown = seen['tray']
     assert text == 'Delete' and not shown  # the cell says what it's for; no question
-    (ix, iy, iw, ih), = images  # the tray's shadow at its art's size, centred, the cells on it
-    assert (iw, ih) == (315, 70) and 2 * ix + iw == 375
-    assert all(ix <= x and x + w <= ix + iw and iy <= y and y + h <= iy + ih for x, y, w, h in cells)
-    assert inks['Cancel'] == inks['Delete']  # lit or not, both cells' text alike
     text, shown, (lx, ly, lw, lh), (_, y, _, _) = seen['over']
     assert text == 'Shut Down' and shown and ly + lh <= y  # its own verb, its prompt asked, the cells under it
     after = Confirm(fw, ui, ['Shut down?'])  # the row action answered: the next confirm is a question
@@ -1212,26 +1011,10 @@ def test_a_row_actions_question_is_the_tray_its_cell_the_verb(fw, st):
     assert ui.text(after.enter) == 'OK' and after.lines[0].visible
 
 
-def test_minimal_leaves_stocks_confirm(fw, st):
-    theme(fw, MINIMAL)
-    confirm = Confirm(fw, Ui(fw))
-    box = confirm.cancel.box
-    confirm.paint()
-    assert confirm.cancel.box == box and 'style:normal:bg_color' not in confirm.win.props
-    g(fw, 'g_poweroff_state', 1)  # a held power key's Shut Down? names its verb, undressed
-    down = Confirm(fw, confirm.ui, ['Shut Down?'])
-    down.paint()
-    g(fw, 'g_poweroff_state', 0)
-    assert confirm.ui.text(down.enter) == 'Shut Down' and down.enter.box == (195, 250, 140, 50)
-
-
-@pytest.mark.parametrize('minimal', [0, 1])
-def test_a_confirms_second_cell_is_its_verb(fw, st, minimal):
-    """Restart to apply? says Restart, Shut Down? Shut Down and Delete File Delete, Minimal's full-width rows too;
-    the cell is measured with its verb."""
-    ui = Ui(fw) if minimal else classic(fw, st)
-    if minimal:
-        theme(fw, MINIMAL)
+def test_a_confirms_second_cell_is_its_verb(fw, st):
+    """Restart to apply? says Restart, Shut Down? Shut Down and Delete File Delete; the cell is measured with its
+    verb."""
+    ui = tether(fw, st)
     seen = {}
 
     def open_dialog(name, prompt, *_):
@@ -1251,16 +1034,13 @@ def test_a_confirms_second_cell_is_its_verb(fw, st, minimal):
     delete = Confirm(fw, ui, ['Delete this song?'], check=0)
     delete.paint()
     assert (ui.text(down.enter), ui.text(delete.enter)) == ('Shut Down', 'Delete')
-    if minimal:  # no cell moved: only its text (the build's asset makes them 375 x 48 rows, tools/ipod.py)
-        assert down.enter.box == delete.enter.box == (195, 250, 140, 50)
-    else:  # a longer verb, a wider cell
-        assert down.enter.box[2] > width > delete.enter.box[2]
+    assert down.enter.box[2] > width > delete.enter.box[2]  # a longer verb, a wider cell
 
 
 def test_shut_down_names_only_its_own_prompt(fw, st):
     """g_poweroff_state 1 names the top window's cell alone: a prompt under Shut Down? keeps OK, and one that was top
     when the power key set the state reads OK again, as its tr_text has it, once the state clears."""
-    ui = classic(fw, st)
+    ui = tether(fw, st)
     fw.mock('widget_set_tr_text', lambda w, s, *_: ui.set_text(ui.nodes[w], C.string_at(s).decode()) or 0)
     under = Confirm(fw, ui, ['Remove from playlist?'])
     g(fw, 'g_poweroff_state', 1)
@@ -1275,9 +1055,11 @@ def test_shut_down_names_only_its_own_prompt(fw, st):
     assert ui.text(under.enter) == 'OK'
 
 
-# The toast and the update's dialog: a box sized to its lines.
+# The toast and the update's dialog: Tether's capsule in the bar's place (dialog.toast), sized to its lines.
+TOAST_RGBA = int(host.tools_build.need(re.search(r'#define TOAST_RGBA (0x[0-9a-f]+)u', NAVIGATION_SOURCE), 'No TOAST_RGBA')[1], 16)
+TOAST_WRAP_SIDE = 16  # navigation.c: a toast's lines this far in from the box's sides
 def toast(fw, st, lines, name='msginfo_dialog'):
-    ui = classic(fw, st)
+    ui = tether(fw, st)
     win = ui.window(name, kind='dialog')
     labels = []
     for text in lines:
@@ -1288,25 +1070,25 @@ def toast(fw, st, lines, name='msginfo_dialog'):
     return win, labels, canvas
 
 
-@pytest.mark.parametrize('lines', [['Done'], ['Saved', 'Cover Flow rebuilds artwork']])
+@pytest.mark.parametrize('lines', [['Done'], ['Saved', 'Artwork rebuilds']])
 def test_a_toasts_box_holds_its_lines_centred(fw, st, lines):
     win, labels, canvas = toast(fw, st, lines)
-    (x, y, w, h), color, radius = canvas.boxes[0]
+    bar, ((x, y, w, h), _, radius), _ = canvas.boxes  # the bar's strip cleared, the capsule's ring, its ground
+    assert bar[0] == (0, 0, 375, SETS[TETHER_SET].bar) and y == THEMES[TETHER]['toast_y']
     assert abs(2 * x + w - 375) <= 1 and 0 < radius <= h // 2  # centred, its corners round
-    assert color >> 24 < 0xff  # the page shows through it a little
     for label, text in zip(labels, lines):
         lx, ly, lw, lh = label.box
-        assert 2 * lx + lw == 375 and label.props['style:normal:text_align_h'] == 'center'  # each line centred
+        assert abs(2 * lx + lw - 375) <= 1 and label.props['style:normal:text_align_h'] == 'center'  # each line centred
         assert x < (375 - 10 * len(text)) // 2 and (375 + 10 * len(text)) // 2 < x + w  # its text inside the box
         assert y < ly and ly + lh < y + h
     ys = [label.box[1] for label in labels]
     assert [b - a for a, b in zip(ys, ys[1:])] == [labels[0].box[3]] * (len(ys) - 1)  # the lines abut
-    assert all(label.props['_final_n'] for label in labels)  # white, in either half
+    assert all(label.props['_final'] == i32(0xffffffff) for label in labels)  # white, a final colour
     assert win.props['style:normal:bg_color'] == 0 and win.props['_toast'] == 1  # the window clear
 
 
 def test_a_toast_grows_a_line_at_a_time_and_with_its_widest_line(fw, st):
-    boxes = [toast(fw, st, lines)[2].boxes[0][0] for lines in (['Done'], ['Done'] * 2, ['Done'] * 3, ['Done', 'Done!!'])]
+    boxes = [toast(fw, st, lines)[2].boxes[1][0] for lines in (['Done'], ['Done'] * 2, ['Done'] * 3, ['Done', 'Done!!'])]
     one, two, three, wider = boxes
     pitch = two[3] - one[3]
     assert pitch > 0 and three[3] - two[3] == pitch and one[1] == two[1] == three[1]  # down from one top
@@ -1316,45 +1098,36 @@ def test_a_toast_grows_a_line_at_a_time_and_with_its_widest_line(fw, st):
 
 def test_a_line_too_long_scrolls_in_its_label_never_a_wider_box(fw, st):
     _, labels, canvas = toast(fw, st, ['x' * 40])
-    (x, _, w, _), _, _ = canvas.boxes[0]
-    assert w == labels[0].box[2] and abs(2 * x + w - 375) <= 1
+    (x, _, w, _), _, _ = canvas.boxes[1]
+    assert w == THEMES[TETHER]['toast_w'] == labels[0].box[2] + 2 * TOAST_WRAP_SIDE and abs(2 * x + w - 375) <= 1
 
 
 def test_v134s_wrapping_label_gets_the_box_its_wrapped_lines_need(fw, st):
     """V1.36's plain toast is one word-wrapping label: AWTK sizes it, the box follows its height."""
-    ui = classic(fw, st)
+    ui = tether(fw, st)
     win = ui.window('msginfo_dialog', kind='dialog')
     label = ui.add('label', win, (10, 100, 355, 120))
     ui.set_text(label, 'Playlists are ready in Library\'s Playlists page')
     fw.mock('label_resize_to_content', lambda w, lo, hi, lo_h, hi_h, *_: ui.nodes[w].move(*ui.nodes[w].box[:2], hi, 3 * lo_h))
     canvas = Canvas(fw)
     paint_bg(fw, win, canvas)
-    (x, y, w, h), _, _ = canvas.boxes[0]
+    (x, y, w, h), _, _ = canvas.boxes[1]
     lx, ly, lw, lh = label.box
-    assert lw == w and lh == 3 * 24 and y < ly and ly + lh < y + h  # three lines inside the box
-    assert label.props['style:normal:text_align_h'] == 'center' and label.props['_final_n']
+    line = THEMES[TETHER]['toast_pill'] - 8  # a line: the one line's capsule less its pads
+    assert lw == w - 2 * TOAST_WRAP_SIDE and lh == 3 * line and y < ly and ly + lh < y + h  # three lines inside
+    assert label.props['style:normal:text_align_h'] == 'center' and label.props['_final'] == i32(0xffffffff)
 
 
 def test_a_toast_moves_its_lines_once(fw, st):
     win, labels, canvas = toast(fw, st, ['Done'])
     moves = len(fw.calls('widget_move_resize'))
     paint_bg(fw, win, canvas)
-    assert len(fw.calls('widget_move_resize')) == moves and len(canvas.boxes) == 2
-
-
-def test_a_toast_is_the_same_dark_box_in_either_half(fw, st):
-    """flip_if undoes the ink's Light Mode flip, to within the flip's rounding."""
-    dark = toast(fw, st, ['Done'])[2].boxes[0][1]
-    st('light').value = 1
-    light = toast(fw, st, ['Done'])[2].boxes[0][1]
-    assert dark >> 24 == light >> 24 and all(abs((dark >> s & 255) - (light >> s & 255)) <= 3 for s in (0, 8, 16))
-    assert bright(light) < 3 * 0x80  # dark in the light half too
+    assert len(fw.calls('widget_move_resize')) == moves and len(canvas.boxes) == 2 * 3
 
 
 def test_the_serials_qr_takes_the_boxs_colour_on_its_own_rect(fw, st):
-    (_, color, radius), = toast(fw, st, ['Done'])[2].boxes
     win, labels, canvas = toast(fw, st, ['SN'], name='showsn_dialog')
-    assert win.props['style:normal:bg_color'] == i32(color) and win.props['style:normal:round_radius'] == radius
+    assert win.props['style:normal:bg_color'] == i32(TOAST_RGBA) and win.props['style:normal:round_radius'] == 12
     assert not canvas.boxes and labels[0].box == (0, 140, 375, 30)  # no box: its lines where stock put them
 
 
@@ -1363,268 +1136,16 @@ def test_another_dialog_is_not_a_toast(fw, st):
     assert '_toast' not in win.props and not canvas.boxes
 
 
-# Classic's separators: the last rows of each two-line row but the selected one's.
-SEP = THEMES[CLASSIC]['sep']  # the dark half's stops, one a row
-
-
-def detail_page(fw, st, rows=5, h=None, scroll=0, touch=0):
-    """A page_list's rows, each page_detail high and named so, tappable, in a vertical view."""
-    ui = classic(fw, st)
-    h = h or THEMES[CLASSIC]['page_detail']
-    win = ui.window('about_page')
-    view = ui.add('scroll_view', win, (0, 26, 375, 294))
-    view.byte_at(O['VIEW_VERTICAL']).value = 1
-    view.int_at(O['VIEW_CONTENT_H']).value = rows * h
-    view.int_at(O['SCROLL_Y']).value = scroll
-    items = [ui.add('list_item', view, (0, i * h, 375, h), '_page_tall').clickable() for i in range(rows)]
-    view.props.update({'_ringnav_count': rows, '_ringnav_scope': 1, '_ringnav_index': 1})
-    st('touch_mode').value = touch
-    canvas = Canvas(fw)
-    paint_bg(fw, view, canvas)
-    return view, items, canvas
-
-
-def separated(canvas, y):
-    """Whether the stops' rows end at y: one stop a row, across the list."""
-    return all(canvas.row(y - len(SEP) + j) == [rgba(rgb)] * 375 for j, (_, rgb) in enumerate(SEP))
-
-
-def test_every_detail_row_but_the_selected_ends_on_the_separator(fw, st):
-    view, items, canvas = detail_page(fw, st)
-    h = THEMES[CLASSIC]['page_detail']
-    assert [separated(canvas, (i + 1) * h) for i in range(5)] == [1, 0, 1, 1, 1]
-    assert canvas.restored() and canvas.clip == [0, 0, 375, 320]
-
-
-def test_under_touch_every_row_is_separated(fw, st):
-    _, _, canvas = detail_page(fw, st, touch=1)
-    h = THEMES[CLASSIC]['page_detail']
-    assert all(separated(canvas, (i + 1) * h) for i in range(5))
-
-
-def test_separators_follow_the_scroll_and_stop_below_the_view(fw, st):
-    h, scroll = THEMES[CLASSIC]['page_detail'], THEMES[CLASSIC]['page_detail'] + 10
-    _, _, canvas = detail_page(fw, st, rows=10, scroll=scroll, touch=1)
-    middles = sorted({y for (_, y), c in canvas.px.items() if c == rgba(SEP[1][1])})
-    assert middles == [y for y in ((i + 1) * h - scroll - 2 for i in range(10)) if 0 <= y < 294]
-
-
-def test_a_row_of_another_height_has_none(fw, st):
-    _, _, canvas = detail_page(fw, st, h=40, touch=1)
-    assert not canvas.px
-
-
-def table(fw, st, art=(0, 0, 52, 0)):
-    """A virtual table of two-line rows (taller than the set's pitch): each row a tappable table_row,
-    its first child the leading image, with no width unless it has art."""
-    ui = classic(fw, st)
-    win = ui.window('allmusic_page')
-    client = ui.add('table_client', win, (0, 26, 375, 294))
-    row_h = SETS[CLASSIC_SET].pitch + 20
-    client.int_at(O['ROW_HEIGHT']).value, client.int_at(O['TABLE_ROWS']).value = row_h, 4
-    for i, width in enumerate(art):
-        row = ui.add('table_row', client, (0, i * row_h, 375, row_h)).clickable()
-        row.int_at(O['ROW_INDEX']).value = i
-        ui.add('image', row, (0, 0, width, row_h))
-        ui.add('hscroll_label', row, (10, 0, 300, 30))
-    client.props.update({'_ringnav_count': 4, '_ringnav_scope': 1, '_ringnav_index': 0})
-    st('touch_mode').value = 1
-    canvas = Canvas(fw)
-    strings(fw)
-    paint_bg(fw, client, canvas)
-    return row_h, canvas
-
-
-def test_a_tables_two_line_rows_are_separated_but_not_rows_with_art(fw, st):
-    row_h, canvas = table(fw, st)
-    assert [separated(canvas, (i + 1) * row_h) for i in range(4)] == [1, 1, 0, 1]
-
-
-def test_minimal_draws_no_separators(fw, st):
-    theme(fw, MINIMAL)
-    ui = Ui(fw)
-    view, _ = library(fw, ui)
-    st('touch_mode').value = 1
-    canvas = Canvas(fw)
-    paint_bg(fw, view, canvas)
-    assert not canvas.px
-
-
-# Marks on the selected row (ringnav_paint over an image): Classic's tick and More's dots, Minimal's card's
-# radio rings, and the chevron.
-class Mark:
-    """An image in a row of a list, painted as AWTK paints a widget: its canvas at its own place."""
-    def __init__(self, fw, st, which, image, name='', selected=True, size=(50, 48), **config):
-        self.fw, self.st = fw, st
-        theme(fw, which, **config)
-        self.ui = Ui(fw)
-        self.view, self.rows = library(fw, self.ui)
-        row = self.rows[1] if selected else self.rows[2]
-        self.w = self.ui.add('image', row, (280, 0, *size), name, image=image)
-        st('sel_w', C.c_void_p).value = self.view.addr
-        st('sel_widget', C.c_void_p).value = st('sel_accent', C.c_void_p).value = self.rows[1].addr
-        self.canvas = Canvas(fw, x=300)
-
-    def paint(self):
-        self.st('paint_w', C.c_void_p).value = self.w.addr
-        strings(self.fw)
-        self.fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(self.w.addr, self.canvas.addr)
-        return self.canvas
-
-
-MIDDLE = (50, 48)  # Mark's image, 50 x 48: its middle, doubled
-
-
-def middle(box):
-    """A box's middle, doubled so it stays whole."""
-    x, y, w, h = box
-    return 2 * x + w, 2 * y + h
-
-
-def dots_in_a_row(boxes):
-    """Whether the boxes are round dots alike, side by side on one row and evenly apart."""
-    (x, y, w, h), _, r = boxes[0]
-    xs = [b[0][0] for b in boxes]
-    return (all(b[0][1:] == (y, w, h) and b[2] == r for b in boxes) and w == h == 2 * r
-            and len({b - a for a, b in zip(xs, xs[1:])}) == 1 and xs[1] - xs[0] > w)
-
-
-@pytest.mark.parametrize('selected', [1, 0])
-def test_classics_checked_row_has_its_tick_in_the_rows_ink(fw, st, layout, selected):
-    mark = Mark(fw, st, CLASSIC, 'select', selected=selected)
-    S = Scheme(fw, layout)
-    canvas = mark.paint()
-    tick = [p for p, c in canvas.px.items() if c == rgba(S.sel_text if selected else S.ink)]
-    x0, y0, x1, y1 = thumb_box(tick)
-    assert abs(x0 + x1 - MIDDLE[0]) <= 1 and abs(y0 + y1 - MIDDLE[1]) <= 1  # on the image's middle
-    # a tick: its long stroke ends high on the right, its foot left of the middle, its short stroke
-    # starting between the two
-    assert all(2 * x > x0 + x1 for x, y in tick if y == y0) and all(2 * x < x0 + x1 for x, y in tick if y == y1 - 1)
-    assert y0 < min(y for x, y in tick if x == x0) < y1 - 1
-    assert canvas.restored()
-
-
-def test_classics_unchecked_row_has_nothing(fw, st):
-    assert not Mark(fw, st, CLASSIC, 'unselect').paint().px
-
-
-@pytest.mark.parametrize('selected', [0, 1])
-def test_a_playlists_quiet_more_is_three_grey_dots_off_the_band(fw, st, layout, selected):
-    mark = Mark(fw, st, CLASSIC, 'unselect', 'img_more3', selected=selected)
-    S = Scheme(fw, layout)
-    boxes = mark.paint().boxes
-    if selected:  # on the band its chevron takes their place
-        assert boxes == []
-        return
-    assert len(boxes) == 3 and dots_in_a_row(boxes) and {b[1] for b in boxes} == {rgba(S.muted)}
-    assert middle(boxes[1][0]) == MIDDLE  # the middle one on the image's middle
-
-
-@pytest.mark.parametrize('image, dot', [('select', 1), ('unselect', 0)])
-def test_minimals_card_redraws_its_radio_in_the_cards_ink(fw, st, layout, image, dot):
-    """Stock's white ring and dot would vanish on the off-white card: a ring of ink with the card's
-    fill in it, and the dot when checked, one inside the other on the image's middle."""
-    mark = Mark(fw, st, MINIMAL, image, MINIMAL_ACCENT=b'7')
-    S = Scheme(fw, layout)
-    boxes = mark.paint().boxes
-    assert len(boxes) == 2 + dot
-    assert all(middle(box) == MIDDLE and box[2] == box[3] == 2 * r for box, _, r in boxes)  # discs, one middle
-    sizes = [box[2] for box, _, _ in boxes]
-    assert sizes == sorted(sizes, reverse=True) and len(set(sizes)) == len(sizes)  # ring, hole, dot
-    (_, ink, _), (_, hole, _) = boxes[:2]
-    assert hole == rgba(S.fill) and bright(ink) < bright(S.fill)  # dark ink on the card
-    assert all(c == ink for _, c, _ in boxes[2:])
-
-
-def test_minimals_radio_off_the_card_is_stocks(fw, st):
-    assert not Mark(fw, st, MINIMAL, 'select', selected=False).paint().boxes
-
-
-def test_minimals_card_redraws_more_dots_and_delete(fw, st, layout):
-    mark = Mark(fw, st, MINIMAL, 'unselect', 'img_more0', MINIMAL_ACCENT=b'7')
-    S = Scheme(fw, layout)
-    (clear, fill, _), *dots = mark.paint().boxes
-    assert fill == rgba(S.fill) and middle(clear) == MIDDLE  # stock's white dots wiped in the card's fill
-    assert len(dots) == 3 and dots_in_a_row(dots) and all(bright(c) < bright(S.fill) for _, c, _ in dots)
-    cx, cy, cw, ch = clear
-    assert all(cx <= x and x + w <= cx + cw and cy <= y and y + h <= cy + ch for (x, y, w, h), _, _ in dots)
-    mark = Mark(fw, st, MINIMAL, 'navbar_delete')
-    mark.canvas.art['list_delete'] = art = (30, 30)
-    canvas = mark.paint()
-    (box, fill, _), = canvas.boxes  # list_delete's own size cleared, then it, on the image's middle
-    assert fill == rgba(S.fill) and box[2:] == art and middle(box) == MIDDLE
-    assert canvas.icons == [(art, MIDDLE[0] // 2, MIDDLE[1] // 2)]
-
-
-def test_a_coloured_minimal_card_leaves_the_radio(fw, st):
-    assert not Mark(fw, st, MINIMAL, 'select', MINIMAL_ACCENT=b'0').paint().boxes
-
-
-@pytest.mark.parametrize('selected', [1, 0])
-def test_classics_chevron_is_the_selected_rows_alone(fw, st, selected):
-    mark = Mark(fw, st, CLASSIC, 'list_into', selected=selected)
-    mark.canvas.art['classic_light_chevron'] = (12, 18)
-    canvas = mark.paint()
-    # the theme's box on screen, the canvas at the image's x
-    assert canvas.icons == ([((12, 18), THEMES[CLASSIC]['chevron_x'] + 6 - 300, 24)] if selected else [])
-
-
-def test_classics_folder_keeps_stocks_chevron(fw, st):
-    mark = Mark(fw, st, CLASSIC, 'list_into', name='into')
-    mark.ui.top.name = 'folder_page'
-    mark.canvas.art['classic_light_chevron'] = (12, 18)
-    assert not mark.paint().icons
-
-
-@pytest.mark.parametrize('light', [1, 0])
-def test_light_modes_chevron_on_a_coloured_bar_is_white(fw, st, layout, light):
-    mark = Mark(fw, st, MODERN, 'list_into', LIGHT=str(light).encode(), ACCENT=b'1')
-    mark.canvas.art[LIST_INTO_WHITE] = art = (50, 50)
-    canvas = mark.paint()
-    if not light:
-        assert not canvas.icons and not canvas.boxes
-        return
-    # the glyph's middle half each way cleared in the bar's tone (a row's text runs under the image's left columns),
-    # then the white glyph, on the image's middle
-    (box, color, _), = canvas.boxes
-    mx, my = middle(box)
-    assert box[2:] == (art[0] // 2, art[1] // 2) and abs(mx - MIDDLE[0]) <= 1 and abs(my - MIDDLE[1]) <= 1
-    tone = Scheme(fw, layout).tones[0]
-    assert not neutral(tone) and color == rgba(tone)  # a coloured bar's own tone
-    assert canvas.icons == [(art, MIDDLE[0] // 2, MIDDLE[1] // 2)]
-
-
-@pytest.mark.parametrize('marked', [1, 0])
-def test_a_bold_marked_label_paints_its_text_again_one_pixel_right(fw, marked):
-    """script.c font_weight_paint, through the border hook: stock's self painter once more, 1 px right and back."""
-    ui = Ui(fw)
-    label = ui.add('label', ui.window('songs_page'), (0, 0, 200, 30), _q2_bold_fallback=marked)
-    ui.set_text(label, '专辑')
-    log: list = []
-    fw.mock('canvas_translate', lambda c, x, y, *_: log.append(('translate', i32(x), i32(y))))
-    fw.mock('widget_vtable_on_paint_self', lambda w, c, *_: log.append(('self', w)))
-    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(label.addr, Canvas(fw).addr)
-    assert log == ([('translate', 1, 0), ('self', label.addr), ('translate', -1, 0)] if marked else [])
-
-
 # ringnav_paint's own work around the painters.
-def test_ringnav_paint_returns_stocks_and_hands_the_paint_to_the_parent(fw, st):
-    """Stock paints a widget's border after its children: once the card's row's title is done, the
-    row is painting again and takes the card's ink; once the row is done, its item, off the card."""
-    page = Page(fw, MINIMAL, MINIMAL_ACCENT=b'7')
+def test_ringnav_paint_returns_stocks_answer(fw, st):
+    page = Page(fw)
     page.paint()
-    row = page.rows[1]
-    card = text_ink(fw, st, row.children[0])
     fw.mock('stock_paint_trampoline', lambda *_: 5)
-    paint = fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)
-    assert paint(row.children[0].addr, Canvas(fw).addr) == 5  # stock's answer
-    assert style_ink(fw) == card
-    paint(row.addr, Canvas(fw).addr)
-    assert style_ink(fw) != card
+    assert fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(page.rows[1].children[0].addr, Canvas(fw).addr) == 5
 
 
 def cf_letter(fw, st, elapsed, drawn):
-    theme(fw, MODERN)
+    theme(fw)
     ui = Ui(fw)
     w = ui.add('slide_menu', ui.window('coverflow_page'), (0, 0, 375, 294))
     st('cf_letter_surface', C.c_void_p).value, st('cf_letter').value, st('cf_letter_at').value = w.addr, ord('M'), 1000
@@ -1657,43 +1178,11 @@ def test_a_paint_ends_a_pending_centre_once_the_top_window_changed(fw, st, same,
     assert st('center_timer').value == 7 * kept and len(fw.calls('timer_remove')) == 1 - kept
 
 
-def test_a_paint_off_a_carousel_ends_homes_slide(fw, st):
-    ui = Ui(fw)
-    g(fw, 'g_backlight_status', 1)
-    home = ui.window('home_page')
-    st('home_surface', C.c_void_p).value = home.addr
-    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(home.addr, Canvas(fw).addr)
-    assert st('home_surface', C.c_void_p).value == home.addr
-    ui.window('about_page')
-    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(home.addr, Canvas(fw).addr)
-    assert st('home_surface', C.c_void_p).value is None
-
-
-@pytest.mark.parametrize('over', [0, 1])
-def test_the_hold_menus_panel_has_its_header_and_rows(fw, st, over):
-    """The navbar its header, the list its rows: before the dialog's children the panel, after them its
-    frame; Cover Flow's flip panel is the same paint."""
-    ui = classic(fw, st)
-    dialog = ui.window('sortselect_dialog', kind='dialog')
-    nav = ui.add('view', dialog, (40, 60, 295, 30), 'view_navbar')
-    listed = ui.add('list_view', dialog, (40, 90, 295, 150), 'list_view')
-    st('qm_dialog', C.c_void_p).value = dialog.addr
-    canvas = Canvas(fw)
-    fw.fn('ringnav_paint' if over else 'ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(dialog.addr, canvas.addr)
-    rows = sorted({y for _, y in canvas.px})
-    top, bottom = nav.box[1], nav.box[1] + nav.box[3] + listed.box[3]
-    if over:  # the frame: a line above the header and below the rows
-        assert {top - 1, bottom} <= set(rows)
-    else:  # the panel from the header's top over header and rows
-        assert (rows[0], rows[-1] + 1) == (top, bottom)
-    assert canvas.restored()
-
-
 # The settings pages' rows: stock's builders, then ours in the same widgets and styles.
-def settings_page(fw, which, win_name, view_name, stock_rows=0, row_h=70, **config):
+def settings_page(fw, win_name, view_name, stock_rows=0, row_h=70, **config):
     """A settings window and its list, stock's own rows (each list_item named s<id>, row_h high, its
     button a settings row's) built by stock's init, as its trampoline does."""
-    settings = theme(fw, which, **config)
+    settings = theme(fw, **config)
     ui = Ui(fw)
     win = ui.window(win_name)
     view = ui.add('scroll_view', win, (0, 26, 375, 294), view_name)
@@ -1732,7 +1221,7 @@ def click(ui, item):
 
 
 def test_power_adds_standby_charge_and_in_vehicle_rows_after_stocks(fw):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager', 2)
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager', 2)
     fw.mock('stock_power_trampoline', build)
     assert fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
     stock, ours = view.children[:2], view.children[2:]
@@ -1755,12 +1244,12 @@ def test_power_adds_standby_charge_and_in_vehicle_rows_after_stocks(fw):
     assert tr == [b'system_carmode']  # stock's row, stock's translation
 
 
-def sleep_power(fw, which, running, seconds, name='0'):
+def sleep_power(fw, running, seconds, name='0'):
     """Power with stock's Sleep Timer row as systemset_powermanager_page_init builds it (its list_item and button both
     named "0", its title the button's hscroll_label, tr_text powerm_sleep), the timer switched on or off with seconds
     left on stock's count: (ui, win, the title)."""
-    ui, win, view, settings, build = settings_page(fw, which, 'powermanager_page', 'scroll_view_powermanager')
-    title = []
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
+    title: list = []
 
     def stock(*_):
         item = ui.add('list_item', view, (0, 0, 375, 70), name)
@@ -1779,27 +1268,26 @@ def tr_texts(fw, label):
     return [C.string_at(c[1][1]) for c in fw.calls('widget_set_tr_text') if c[1][0] == label.addr]
 
 
-@pytest.mark.parametrize('which', [MINIMAL, CLASSIC])
 @pytest.mark.parametrize('seconds, shown', [(1, 'Sleep Timer: 1 min'), (60, 'Sleep Timer: 1 min'),
                                             (61, 'Sleep Timer: 2 min'), (2700, 'Sleep Timer: 45 min'),
                                             (3541, 'Sleep Timer: 1:00'), (3600, 'Sleep Timer: 1:00'),
                                             (5400, 'Sleep Timer: 1:30'),
                                             (23 * 3600 + 59 * 60, 'Sleep Timer: 23:59')])
-def test_power_s_sleep_timer_row_shows_the_time_left_while_it_runs(fw, which, seconds, shown):
+def test_power_s_sleep_timer_row_shows_the_time_left_while_it_runs(fw, seconds, shown):
     """Stock's own count, g_sleep_time's seconds left, in whole minutes rounded up, in the row's title."""
-    ui, win, title = sleep_power(fw, which, 1, seconds)
+    ui, win, title = sleep_power(fw, 1, seconds)
     assert ui.text(title) == shown
 
 
 @pytest.mark.parametrize('running, seconds', [(0, 0), (0, 1800), (1, 0)])
 def test_power_s_sleep_timer_row_is_stock_s_while_it_does_not_run(fw, running, seconds):
     """Off, or on with no time set (stock counts nothing at 0): stock's title, from its own tr_text."""
-    ui, win, title = sleep_power(fw, MINIMAL, running, seconds)
+    ui, win, title = sleep_power(fw, running, seconds)
     assert ui.text(title) == 'Sleep Timer' and tr_texts(fw, title)[-1:] == [b'powerm_sleep']
 
 
 def test_power_s_sleep_timer_row_follows_the_timer_when_power_is_back(fw):
-    ui, win, title = sleep_power(fw, MINIMAL, 0, 0)
+    ui, win, title = sleep_power(fw, 0, 0)
     fw.var('g_sleepflag', C.c_ubyte).value = 1
     fw.var('fw_ctx_g_sleep_time', C.c_int).value = 1800  # set on the Sleep Timer page, then Return
     ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
@@ -1811,14 +1299,14 @@ def test_power_s_sleep_timer_row_follows_the_timer_when_power_is_back(fw):
 
 def test_a_power_page_without_stock_s_named_row_is_left_alone(fw):
     """No row named "0" (another stock's Power): the timer running, nothing is set, as Power opens or comes back."""
-    ui, win, title = sleep_power(fw, MINIMAL, 1, 1800, name=None)
+    ui, win, title = sleep_power(fw, 1, 1800, name=None)
     ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
     assert ui.text(title) == 'Sleep Timer' and tr_texts(fw, title) == []
 
 
 def test_system_update_hides_stock_s_online_update_and_keeps_the_tf_card_s(fw):
     """Stock's second row would fetch Shanling's own firmware: hidden, its taps too. The TF card's stays."""
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'fwupdate_page', 'scroll_view_fwupdate', 2)
+    ui, win, view, settings, build = settings_page(fw, 'fwupdate_page', 'scroll_view_fwupdate', 2)
 
     def stock(*_):
         build()
@@ -1830,7 +1318,7 @@ def test_system_update_hides_stock_s_online_update_and_keeps_the_tf_card_s(fw):
 
 
 def test_standby_limit_cycles_its_four_choices_and_saves_each(fw):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     standby = view.children[0]
     texts = []
@@ -1844,7 +1332,7 @@ def test_standby_limit_cycles_its_four_choices_and_saves_each(fw):
 
 
 def test_charge_limit_switches_and_takes_effect_on_the_next_pass(fw, st):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     charge = view.children[1]
     st('charge_at', C.c_uint).value = 12345
@@ -1858,7 +1346,7 @@ def dac_power(fw, **charging):
     """The Power page over usb_charge.c's guard, its settings loaded (test_usb_charge.Charging); its USB DAC
     Charging row."""
     from test_usb_charge import Charging
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     q = Charging(fw, **charging)
     q.config()
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
@@ -1918,7 +1406,7 @@ def test_charge_limits_hold_wins_over_usb_dac_charging_on(fw, st):
 
 
 def test_in_vehicle_mode_is_stocks_byte_and_key(fw):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     g(fw, 'g_carmode_state', 4)
     standby, charge, dac, smart, car, history = view.children
@@ -1928,7 +1416,7 @@ def test_in_vehicle_mode_is_stocks_byte_and_key(fw):
 
 
 def test_smart_wifi_switches_and_saves_its_own_key(fw, st):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
+    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     car_mode = g(fw, 'g_carmode')
     standby, charge, dac, smart, car, history = view.children
@@ -1939,25 +1427,10 @@ def test_smart_wifi_switches_and_saves_its_own_key(fw, st):
     assert switch(smart) == 'switch_off' and settings.written[-1] == ('SMARTWIFI', 0) and st('smart_wifi').value == 0
 
 
-def test_classic_shows_a_switch_as_its_value(fw, st):
-    ui, win, view, settings, build = settings_page(fw, CLASSIC, 'powermanager_page', 'scroll_view_powermanager', CHARGELIMIT=b'1')
-    fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    standby, charge, dac, smart, car, history = view.children
-    assert value(ui, charge) == 'On' and value(ui, smart) == value(ui, car) == 'Off' and switch(charge) is None
-    assert f'{O["CHARGE_STOP"]}%' in ui.text(label_of(charge))
-    v = next(c for c in charge.walk() if c.name == '_setting_value')
-    title, width = label_of(charge), charge.children[0].box[2]
-    # the value in the trailing column to the row's end, the title's box ending where it starts
-    assert title.box[0] + title.box[2] == v.box[0] and width // 2 < v.box[0] and v.box[0] + v.box[2] >= width
-    assert ui.text(label_of(standby)).endswith('Off') and value(ui, standby) is None  # not a switch: its text whole
-    click(ui, charge)
-    assert value(ui, charge) == 'Off' and len([c for c in charge.walk() if c.name == '_setting_value']) == 1
-
-
 @pytest.mark.parametrize('bt', [1, 0])
 def test_bluetooth_adds_resume_device_volume_and_receive_after_its_fourth_row(fw, bt):
     """Iconless and as high as stock's rows (78 px on this page), each saving its own key."""
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7, row_h=78)
+    ui, win, view, settings, build = settings_page(fw, 'bluetooth_page', 'scroll_view_bluetooth', 7, row_h=78)
     fw.mock('stock_btrows_trampoline', build)
     g(fw, 'g_bluetoothflag', bt)
     fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
@@ -1980,7 +1453,7 @@ def test_bluetooth_adds_resume_device_volume_and_receive_after_its_fourth_row(fw
 
 @pytest.mark.parametrize('way, sent', [(1, 1), (0, 0)])
 def test_device_volume_off_gives_stock_its_gain_back_at_once(fw, way, sent):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 0, BTVOLLINK=b'1')
+    ui, win, view, settings, build = settings_page(fw, 'bluetooth_page', 'scroll_view_bluetooth', 0, BTVOLLINK=b'1')
     g(fw, 'g_bluetoothflag', 1)
     g(fw, 'g_volume', 37)
     fw.mock('mclGetOutputWay', lambda *_: way)
@@ -2008,7 +1481,7 @@ def icon(item):
 
 
 def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     playset(fw, ui, view)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     rows = view.children
@@ -2030,7 +1503,7 @@ def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
 
 @pytest.mark.parametrize('crossfade', [0, 1])
 def test_playback_s_gapless_row_is_refused_ahead_of_stocks_click_while_crossfade_is_on(fw, stock_gapless, crossfade):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', XFADE=str(crossfade).encode())
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset', XFADE=str(crossfade).encode())
     stock_clicks, toasts = [], []
     stock = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(lambda ctx, event: stock_clicks.append(ctx) or 0)
 
@@ -2053,7 +1526,7 @@ def test_playback_s_gapless_row_is_refused_ahead_of_stocks_click_while_crossfade
 
 
 def test_playback_s_volume_rows_open_stock_s_pages_and_enlarged_art_is_stock_s_switch(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     playset(fw, ui, view)
     g(fw, 'g_bigcovermode', 0)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
@@ -2075,7 +1548,7 @@ def test_playback_s_volume_rows_open_stock_s_pages_and_enlarged_art_is_stock_s_s
 
 
 def test_library_and_folders_is_stocks_page_again_with_the_library_rows(fw, st):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     fw.var('fw_ctx_artist_type', C.c_int).value = 1
     playset(fw, ui, view)
     audioset = fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)
@@ -2115,7 +1588,7 @@ def test_library_and_folders_is_stocks_page_again_with_the_library_rows(fw, st):
 
 
 def test_artists_toggles_stocks_artist_type(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     fw.var('fw_ctx_artist_type', C.c_int).value = 1
     fw.fn('pod_rows', None, C.c_void_p, C.c_char_p, C.c_int, C.c_int, C.c_void_p)(win.addr, b'scroll_view_playset', 4, 1, (C.c_char_p * 1)(b'x'))
     artists = view.children[0]
@@ -2130,7 +1603,7 @@ POD_ALBUM_GRID = POD['POD_ALBUM_GRID']  # navigation.h
 
 def album_view(fw, grid):
     """Library & Folders' Album View row alone, stock's Albums mode at grid."""
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     mode = fw.var('fw_ctx_album_modetype', C.c_int)
     mode.value = grid
     fw.fn('pod_rows', None, C.c_void_p, C.c_char_p, C.c_int, C.c_int, C.c_void_p)(win.addr, b'scroll_view_playset', POD_ALBUM_GRID, 1, (C.c_char_p * 1)(b'x'))
@@ -2170,7 +1643,7 @@ def pod_rows(fw, win, view_name, first, n):
 
 
 def test_cover_flow_sort_steps_and_refresh_says_when(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'display_page', 'scroll_view_display')
+    ui, win, view, settings, _ = settings_page(fw, 'display_page', 'scroll_view_display')
     Files(fw)
     toasts = []
     fw.mock('navigator_to_with_context', lambda name, info, *_: toasts.append(C.string_at(info + 8)) and 0)
@@ -2187,7 +1660,7 @@ def test_cover_flow_sort_steps_and_refresh_says_when(fw):
 
 def test_scan_song_durations_turned_off_cancels_a_pass(fw):
     from test_durations import Ds
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'display_page', 'scroll_view_display', SCANDURATIONS=b'1')
+    ui, win, view, settings, _ = settings_page(fw, 'display_page', 'scroll_view_display', SCANDURATIONS=b'1')
     pod_rows(fw, win, 'scroll_view_display', POD['POD_SCAN_DURATIONS'], 1)
     state = fw.var('durations__ds', Ds)
     state.due = 1  # an update's end, its paths not read yet
@@ -2197,7 +1670,7 @@ def test_scan_song_durations_turned_off_cancels_a_pass(fw):
 
 @pytest.mark.parametrize('was', [0, 1])
 def test_key_tone_shows_click_with_headphones_while_on(fw, st, scratch, was):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'controls_page', 'scroll_view_controls')
+    ui, win, view, settings, _ = settings_page(fw, 'controls_page', 'scroll_view_controls')
     g(fw, 'g_keytone_flag', was)
     pod_rows(fw, win, 'scroll_view_controls', POD['POD_KEYTONE'], 1)
     item = ui.add('list_item', view, (0, 0, 375, 70), 'click_hp')
@@ -2221,50 +1694,13 @@ def test_eq_per_output_turned_off_forgets_the_outputs_eq(fw, on):
     assert bool(fw.calls('fw_unlink')) == bool(on)  # off: what plays stays, the owner's file goes
 
 
-# Classic's settings rows: the title left, the value right-aligned.
-def set_text_row(fw, text):
-    """navigation.c's row_label under Classic on a settings row: the row's button, title and value."""
-    theme(fw, CLASSIC)
-    ui = Ui(fw)
-    button = ui.add('button', ui.add('list_item', ui.window('display_page')), (20, 0, 335, 70))
-    label = ui.add('hscroll_label', button, (72, 0, 260, 70))
-    fw.fn('row_label', None, C.c_void_p, C.c_char_p)(label.addr, text.encode())
-    return ui, button, label, button.child('_setting_value')
-
-
-@pytest.mark.parametrize('text, title, val', [('Theme: Classic', 'Theme', 'Classic'), ('Classic Blue', 'Accent', 'Classic Blue'),
-                                              ('Wheel: 50%: x', 'Wheel', '50%: x')])
-def test_a_set_text_rows_title_and_value(fw, text, title, val):
-    ui, button, label, v = set_text_row(fw, text)
-    assert (ui.text(label), ui.text(v)) == (title, val)
-    (lx, ly, lw, lh), (vx, vy, vw, vh), width = label.box, v.box, button.box[2]
-    assert (lx, ly, lh) == (72, 0, 70) and (vy, vh) == (0, 70)  # the title where it was, both the row's height
-    assert lx + lw == vx and width // 2 < vx and vx + vw >= width  # the value trailing to the row's end, the title's box up to it
-    assert [c[1][:2] for c in fw.calls('hscroll_label_set_only_focus')] == [(v.addr, 1)]  # scrolls only focused
-    assert [c[1][:2] for c in fw.calls('hscroll_label_set_ellipses')] == [(v.addr, 1)]
-
-
-def test_a_long_title_is_cut_and_keeps_its_value(fw):
-    ui, button, label, v = set_text_row(fw, 'x' * 150 + ': y')
-    title = ui.text(label)
-    assert title and 'x' * 150 != title == 'x' * len(title) and ui.text(v) == 'y'
-
-
-def test_a_rows_label_elsewhere_is_its_text(fw):
-    theme(fw, MINIMAL)
-    ui = Ui(fw)
-    label = ui.add('hscroll_label', ui.add('button', ui.window('display_page')), (72, 0, 260, 70))
-    fw.fn('row_label', None, C.c_void_p, C.c_char_p)(label.addr, b'Theme: Minimal')
-    assert ui.text(label) == 'Theme: Minimal' and not label.parent.children[1:]
-
-
 def test_the_librarys_rows_take_its_constructors_live_words(fw):
     """Under the Library's own list the row's body and icon x are the ipod.json words theme_boot wrote."""
     body, icon_x = O['LIBRARY_ROW_BODY'], O['LIBRARY_ROW_ICON_X']
     saved = C.c_ushort.from_address(body).value, C.c_ushort.from_address(icon_x).value
     try:
         C.c_ushort.from_address(body).value, C.c_ushort.from_address(icon_x).value = 52, 14
-        ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'localmusic_page', 'scroll_view_localmusic')
+        ui, win, view, settings, _ = settings_page(fw, 'localmusic_page', 'scroll_view_localmusic')
         list_row = fw.fn('list_row', C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p)
         label = ui.nodes[list_row(view.addr, b'music_artist', None, None)]
         other = ui.nodes[list_row(ui.add('scroll_view', win, (0, 26, 375, 294), 'scroll_view_playset').addr, b'icon', None, None)]
@@ -2279,7 +1715,7 @@ def test_the_librarys_rows_take_its_constructors_live_words(fw):
 
 # Buttons lock and Quick Settings.
 def test_buttons_lock_lists_its_four_choices_and_a_pick_moves_the_check(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'keylock_page', 'scroll_view_keylock')
+    ui, win, view, settings, _ = settings_page(fw, 'keylock_page', 'scroll_view_keylock')
     old = ui.add('list_item', view)
     assert fw.fn('ringnav_keylock_rows', C.c_int, C.c_void_p)(win.addr) == 0
     names = [ui.text(label_of(r)) for r in view.children]
@@ -2296,11 +1732,9 @@ class Quick:
     """Quick Settings (statusbar_dialog): its icons and labels by stock's names, opened through its init."""
     ICONS = ['img_wifiswitch', 'img_btswitch', 'img_lock', 'img_gain', 'img_usbmode', 'img_po', 'img_playset', 'img_sysset']
 
-    def __init__(self, fw, st, which=MINIMAL):
+    def __init__(self, fw, st):
         self.fw, self.st = fw, st
-        theme(fw, which)
-        if which == CLASSIC:
-            st('geom').value = CLASSIC_SET
+        theme(fw)
         self.ui = Ui(fw)
         g(fw, 'g_backlight_status', 1)
         self.win = self.ui.window('statusbar_dialog', kind='dialog')
@@ -2344,8 +1778,8 @@ def test_quick_settings_names_the_lock_and_arms_three_holds(fw, st):
     quick = Quick(fw, st)
     assert quick.ui.text(quick.win.child('label_lock')) == 'Off' and quick.icons['img_lock'].props['image'] == 'drop_keylock'
     assert [quick.icons[n].props.get('_quick_hold') for n in Quick.ICONS] == [1, 2, None, None, None, None, 3, None]
-    down = quick.fn('quick_down')
-    assert [len(quick.ui.handled(quick.icons[n], down)) for n in Quick.ICONS] == [1, 1, 0, 0, 0, 0, 1, 0]
+    down = quick.fn('quick_down')  # the three holds, and the lock's and the gain's tiles (stock's other buttons gone)
+    assert [len(quick.ui.handled(quick.icons[n], down)) for n in Quick.ICONS] == [1, 1, 1, 1, 0, 0, 1, 0]
     cancel = quick.fn('quick_cancel')
     assert quick.ui.handled(quick.win, cancel) == [quick.win.addr] * 3  # destroy, close, background
 
@@ -2407,7 +1841,8 @@ def test_an_eq_page_under_another_closes_and_the_new_one_opens_over_that_page(fw
     assert np_ in quick.ui.wm.children
 
 
-def test_a_tap_on_the_lock_steps_through_its_choices(fw, st):
+def test_a_tap_on_the_lock_turns_touch_lock_on_and_off(fw, st):
+    """The tile's Touch Lock: Everything (stock's mode 3, both) or off."""
     quick = Quick(fw, st)
     first = quick.ui.text(quick.win.child('label_lock'))
     names, images, locks = [], [], []
@@ -2416,105 +1851,33 @@ def test_a_tap_on_the_lock_steps_through_its_choices(fw, st):
         names.append(quick.ui.text(quick.win.child('label_lock')))
         images.append(quick.icons['img_lock'].props['image'])
         locks.append((g(fw, 'g_keylock_flag'), g(fw, 'g_keylock_mode')))
-    # stock's modes: 3 both, 2 the buttons, 1 the wheel's volume; then off
-    assert locks == [(1, 3), (1, 2), (1, 1), (0, 3)]
-    assert len(set(names)) == 4 and names[-1] == first  # each choice named, round to where it began
-    assert len(set(images[:3])) == 1 and images[3] != images[0]  # one image locked, another not
+    assert locks == [(1, 3), (0, 3)] * 2
+    assert names[1] == names[3] == first != names[0] == names[2]  # named, back to where it began
+    assert images[0] == images[2] != images[1] == images[3]  # one image locked, another not
 
 
-def test_classics_page_lays_its_icons_on_a_grid_that_paints_nothing(fw, st):
-    quick = Quick(fw, st, CLASSIC)
-    boxes = [quick.icons[n].box for n in Quick.ICONS]
-    top, bottom = boxes[:4], boxes[4:]
-    (x, y, w, h), xs = top[0], [b[0] for b in top]
-    assert all(b[2:] == (w, h) for b in boxes) and w == h  # one square size
-    assert {b[1] for b in top} == {y} and len({b[1] for b in bottom}) == 1 and y + h < bottom[0][1]  # two rows apart
-    assert [b[0] for b in bottom] == xs  # in the same columns
-    assert len({b - a for a, b in zip(xs, xs[1:])}) == 1 and xs[1] - xs[0] > w  # evenly apart
-    assert abs(xs[0] + xs[-1] + w - 375) <= 1  # centred
-    mx, my, mw, mh = quick.menu.box
-    assert (mx, my, mw, mh) == (0, 0, quick.menu_was[2], quick.menu_was[1] + quick.menu_was[3])  # top to its old bottom
-    assert all(b[0] >= 0 and b[0] + b[2] <= mw and b[1] >= 0 and b[1] + b[3] <= mh for b in boxes)  # all on it
-    assert [c[1][1] for c in fw.calls('widget_set_opacity')] == [0] * 8
-    assert not quick.win.child('image0').visible and not quick.win.child('image1').visible
-    # each icon a tap: Classic's press shows under the finger, its hold as before
-    down = quick.fn('quick_down')
-    assert all(len(quick.ui.handled(quick.icons[n], down)) == 1 for n in Quick.ICONS)
-    moved = quick.fn('quick_moved')
-    assert quick.ui.handled(quick.slider, moved) == [quick.slider.parent.addr] * 2
-    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(moved)(quick.slider.parent.addr, None)  # the knob reaches past it
-    assert fw.calls('widget_invalidate_force')[-1][1][0] == quick.slider.parent.addr
+def icons_invalidated(fw, quick):
+    """The tiles repainted, in order (the window's own repaint, for the focus a touch moves, left out)."""
+    return [c[1][0] for c in fw.calls('widget_invalidate_force') if c[1][0] != quick.win.addr]
 
 
-def test_classics_pressed_icon_repaints_under_the_finger_and_after(fw, st):
-    quick = Quick(fw, st, CLASSIC)
+def test_a_pressed_tile_repaints_under_the_finger_and_after(fw, st):
+    quick = Quick(fw, st)
+    gain, lock = quick.icons['img_gain'].addr, quick.icons['img_lock'].addr
     quick.press('img_gain')
-    assert [c[1][0] for c in fw.calls('widget_invalidate_force')] == [quick.icons['img_gain'].addr]
-    quick.press('img_po')
-    assert [c[1][0] for c in fw.calls('widget_invalidate_force')][1:] == [quick.icons['img_gain'].addr, quick.icons['img_po'].addr]
-    quick.dispatch('img_po', O['EVT_POINTER_UP_BEFORE'])
-    assert [c[1][0] for c in fw.calls('widget_invalidate_force')][-1] == quick.icons['img_po'].addr
+    assert icons_invalidated(fw, quick) == [gain]
+    quick.press('img_lock')
+    assert icons_invalidated(fw, quick)[1:] == [gain, lock]
+    quick.dispatch('img_lock', O['EVT_POINTER_UP_BEFORE'])
+    assert icons_invalidated(fw, quick)[-1] == lock
 
 
 def test_closing_quick_settings_forgets_the_press(fw, st):
-    quick = Quick(fw, st, CLASSIC)
+    quick = Quick(fw, st)
     quick.press('img_gain')
     quick.ui.fire(quick.win, EVT_DESTROY)
     quick.dispatch('img_gain', O['EVT_POINTER_UP_BEFORE'])  # nothing pressed now: nothing repainted
-    assert [c[1][0] for c in fw.calls('widget_invalidate_force')] == [quick.icons['img_gain'].addr]
-
-
-# A page's switch as a row, under a set without stock's toolbars.
-def sleep_page(fw, st, image='switch_off', geom=CLASSIC_SET, which=CLASSIC):
-    theme(fw, which)
-    st('geom').value = geom
-    ui = Ui(fw)
-    win = ui.window('sleeptimer_page')
-    toolbar = ui.add('view', win, (0, 270, 375, 50), 'view_toolbar')
-    sw = ui.add('image', toolbar, (300, 0, 50, 50), 'img_switch', image=image)
-    ui.add('view', win, (0, 60, 375, 200), 'view_sleep')
-    timers = []
-    fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 1)
-    fw.fn('ringnav_sleeptimer', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    return ui, win, sw, timers
-
-
-def test_the_sleep_timers_switch_is_its_first_row_reading_the_switch(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st)
-    label = win.child('_switch_row')
-    button = label.parent
-    s = SETS[CLASSIC_SET]
-    assert button.box == (0, 0, 375, s.set_row) and button.props['style'] == 's_btn_listitem'
-    assert label.box[0] == s.text_x and ui.text(label) == 'Sleep Timer' and value(ui, button) == 'Off'
-
-
-def test_the_rows_click_is_the_switchs_on_the_next_pass(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st)
-    fw.mock('stock_dispatch_trampoline', lambda target, *_: sw.props.__setitem__('image', 'switch_on') or 0)
-    button = win.child('_switch_row').parent
-    ui.fire(button, EVT_CLICK)
-    assert not fw.calls('stock_dispatch_trampoline')  # a click rebuilds Lock Screen's list: it waits
-    C.CFUNCTYPE(C.c_int, C.c_void_p)(timers[-1])(None)
-    assert [c[1][0] for c in fw.calls('stock_dispatch_trampoline')] == [sw.addr]
-    assert value(ui, button) == 'On'
-
-
-def test_a_set_with_toolbars_keeps_stocks_switch(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st, geom=0)
-    assert not any(c.name == '_switch_row' for c in win.walk())
-
-
-def test_lock_screens_switch_row_heads_its_list(fw, st):
-    theme(fw, MINIMAL)
-    st('geom').value = CLASSIC_SET
-    ui = Ui(fw)
-    win = ui.window('lockscreen_page')
-    ui.add('image', win, (300, 270, 50, 50), 'img_switch', image='switch_on')
-    view = ui.add('scroll_view', win, (0, 26, 375, 294), 'scroll_view_lock')
-    ui.add('list_item', view, name='first')
-    fw.fn('switch_row', None, C.c_void_p, C.c_void_p)(win.addr, view.addr)
-    head = view.children[0]
-    assert head.name != 'first' and ui.text(label_of(head)) == 'Lock Screen' and switch(head) == 'switch_on'
+    assert icons_invalidated(fw, quick) == [quick.icons['img_gain'].addr]
 
 
 # The library scan's refresh of a row it already holds.
@@ -2947,7 +2310,7 @@ def test_rows_for_another_song_start_at_the_top(fw, st):
     assert offsets()[2:] == [(lrc.addr, 0, 50)]
 
 
-# The status bar: the codec badge's fade, the percentage's width, the bar over Classic's slider pages.
+# The status bar: the codec badge's fade, the percentage's width, the bar over the slider pages.
 RET_REPEAT = 8  # AWTK's ret_t: a timer that answers it runs again, any other answer ends it
 
 
@@ -2983,10 +2346,10 @@ def test_the_percentage_is_as_wide_as_its_digits(fw, st, level, digits):
     assert width(level) == digits * 11 + 13
 
 
-class ClassicBar(Bar):
+class PageBar(Bar):
     def __init__(self, fw, st):
-        theme(fw, CLASSIC)
-        st('geom').value = CLASSIC_SET
+        theme(fw)
+        st('geom').value = TETHER_SET
         super().__init__(fw, 2)
         fw.mock('fw___xstat', lambda *_: -1)
         self.w['label_title'].move(60, 3, 200, 20)
@@ -3010,24 +2373,20 @@ class ClassicBar(Bar):
 def test_a_slider_page_or_set_time_keeps_the_bar_every_page_has(fw, st, name):
     """They once swapped it for a dark bar: the title across it in white, the clock hidden, Bluetooth and Wi-Fi
     off the screen, a battery of its own. Now the bar is the same over them as over any page."""
-    bar = ClassicBar(fw, st)
+    bar = PageBar(fw, st)
     bar.to('about_page')
     plain = bar.shown()
     bar.to(name)
     assert bar.shown() == plain
     title = bar.w['label_title']
     assert title.box[:3] == (60, 3, 200) and not title.props.get('_final_n') and bar.w['label_clock'].visible
-    assert bar.w['img_state'].props['image'] in ('classic_light_play_d', 'classic_light_play_l')  # the theme's own
+    assert bar.w['img_state'].props['image'] == 'bar_play'
 
 
-@pytest.mark.parametrize('titled, shown', [(0, '6:05 PM'), (1, '6:05')])
-def test_the_clocks_timer_shows_the_minute_and_rearms(fw, st, titled, shown):
-    """Beside Classic's bar title the 12-hour clock drops AM and PM, which would reach the title."""
+def test_the_clocks_timer_shows_the_minute_and_rearms(fw, st):
     ui = Ui(fw)
     bar = ui.window('statusbar', top=False)
     clock = ui.add('label', bar, (150, 0, 75, 26), 'label_clock')
-    if titled:
-        st('bar_title', C.c_void_p).value = ui.add('label', bar, (0, 0, 140, 26), 'label_title').addr
     fw.var('fw_ctx_system_bar', C.c_void_p).value = bar.addr
     Settings(fw)
     fw.mock('fw_time', lambda *_: 1700000000)
@@ -3036,7 +2395,7 @@ def test_the_clocks_timer_shows_the_minute_and_rearms(fw, st, titled, shown):
     fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append((fn, i32(ms))) or 6)
     st('clock_timer', C.c_uint).value = 9
     assert fw.fn('clock_due', C.c_int, C.c_void_p)(None) == 0
-    assert ui.text(clock) == shown and timers == [(C.cast(fw.lib.clock_due, C.c_void_p).value, 20000)]
+    assert ui.text(clock) == '6:05 PM' and timers == [(C.cast(fw.lib.clock_due, C.c_void_p).value, 20000)]
     assert not fw.calls('timer_remove')  # the firing timer is done: nothing else to stop
 
 
@@ -3048,7 +2407,7 @@ def tap(fw, target):
 
 
 def test_a_tapped_row_takes_the_selection(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     fw.mock('stock_dispatch_trampoline', lambda *_: 4)
     assert tap(fw, page.rows[2].children[0]) == 4  # its title: the row that owns it
     assert page.view.props['_ringnav_index'] == 2 and st('touch_mode').value == 1
@@ -3056,7 +2415,7 @@ def test_a_tapped_row_takes_the_selection(fw, st):
 
 
 def test_a_tap_in_one_pane_clears_the_others(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     other = page.ui.add('scroll_view', page.ui.top, (0, 200, 375, 120), 'other')
     other.byte_at(O['VIEW_VERTICAL']).value = 1
     item = page.ui.add('list_item', other, (0, 0, 375, 48))
@@ -3068,17 +2427,14 @@ def test_a_tap_in_one_pane_clears_the_others(fw, st):
 
 
 def test_a_tap_off_every_row_changes_nothing(fw, st):
-    page = Page(fw, MODERN)
+    page = Page(fw)
     tap(fw, page.view)
     assert page.view.props['_ringnav_index'] == 1
 
 
-@pytest.mark.parametrize('which, revealed', [(CLASSIC, 1), (MODERN, 0)])
-def test_classic_brings_a_cut_row_whole_when_tapped(fw, st, which, revealed):
-    page = Page(fw, which, rows=8)
-    st('geom').value = CLASSIC_SET if which == CLASSIC else 0
+def test_a_tapped_row_the_list_cuts_leaves_the_list_where_it_is(fw, st):
+    """Only the wheel brings a cut row whole: a tap selects it where it stands."""
+    page = Page(fw, rows=8)
+    st('geom').value = TETHER_SET
     tap(fw, page.rows[6])  # 288 to 336 in a 294 px view
-    offsets = [i32(c[1][2]) for c in fw.calls('scroll_view_set_offset')]
-    assert bool(offsets) == revealed
-    if revealed:
-        assert offsets[0] + 294 >= 336 and offsets[0] <= 288
+    assert not fw.calls('scroll_view_set_offset') and page.view.props['_ringnav_index'] == 6

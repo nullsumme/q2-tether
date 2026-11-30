@@ -134,11 +134,7 @@ HOOKS = {
     'kugou_obtainlyric': (0x51b3f4, 'ringnav_lyric_search', None),
     # its ⋯ page: Download Album Lyrics under stock's Download Cover & Lyrics (onlinematch.c)
     'playermore_page_init': (0x539f60, 'ringnav_playermore', 'playermore'),
-    # Classic's Search: its tabs' words, after stock's init writes them (navigation.c)
-    'dialog_search_dialog_init': (0x49ff6c, 'ringnav_search_init', 'search_init'),
-    # The sleep timer's switch as a row, under a set that hides its toolbar (navigation.c)
-    'systemset_sleepshutdown_page_init': (0x4d1224, 'ringnav_sleeptimer', 'sleeptimer'),
-    # Classic's Set Date and Set Time: the title and the selectors' changes, after stock's init (clock.c)
+    # Set Date and Set Time: the title and the selectors' changes, after stock's init (clock.c)
     'systemset_manualtime_page_init': (0x4cc83c, 'ringnav_manualtime', 'manualtime'),
     # its cover match: MusicBrainz/Cover Art Archive and iTunes candidates, then stock's Kugou search
     'kugou_obtaincover': (0x51bf74, 'ringnav_cover_search', 'kugoucover'),
@@ -908,7 +904,7 @@ def english_ui(rel, data):
     check(not any(CJK.search(n[2].get('text', '')) for n in walk(root)), f'Chinese left in {rel}')
     return encode(root)
 
-# Fonts, the build's half of src/ui/text/script.c (docs/internals.md#themes, Scripts), down to classic_light_font:
+# Fonts, the build's half of src/ui/text/script.c (docs/internals.md#themes, Scripts), down to bold_font:
 # what the bundled faces keep of each script (FACE_RANGES), what stock's font gains (font_quotes,
 # font_letters), and the faces' cuts and notices.
 
@@ -1037,26 +1033,16 @@ def play_mark(font):
         for point in points[1:]: pen.lineTo(point)
         pen.closePath()
         return pen
-    if 'CFF ' in font:
-        from fontTools.pens.t2CharStringPen import T2CharStringPen
-        cff = font['CFF '].cff
-        top = cff.topDictIndex[0]
-        pen = drawn(T2CharStringPen(x0 + x1 - top.Private.nominalWidthX, None), points[::-1])
-        top.CharStrings.charStringsIndex.append(pen.getCharString(top.Private, cff.GlobalSubrs))
-        top.CharStrings.charStrings[name] = len(top.CharStrings.charStringsIndex) - 1
-        top.charset.append(name)
-    else:
-        from fontTools.pens.ttGlyphPen import TTGlyphPen
-        font['glyf'][name] = drawn(TTGlyphPen(None), points).glyph()
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    font['glyf'][name] = drawn(TTGlyphPen(None), points).glyph()
     font['hmtx'][name] = (x0 + x1, x0)
     for table in font['cmap'].tables:
         if table.isUnicode(): table.cmap[PLAY_MARK] = name
 
-def subset_font(src, family, ranges_macro, notice=None):
+def subset_font(src, family, ranges_macro):
     """src given a play mark (play_mark), then cut to FACE_RANGES (its Latin, Vietnamese, Greek, Cyrillic
-    and punctuation) and that mark, renamed family (its own name is the font's reserved name under OFL and GUST alike): the font's
-    bytes and ranges_macro listing exactly what it keeps. notice, if any, goes in its description (name
-    ID 10)."""
+    and punctuation) and that mark, renamed family (its own name is the font's reserved name under OFL): the font's
+    bytes and ranges_macro listing exactly what it keeps."""
     from fontTools import subset
     from fontTools.ttLib import TTFont
     font = TTFont(src, recalcTimestamp=False)
@@ -1067,7 +1053,6 @@ def subset_font(src, family, ranges_macro, notice=None):
     have.append(PLAY_MARK)
     options = subset.Options()
     options.hinting = False  # stb_truetype, which draws the faces, runs no hints
-    if notice: options.name_IDs.append(7)  # the trademark notice, as its licence asks
     sub = subset.Subsetter(options)
     sub.populate(unicodes=have)
     sub.subset(font)
@@ -1078,15 +1063,6 @@ def subset_font(src, family, ranges_macro, notice=None):
         if rec.nameID in (1, 3, 4, 6, 16, 17, 18, 21, 22):
             rec.string = str(rec).replace(old, family).replace(old.replace(' ', ''), family.replace(' ', ''))
             check(old.split()[0] not in str(rec), f'{label} font name {rec.nameID} keeps {old.split()[0]}')
-    if notice:
-        font['name'].setName(notice, 10, 3, 1, 0x409)
-    if 'CFF ' in font:  # the outlines' own names (PostScript FontName, FullName, FamilyName)
-        cff = font['CFF '].cff
-        top = cff.topDictIndex[0]
-        cff.fontNames = [n.replace(old, family).replace(old.replace(' ', ''), family.replace(' ', '')) for n in cff.fontNames]
-        for key in ('FullName', 'FamilyName'):
-            setattr(top, key, getattr(top, key).replace(old, family).replace(old.replace(' ', ''), family.replace(' ', '')))
-        check(old.split()[0] not in ''.join(cff.fontNames + [top.FullName, top.FamilyName]), f'{label} font CFF name keeps {old.split()[0]}')
     out = io.BytesIO()
     font.save(out, reorderTables=False)
     runs = []
@@ -1095,7 +1071,7 @@ def subset_font(src, family, ranges_macro, notice=None):
         else: runs.append([u, u])
     return out.getvalue(), f'#define {ranges_macro} {{' + ','.join(f'0x{u:x}' for r in runs for u in r) + '}'
 
-# The bold face (navigation.c theme_font; Modern's Now Playing title, Classic's fallback where its own lacks a character): Liberation Sans Bold (OFL, assets/fonts), cut to its Latin
+# The bold face (the flat look's titles: flat.c flat_face): Liberation Sans Bold (OFL, assets/fonts), cut to its Latin
 # (Vietnamese's letters with tone marks too), Greek, Cyrillic and punctuation, with a play mark (play_mark). BOLD_RANGES, from the same cmap, lists exactly what it keeps, so a
 # label holding anything else (CJK, say) keeps the stock font.
 BOLD_TTF = 'release/assets/default/raw/fonts/bold.ttf'
@@ -1103,16 +1079,8 @@ BOLD_TTF = 'release/assets/default/raw/fonts/bold.ttf'
 def bold_font():
     return subset_font(ROOT/'assets/fonts/LiberationSans-Bold.ttf', 'Q2 Pod Sans', 'BOLD_RANGES')
 
-# Classic's font (navigation.c theme_font): TeX Gyre Heros Bold (GUST Font License, assets/fonts), the same cut.
-# The LPPL asks a modified font to say so itself, and where the original is: assets/fonts/README-classic-light.txt
-CLASSIC_LIGHT_TTF = 'release/assets/default/raw/fonts/classic-light.ttf'
-# OFL 2 asks each copy to hold its licence, and the subsets' name tables don't: these ship beside the fonts
-FONT_NOTICES = ('LiberationSans-OFL.txt', 'GUST-FONT-LICENSE.txt', 'README-classic-light.txt')
-CLASSIC_LIGHT_NOTICE = ("Modified version of TeX Gyre Heros Bold 2.004: cut to part of its Latin, including Vietnamese's letters with tone marks, part of its Greek, and its punctuation, its layout features to frac, liga and locl, its hints removed, a play mark added at U+25B6, and renamed. "
-               'The original: https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros')
-
-def classic_light_font():
-    return subset_font(ROOT/'assets/fonts/texgyreheros-bold.otf', 'Q2 Pod Classic Light', 'CLASSIC_LIGHT_RANGES', CLASSIC_LIGHT_NOTICE)
+# OFL 2 asks each copy to hold its licence, and the subset's name table doesn't: this ships beside the font
+FONT_NOTICES = ('LiberationSans-OFL.txt',)
 
 def relabel(data):
     """A strings/*.bin value replaced: after a u16 0 and a u16 pair count, a u32 offset to each key and
@@ -1544,20 +1512,13 @@ FUNCTIONS = {
  'bitmap_get_physical_line_length': ('unsigned', 'void *'),
  'bitmap_get_physical_height': ('unsigned', 'void *'),
  'canvas_draw_image': ('int', 'canvas_t *, void *, const void *, const void *'),
- 'widget_paint': ('int', 'widget_t *, canvas_t *'),  # the system bar, under a dialog that covers it (classic_pages.c search_paint)
+ 'widget_paint': ('int', 'widget_t *, canvas_t *'),
  # Cover Flow's flip paints the tracks panel to a bitmap as stock's window snapshots do (coverflow.c flip_capture)
  'canvas_offline_create': ('canvas_t *', 'unsigned, unsigned, unsigned'),
  'canvas_offline_begin_draw': ('int', 'canvas_t *'),
  'canvas_offline_end_draw': ('int', 'canvas_t *'),
  'canvas_offline_destroy': ('int', 'canvas_t *'),
  'canvas_translate': ('int', 'canvas_t *, int, int'),
- # A theme's anim="split" (window_split.c): stock's window animator factory, given one more animator, and the
- # snapshot blit its slides draw with (a canvas's lcd, a bitmap, rectf_t source and destination)
- 'window_animator_factory': ('window_animator_factory_t *', 'void'),
- 'window_animator_factory_register': ('int', 'window_animator_factory_t *, const char *, window_animator_t *(*)(int, void *)'),
- 'window_animator_create': ('window_animator_t *', 'int, const void *'),
- 'lcd_draw_image': ('int', 'void *, void *, const void *, const void *'),
- 'widget_vtable_on_paint_self': ('int', 'widget_t *, canvas_t *'),  # native foreground for fallback weight
  'widget_on_paint_children': ('int', 'widget_t *, canvas_t *'),  # a wallpaper thumbnail's check badge (lockscreen.c)
  'slide_menu_set_spacer': ('int', 'widget_t *, int'),
  'playing_timer_start': ('int', 'widget_t *'),
@@ -1759,7 +1720,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'window_split.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
+NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'flat_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
 
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
@@ -1893,12 +1854,11 @@ def patch_bluealsa(raw):
 
 STOCK_VERSION = 'V1.36'
 
-def stock_header(context, ranges, themes, dev=0, default='tether'):
+def stock_header(context, ranges, dev=0):
     """stock.h, which the payload's C includes: context maps each CONTEXT_DATA name to the C address of
     its data (demo's symbol on the Q2; test/fw/host.py's own array), ranges are the fonts' range macros
-    (subset_font) and themes theme.builtins()'s; default is the id of the theme a fresh Q2 boots."""
+    (subset_font)."""
     from ipod import SETTINGS_ICONS
-    from theme import theme_keys
     header = [f'#define RING_STEP {RING_STEP}', *ranges]
     header.append('#define TIMEZONE_NAMES {' + ','.join(json.dumps(zone) for _, zone in TIMEZONES) + '}')
     header.append('#define TIMEZONE_ORDER {' + ','.join(map(str, TIMEZONE_ORDER)) + '}')
@@ -1912,12 +1872,8 @@ def stock_header(context, ranges, themes, dev=0, default='tether'):
                f'#define Q2POD_ID "{dev_tag(dev) if dev else TAG}"',  # link_ui.c: the updater identity, firmware_v20.info's second line
                f'#define Q2POD_DEV {1 if dev else 0}',  # navigation.c stale_note
                f'#define Q2POD_UA "Q2Pod/{VERSION} (https://github.com/DiamondBond/q2-pod)"']  # onlinematch.c, as MusicBrainz asks
-    header.append(f'#define THEME_N {len(themes)}')  # theme_engine.c setting_counts[]
-    header.append(f'#define THEME_DEFAULT {next(t["index"] for t in themes if t["id"] == default)}')  # theme_engine.c: a fresh Q2's theme
-    header.append(f'#define THEME_KEYS {len(theme_keys(themes))}')  # navigation.c st.own[], themes.inc theme_keys[]
-    from art import corner_table, qs_lit
+    from art import corner_table
     header.append(f'#define ROUND_COVER {corner_table()}')  # navigation.c paint_round_rows
-    header.append(f'#define QS_LIT "{qs_lit()}"')  # quick_settings.c quick_page: Classic's buttons that are on
     return '\n'.join(header)+'\n'
 
 def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutate block
@@ -1956,7 +1912,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
     # a prefix-trimmed typo cannot silently disable a screen this way.
     from ipod import (AUDIT, ARTIST_ALBUMS, SETTINGS_ICONS, inc, UI_ASSETS, patch_asset,
                       QUIET_ICONS, quiet_icon, imagemagick, patch_code, CLOSE_LOAD, DUMMY_LOAD, patch_style, patch_word, branch, settings_icon,
-                      STATUS_ICONS, status_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_PAGE, playing_stock,
+                      STATUS_ICONS, status_icon, ART_PLACEHOLDERS, sized_art,
                       set_assets)
     contexts = re.findall(r'"([^"]+)"', (ROOT/'src/ui/core/contexts.inc').read_text())
     check(contexts, 'No navigation contexts audited')
@@ -1982,27 +1938,26 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
     syms = symbols(demo, symbol_table)
     syms.update(PRIVATE_FUNCTIONS)
     bold, bold_ranges = bold_font()
-    classic_light, classic_light_ranges = classic_light_font()
     for name in GLOBALS:
         check(re.search(rf'\b1\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
                         symbol_table, re.M), f'{name}: byte global size mismatch')
     for name, size in CONTEXT_DATA.items():
         check(re.search(rf'\b{size}\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
                         symbol_table, re.M), f'{name}: context data size mismatch')
-    from theme import builtins, emit, geometry_sets
-    themes = builtins()
+    from theme import builtin, emit, geometry_sets
+    tether = builtin()
     (out/'stock.h').write_text(stock_header({name: f'0x{syms[name]:x}u' for name in CONTEXT_DATA},
-                                            [bold_ranges, classic_light_ranges, GLYPH_FALLBACK_MACRO], themes, dev))
+                                            [bold_ranges, GLYPH_FALLBACK_MACRO], dev))
     set_pages, redirects = {}, {}
     ui = 'release/assets/default/raw/ui/'
-    for i, g in enumerate(geometry_sets(themes)[1:], 1):
+    for i, g in enumerate(geometry_sets(tether)[1:], 1):
         for path, data in set_assets(cat, g).items():
             folder, _, base = path.rpartition('/')
             like = f'{folder}/{base.removeprefix(g.name + "_")}'
             rel = like.removeprefix('release/assets/default/raw/ui/')
             set_pages[path] = (like, english_ui(rel, data) if rel in chinese else data)
             redirects[rel.removesuffix('.bin')] = redirects.get(rel.removesuffix('.bin'), 0) | 1 << i
-    emit(themes, out, redirects)
+    emit(tether, out, redirects)
     ps = compile_payload(out)
     payload = (out/'patch.bin').read_bytes()
     check_layout(payload, ps)
@@ -2311,17 +2266,13 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
     icons['list_delete.png'] = ('navbar_delete.png', cat(xx+'navbar_delete.png'))
     art = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     # Home's placeholder at the art panel's 290px
-    from theme import builtins as builtin_themes
     icons['default_album_home.png'] = ('default_album_big.png', art)
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
-    pages = {ui+PLAYING_STOCK: (ui+'playing_page.bin', english_ui(PLAYING_PAGE, playing_stock(cat(ui+'playing_page.bin')))), **set_pages}
+    pages = set_pages
     added = []
     changed_assets = {}
     from art import images as theme_images
-    drawn = {}
-    for t in builtin_themes():  # a theme on another's art draws its names, as that one does
-        for n, d in theme_images(t).items():
-            check(drawn.setdefault(xx+n+'.png', (xx+'list_tidal.png', d))[1] == d, f'{t["id"]}: {n} is another theme\'s, drawn otherwise')
+    drawn = {xx+n+'.png': (xx+'list_tidal.png', d) for n, d in theme_images(tether).items()}
     for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn,
                                'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'src/rootfs/usb_charge.sh').read_bytes()),
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
@@ -2329,7 +2280,6 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
                                **hotspot_binaries(out),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),
-                               CLASSIC_LIGHT_TTF: (FONT, classic_light),
                                **{'release/assets/default/raw/fonts/' + n: ('etc/hosts', (ROOT/'assets/fonts'/n).read_bytes()) for n in FONT_NOTICES},
                                **({REMOTE: (HELPER_LIKE, compile_helper(out, cat, 'remote', 'q2remote', HELPER_LIBS[:1]))} if dev else {})}.items():
         stock = need(inode(p, like.encode()), f'Missing stock inode for {path}')

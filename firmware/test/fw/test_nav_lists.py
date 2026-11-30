@@ -1,6 +1,6 @@
 """src/ui/core/navigation.c's list engine: the wheel's pane, its rows, position memory and reveal, Centre's
 confirm, the edge bump and wrap, the carousel's step, pull to search, the time zone rows, and what is
-painted over a list (the chevrons, the fast-scroll letter, the art's corners, Minimal's capitals)."""
+painted over a list (the chevrons, the fast-scroll letter, the art's corners, Home's capitals)."""
 import ctypes as C
 import json
 import math
@@ -25,6 +25,7 @@ EVT_CLICK = O['EVT_CLICK']
 SCROLL_X, SCROLL_Y = O['SCROLL_X'], O['SCROLL_Y']
 # navigation.c's own tuning, read from its source so a retune moves the tests with it
 NAV = {k: int(v) for k, v in re.findall(r'^#define (\w+) (\d+)\b', NAVIGATION_SOURCE, re.M)}
+TETHER = host.tools_theme.builtin()  # the one theme
 SEL, COUNT = b'_ringnav_index', b'_ringnav_count'
 
 
@@ -540,10 +541,9 @@ def chosen(fw, ui, page, row):
     return page
 
 
-def theme(fw, index, **keys):
-    """config.ini's IPOD THEME (0 Minimal, 1 Classic, 2 Modern) and any other keys given; the rest
-    missing, so their defaults."""
-    AllKeysConfig(fw, THEME=index, **keys)
+def theme(fw, **keys):
+    """config.ini's IPOD keys given; the rest missing, so their defaults."""
+    AllKeysConfig(fw, **keys)
 
 
 def test_a_recreated_page_glides_to_the_row_last_chosen_in_it(fw, ui):
@@ -553,7 +553,7 @@ def test_a_recreated_page_glides_to_the_row_last_chosen_in_it(fw, ui):
     paint(fw, again)
     assert again.selected == 25 and again.shows(25)
     (dy, ms), = ui.glides
-    assert dy == again.offset and ms == O['GLIDE_MS']  # Minimal's recall glides from the top
+    assert dy == again.offset and ms == O['GLIDE_MS']  # the recall glides from the top
 
 
 def test_a_reordered_list_restores_the_same_item(fw, ui):
@@ -699,15 +699,6 @@ def test_a_sliding_page_arrives_on_its_row_without_a_glide(fw, ui):
     ui.glides.clear()
     again = Page(ui, titles(40))
     again.win.props[b'anim_hint'] = b'htranslate'
-    paint(fw, again)
-    assert again.selected == 25 and again.shows(25) and not ui.glides
-
-
-def test_classic_recalls_in_place(fw, ui):
-    theme(fw, 1)  # Classic: recall ms 0
-    chosen(fw, ui, Page(ui, titles(40)), 25)
-    ui.glides.clear()
-    again = Page(ui, titles(40))
     paint(fw, again)
     assert again.selected == 25 and again.shows(25) and not ui.glides
 
@@ -914,14 +905,14 @@ def test_a_virtual_table_recalls_its_logical_row(fw, ui):
     assert again.selected == 40 and scrolled and 0 <= ROW_H * 40 - scrolled[-1] <= VIEW_H - ROW_H
 
 
-# Home's carousel: one animator, retargeted tick by tick.
+# The carousel (Photos' viewer's slide_menu): one animator, retargeted tick by tick.
 ANIM_X_TO, ANIM_DURATION, SLIDE_OFFSET, SLIDE_INDEX = O['ANIM_X_TO'], O['ANIM_DURATION'], O['SLIDE_OFFSET'], O['SLIDE_INDEX']
 
 
 class Carousel:
-    """Home's slide_menu of n cards on home_page, a card's width plus the spacer apart; its animator
+    """A slide_menu of n cards on photos_page, a card's width plus the spacer apart; its animator
     a block whose goal (ANIM_X_TO) and run (ANIM_DURATION) the C sets. The live offset is the test's."""
-    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True, name='home_page'):
+    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True, name='photos_page'):
         self.fw, self.ui, self.stride = fw, ui, width + spacer
         self.win = ui.widget('window', ui.wm, (0, 30, 375, 290), name=name)
         self.menu = ui.widget('slide_menu', self.win, (0, 0, 375, 200))
@@ -1189,10 +1180,9 @@ def test_a_touch_at_the_top_edge_below_the_list_or_on_a_scrolled_list_starts_no_
 
 
 @pytest.mark.parametrize('name, view, pulls', [
-    ('allmusic_page', None, False), ('localmusic_page', None, True),
-    ('home_page', 'scroll_view_localmusic', True), ('home_page', 'scroll_view_home', False),
+    ('allmusic_page', None, False), ('localmusic_page', None, True), ('home_page', 'scroll_view_home', False),
 ])
-def test_only_local_songs_and_homes_library_pull(fw, ui, name, view, pulls):
+def test_only_the_library_pulls(fw, ui, name, view, pulls):
     page = Page(ui, titles(20), name=name)
     if view:
         page.view.props[b'name'] = view.encode()
@@ -1324,16 +1314,12 @@ def test_a_row_past_the_zones_is_stocks(fw, ui):
     assert zones.stock[-1] == len(ZONES) + 1 and text is None
 
 
-@pytest.mark.parametrize('index, moved', [(1, True), (0, False)])
-def test_classic_lays_the_zone_caption_over_its_row(fw, ui, index, moved):
-    theme(fw, index)
+def test_the_zone_caption_stays_where_stock_put_it(fw, ui):
+    theme(fw)
     zones = Zones(fw, ui)
     zones.build(0)
     zones.build(1)
-    resized = [a[:5] for _, a in fw.calls('widget_move_resize') if a[0] == zones.caption_label.at]
-    assert bool(resized) == moved
-    if moved:
-        assert resized[0][1:4] == (0, 0, 375)  # the screen's width, from the left
+    assert not [a for _, a in fw.calls('widget_move_resize') if a[0] == zones.caption_label.at]
 
 
 # Music loads leave out spoken tracks.
@@ -1464,11 +1450,18 @@ def art(ui, size=166, box=None):
     return ui.widget('image', ui.widget('window', ui.wm, (0, 0, 375, 320)), box or (10, 20, size, size))
 
 
-def test_now_playings_art_has_round_corners_in_the_pages_black(fw, ui, st):
+def big_art(fw, ui, st, size):
+    """Enlarged Album Art's window (st.bc[2]) with its size-px img_bigcover at the window's origin."""
+    window = ui.widget('window', ui.wm, (0, 0, 375, 320))
+    ui.widget('image', window, (0, 0, size, size), name='img_bigcover')
+    st('bc', C.c_void_p * 3)[2] = window.at
+    return window
+
+
+def test_the_enlarged_arts_corners_are_round_in_the_pages_black(fw, ui, st):
     size = 166
-    canvas, cover = Canvas(fw), art(ui, size)
-    st('np_cover', C.c_void_p).value = cover.at
-    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
+    canvas, window = Canvas(fw), big_art(fw, ui, st, size)
+    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
     r = O['NP_ART_RADIUS']  # its radius at 166 px
     black = painted(canvas.fills, size)
     assert {y for _, y in black} == {*range(r), *range(size - r, size)}  # r rows a corner; the straight edges are the art's own
@@ -1495,11 +1488,20 @@ def test_now_playings_art_has_round_corners_in_the_pages_black(fw, ui, st):
 def test_smaller_art_has_smaller_corners(fw, ui, st):
     rows = []
     for size in (166, 83):
-        canvas, cover = Canvas(fw), art(ui, size)
-        st('np_cover', C.c_void_p).value = cover.at
-        fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
+        canvas, window = Canvas(fw), big_art(fw, ui, st, size)
+        fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
         rows.append(len({y for _, _, y, _, _ in canvas.fills if y < size // 2}))
     assert rows[1] * 2 == rows[0]
+
+
+@pytest.mark.parametrize('size', (166, 83))
+def test_now_playings_cover_has_the_columns_corners_whatever_its_size(fw, ui, st, size):
+    """np_column.c: Tether's cover NP_COLUMN_R round, in the page's ground (black with no cover colour yet)."""
+    canvas, cover = Canvas(fw), art(ui, size)
+    st('np_cover', C.c_void_p).value = cover.at
+    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
+    corner = [f for f in canvas.fills if f[2] < size // 2]  # in the cover's own place
+    assert {y for _, _, y, _, _ in corner} == set(range(NAV['NP_COLUMN_R'])) and canvas.fill == LCD_FILL
 
 
 def test_the_full_screen_arts_corners_follow_its_image(fw, ui, st):
@@ -1510,25 +1512,6 @@ def test_the_full_screen_arts_corners_follow_its_image(fw, ui, st):
     fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
     assert canvas.fills and all(40 <= x and x + w <= 40 + 166 and 30 <= y < 30 + 166 for _, x, y, w, _ in canvas.fills)
     assert {x for _, x, _, w, _ in canvas.fills if w > 1} >= {40}  # from the image's left edge, not the window's
-
-
-@pytest.mark.parametrize('index, rounded, paints', [(0, 0, True), (1, 0, False), (1, 1, False), (2, 0, False), (2, 1, True)])
-def test_square_art_themes_leave_the_corners(fw, ui, st, index, rounded, paints):
-    theme(fw, index, ROUNDED=rounded)
-    canvas, cover = Canvas(fw), art(ui)
-    st('np_cover', C.c_void_p).value = cover.at
-    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
-    assert bool(canvas.fills) == paints
-
-
-def test_art_with_room_for_a_reflection_is_not_rounded(fw, ui, st):
-    rounded = []
-    for box in ((10, 20, 166, 166), (10, 20, 166, 250)):  # square, then taller: Classic's reflection under it
-        canvas, cover = Canvas(fw), art(ui, box=box)
-        st('np_cover', C.c_void_p).value = cover.at
-        fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
-        rounded.append(bool(canvas.fills))
-    assert rounded == [True, False]
 
 
 def test_only_the_art_gets_corners(fw, ui, st):
@@ -1595,12 +1578,6 @@ def test_the_letter_goes_with_its_timer_or_a_touch(fw, ui):
     assert letter(fw, page, canvas) == []
     page, canvas = spun(fw, ui, titles(200))
     fw.fn('ringnav_touch', C.c_int, C.c_void_p, C.c_void_p)(None, C.create_string_buffer(0x40))
-    assert letter(fw, page, canvas) == []
-
-
-def test_homes_library_pane_shows_no_letter(fw, ui):
-    page, canvas = spun(fw, ui, titles(200))
-    page.view.props[b'name'] = b'scroll_view_localmusic'
     assert letter(fw, page, canvas) == []
 
 
@@ -1707,38 +1684,15 @@ def test_no_chevrons_off_a_drill_list_or_in_multi_select(fw, ui, name, navbar):
     assert chevrons(fw, page, canvas) == []
 
 
-def test_classic_draws_only_the_selected_rows_chevron_in_white(fw, ui, st):
-    theme(fw, 1)
-    page, canvas = Page(ui, titles(6), name='playlist_page'), Canvas(fw)
-    st('sel_w', C.c_void_p).value = page.view.at
-    st('sel_row').value = 3
-    (name, x, y), = chevrons(fw, page, canvas)
-    assert name == b'classic_light_chevron' and y == ROW_H * 3 + ROW_H // 2
-
-
-def test_classic_draws_no_chevron_when_the_selection_is_elsewhere(fw, ui, st):
-    theme(fw, 1)
-    page = Page(ui, titles(6), name='playlist_page')  # a drill list: its selected row would get one
-    other = Page(ui, titles(6), name='playlist_page', top=False)
-    st('sel_row').value = 3
-    drawn = []
-    for holder in (other, page):
-        st('sel_w', C.c_void_p).value = holder.view.at
-        drawn.append([y for _, _, y in chevrons(fw, page, Canvas(fw))])
-    assert drawn == [[], [ROW_H * 3 + ROW_H // 2]]
-
-
-@pytest.mark.parametrize('index, shown', [(0, False), (2, True)])
-def test_homes_chevron_rides_its_selection_where_the_theme_has_one(fw, ui, st, index, shown):
-    theme(fw, index)
+def test_home_gets_no_chevron(fw, ui, st):
+    theme(fw)
     page, canvas = Page(ui, titles(6), name='home_page'), Canvas(fw)
     st('sel_w', C.c_void_p).value = page.view.at
     st('sel_row').value, st('sel_y').value = 2, 77
-    drawn = chevrons(fw, page, canvas)
-    assert [y for _, _, y in drawn] == ([77] if shown else [])
+    assert chevrons(fw, page, canvas) == []
 
 
-# Minimal's small capitals.
+# The spaced small capitals: the idle bar's mark and Home's labels.
 TRACK = O['SUDO_TRACK']
 
 
@@ -1755,57 +1709,21 @@ def test_the_idle_bars_mark_is_spaced_capitals(fw, ui, st):
     assert len({y for _, _, y, _ in drawn}) == 1
 
 
-@pytest.mark.parametrize('light, ink', [('0', 0xffffffff), ('1', 0xff161616)])
-def test_a_theme_without_capitals_draws_the_mark_as_its_label(fw, ui, st, light, ink):
-    """Modern: the label's own text in its box, once, white through Light Mode's ink (the half's ink on the light
-    bar); stock's label's own ink is clear (test_nav_paint)."""
-    theme(fw, 2, LIGHT=light)
-    fw.fn('ipod_light', C.c_int)()
-    canvas, mark = Canvas(fw), ui.widget('label', None, (0, 0, 60, 30), text='q2')
+def mark_caps(fw, ui, st, text):
+    """The idle bar's mark reading text, as drawn."""
+    mark = ui.widget('label', None, (0, 0, 60, 30), text=text)
     st('bar_idle', C.c_void_p).value = mark.at
-    assert caps(fw, canvas, mark) == [] and canvas.boxes == [('q2', (0, 0, 60, 30), ink)]
-
-
-class Album:
-    """Now Playing's album label in its parent view, on top of the window manager."""
-    def __init__(self, fw, ui, st, text, width=100):
-        self.win = ui.widget('window', ui.wm, (0, 0, 375, 320), name='playing_page')
-        self.view = ui.widget('view', self.win, (0, 0, 375, 320))
-        self.label = ui.widget('label', self.view, (30, 200, width, 20), text=text)
-        st('np_album', C.c_void_p).value = self.label.at
-        st('np_win', C.c_void_p).value = self.win.at
-        ui.top = self.win
-        self.room = width - O['NP_CAPS_INSET']
-
-
-def test_a_short_album_is_drawn_whole_and_stays_still(fw, ui, st):
-    canvas, album = Canvas(fw), Album(fw, ui, st, 'abc')
-    drawn = caps(fw, canvas, album.view)
-    x0 = 30 + O['NP_CAPS_INSET']
-    assert [(c, x) for c, x, _, _ in drawn] == [('A', x0), ('B', x0 + 10 + TRACK), ('C', x0 + 2 * (10 + TRACK))]
-    assert not ui.due('np_marquee') and canvas.clips[-1] == canvas.clip
-
-
-def test_a_long_album_is_cut_at_its_label_and_starts_its_marquee(fw, ui, st):
-    canvas, album = Canvas(fw), Album(fw, ui, st, 'x' * 20)
-    drawn = caps(fw, canvas, album.view)
-    fits = (album.room + TRACK) // (10 + TRACK)
-    assert len(drawn) == fits and all(c == 'X' for c, _, _, _ in drawn)
-    (timer,) = ui.due('np_marquee')
-    assert ui.timers[timer][2] == O['MARQUEE_HOLD_MS']
-    assert st('np_over').value == 20 * (10 + TRACK) - TRACK - album.room
+    return ''.join(c for c, _, _, _ in caps(fw, Canvas(fw), mark))
 
 
 @pytest.mark.parametrize('text, shown', [('é÷ÿ', 'É÷Ÿ'), ('àz', 'ÀZ')])
 def test_capitals_cover_latin_1(fw, ui, st, text, shown):
-    canvas, album = Canvas(fw), Album(fw, ui, st, text)
-    assert ''.join(c for c, _, _, _ in caps(fw, canvas, album.view)) == shown
+    assert mark_caps(fw, ui, st, text) == shown
 
 
 @pytest.mark.parametrize('text', ['Nguyễn Văn ơ ư', 'Кино ёѓ', 'Dvořák ÿ ı łż', 'Ҡҫ Ӂӂ ӏ Ӑӑ'])
 def test_capitals_cover_vietnamese_cyrillic_and_central_european(fw, ui, st, text):
-    canvas, album = Canvas(fw), Album(fw, ui, st, text, width=1000)
-    assert ''.join(c for c, _, _, _ in caps(fw, canvas, album.view)) == text.upper()
+    assert mark_caps(fw, ui, st, text) == text.upper()
 
 
 def test_capitals_are_unicodes_where_they_change_a_letter(fw):
@@ -1813,32 +1731,6 @@ def test_capitals_are_unicodes_where_they_change_a_letter(fw):
     changed = {c: upper(c) for c in [*range(0x20, 0x530), *range(0x1e00, 0x1f00)] if upper(c) != c}
     assert all(chr(c).upper() == chr(u) for c, u in changed.items())
     assert len(changed) == 314 and not any(0x370 <= c < 0x400 for c in changed)
-
-
-def test_the_album_marquee_holds_scrolls_holds_and_comes_back(fw, ui, st):
-    canvas, album = Canvas(fw), Album(fw, ui, st, 'x' * 9)
-    caps(fw, canvas, album.view)
-    over, px = st('np_over').value, NAV['MARQUEE_PX']
-    assert 0 < over < 10 * px
-    offsets, waits = [], []
-    for _ in range(-(-over // px) + 1):
-        ui.invalidated.clear()
-        ui.fire(ui.due('np_marquee')[0])
-        (timer,) = ui.due('np_marquee')
-        offsets.append(st('np_off').value)
-        waits.append(ui.timers[timer][2])
-        assert ui.invalidated == [album.label.at]
-    want = [min(over, px * k) for k in range(1, len(offsets))] + [0]
-    assert offsets == want
-    assert waits == [NAV['MARQUEE_MS']] * (len(offsets) - 2) + [O['MARQUEE_HOLD_MS']] * 2
-
-
-def test_the_album_marquee_stops_under_another_page(fw, ui, st):
-    canvas, album = Canvas(fw), Album(fw, ui, st, 'x' * 20)
-    caps(fw, canvas, album.view)
-    Page(ui, titles(3))
-    ui.fire(ui.due('np_marquee')[0])
-    assert not ui.due('np_marquee') and st('np_off').value == 0
 
 
 # The selected row's title marquee.
@@ -1917,98 +1809,42 @@ def test_every_scrolling_label_holds_then_runs_at_most_the_pace(fw, speed, paced
 
 
 # The Display settings the list engine reads.
-@pytest.mark.parametrize('index, keys, on', [(1, {}, 1), (1, {'HOMELIB': 0}, 0), (0, {'HOMELIB': 1}, 0), (2, {'HOMELIB': 1}, 0)])
-def test_library_on_home_is_classics_own_choice(fw, index, keys, on):
-    theme(fw, index, **keys)
-    assert fw.fn('home_lib_on', C.c_int)() == on
-
-
-@pytest.mark.parametrize('keys, on', [({}, 1), ({'ROWPREVIEW': 0}, 0)])
-def test_row_preview_is_classics_own_choice(fw, keys, on):
-    theme(fw, 1, **keys)
-    assert fw.fn('row_preview_on', C.c_int)() == on
-
-
 @pytest.mark.parametrize('shortcut, row', [(None, 1), (0, 1), (2, 1), (10, 1), (11, 0), (12, 1)])
 def test_home_shows_its_shortcut_row_unless_it_is_none(fw, shortcut, row):
-    """0 and 10, an older build's card app, read as Favourites; only None hides the row."""
-    theme(fw, 0, **({} if shortcut is None else {'SHORTCUT': shortcut}))
+    """0 and 10, an older build's card app, read as the default; only None hides the row."""
+    theme(fw, **({} if shortcut is None else {'SHORTCUT': shortcut}))
     assert bool(fw.fn('ipod_home_shown', C.c_int)()) == bool(row)
 
 
 @pytest.mark.parametrize('shortcut, page, context', [
     (1, b'localmusic/localclass_page', 0xf004), (3, b'localmusic/allmusic_page', 0xf00a),
-    (7, b'localmusic/playlist_page', 0), (11, b'localmusic/allmusic_page', 0xf00a),  # None: the carousel's card opens Favorites
+    (7, b'localmusic/playlist_page', 0), (11, b'localmusic/allmusic_page', 0xf00a),  # None: Favourites', had it a row
 ])
 def test_the_home_shortcut_opens_its_list(fw, shortcut, page, context):
-    theme(fw, 0, SHORTCUT=shortcut)
+    theme(fw, SHORTCUT=shortcut)
     fw.fn('home_shortcut_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     (name, ctx), = [a[:2] for _, a in fw.calls('navigator_to_with_context')]
     assert C.string_at(name) == page and ctx == context
 
 
 def test_the_albums_shortcut_opens_all_albums(fw):
-    theme(fw, 0, SHORTCUT=2)
+    theme(fw, SHORTCUT=2)
     seen = []
     fw.mock('navigator_to_with_context', lambda name, ctx, *_: seen.append((C.string_at(name), C.c_int.from_address(ctx).value)))
     fw.fn('home_shortcut_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert seen == [(b'localmusic/album_page', O['CLASS_ALBUMS'])]
 
 
-@pytest.mark.parametrize('light', [0, 1])
-def test_unflip_finds_the_grey_light_mode_draws_as_v(fw, light):
-    theme(fw, 0, LIGHT=light)
-    unflip = fw.fn('unflip', C.c_uint, C.c_uint)
-    flip_v = fw.fn('flip_v', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
-    flip = fw.fn('flip', C.c_uint, C.c_uint)
-    paper, ink = flip(0xff000000) & 255, flip(0xffffffff) & 255  # where black and white go
-    for v in range(256):
-        u = unflip(v)
-        if not light:
-            assert u == v
-        elif ink <= v <= paper:
-            assert abs(flip_v(u, paper, ink) - v) <= 1 and 0 <= u <= 255
-        else:
-            assert u == (255 if v < ink else 0)  # past the ends: the nearest Light Mode can draw
+@pytest.mark.parametrize('shortcut', [None, 0, 10, 12, 8])
+def test_the_shortcut_with_no_key_or_one_this_build_does_not_know_is_podcasts(fw, shortcut):
+    """SHORTCUT_DEFAULT: Podcasts (8), the media folder's page."""
+    theme(fw, **({} if shortcut is None else {'SHORTCUT': shortcut}))
+    assert fw.fn('shortcut', C.c_int)() == 8 and fw.fn('ipod_home_shortcut', C.c_char_p)() == b'Podcasts'
 
 
-# Pills and gradients.
+# Pills.
 class Rect(C.Structure):
     _fields_ = [(k, C.c_int) for k in 'xywh']
-
-
-def gradient(fw, canvas, r, top, bottom, hi, radius):
-    fw.fn('navigation__gradient', None, C.c_void_p, Rect, C.c_uint, C.c_uint, C.c_uint, C.c_int)(canvas.at, Rect(*r), top, bottom, hi, radius)
-    rows = {}
-    for color, x, y, w, h in canvas.fills:
-        rows.setdefault(y, []).append((color, x, w))
-    return rows
-
-
-def test_a_square_gradient_runs_top_to_bottom_under_its_highlight(fw):
-    canvas = Canvas(fw)
-    rows = gradient(fw, canvas, (5, 10, 100, 9), 0x000000, 0x8080ff, 0xffffff, 0)
-    assert sorted(rows) == list(range(10, 19)) and all(len(v) == 1 and v[0][1:] == (5, 100) for v in rows.values())
-    colors = [rows[y][0][0] for y in range(10, 19)]
-    assert colors[0] == rgba(0xffffff) and colors[-1] == rgba(0x8080ff)
-    blues = [c >> 16 & 255 for c in colors[1:]]
-    assert blues == sorted(blues) and blues[0] < 0xff  # from top's toward bottom's
-
-
-def test_a_pill_gradient_rounds_both_ends_alike(fw):
-    canvas = Canvas(fw)
-    h = 20
-    rows = gradient(fw, canvas, (0, 0, 120, h), 0x202020, 0x404040, 0x606060, h // 2)
-    def inset(y):
-        return min(x for _, x, w in rows[y] if w > 1)
-    insets = [inset(y) for y in range(h)]
-    assert insets == insets[::-1] and insets[0] > h // 4 and insets[h // 2 - 1] <= 1
-    assert insets[:h // 2] == sorted(insets[:h // 2], reverse=True)
-    for y in range(h):  # an end's part pixel sits just outside the band, both sides alike
-        edge = [(color >> 24, x) for color, x, w in rows[y] if w == 1]
-        if edge:
-            assert [a for a, _ in edge] == [edge[0][0]] * 2 and 0 < edge[0][0] <= 255
-            assert sorted(x for _, x in edge) == [inset(y) - 1, 120 - inset(y)]
 
 
 def pill(fw, ui, h, children, inset=0):
@@ -2168,8 +2004,9 @@ def test_a_button_over_the_top_of_its_list_row_is_selected_as_the_whole_row(fw, 
     key(fw, ui, KEY_NEXT)
     canvas = Canvas(fw)
     fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view.at, canvas.at)
-    (_, (_, y, _, h), _, _), = [r for r in canvas.rounds if r[0] == 'fill']  # Minimal's card
-    assert y == 40 and h == (40 if tall else 30)  # a row's whole pitch; a button alone only its own
+    (_, (_, y, _, h), _, _), = [r for r in canvas.rounds if r[0] == 'fill']  # the selection's card
+    inset = TETHER['sel_inset_y']  # within the row, as far from its top as from its foot
+    assert y == 40 + inset and h == (40 if tall else 30) - 2 * inset  # a row's whole pitch; a button alone only its own
 
 
 def test_a_tick_stops_the_lists_own_glide(fw, ui):
@@ -2227,24 +2064,14 @@ def test_a_tick_wakes_the_lists_own_scroll_bar_where_it_has_one(fw, ui, rows, pa
     assert seen == ([(bar.at, 123)] if woken else [])  # its own value: the thumb stays stock's
 
 
-def test_setting_keys_name_each_option_in_config(fw):
-    key_of = fw.fn('option_key', C.c_char_p, C.c_void_p, C.c_int)
-    T = fw.fn('theme', C.c_void_p)()
-    own = list(host.tools_theme.theme_keys(host.tools_theme.builtins()))
-    assert [key_of(T, s) for s in (1, 3, 11)] == [b'HOME', b'THEME', b'TIMETITLE']
-    assert [key_of(T, 12 + k).decode() for k in range(len(own))] == own
-    assert key_of(T, 0) == b'MINIMAL_ACCENT'  # each theme keeps its own accent
+def test_setting_keys_name_each_setting_in_config(fw):
+    key_of = fw.fn('setting_key', C.c_char_p, C.c_int)
+    assert [key_of(i) for i in range(4)] == [b'SHORTCUT', b'KEEPLIT', b'KEYTONEHP', b'SCRUBSINGLE']  # by SETTING_*
 
 
-def test_classics_accent_is_its_own_key(fw):
-    theme(fw, 1)
-    assert fw.fn('option_key', C.c_char_p, C.c_void_p, C.c_int)(fw.fn('theme', C.c_void_p)(), 0) == b'CLASSIC_LIGHT_ACCENT'
-
-
-@pytest.mark.parametrize('index', [0, 1, 2])
-def test_a_window_takes_its_themes_motion_as_it_loads(fw, ui, index):
-    theme(fw, index)
-    fields = dict(host.tools_theme.motion_fields(host.tools_theme.builtins()[index]))
+def test_a_window_takes_its_themes_motion_as_it_loads(fw, ui):
+    theme(fw)
+    fields = dict(host.tools_theme.motion_fields(TETHER))
     def hint(kind):
         """The theme's window motion for kind, as theme.xml gives it; None: the window keeps its own."""
         value = fields[f'motion[MOTION_{kind}].hint']
@@ -2259,12 +2086,6 @@ def test_a_window_takes_its_themes_motion_as_it_loads(fw, ui, index):
     assert sliding.props[b'anim_hint'] == (hint('PAGE') or b'htranslate')
     assert b'anim_hint' not in still.props  # a page that does not slide is not made to
     assert playing.props.get(b'close_anim_hint') == hint('PLAYING') and b'anim_hint' not in playing.props  # it opens at once
-
-
-@pytest.mark.parametrize('keys, layout', [({}, 0), ({'NPCENTRED': 1}, 1)])
-def test_centred_now_playing_forces_the_centred_layout(fw, keys, layout):
-    theme(fw, 0, **keys)
-    assert fw.fn('np_layout', C.c_int)() == layout  # NP_IPOD, NP_CENTRED
 
 
 def test_a_set_with_a_list_end_keeps_the_selected_row_above_it(fw, ui, st):
@@ -2285,30 +2106,7 @@ def test_a_set_with_a_list_end_keeps_the_selected_row_above_it(fw, ui, st):
     assert max(bottoms) <= end and max(bottoms) > end - 2 * ROW_H  # it runs to the end, not past it
 
 
-# Painted helpers: the panel, the shadow, the boxes.
-def test_classics_panel_sits_on_its_shadow_in_a_ring_and_puts_the_fill_back(fw, ui):
-    theme(fw, 1)
-    canvas, r = Canvas(fw), Rect(40, 50, 120, 30)
-    fw.fn('paint_panel', None, C.c_void_p, C.c_void_p, C.POINTER(Rect), C.c_char_p)(0x10, canvas.at, C.byref(r), b'shadow')
-    pad, drop = NAV['PANEL_PAD'], NAV['PANEL_DROP']
-    assert canvas.drawn == [(b'shadow', (40 - pad, 50 - pad + drop, 12, 16))]
-    assert all(39 <= x and x + w <= 40 + 120 + 1 and 49 <= y <= 50 + 30 for _, x, y, w, _ in canvas.fills)
-    assert {y for _, _, y, _, _ in canvas.fills} == set(range(49, 50 + 30 + 1))  # the ring a pixel out
-    assert canvas.fill == LCD_FILL
-
-
-def test_a_text_shadow_is_its_text_in_black_at_its_alpha(fw):
-    canvas, r = Canvas(fw), Rect(10, 20, 200, 30)
-    struct.pack_into('<I', canvas.lcd, O['LCD_TEXT_COLOR'], 0x0abcdef0)
-    struct.pack_into('<2i', canvas.block, O['CANVAS_ALIGN_V'], 2, 0)
-    shadow = fw.fn('text_shadow', None, C.c_void_p, C.c_char_p, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)
-    shadow(canvas.at, b'default', wide('Hello'), C.byref(r), 20, 0x4d)
-    assert canvas.boxes == [('Hello', (10, 20, 200, 30), 0x4d000000)]
-    assert canvas.text_color == 0x0abcdef0 and struct.unpack_from('<2i', canvas.block, O['CANVAS_ALIGN_V']) == (2, 0)
-    shadow(canvas.at, b'default', wide(''), C.byref(r), 20, 0x4d)
-    assert len(canvas.boxes) == 1
-
-
+# Painted helpers: the boxes.
 def test_without_vgcanvas_the_letters_box_is_square(fw, ui):
     page, canvas = spun(fw, ui, titles(200))
     canvas.declines = 1
@@ -2343,60 +2141,7 @@ def test_a_clip_that_misses_the_list_paints_no_chevrons(fw, ui):
     assert chevrons(fw, page, canvas) == []
 
 
-def test_a_clip_that_misses_the_album_paints_no_capitals(fw, ui, st):
-    canvas, album = Canvas(fw, clip=(0, 0, 375, 100)), Album(fw, ui, st, 'abc')
-    assert caps(fw, canvas, album.view) == []
-
-
-# Classic's selected-only chevron off the drill lists.
-def into_mark(ui, row):
-    ui.widget('image', row, (302, 0, 50, ROW_H), visible=False)
-
-
-@pytest.mark.parametrize('row, drawn', [(2, True), (1, False), (9, False)])
-def test_classic_marks_a_settings_row_that_opens_a_page(fw, ui, st, row, drawn):
-    theme(fw, 1)
-    page, canvas = Page(ui, titles(6), name='sysset_page'), Canvas(fw)
-    into_mark(ui, page.rows[2])
-    st('sel_w', C.c_void_p).value = page.view.at
-    st('sel_row').value = row
-    assert [y for _, _, y in chevrons(fw, page, canvas)] == ([ROW_H * 2 + ROW_H // 2] if drawn else [])
-
-
-def test_classic_marks_a_stock_button_whose_list_item_opens_a_page(fw, ui, st):
-    theme(fw, 1)
-    win = ui.widget('window', ui.wm, (0, 30, 375, 290), name='sysset_page')
-    view = ui.widget('scroll_view', win, (0, 0, 375, VIEW_H))
-    view.byte(O['VIEW_VERTICAL'], 1)
-    view.int(O['VIEW_CONTENT_H'], 3 * ROW_H)
-    for i in range(3):
-        item = ui.widget('list_item', view, (0, ROW_H * i, 375, ROW_H))
-        ui.widget('button', item, (0, 0, 375, ROW_H), click=True)
-        if i == 1:
-            into_mark(ui, item)
-    ui.top = win
-    st('sel_w', C.c_void_p).value = view.at
-    st('sel_row').value = 1
-    canvas = Canvas(fw)
-    fw.fn('navigation__paint_chevrons', None, C.c_void_p, C.c_void_p)(view.at, canvas.at)
-    assert [y for _, _, y in canvas.icons] == [ROW_H + ROW_H // 2]
-
-
-@pytest.mark.parametrize('row, drawn', [(1, True), (0, False)])
-def test_classic_marks_a_folder_but_not_a_song(fw, ui, st, row, drawn):
-    theme(fw, 1)
-    deques, keep = Deques(fw), []
-    for kind in (8, 4, 8):
-        keep.append(C.create_string_buffer(0x60))
-        struct.pack_into('<i', keep[-1], O['REC_TYPE'], kind)
-    fw.var('fw_ctx_p_deque_showlist', C.c_ulong).value = deques.new([C.addressof(b) for b in keep])
-    page, canvas = Page(ui, titles(3), name='folder_page'), Canvas(fw)
-    st('sel_w', C.c_void_p).value = page.view.at
-    st('sel_row').value = row
-    assert [y for _, _, y in chevrons(fw, page, canvas)] == ([ROW_H * row + ROW_H // 2] if drawn else [])
-
-
-# Minimal's Home labels.
+# Home's labels (home.labels.caps).
 def home_rows(fw, ui, n=3):
     win = ui.widget('window', ui.wm, (0, 30, 375, 290), name='home_page')
     listing = ui.widget('scroll_view', win, (0, 0, 188, VIEW_H))
@@ -2407,7 +2152,7 @@ def home_rows(fw, ui, n=3):
     return rows, labels
 
 
-def test_minimals_home_labels_are_muted_capitals_brighter_when_selected(fw, ui, st):
+def test_homes_labels_are_muted_capitals_brighter_when_selected(fw, ui, st):
     rows, labels = home_rows(fw, ui)
     st('sel_widget', C.c_void_p).value = rows[1].at
     seen = []
@@ -2427,13 +2172,6 @@ def test_a_label_off_homes_list_keeps_its_own_ink(fw, ui, st):
     rows, labels = home_rows(fw, ui)
     stray = ui.widget('hscroll_label', ui.widget('view'), (0, 0, 100, 30), text='elsewhere')
     assert caps(fw, Canvas(fw), stray) == [] and caps(fw, Canvas(fw), labels[0])  # the list's own get capitals
-
-
-@pytest.mark.parametrize('index, drawn', [(0, True), (2, False)])
-def test_a_theme_without_home_capitals_leaves_homes_labels(fw, ui, st, index, drawn):
-    theme(fw, index)
-    rows, labels = home_rows(fw, ui)
-    assert bool(caps(fw, Canvas(fw), labels[0])) == drawn
 
 
 def test_a_selected_row_without_a_scrolling_title_starts_nothing(fw, ui, st):
@@ -2491,7 +2229,7 @@ def test_a_scrubs_presses_are_doubles_and_the_next_waits_for_nothing(fw, ui):
     assert press(5000 + 2 * DOUBLE) == 1 and press.timer.value  # later: a first press again
 
 
-# Photos' viewer steps like Home's carousel.
+# Photos' viewer steps a photo a tick.
 def test_photos_viewer_glides_a_photo_a_tick(fw, ui):
     viewer = Carousel(fw, ui, name='photos_page')
     key(fw, ui, KEY_NEXT)

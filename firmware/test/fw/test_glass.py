@@ -7,7 +7,7 @@ import struct
 import pytest
 
 from conftest import O, rgba, st  # noqa: F401  (st: the fixture)
-from test_nav_paint import TETHER, MINIMAL, World, Canvas, head_page, paint_bg, rect, system_bar, theme
+from test_nav_paint import TETHER_SET, World, Canvas, head_page, paint_bg, rect, system_bar, theme
 
 ROW_HEIGHT, TABLE_ROWS, TABLE_TOP = O['ROW_HEIGHT'], O['TABLE_ROWS'], O['TABLE_TOP']
 VIEW_CONTENT_H, SCROLL_Y, ROW_INDEX = O['VIEW_CONTENT_H'], O['SCROLL_Y'], O['ROW_INDEX']
@@ -24,10 +24,10 @@ def put(world, w, at, value):
     struct.pack_into('<i', world[w].block, at, value)
 
 
-def table(fw, st, world, t=TETHER, row=56, rows=10, top=0):
+def table(fw, st, world, row=56, rows=10, top=0):
     """A list page's table: its client, the window's height under the header, ROW_HEIGHT rows from TABLE_TOP, each row
     a pooled widget titled by its index."""
-    win, _, _ = head_page(fw, st, world, t)
+    win, _, _ = head_page(fw, st, world)
     view = world.add(win, 'table_view', 'table_view', box=(0, 36, 375, 260))
     client = world.add(view, 'client', 'table_client', box=(0, 0, 375, 260))
     put(world, client, ROW_HEIGHT, row)
@@ -64,8 +64,10 @@ def test_a_tether_list_page_s_band_ends_at_list_end(fw, st, world):
     assert fn(fw, 'glass_band', table(fw, st, world)) == BAND
 
 
-def test_no_band_without_the_chin_or_off_a_list(fw, st, world):
-    assert fn(fw, 'glass_band', table(fw, st, world, t=MINIMAL)) == 0
+def test_no_band_without_the_set_s_list_end_or_off_a_list(fw, st, world):
+    client = table(fw, st, world)
+    st('geom').value = 0  # SET0, before theme_boot writes Tether's
+    assert fn(fw, 'glass_band', client) == 0
     assert fn(fw, 'glass_band', world.add(world.window('page'), 'v', 'scroll_view')) == 0
 
 
@@ -166,8 +168,8 @@ def test_the_crown_s_sync_mark_paints_its_icon(fw, st, world):
 
 def bare(fw, st, world, page):
     """Tether's bare crown: the bar with its view_glass and the crown's sync mark off-screen, page in front."""
-    theme(fw, TETHER)
-    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    theme(fw)
+    st('geom').value = TETHER_SET
     bar = system_bar(fw, world)
     view = world.add(bar, 'view_glass', 'view', box=(0, 0, 375, 24))
     st('bar_crown', C.c_void_p).value = world.add(bar, 'view_sync', 'view', box=(-400, 0, 0, 0))

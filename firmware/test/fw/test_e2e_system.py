@@ -17,7 +17,7 @@ WAKE_MS, IDLE_MS = O['WAKE_MS'], O['IDLE_MS']
 VOLUME_SAVE_MS = int(host.tools_build.need(re.search(r'#define VOLUME_SAVE_MS (\d+)', NAVIGATION_SOURCE), 'no VOLUME_SAVE_MS')[1])
 STOPPED, PLAYING, PAUSED = 1, 2, 3  # mclGetPlayStatus
 RTC_NOW, RTC_ALARM, STATE = '/sys/class/rtc/rtc0/since_epoch', '/sys/class/rtc/rtc0/wakealarm', '/mnt/data/q2-state'
-NOON, NIGHT = 1699963200, 1699999200  # 2023-11-14, 12:00 and 22:00 UTC
+NOON = 1699963200  # 2023-11-14, 12:00 UTC
 TIMEZONES = host.tools_build.TIMEZONES  # g_time_zone's zones: (label, TZ) by index
 
 
@@ -165,12 +165,11 @@ class Screen:
 
     def labels(self, root):
         for w in self.subtree(root):
-            if self.types[w] == 'hscroll_label' and w in self.texts and self.names.get(w) != '_setting_value':
-                value = self.lookup(self.parent(w), '_setting_value')
-                yield w, self.texts[w] + (': ' + self.texts[value] if value and value in self.texts else '')
+            if self.types[w] == 'hscroll_label' and w in self.texts:
+                yield w, self.texts[w]
 
     def rows(self, root=None):
-        """Each row's text under root (the top window), in order: a label's, and the value beside it (Classic's)."""
+        """Each row's text under root (the top window), in order: its label's."""
         return [text for _, text in self.labels(root or self.top)]
 
     def row(self, starts, root=None):
@@ -388,22 +387,12 @@ def lit(q2):
     q2.loop()
 
 
-def red(q2):
-    """What the payload draws stock's red as: the accent's red tone (accent_tone's TONE_RED column)."""
-    return q2.fw.fn('accent_tone', C.c_uint, C.c_int)(3)
-
-
-def ink(q2, color=0xff000000):
-    """What the payload draws color as (every colour it draws passes ui_ink): black by default."""
-    return q2.fw.fn('ui_ink', C.c_uint, C.c_uint)(color)
-
-
 def invalidated(q2):
     return [args[:2] for _, args in q2.fw.calls('widget_invalidate_force')]
 
 
-# The boot and the theme (docs/internals.md#themes): Classic boots on its own geometry sets, theme_boot writing them
-# into stock's text once, from the first window's load.
+# The boot and the theme (docs/internals.md#themes): Tether boots on its own geometry set, theme_boot writing it into
+# stock's text once, from the first window's load.
 
 class Site(C.Structure):
     _fields_ = [('addr', C.c_uint), ('group', C.c_ubyte)]
@@ -455,127 +444,39 @@ def client(q2):
 
 
 @in_fork
-def test_classic_asks_to_restart_and_boots_into_its_own_geometry(fw, library, tmp_path):
+def test_tether_boots_into_its_own_geometry(fw, library, tmp_path):
     q2 = Q2(fw, library, tmp_path)
-    themes = [t['name'] for t in host.tools_theme.builtins()]  # by index: IPOD THEME
-    names, values, sites = boot(q2)
-    assert q2.protect == [] and written(q2, 0) == []  # Minimal is SET0, what stock's text holds
-    minimal = client(q2)
-    appearance(q2)
-    q2.screen.click('Theme')
-    assert sorted(q2.screen.rows()) == sorted(themes)  # a row for each theme in assets/themes
-    q2.confirm = 0  # Cancel
-    q2.screen.click('Classic')
-    assert q2.dialogs == ['dialog/confirminfo_dialog'] and q2.flash.get('IPOD', 'THEME') is None
-    assert not q2.fw.calls('stock_reboot_trampoline')
-    q2.confirm = 10
-    q2.screen.click('Classic')
-    assert q2.flash.get('IPOD', 'THEME') == str(themes.index('Classic'))
-    assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
-    assert q2.flash.get('IPOD', 'LIGHT') == '1'  # with its presets: Classic is light (its theme.xml)
-    appearance(q2)
-    assert q2.screen.row('Theme') == 'Theme: Minimal'  # until the restart, the booted theme runs
-    q2.power_on()
-    boot(q2)
-    assert written(q2, names.index('classic-light'))  # Row Art on, Classic's preset
-    assert minimal != client(q2) < 320  # Classic's own bar over the window, not Minimal's
-    appearance(q2)
-    assert q2.screen.row('Theme') == 'Theme: Classic' and q2.screen.row('Light Mode') == 'Light Mode: On'
-    q2.close()
-
-
-@in_fork
-def test_row_art_off_restarts_into_classics_text_set(fw, library, tmp_path):
-    q2 = Q2(fw, library, tmp_path, Flash(IPOD_THEME='1'))
-    names, values, sites = boot(q2)
-    written(q2, names.index('classic-light'))
-    classic = client(q2)
-    appearance(q2)
-    assert q2.screen.row('Row Art') == 'Row Art: On'
-    q2.screen.click('Row Art')
-    assert q2.flash.get('IPOD', 'ROWART') == '0' and len(q2.fw.calls('stock_reboot_trampoline')) == 1
-    assert q2.screen.row('Row Art') == 'Row Art: On'  # the running set's, until the restart
-    q2.power_on()
-    boot(q2)
-    written(q2, names.index('classic-light-text'))
-    assert client(q2) == classic  # Row Art changes the rows, not Classic's bar
-    appearance(q2)
-    assert q2.screen.row('Row Art') == 'Row Art: Off'
-    q2.close()
-
-
-@in_fork
-def test_a_set_the_boot_cant_write_runs_minimal_until_the_next_boot(fw, library, tmp_path):
-    q2 = Q2(fw, library, tmp_path, Flash(IPOD_THEME='1'))
     names, values, sites = geometry(q2.fw)
-    g = names.index('classic-light')
+    stock = client(q2)  # before any boot: SET0's, what stock's text holds
+    boot(q2)
+    assert written(q2, names.index('tether'))
+    assert stock != client(q2) < 320  # Tether's own bar over the window
+    q2.power_on()
+    boot(q2)
+    written(q2, names.index('tether'))
+    q2.close()
+
+
+@in_fork
+def test_a_set_the_boot_cant_write_runs_set0_until_the_next_boot(fw, library, tmp_path):
+    q2 = Q2(fw, library, tmp_path)
+    names, values, sites = geometry(q2.fw)
+    g = names.index('tether')
     assert len({s.addr & ~0xfff for s in sites if values[g][s.group] != values[0][s.group]}) > 1
-    minimal = client(q2)  # before any boot: SET0's, what stock's text holds
+    stock = client(q2)  # before any boot: SET0's, what stock's text holds
     boot(q2, refuse=2)  # the second page refused
     opened = [a for a, _, p in q2.protect if p == 7]
     assert len(opened) == 2 and [a for a, _, p in q2.protect if p == 5] == opened[:1]  # the first put back
     assert all(C.c_uint.from_address(s.addr).value == HIGH << 16 | values[0][s.group] for s in sites)
-    assert client(q2) == minimal  # the pages fit stock's windows, which kept SET0
-    appearance(q2)
-    assert q2.screen.row('Theme') == 'Theme: Minimal' and q2.flash.get('IPOD', 'THEME') == '1'
+    assert client(q2) == stock  # the pages fit stock's windows, which kept SET0
     q2.power_on()
     boot(q2)
     written(q2, g)
-    assert client(q2) != minimal
-    appearance(q2)
-    assert q2.screen.row('Theme') == 'Theme: Classic'
+    assert client(q2) != stock
     q2.close()
 
 
-@pytest.mark.xfail(strict=True, reason='BUG: settings_read checks each option against the theme stored in THEME '
-                   'before theme_boot falls back to Minimal (st.theme = 0), so a stored Battery: Icon + Percent reads as '
-                   'Classic\'s default, Percent Inside, on a Minimal that takes Icon + Percent; the bar draws it and a press '
-                   'saves it over')
-@in_fork
-def test_a_boot_fallen_back_to_minimal_reads_the_settings_as_minimal_does(fw, library, tmp_path):
-    q2 = Q2(fw, library, tmp_path, Flash(IPOD_THEME='1', IPOD_BATTERY='2'))
-    boot(q2, refuse=1)
-    appearance(q2)
-    assert q2.screen.row('Theme') == 'Theme: Minimal'
-    assert q2.screen.row('Battery') == 'Battery: Icon + Percent'  # Minimal takes every style; Classic not this one
-    q2.close()
-
-
-def test_a_theme_on_the_same_set_switches_at_once_and_boots_as_it_was_left(q2):
-    appearance(q2)
-    q2.screen.click('Theme')
-    q2.screen.click('Modern')
-    assert q2.dialogs == [] and not q2.fw.calls('stock_reboot_trampoline')
-    assert q2.flash.get('IPOD', 'THEME') == '2'
-    assert q2.screen.icon('Modern') == 'select' and q2.screen.icon('Minimal') == 'unselect'
-    assert q2.fw.calls('image_manager_unload_all') and (q2.screen.wm, 0) in invalidated(q2)  # redrawn in it
-    appearance(q2)
-    live, tone, paper = q2.screen.rows(), red(q2), ink(q2)
-    assert q2.screen.row('Theme') == 'Theme: Modern'
-    q2.power_on()
-    appearance(q2)
-    assert q2.screen.rows() == live and red(q2) == tone and ink(q2) == paper
-
-
-def now_playing(q2):
-    """The asset stock's playing_page load reads: ringnav_ui_load's choice."""
-    q2.fw.fn('ringnav_ui_load', C.c_void_p, C.c_char_p, C.c_void_p)(b'playing_page', 0)
-    return C.string_at(q2.fw.calls('stock_ui_load_trampoline')[-1][1][0])
-
-
-def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_restart(q2):
-    own = now_playing(q2)
-    appearance(q2)
-    assert q2.screen.switch('Centred Now Playing') == 'switch_off'
-    q2.screen.click('Centred Now Playing')
-    assert q2.screen.switch('Centred Now Playing') == 'switch_on' and q2.flash.get('IPOD', 'NPCENTRED') == '1'
-    centred = now_playing(q2)
-    assert centred != own
-    q2.power_on()
-    assert now_playing(q2) == centred
-
-
-# Home (docs/ipod.md#home): Split, Full or Carousel, and its Shortcut row.
+# Home (docs/ipod.md#home): its Shortcut row.
 
 def home(q2):
     """Home (home_page_init, hooked: coverflow_home) with its list, art panel, carousel and Shortcut row."""
@@ -584,26 +485,6 @@ def home(q2):
     q2.fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(win, 0)
     return {name: q2.screen.lookup(win, name)
             for name in ('img_homeart', 'list_view_home', 'slide_menu', 'label_shortcut')}
-
-
-def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
-    w = home(q2)
-    shown, width = q2.screen.shown, lambda: q2.screen.at(w['list_view_home'])[2]
-    assert shown[w['img_homeart']] and not shown[w['slide_menu']]  # Split: the list beside the art
-    split = width()
-    assert split < 375
-    appearance(q2)
-    q2.screen.click('Home')
-    assert q2.screen.row('Home') == 'Home: Full' and q2.flash.get('IPOD', 'HOME') == '1'
-    assert not shown[w['img_homeart']] and width() == 375 > split  # the same Home, never rebuilt, relaid at once
-    q2.power_on()
-    w = home(q2)
-    shown = q2.screen.shown
-    assert not shown[w['img_homeart']] and width() == 375
-    appearance(q2)
-    q2.screen.click('Home')
-    assert q2.screen.row('Home') == 'Home: Carousel'
-    assert shown[w['slide_menu']] and not shown[w['list_view_home']] and not shown[w['img_homeart']]
 
 
 def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
@@ -619,56 +500,6 @@ def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     q2.power_on()
     w = home(q2)
     assert q2.screen.texts[w['label_shortcut']] == after
-
-
-# Display settings saved and read back after a restart.
-
-def test_the_accent_picked_is_saved_drawn_and_drawn_again_after_a_restart(q2):
-    appearance(q2)
-    seen, before = [q2.screen.row('Accent')], red(q2)
-    while red(q2) == before:  # the neutral accents (Ivory, Graphite) share a silver red
-        q2.screen.click('Accent')
-        assert q2.screen.row('Accent') not in seen  # each press a new accent
-        seen.append(q2.screen.row('Accent'))
-    after = red(q2)
-    saved = q2.flash.get('IPOD', 'MINIMAL_ACCENT')  # Minimal keeps its own accent (its theme.xml's key)
-    assert saved is not None and saved.isdigit()
-    q2.power_on()
-    appearance(q2)
-    assert q2.screen.row('Accent') == seen[-1] and red(q2) == after
-
-
-def grey(color):
-    return color & 255 == color >> 8 & 255 == color >> 16 & 255
-
-
-def test_light_mode_turned_on_redraws_the_screen_light_and_stays_on_after_a_restart(q2):
-    appearance(q2)
-    assert q2.screen.row('Light Mode') == 'Light Mode: Off' and ink(q2) == 0xff000000
-    q2.screen.click('Light Mode')
-    assert q2.screen.row('Light Mode') == 'Light Mode: On' and q2.flash.get('IPOD', 'LIGHT') == '1'
-    paper = ink(q2)
-    assert paper >> 24 == 0xff and grey(paper) and paper & 255 > 0x80  # black is the light half's paper
-    assert ink(q2, 0xffffffff) & 255 < 0x80  # and white its ink
-    # at once: the cached images, which bake the mode in, dropped and the whole screen repainted
-    assert q2.fw.calls('image_manager_unload_all') and (q2.screen.wm, 0) in invalidated(q2)
-    q2.power_on()
-    assert ink(q2) == paper
-    appearance(q2)
-    assert q2.screen.row('Light Mode') == 'Light Mode: On'
-
-
-@pytest.mark.parametrize('wall, light', [(NOON, True), (NIGHT, False)])
-def test_light_mode_auto_follows_the_clock_after_a_restart(q2, wall, light):
-    q2.wall = NOON
-    appearance(q2)
-    q2.screen.click('Light Mode')
-    q2.screen.click('Light Mode')
-    assert q2.screen.row('Light Mode') == 'Light Mode: Auto' and q2.flash.get('IPOD', 'LIGHT') == '2'
-    assert ink(q2) != 0xff000000  # light from 7:00 to 19:00
-    q2.wall = wall
-    q2.power_on()
-    assert (ink(q2) != 0xff000000) == light
 
 
 # The lock screen (docs/internals.md#lock-screen): its Large clock and its wallpaper.
@@ -688,18 +519,10 @@ def lock_settings(q2):
     q2.fw.fn('lockscreen_rows', C.c_int, C.c_void_p)(win)
 
 
-def test_the_battery_style_reaches_the_bar_at_once_and_the_lock_clock_after_a_restart(q2):
-    bar = q2.screen.window('system_bar', parent=q2.screen.wm)
-    q2.fw.var('fw_ctx_system_bar', C.c_void_p).value = bar
+def test_the_large_clock_picked_shows_the_battery_percent_on_the_lock_screen_after_a_restart(q2):
     lock_settings(q2)
     q2.screen.click('Clock')
     assert q2.screen.row('Clock') == 'Clock: Large' and q2.flash.get('Q2POD', 'LOCKCLOCK') == '1'
-    win = lock_window(q2)
-    assert not q2.screen.shown[q2.screen.lookup(win, 'label_battery')]  # Battery: Icon shows no percent
-    appearance(q2)
-    q2.screen.click('Battery')
-    assert q2.screen.row('Battery') == 'Battery: Percent' and q2.flash.get('IPOD', 'BATTERY') == '1'
-    assert invalidated(q2)[-1] == (bar, 0)  # the bar repaints
     q2.power_on()
     win = lock_window(q2)
     pct, time = q2.screen.lookup(win, 'label_battery'), q2.screen.lookup(win, 'clock_time')

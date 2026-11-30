@@ -310,7 +310,6 @@ void ringnav_clean_end(void) {
     durations_shutdown(1);
     unlink(STATE_FILE);
     unlink(STALL_FILE); /* one the thread hadn't removed yet: S90play's next demo never would */
-    card_theme_ran();
     coverflow_clean_end();
 }
 /* Reboot record (docs/internals.md#bluetooth-boot-reconnect): when its Bluetooth controller never
@@ -572,9 +571,16 @@ static void *logo_sync(void *unused) {
         unlink(LOGO_SEEN); /* a good logo, or none: the same bad file put back is told again */
     pw.logo_err = err;
     language_sync(); /* the card's language pack, as its logo */
-    card_theme_sync();
     pw.logo_busy = 0;
     return 0;
+}
+/* 1 when path holds these n bytes, read at most max */
+int file_holds(const char *path, const void *b, unsigned n, unsigned max) {
+    unsigned m = 0;
+    char *old = read_all(path, max, &m);
+    int is = old && m == n && !memcmp(old, b, n);
+    free(old);
+    return is;
 }
 int card_mounted(void) {
     char m[4096]; /* ponytail: the Q2's few mounts fit (remote.c's card_mounted) */
@@ -616,7 +622,6 @@ void power_poll(void) {
     coverflow_tail();
     charge_poll();
     standby_poll();
-    card_theme_poll();
     logo_poll();
     ratings_copy_poll();
     wdt_poll();

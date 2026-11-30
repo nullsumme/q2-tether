@@ -14,8 +14,8 @@
 #define HEAD_POS_PX 12
 #define HEAD_SHOWN 5 /* rows a page shows: the position shows past them */
 
-/* final, [0] dark, [1] light: the title, the position */
-static const unsigned head_t1[2] = { 0xf5f5f7, 0x1c1c1e }, head_t3[2] = { 0x6e6e73, 0x8e8e93 };
+/* final: the title, the position */
+static const unsigned head_t1 = 0xf5f5f7, head_t3 = 0x6e6e73;
 
 /* The window the selection was last painted in, and its row and rows then (list_head_moved):
  * compared, never dereferenced, as the window may have gone. */
@@ -65,9 +65,8 @@ void list_head(widget_t *w, canvas_t *canvas) {
     if (!head_page(win, h)) return;
     void *lcd = P(canvas, CANVAS_LCD);
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), bitmap[64]; /* bitmap_t */
-    int light = ipod_light();
     rect_t ground = { 0, 0, 375, h };
-    flat_box(canvas, &ground, RGBA(flat_page()), 0);
+    fill_box(canvas, &ground, RGBA(0), 0);
     if (!widget_load_image(w, FLAT_ART "head_back", bitmap))
         canvas_draw_icon(canvas, bitmap, HEAD_SIDE + (int)bitmap[0] / 2, h / 2);
     widget_t *label = 0;
@@ -93,16 +92,16 @@ void list_head(widget_t *w, canvas_t *canvas) {
         while (n > 1 && canvas_measure_text(canvas, s, n) > room) s[--n - 1] = 0x2026;
         s[n] = 0;
         int r[4] = { HEAD_TITLE_PAD, 0, room, h }; /* rect_t */
-        final_text(canvas, "bold", s, r, HEAD_TITLE_PX, 0xff000000u | head_t1[light]);
+        final_text(canvas, "bold", s, r, HEAD_TITLE_PX, 0xff000000u | head_t1);
     }
     if (head.win == win && head.sel >= 0 && head.count > HEAD_SHOWN) {
         n = head_pos(s, head.sel, head.count);
         canvas_set_font(canvas, (const char *)0, HEAD_POS_PX);
         int pw = (int)(canvas_measure_text(canvas, s, n) + 1.5f);
         int r[4] = { 375 - HEAD_SIDE - pw, 0, pw, h };
-        final_text(canvas, (const char *)0, s, r, HEAD_POS_PX, 0xff000000u | head_t3[light]);
+        final_text(canvas, (const char *)0, s, r, HEAD_POS_PX, 0xff000000u | head_t3);
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 static int head_due(const void *info) {

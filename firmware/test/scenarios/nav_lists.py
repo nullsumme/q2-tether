@@ -23,28 +23,9 @@ for populated in (False,True):
     assert m.get(w+O['SCROLL_Y'])==m.get(bar+O['BAR_VALUE'])==0
     passed()
 
-# Classic: a tap on a row the list cuts brings it whole, as the wheel's would, so it isn't left cut when a page over the live list closes. A whole row stays; Minimal's list stays.
-for on,top,row,after in ((1,60,1,36),(1,60,2,60),(0,60,1,60)):
-    m=Machine()
-    if on: classic_light_boot(m)
-    w,es=m.page_list(20,height=294,extent=960); m.word(w+O['SCROLL_Y'],top); m.paint(w); m.click(es[row])
-    assert m.get(w+O['SCROLL_Y'])==after and m.selected(w)==row,(on,row)
-passed()
-# Classic's Library on Home, on to Songs and back, as the device went: a 15-row list at 32 px, the wheel to Most Played (offset 108, Songs cut 12 px by the bar), then Songs by a tap on what shows of it, or by a swipe and Centre. A page closing leaves the list as it was, so the row has to be whole before the page opens. The wheel's way is whole already; a swipe alone stays where it was put.
-
-for route in ('tap','wheel','swipe'):
-    m,w,es=home_library()
-    if route=='tap': m.touch(); m.click(es[3])
-    elif route=='wheel':
-        for _ in range(7): m.call(O['KEY_PREV'],gap=200)
-        m.confirm()
-    else:
-        for _ in range(7): m.call(O['KEY_PREV'],gap=200)
-        m.touch(); m.word(w+O['SCROLL_Y'],108); m.paint(w); assert m.selected(w)==3 and m.get(w+O['SCROLL_Y'])==108  # 20 px of it show
-        m.touch(); m.confirm()
-    assert m.selected(w)==3 and m.get(w+O['SCROLL_Y'])==84,(route,m.get(w+O['SCROLL_Y']))
-    to_songs_and_back(m,w)
-    assert m.selected(w)==3 and m.get(w+O['SCROLL_Y'])==84,route
+# A tap on a row the list cuts leaves the list where it is: the row is selected, not brought whole.
+m=Machine(); w,es=m.page_list(20,height=294,extent=960); m.word(w+O['SCROLL_Y'],60); m.paint(w); m.click(es[1])
+assert m.get(w+O['SCROLL_Y'])==60 and m.selected(w)==1
 passed()
 # Native scrollbar lifecycle, including a fully transparent/invisible mobile bar.
 for kind in ('scroll_view','table_client'):
@@ -172,9 +153,8 @@ for page_name in ('folder_page','localmusic_page','allmusic_page'):
             assert not m.prompt(page)['visible']
             passed()
 
-# Classic's Library in Split is a list on Home's window (list_view_homelib), and takes the same pull. Home's own list does not,
-# nor does any Home under a set without that list.
-for boot,view,want in ((classic_light_boot,'scroll_view_localmusic',1),(classic_light_boot,'scroll_view_home',0),(lambda k:None,'scroll_view_home',0)):
+# Home's own list takes no pull, on the theme's set or SET0.
+for boot,view,want in ((boot_set,'scroll_view_home',0),(lambda k:None,'scroll_view_home',0)):
     m=PullMachine(); boot(m); w,es=m.page_list(5,name='home_page'); m.nodes[w]['name']=view; page=m.top
     m.start_pull(page,w); m.emit(page,O['EVT_POINTER_MOVE_BEFORE'],y=120)
     assert bool(m.prompt(page)['visible'])==bool(want),(view,want)

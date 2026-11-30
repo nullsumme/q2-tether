@@ -1,4 +1,4 @@
-"""src/ui/core/navigation.c, tags.c and library_lists.c: tag and CUE text, comma lists, Light Mode's colours, Era's and the playlists' rows, config."""
+"""src/ui/core/navigation.c, tags.c and library_lists.c: tag and CUE text, comma lists, the accent's colours, Era's and the playlists' rows, config."""
 import ctypes as C
 import datetime
 import random
@@ -13,7 +13,6 @@ from test_nav_painters import strings
 from conftest import FNV_PRIME, O, Deques, Files, channels_low_first, claim, fnv1a, in_fork, rgba  # noqa: F401
 
 STOCK_RED = O['STOCK_RED']
-PAPER, INK = O['LIGHT_PAPER'], O['LIGHT_INK']
 REC_NAME, REC_PATH, REC_CUE_START = O['REC_NAME'], O['REC_PATH'], O['REC_CUE_START']
 KEY_PLAY, KEY_RETURN, KEY_CENTER = O['KEY_PLAY'], O['KEY_RETURN'], O['KEY_CENTER']
 CP1252 = {0x80: 0x20ac, 0x82: 0x201a, 0x83: 0x192, 0x84: 0x201e, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x2c6,
@@ -22,6 +21,7 @@ CP1252 = {0x80: 0x20ac, 0x82: 0x201a, 0x83: 0x192, 0x84: 0x201e, 0x85: 0x2026, 0
           0x9c: 0x153, 0x9e: 0x17e, 0x9f: 0x178}
 ACCENTS = [[int(v, 16) for v in re.findall(r'0x[0-9a-f]+', row)]
            for row in re.findall(r'\{ (0x[^}]*)\}', (host.ROOT/'stock/demo/offsets.inc').read_text())][:9]
+ACCENT = host.tools_theme.ACCENT_NAMES.index('tangerine')  # Tether's one accent, its ACCENTS row
 
 
 LOWER = bytes.maketrans(bytes(range(65, 91)), bytes(range(97, 123)))
@@ -74,14 +74,14 @@ def test_clock_back_keeps_the_calendar_until_2100(fw):
         assert (a.month, a.day, a.hour, a.minute, a.second, a.weekday()) == (b.month, b.day, b.hour, b.minute, b.second, b.weekday())
 
 
-@pytest.mark.parametrize('hour, day', [(0, 0), (6, 0), (7, 1), (12, 1), (18, 1), (19, 0), (23, 0)])
-def test_light_day_is_seven_to_nineteen(fw, hour, day):
+@pytest.mark.parametrize('hour, night', [(0, 1), (6, 1), (7, 0), (12, 0), (18, 0), (19, 1), (23, 1)])
+def test_night_hour_is_nineteen_to_seven(fw, hour, night):
     tm = (C.c_int * 11)(0, 0, hour)
-    assert fw.fn('light_day', C.c_int, C.POINTER(C.c_int))(tm) == day
+    assert fw.fn('night_hour', C.c_int, C.POINTER(C.c_int))(tm) == night
 
 
-def test_no_clock_is_no_light_day(fw):
-    assert fw.fn('light_day', C.c_int, C.POINTER(C.c_int))(None) == 0
+def test_no_clock_is_no_night_hour(fw):
+    assert fw.fn('night_hour', C.c_int, C.POINTER(C.c_int))(None) == 0
 
 
 @pytest.fixture
@@ -119,67 +119,9 @@ def test_time_zones_list_west_to_east_ties_in_their_order(fw):
     assert now['zone'] == names[fw.var('g_time_zone', C.c_ubyte).value]  # the saved zone is set again
 
 
-# Light Mode.
-@pytest.mark.parametrize('color, neutral', [
-    (0x000000, 1), (0xffffff, 1), (0x808080, 1), (0xff808080, 1), (0x00808080, 1),
-    (0x102010, 1), (0x102110, 0), (0x201020, 1), (0x211021, 0), (0xff0000, 0), (0x00ff00, 0), (0x0000ff, 0),
-])
-def test_neutral_is_a_spread_of_16(fw, color, neutral):
-    assert fw.fn('neutral', C.c_int, C.c_uint)(color) == neutral
-
-
-@pytest.mark.parametrize('value, flipped', [(0, PAPER), (255, INK), (128, PAPER - 128 * (PAPER - INK) // 255)])
-def test_flip_v_runs_paper_to_ink(fw, value, flipped):
-    assert fw.fn('flip_v', C.c_uint, C.c_uint, C.c_uint, C.c_uint)(value, PAPER, INK) == flipped
-
-
-def test_flip_v_only_falls(fw):
-    flip_v = fw.fn('flip_v', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
-    values = [flip_v(v, PAPER, INK) for v in range(256)]
-    assert values == sorted(values, reverse=True) and min(values) == INK and max(values) == PAPER
-
-
-@pytest.mark.parametrize('color, flipped', [
-    (0xff000000, 0xff000000 | PAPER * 0x010101),
-    (0xffffffff, 0xff000000 | INK * 0x010101),
-    (0x80000000, 0x80000000 | PAPER * 0x010101),  # alpha stays
-    (0xff4814ff, 0xff4814ff),                     # a hue stays
-    (0x00123456, 0x00123456),
-])
-def test_flip(fw, color, flipped):
-    assert fw.fn('flip', C.c_uint, C.c_uint)(color) == flipped
-
-
-def test_flip_is_per_channel_on_a_slightly_coloured_grey(fw):
-    flip_v = fw.fn('flip_v', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
-    assert fw.fn('flip', C.c_uint, C.c_uint)(0xff102010) == \
-        0xff000000 | flip_v(0x10, PAPER, INK) << 16 | flip_v(0x20, PAPER, INK) << 8 | flip_v(0x10, PAPER, INK)
-
-
-def test_flip_if(fw):
-    flip_if = fw.fn('flip_if', C.c_uint, C.c_int, C.c_uint)
-    assert flip_if(0, 0xff000000) == 0xff000000 and flip_if(1, 0xff000000) == 0xff000000 | PAPER * 0x010101
-
-
-@pytest.mark.parametrize('light, color, inked', [
-    (b'0', 0xff000000, 0xff000000), (b'1', 0xff000000, 0xff000000 | PAPER * 0x010101),
-    (b'1', 0x00000000, 0x00000000),  # clear stays clear: stock tests for it
-])
-def test_ui_ink_flips_only_in_light_mode(fw, clock, light, color, inked):
-    Config(fw, LIGHT=light)
-    assert fw.fn('ui_ink', C.c_uint, C.c_uint)(color) == inked
-
-
-@pytest.mark.parametrize('hour, light', [(12, 1), (22, 0)])
-def test_light_auto_follows_the_clock(fw, clock, hour, light):
-    clock['hour'] = hour
-    Config(fw, LIGHT=b'2')
-    assert fw.fn('ipod_light', C.c_int)() == light
-
-
 # The accent's red.
 def red_map(fw):
-    return fw.fn('red_map', C.c_uint, C.c_uint, C.c_uint, C.c_uint, C.c_int)
+    return fw.fn('red_map', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
 
 
 def close(color, want, slack=3):
@@ -187,21 +129,21 @@ def close(color, want, slack=3):
 
 
 def test_red_maps_to_the_tone_exactly(fw):
-    assert red_map(fw)(rgba(STOCK_RED), 0x1e90ff, 0xffffff, 0) == rgba(0x1e90ff)
+    assert red_map(fw)(rgba(STOCK_RED), 0x1e90ff, 0xffffff) == rgba(0x1e90ff)
 
 
 def test_red_map_keeps_alpha(fw):
-    assert red_map(fw)(rgba(STOCK_RED, 0x40), 0x1e90ff, 0xffffff, 0) == rgba(0x1e90ff, 0x40)
+    assert red_map(fw)(rgba(STOCK_RED, 0x40), 0x1e90ff, 0xffffff) == rgba(0x1e90ff, 0x40)
 
 
 @pytest.mark.parametrize('grey', [0, 0x20, 0x80, 0xc0, 0xff])
 def test_greys_stay(fw, grey):
-    assert red_map(fw)(rgba(grey * 0x010101), 0x1e90ff, 0xffffff, 0) == rgba(grey * 0x010101)
+    assert red_map(fw)(rgba(grey * 0x010101), 0x1e90ff, 0xffffff) == rgba(grey * 0x010101)
 
 
 @pytest.mark.parametrize('hue', [0x0000ff, 0x00ff00, 0x00ffff, 0xffff00, 0xff00ff, 0x804000, 0x123456])
 def test_other_hues_stay(fw, hue):
-    assert red_map(fw)(rgba(hue), 0x1e90ff, 0xffffff, 0) == rgba(hue)
+    assert red_map(fw)(rgba(hue), 0x1e90ff, 0xffffff) == rgba(hue)
 
 
 BLENDS = [(1, 0), (.75, 0), (.5, 0), (.25, 0), (.75, .25), (.5, .5), (.25, .75)]
@@ -214,45 +156,29 @@ def blended(t, k, tone, white=255):
 @pytest.mark.parametrize('t, k', BLENDS)
 def test_a_blend_keeps_its_share_of_the_tone(fw, t, k):
     c = sum(round(v) << 8 * i for i, v in enumerate(blended(t, k, STOCK_RED))) | 0xff000000
-    assert close(red_map(fw)(c, 0x2a6ad8, 0xffffff, 0), blended(t, k, 0x2a6ad8))
+    assert close(red_map(fw)(c, 0x2a6ad8, 0xffffff), blended(t, k, 0x2a6ad8))
 
 
 @pytest.mark.parametrize('t, k', BLENDS)
-def test_crimson_is_the_identity(fw, t, k):
+def test_stock_red_s_own_tone_is_the_identity(fw, t, k):
     c = sum(round(v) << 8 * i for i, v in enumerate(blended(t, k, STOCK_RED))) | 0xff000000
-    assert close(red_map(fw)(c, STOCK_RED, 0xffffff, 0), channels_low_first(c))
+    assert close(red_map(fw)(c, STOCK_RED, 0xffffff), channels_low_first(c))
 
 
 @pytest.mark.parametrize('glyph, want', [(0x000000, (0, 0, 0)), (0x123456, (0x12, 0x34, 0x56)), (0xff0000, (255, 0, 0))])
 def test_white_becomes_the_glyph(fw, glyph, want):
-    assert channels_low_first(red_map(fw)(rgba(0xffffff), 0x1e90ff, glyph, 0)) == want
+    assert channels_low_first(red_map(fw)(rgba(0xffffff), 0x1e90ff, glyph)) == want
 
 
 def test_a_grey_takes_its_share_of_the_glyph(fw):
-    assert channels_low_first(red_map(fw)(rgba(0x808080), 0x1e90ff, 0xff0000, 0)) == (128, 0, 0)
-
-
-def test_light_red_is_the_tone(fw):
-    assert red_map(fw)(rgba(STOCK_RED), 0x2a6ad8, 0xffffff, 1) == rgba(0x2a6ad8)
-
-
-@pytest.mark.parametrize('color, value', [(0x000000, PAPER), (0xffffff, INK)])
-def test_light_flips_the_neutral_part(fw, color, value):
-    assert red_map(fw)(rgba(color), 0x2a6ad8, 0xffffff, 1) == rgba(value * 0x010101)
-
-
-@pytest.mark.parametrize('t', [.75, .5, .25])
-def test_light_puts_a_tint_over_paper(fw, t):
-    tint = sum(round(v) << 8 * i for i, v in enumerate(blended(t, 0, STOCK_RED))) | 0xff000000
-    want = [t * (0x2a6ad8 >> s & 255) + (1 - t) * PAPER for s in (16, 8, 0)]
-    assert close(red_map(fw)(tint, 0x2a6ad8, 0xffffff, 1), want)
+    assert channels_low_first(red_map(fw)(rgba(0x808080), 0x1e90ff, 0xff0000)) == (128, 0, 0)
 
 
 def test_red_map_any_colour(fw):
     mapped, rng = red_map(fw), random.Random(0x4ed)
     for _ in range(3000):
         c, tone, glyph = rng.getrandbits(32), rng.getrandbits(24), rng.choice((0xffffff, 0, rng.getrandbits(24)))
-        out = mapped(c, tone, glyph, rng.randrange(2))
+        out = mapped(c, tone, glyph)
         assert out >> 24 == c >> 24
 
 
@@ -261,49 +187,19 @@ def test_red_map_every_tone_of_the_extremes(fw):
     for r in range(0, 256, 15):
         for g in range(0, 256, 15):
             for b in range(0, 256, 15):
-                assert mapped(rgba(r << 16 | g << 8 | b), 0xffffff, 0xffffff, 0) >> 24 == 0xff
+                assert mapped(rgba(r << 16 | g << 8 | b), 0xffffff, 0xffffff) >> 24 == 0xff
 
 
-def test_accent_map_crimson_keeps_every_colour(fw, clock):
+def test_accent_map_maps_red_to_the_accents_tone(fw, clock):
     Config(fw)
-    accent_map = fw.fn('accent_map', C.c_uint, C.c_uint, C.c_int, C.c_int)
-    assert accent_map(rgba(0x7f0a24), O['CRIMSON'], 3) == rgba(0x7f0a24)
+    accent_map = fw.fn('accent_map', C.c_uint, C.c_uint, C.c_int)
+    assert accent_map(rgba(STOCK_RED), 3) == rgba(ACCENTS[ACCENT][3])
 
 
-def test_accent_map_maps_red_to_the_presets_tone(fw, clock):
+def test_the_accent_keeps_its_tones(fw, clock):
     Config(fw)
-    accent_map = fw.fn('accent_map', C.c_uint, C.c_uint, C.c_int, C.c_int)
-    assert accent_map(rgba(STOCK_RED), 4, 3) == rgba(ACCENTS[4][3])
-
-
-def test_accent_map_in_light_mode_flips_neutrals_and_keeps_clear(fw, clock):
-    Config(fw, LIGHT=b'1')
-    accent_map = fw.fn('accent_map', C.c_uint, C.c_uint, C.c_int, C.c_int)
-    assert accent_map(rgba(0xffffff), 4, 3) == rgba(INK * 0x010101)
-    assert accent_map(rgba(STOCK_RED, 0), 4, 3) == rgba(STOCK_RED, 0)
-
-
-def test_a_neutral_accent_in_light_mode_takes_its_silver_for_both(fw, clock):
-    Config(fw, LIGHT=b'1', THEME=b'2', ACCENT=b'0')
     tone = fw.fn('accent_tone', C.c_uint, C.c_int)
-    assert tone(0) == tone(2) == ACCENTS[0][3]
-
-
-def test_a_coloured_accent_keeps_its_tones(fw, clock):
-    Config(fw, THEME=b'2', ACCENT=b'4')
-    tone = fw.fn('accent_tone', C.c_uint, C.c_int)
-    assert [tone(i) for i in range(5)] == ACCENTS[4]
-
-
-def test_ivory_is_minimal_only(fw, clock):
-    Config(fw, THEME=b'2', ACCENT=b'7')
-    tone = fw.fn('accent_tone', C.c_uint, C.c_int)
-    assert tone(0) == ACCENTS[0][0]  # Classic has no Ivory: Graphite
-
-
-def test_ivory_on_minimal(fw, clock):
-    Config(fw, MINIMAL_ACCENT=b'7')  # Minimal's Ivory
-    assert fw.fn('accent_tone', C.c_uint, C.c_int)(2) == O['MINIMAL_FILL']
+    assert fw.fn('accent', C.c_int)() == ACCENT and [tone(i) for i in range(5)] == ACCENTS[ACCENT]
 
 
 def test_mix_runs_from_one_to_the_other(fw):
@@ -370,21 +266,13 @@ def test_artists_default_to_album_artist(fw):
     assert fw.var('fw_ctx_artist_type', C.c_int).value == 0
 
 
-@pytest.mark.parametrize('values, theme, home, light', [
-    ({}, 0, 0, 0), (dict(THEME=b'2', HOME=b'2', LIGHT=b'1'), 2, 2, 1), (dict(THEME=b'7', HOME=b'3', LIGHT=b'3'), 0, 0, 0),
-])
-def test_display_settings(fw, clock, st, values, theme, home, light):
-    Config(fw, **values)
-    assert (fw.fn('ipod_home', C.c_int)(), fw.fn('ipod_light', C.c_int)(), st('theme').value) == (home, light, theme)
-
-
 @pytest.mark.parametrize('values, name', [
-    ({}, b'Favourites'), (dict(SHORTCUT=b'0'), b'Favourites'), (dict(SHORTCUT=b'10'), b'Favourites'),  # an older build's card app
+    ({}, b'Podcasts'), (dict(SHORTCUT=b'0'), b'Podcasts'), (dict(SHORTCUT=b'10'), b'Podcasts'),  # an older build's card app
     (dict(SHORTCUT=b'1'), b'Artists'), (dict(SHORTCUT=b'2'), b'Albums'), (dict(SHORTCUT=b'3'), b'Favourites'),
     (dict(SHORTCUT=b'4'), b'Rated Albums'), (dict(SHORTCUT=b'5'), b'Shuffle'), (dict(SHORTCUT=b'6'), b'Games'),
     (dict(SHORTCUT=b'7'), b'Playlists'), (dict(SHORTCUT=b'8'), b'Podcasts'), (dict(SHORTCUT=b'9'), b'Audiobooks'),
-    (dict(SHORTCUT=b'11'), b'Favourites'),  # None: the carousel's card takes the default
-    (dict(SHORTCUT=b'12'), b'Favourites'), (dict(SHORTCUT=b'1x'), b'Favourites'),
+    (dict(SHORTCUT=b'11'), b'None'),  # read as it is: Home shows no row (ipod_home_shown)
+    (dict(SHORTCUT=b'12'), b'Podcasts'), (dict(SHORTCUT=b'1x'), b'Podcasts'),
 ])
 def test_shortcut(fw, clock, values, name):
     Config(fw, **values)
@@ -1624,18 +1512,6 @@ def test_no_clock_shows_dashes(fw, clock):
     clock['hour'] = None
     label.show()
     assert label.labels == [b'--:--']
-
-
-def test_auto_light_mode_turns_with_the_clock(fw, clock):
-    label = Clock(fw, clock)
-    Config(fw, LIGHT=b'2')
-    assert fw.fn('ipod_light', C.c_int)() == 1
-    label.time = (0, 0, 19)
-    label.show()
-    assert fw.fn('ipod_light', C.c_int)() == 0 and len(fw.calls('image_manager_unload_all')) == 1
-    label.time = (0, 1, 19)
-    label.show()
-    assert len(fw.calls('image_manager_unload_all')) == 1
 
 
 def test_root_click_saves_the_next_folder(fw):

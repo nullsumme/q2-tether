@@ -837,13 +837,13 @@ static void frame_rect(canvas_t *canvas, int x, int y, int w, int h, unsigned rg
     box(canvas, x + w - 2, y, 2, h, rgb);
 }
 
-/* A theme with its own pages (classic_pages(), Classic) has its own boards: felt, gloss and an LCD,
+/* A theme with its own pages (0, Classic) has its own boards: felt, gloss and an LCD,
  * in final colours (ui_ink_raw). Any other draws them in its accent on the page, flipped by Light
  * Mode as the page is. */
 
-/* A grey v (0 to 255) that Light Mode's flip (ui_ink) leaves at v: a card is paper-white in either
+/* A grey v (0 to 255) that Light Mode's ui_ink leaves at v: a card is paper-white in either
  * mode, its black suits black. */
-static unsigned unflipped(unsigned v) { return unflip(v) * 0x010101u; }
+static unsigned unflipped(unsigned v) { return v * 0x010101u; }
 
 /* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from y: from x, centred on
  * it or ending at it. A theme with capitals on Home (Minimal) takes them here too, SUDO_TRACK
@@ -859,7 +859,7 @@ int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, u
     if (!n) return 0;
     unsigned step = caps ? 1 : n; /* capitals a letter at a time, to space them */
     int track = caps ? SUDO_TRACK : 0;
-    canvas_set_font(canvas, theme_face(wide, (int)n, &fpx), (unsigned)fpx);
+    canvas_set_font(canvas, 0, (unsigned)fpx);
     for (unsigned k = 0; k < n; k += step)
         w += cw[k] = (int)(canvas_measure_text(canvas, &wide[k], step) + 0.5f) + track;
     w -= track;
@@ -894,52 +894,12 @@ static void hud(canvas_t *canvas, const char *name, unsigned v, int x, int y, in
  * choice on the band. Any other gets a dark box, the choice on the accent where the selection is
  * a band (Modern), beside Home's dot where it is a card (Minimal). ponytail: no soft shadow under
  * the panel and no chevron on the band; paint_panel's shadow images are per size. */
-/* its own panel needs the scheme's gloss and band: fewer than two stops are none */
-static int pop_own(const theme_t *T, const scheme_t *S) {
-    return T->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT && S->bar.n > 1 && S->sel.n > 1;
-}
-/* the panel's chosen row, its row i of POP_ROW */
-static unsigned pop_band(const scheme_t *S, int i) {
-    return i == 0 && S->sel_top              ? S->sel_top
-           : i == POP_ROW - 1 && S->sel_edge ? S->sel_edge
-                                             : stops_row(&S->sel, i, POP_ROW);
-}
 static void popup(canvas_t *canvas, const char *title, const char *a, const char *b, int choice) {
-    const theme_t *T = theme();
-    const scheme_t *S = scheme();
-    int own = pop_own(T, S);
-    int band = T->painter[PAINT_SELECTION] != SEL_CARD;
+    int own = 0, band = 0;
     int top = POP_ROW + (own ? 1 : 6), h = b ? top + 2 * POP_ROW + (own ? 0 : 8) : POP_ROW + 44;
     int x = (375 - POP_W) / 2, y = (g->h - h) / 2;
-    stock_canvas_set_fill_color(canvas, 0x80000000u); /* black at half, final */
+    canvas_set_fill_color(canvas, 0x80000000u); /* black at half, final */
     canvas_fill_rect(canvas, 0, 0, 375, g->h);
-    if (own) {
-        unsigned paper = ipod_light() ? S->paper : 0, ink = ipod_light() ? S->ink : 0xffffff;
-        rect_t r = { x, y, POP_W, h }, out = { x - 1, y - 1, POP_W + 2, h + 2 };
-        int sel = b ? top + choice * POP_ROW : h;
-        ui_ink_raw(1);
-        round_fill(canvas, &out, S->bar_line, LETTER_RADIUS + 1);
-        for (int i = 0; i < h; ++i) {
-            unsigned c = i < POP_ROW    ? stops_row(&S->bar, i, POP_ROW)
-                         : i == POP_ROW ? S->bar_line
-                                        : paper;
-            if (i >= sel && i < sel + POP_ROW) c = pop_band(S, i - sel);
-            round_row(canvas, &r, LETTER_RADIUS, i, 0xff000000u | c);
-        }
-        text_at(canvas, title, 187, y, POP_ROW, 21, rgba(ink, 255), MID);
-        if (!b)
-            text_at(canvas, a, 187, y + POP_ROW + 1, h - POP_ROW - 1, 17,
-                    rgba(flip_if(ipod_light(), S->muted), 255), MID);
-        for (int k = 0; b && k < 2; ++k)
-            text_at(canvas, k ? b : a, x + 16, y + top + k * POP_ROW, POP_ROW, 23,
-                    rgba(k != choice   ? ink
-                         : S->sel_text ? S->sel_text
-                                       : 0xffffff,
-                         255),
-                    LEFT);
-        ui_ink_raw(0);
-        return;
-    }
     round_box(canvas, x, y, POP_W, h, band ? 0x1c1c1c : 0, band ? 12 : 6);
     frame_rect(canvas, x, y, POP_W, h, band ? 0x3a3a3a : 0x4a4a4a, band ? 12 : 6);
     text_at(canvas, title, 187, y + 4, POP_ROW, 20, rgba(0xffffff, 255), MID);
@@ -981,8 +941,8 @@ static void sudoku_paint(canvas_t *canvas, unsigned tone) {
     const struct sudoku *s = &g->sud;
     const scheme_t *S = scheme();
     int x0 = (375 - 9 * CELL) / 2, y0 = (g->h - 9 * CELL) / 2;
-    int same = g->picking ? g->pick : s->cell[s->cur] & 15, own = classic_pages() && S->sel.n > 1;
-    unsigned pale = mix(S->sel.rgb[S->sel.n / 2], ipod_light() ? S->paper : 0, 3, 4);
+    int same = g->picking ? g->pick : s->cell[s->cur] & 15, own = 0;
+    (void)S;
     char d[2] = { 0, 0 };
     box(canvas, x0, y0, 9 * CELL, 9 * CELL, 0x555555);
     for (int i = 0; i < 81; ++i) {
@@ -995,24 +955,17 @@ static void sudoku_paint(canvas_t *canvas, unsigned tone) {
             lit && !own         ? tone
             : s->cell[i] & CLUE ? 0x333333
                                 : 0);
-        if (band)
-            paint_stops(canvas, x + 1, y + 1, CELL - 2, CELL - 2, &S->sel);
-        else if (lit && own) { /* final, whatever Light Mode */
-            stock_canvas_set_fill_color(canvas, RGBA(pale));
-            canvas_fill_rect(canvas, x + 1, y + 1, CELL - 2, CELL - 2);
-        }
+
         if (!v) continue;
         d[0] = (char)('0' + v);
-        if (band) ui_ink_raw(1);
         caption(canvas, d, x, y, CELL, CELL, 20,
-                rgba(band                ? S->sel_text ? S->sel_text : 0xffffff
+                rgba(band                ? 0 ? 0 : 0xffffff
                      : bad               ? 0xff5050
                      : lit && !own       ? 0
                      : lit               ? 0xffffff
                      : s->cell[i] & CLUE ? 0xffffff
                                          : tone,
                      255));
-        if (band) ui_ink_raw(0);
         if (bad) box(canvas, x + 9, y + CELL - 6, CELL - 18, 2, 0xff5050);
     }
     for (int k = 0; k <= 9; k += 3) {
@@ -1050,10 +1003,9 @@ static void bricks_paint(canvas_t *canvas, unsigned tone) {
     vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
     float cx = 187.5f, cy = (float)g->h / 2;
     unsigned age = (unsigned)time_now_ms() - g->pop_at;
-    int own = classic_pages();
+    int own = 0;
     unsigned ink = rgba(0xffffff, 255), dim = own ? rgba(0xa8b4cc, 255) : SPOT_GREY;
     if (own) {
-        ui_ink_raw(1);
         box(canvas, 0, 0, 375, g->h, BRICKS_SKY);
         for (unsigned k = 0; k < STARS; ++k)
             scrub_row(canvas, (0x50u + k % 4 * 0x30) << 24 | 0xffffff, (int)(k * 97 % 375),
@@ -1096,7 +1048,6 @@ static void bricks_paint(canvas_t *canvas, unsigned tone) {
         dim); /* in from the glass */
     if (!g->paused && v->state == AIM)
         text_at(canvas, tr("Centre"), 187, (int)cy - 12, 24, 16, dim, MID);
-    ui_ink_raw(0);
     paused_popup(canvas, v->state == OVER);
 }
 
@@ -1121,7 +1072,7 @@ static void card_paint(canvas_t *canvas, int x, int y, int c, int whole, int str
     static const unsigned short suit[] = { 0x2660, 0x2665, 0x2666, 0x2663 }; /* ♠♥♦♣ */
     static const stops_t back = { 2, { 0, 100 }, { 0x3f7fe0, 0x1f4fb0 } };
     unsigned text[3], n = 0;
-    int own = classic_pages();
+    int own = 0;
     if (own && whole) {
         scrub_row(canvas, 0x50000000u, x + 3, y + CARD_H, CARD_W - 6);
         scrub_row(canvas, 0x24000000u, x + 5, y + CARD_H + 1, CARD_W - 10);
@@ -1165,9 +1116,8 @@ static void card_paint(canvas_t *canvas, int x, int y, int c, int whole, int str
  * frames SOL_HAND. */
 static void solitaire_paint(canvas_t *canvas, unsigned tone) {
     const struct solitaire *s = &g->sol;
-    int own = classic_pages();
+    int own = 0;
     if (own) {
-        ui_ink_raw(1);
         box(canvas, 0, 0, 375, g->h, SOL_FELT);
         tone = SOL_HAND;
     }
@@ -1194,7 +1144,6 @@ static void solitaire_paint(canvas_t *canvas, unsigned tone) {
             frame_rect(canvas, x - 2, y - 2, CARD_W + 4, CARD_H + 4, g->picking ? 0xffffff : tone,
                        7);
     }
-    ui_ink_raw(0);
     if (g->confirm)
         popup(canvas, tr("New game?"), tr("Centre: yes   Return: no"), 0, 0);
     else if (sol_won(s))
@@ -1209,10 +1158,9 @@ static void solitaire_paint(canvas_t *canvas, unsigned tone) {
 static void snake_paint(canvas_t *canvas, unsigned tone) {
     const struct snake *s = &g->sn;
     vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
-    int w = SN_N * SN_CELL, own = classic_pages();
+    int w = SN_N * SN_CELL, own = 0;
     int fx = SN_X + s->food % SN_N * SN_CELL, fy = SN_Y + s->food / SN_N * SN_CELL;
     if (own) {
-        ui_ink_raw(1);
         round_box(canvas, SN_X - 6, SN_Y - 6, w + 12, w + 12, 0x8f968a, 8);
         round_box(canvas, SN_X - 4, SN_Y - 4, w + 8, w + 8, SN_LCD, 6);
         box(canvas, SN_X, SN_Y, w, w, mix(SN_LCD, SN_DOT, 1, 16)); /* the unlit dots, then gaps */
@@ -1243,7 +1191,6 @@ static void snake_paint(canvas_t *canvas, unsigned tone) {
             rgba(0xe04848, 255));
         vgcanvas_restore(vg);
     }
-    ui_ink_raw(0);
     hud(canvas, tr("Score"), (unsigned)s->score, HUD_X, 6, 0, rgba(0xffffff, 255), SPOT_GREY);
     hud(canvas, tr("Best"), g->sn_best.score, 375 - HUD_X, 6, 1, rgba(0xffffff, 255), SPOT_GREY);
     paused_popup(canvas, s->state == OVER);
@@ -1253,7 +1200,6 @@ static void snake_paint(canvas_t *canvas, unsigned tone) {
 void games_paint(widget_t *w, canvas_t *canvas) {
     if (!g || w != g->sheet || g->screen == CHOOSER || !P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), tone = accent_tone(2);
-    unsigned raw = ui_ink_raw(0);
     if (g->screen == SUDOKU)
         sudoku_paint(canvas, tone);
     else if (g->screen == SOLITAIRE)
@@ -1262,8 +1208,7 @@ void games_paint(widget_t *w, canvas_t *canvas) {
         snake_paint(canvas, tone);
     else
         bricks_paint(canvas, tone);
-    ui_ink_raw(raw);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 static int closed(void *ctx, event_t *event) {

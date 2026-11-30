@@ -27,8 +27,7 @@ static void position_reset(int redraw) {
 void coverflow_position_reset(void) { position_reset(1); }
 
 static int position_live(void) {
-    return cf.covers && cf.slide && covers_live() && !cf.text_albums && !fl.panel &&
-           pod_value(POD_CF_POSITION);
+    return cf.covers && cf.slide && covers_live() && !cf.text_albums && pod_value(POD_CF_POSITION);
 }
 
 /* A single temporary UI timer finishes the fade even when nothing else repaints the shelf.
@@ -134,20 +133,19 @@ void coverflow_position_paint(widget_t *w, canvas_t *canvas) {
     void *lcd = P(canvas, CANVAS_LCD);
     if (!lcd) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
-    stock_canvas_set_fill_color(canvas, (RGBA(ipod_light() ? 0xb4b9c0 : 0x444444) & 0xffffffu) |
-                                            position.alpha << 24);
+    canvas_set_fill_color(canvas, (RGBA(0x444444) & 0xffffffu) | position.alpha << 24);
     canvas_fill_rect(canvas, left, mid - 1, width, 2);
     /* A short flat grey pill, softened against the paper without a contrasting outline; held, it
      * stands the strip's whole height, so the finger's bar shows it has it. */
     int h = position.held ? POSITION_STRIP_H : POSITION_THUMB_H;
     int tx = left + x, ty = mid - h / 2;
-    unsigned ink = ipod_light() ? 0x808080 : 0xaaaaaa, alpha = position.alpha * 220 / 255;
-    stock_canvas_set_fill_color(canvas, (RGBA(ink) & 0xffffffu) | alpha << 24);
+    unsigned ink = 0xaaaaaa, alpha = position.alpha * 220 / 255;
+    canvas_set_fill_color(canvas, (RGBA(ink) & 0xffffffu) | alpha << 24);
     for (int j = 0; j < h; ++j) {
         int inset = h > 2 && (j == 0 || j == h - 1);
         canvas_fill_rect(canvas, tx + inset, ty + j, POSITION_THUMB_W - 2 * inset, 1);
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* Touch (docs/internals.md#cover-flow-browsing-position). A press in the footer, between the last

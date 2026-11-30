@@ -1,6 +1,6 @@
 """src/ui/core/navigation.c's UI loop and key path, with system.c's Standby limit and boot logo and ratings.c's card copy of
 the ratings: Bluetooth's absolute volume, the loop's pacing, the input gates, Key Tone, the
-setting editors and Classic's Set Time, and the key release's list navigation (ringnav)."""
+setting editors and Set Date and Time, and the key release's list navigation (ringnav)."""
 import calendar
 import ctypes as C
 import random
@@ -306,7 +306,7 @@ def test_the_same_logo_is_not_written_again(fw, power):
     card = Card(fw, {LOGO_SRC: logo, LOGO_DST: logo})
     assert logo_sync(fw, power) is None and card.files[LOGO_DST] == logo
     opens = [C.string_at(c[1][1]) for c in fw.calls('fw_fopen') if C.string_at(c[1][0]) != b'/proc/mounts']
-    assert opens == [b'rb', b'rb']  # read both, wrote nothing (the card theme's check reads the mounts)
+    assert opens == [b'rb', b'rb']  # read both, wrote nothing
 
 
 def test_a_landscape_logo_is_turned_upright_by_ffmpeg(fw, power):
@@ -1197,14 +1197,10 @@ def now_playing_top(fw, name=b'playing_page'):
     return page
 
 
-@pytest.mark.parametrize('top, glide, marquee, off, over, animating', [
-    (b'playing_page', 1, 0, 0, 0, 1), (b'home_page', 1, 0, 0, 0, 0), (b'playing_page', 0, 0, 0, 0, 0),
-    (b'playing_page', 0, 1, 5, 40, 1), (b'playing_page', 0, 1, 0, 40, 0), (b'playing_page', 0, 1, 40, 40, 0),
-    (b'playing_page', 0, 0, 5, 40, 0),
-])
-def test_now_playing_animates_while_its_lyrics_glide_or_its_marquee_moves(fw, st, top, glide, marquee, off, over, animating):
+@pytest.mark.parametrize('top, glide, animating', [(b'playing_page', 1, 1), (b'home_page', 1, 0), (b'playing_page', 0, 0)])
+def test_now_playing_animates_while_its_lyrics_glide(fw, st, top, glide, animating):
     keep = now_playing_top(fw, top)
-    st('lyric_glide').value, st('np_marquee', C.c_uint).value, st('np_off').value, st('np_over').value = glide, marquee, off, over
+    st('lyric_glide').value = glide
     assert fw.fn('navigation__np_animating', C.c_int)() == animating
 
 
@@ -1772,69 +1768,12 @@ def test_the_wheel_moves_the_selection_a_row_a_tick(fw, keys):
     assert keys(KEY_PREV, 200) == STOP and sv.ints[SEL] == 1
 
 
-class Land(C.Structure):  # coverflow_land.c's land, the landing's state
-    _fields_ = [('from_', C.c_int * 4), ('to', C.c_int * 3), ('len', C.c_int), ('travel', C.c_int), ('out_at', C.c_int),
-                ('out_ms', C.c_int), ('np_at', C.c_int), ('np_ms', C.c_int), ('shelf', C.c_void_p), ('l_back', C.c_void_p),
-                ('l_front', C.c_void_p), ('paper', C.c_uint), ('win', C.c_void_p), ('art', C.c_void_p),
-                ('frame', C.c_void_p), ('top', C.c_void_p), ('back', C.c_void_p), ('front', C.c_void_p),
-                ('timer', C.c_uint), ('at', C.c_uint), ('t0', C.c_uint), ('path', C.c_uint), ('row', C.c_int),
-                ('ms', C.c_int), ('got', C.c_int), ('veil', C.c_int), ('box', C.c_int * 4)]
-
-
 LIBC = C.CDLL(None)
 LIBC.calloc.restype, LIBC.calloc.argtypes = C.c_void_p, [C.c_size_t, C.c_size_t]
 
 
-class Flip(C.Structure):  # coverflow.c's cf_flip_t, fl
-    _fields_ = [('frame', C.c_void_p), ('back', C.c_void_p), ('front', C.c_void_p), ('panel', C.c_void_p),
-                ('sheet', C.c_void_p), ('title', C.c_void_p), ('artist', C.c_void_p), ('timer', C.c_uint),
-                ('t0', C.c_uint), ('dir', C.c_int), ('drawn', C.c_int), ('light', C.c_int), ('card', C.c_int)]
-
-
-def test_cover_flow_s_landing_takes_centre_and_ends_on_the_wheel_or_return(fw, keys):
-    """From the click until its motion ends (coverflow_turning, land_key): Centre does nothing; a turn of the wheel
-    or Return ends the landing and goes on as with no landing, once Now Playing takes keys."""
-    ui = Ui(fw)
-    sv = list_page(ui)
-    select(fw, sv, 1)
-    assert ui.top
-    C.c_void_p.from_address(ui.wm.p + O['W_KEY_TARGET']).value = ui.top.p  # opened: its keys' target
-    land = fw.var('coverflow_land__land', Land)
-    for key in (KEY_NEXT, KEY_RETURN):
-        land.front, land.ms = LIBC.calloc(4, 1), -1  # clicked, not painted yet
-        stock = len(fw.calls('stock_keyup_trampoline'))
-        assert keys(KEY_CENTER) == STOP and land.front and len(fw.calls('stock_keyup_trampoline')) == stock
-        keys(key, 400)
-        assert not land.front and len(fw.calls('stock_keyup_trampoline')) == stock + 1  # on, as with no landing
-    assert sv.ints[SEL] == 2  # the wheel's tick moved the row
-    C.c_void_p.from_address(ui.wm.p + O['W_KEY_TARGET']).value = None  # Now Playing's open event not yet run
-    latch = C.c_ubyte.from_address(O['RETURN_RELEASE_LATCH'])
-    for held in (0, 1):
-        latch.value, stock = held, len(fw.calls('stock_keyup_trampoline'))
-        land.front, land.ms = LIBC.calloc(4, 1), -1
-        assert (keys(KEY_RETURN, 400) == STOP) == (not held) and not land.front  # ended; dropped, not Cover Flow's
-        assert len(fw.calls('stock_keyup_trampoline')) == stock + held  # a held Return's release: stock consumes its latch
-    latch.value = 0
-
-
-def test_cover_flow_s_flip_takes_centre_and_return_but_not_the_wheel(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
-    select(fw, sv, 1)
-    fw.var('fl', Flip).dir = 1
-    assert keys(KEY_CENTER) == STOP and keys(KEY_RETURN, 200) == STOP and not fw.calls('stock_keyup_trampoline')
-    keys(KEY_NEXT, 200)
-    assert sv.ints[SEL] == 2  # the wheel goes on as it did
-    latch = C.c_ubyte.from_address(O['RETURN_RELEASE_LATCH'])
-    latch.value, stock = 1, len(fw.calls('stock_keyup_trampoline'))
-    keys(KEY_RETURN, 200)
-    assert len(fw.calls('stock_keyup_trampoline')) == stock + 1  # a held Return's release: stock's filter consumes its latch
-    latch.value = 0
-
-
 def test_a_row_lit_as_its_page_goes_stays_where_it_is(fw):
-    """ringnav_light: a tap on the panel's last row, 4 px of it shown, lights it with no scroll, or the landing's
-    capture would turn from a row off."""
+    """ringnav_light: the hold menu's blink lights a row, 4 px of it shown, with no scroll."""
     ui = Ui(fw)
     sv = list_page(ui, rows=8, height=284)  # row 7 at 280: its top 4 px
     select(fw, sv, 0)
@@ -1849,7 +1788,7 @@ def test_a_row_lit_as_its_page_goes_stays_where_it_is(fw):
 
 
 def test_a_row_lit_as_its_page_goes_ends_touch_mode(fw, st):
-    """coverflow_land.c's landing lights the picked row, though a tap's touch mode hid the selection."""
+    """The hold menu's blink (queue_menu.c qm_lit) lights the chosen row, though a tap's touch mode hid the selection."""
     ui = Ui(fw)
     sv = list_page(ui)
     st('touch_mode').value, st('untouch_timer', C.c_uint).value = 1, 5
@@ -1982,25 +1921,6 @@ def test_a_tick_while_a_page_slides_is_held_and_replayed(fw, keys):
     keys.clock.now += 50
     assert ui.fire(timer=timers[0]) == 8 and sv.ints[SEL] == 1
     assert ui.fire(timer=timers[0]) == 0 and sv.ints[SEL] == 2 and not ui.due('navigation__replay_wheel')
-
-
-def test_a_landing_drops_the_held_ticks(fw, keys, st):
-    """drop_held, from land_start: ticks held before a tap's pick on Cover Flow's panel are not replayed into the
-    landing, where land_key would read one as a fresh turn and end it."""
-    ui = Ui(fw)
-    sv = list_page(ui)
-    select(fw, sv, 0)
-    ui.animating = 1
-    keys(KEY_NEXT, 5)
-    keys(KEY_NEXT, 5)
-    land = fw.var('coverflow_land__land', Land)
-    land.front, land.ms, land.len = LIBC.calloc(4, 1), -1, 400  # the pick: its press under way
-    fw.fn('drop_held', None)()
-    ui.animating = 0
-    keys.clock.now += 50
-    assert ui.fire('navigation__replay_wheel') == 0 and not ui.due('navigation__replay_wheel')
-    assert land.front and sv.ints[SEL] == 0  # the landing stays; the list didn't move
-    fw.fn('coverflow_land__land_end', None)()
 
 
 def test_a_reversal_drops_the_held_ticks(fw, keys, st):
@@ -2145,14 +2065,13 @@ def test_no_event_drops_the_pending_press(fw, keys, st):
     assert not ui.due('navigation__confirm_center') and st('center_timer', C.c_uint).value == 0
 
 
-@pytest.mark.parametrize('flip', [0, 1])  # 1: pulled down over Cover Flow's 270 ms flip, which drops Centre and Return
-@pytest.mark.parametrize('key', [KEY_CENTER, KEY_RETURN])
-def test_centre_or_return_closes_quick_settings(fw, keys, key, flip):
+@pytest.mark.parametrize('key, closes', [(KEY_CENTER, False), (KEY_RETURN, True)])
+def test_return_closes_quick_settings_and_centre_is_its_tiles(fw, keys, key, closes):
+    """Return closes it, as its swipe up does (dialog_quit); Centre presses the tile in focus (tiles_key)."""
     ui = Ui(fw)
     top = ui.window('statusbar_dialog', 'dialog')
-    fw.var('fl', Flip).dir = flip
     assert keys(key) == STOP
-    assert [c[1][0] for c in fw.calls('dialog_quit')] == [top.p]
+    assert [c[1][0] for c in fw.calls('dialog_quit')] == ([top.p] if closes else [])
 
 
 def test_a_held_returns_release_goes_to_stock(fw, keys):
@@ -2407,13 +2326,16 @@ def quick_window(ui, value=50, lo=10, hi=100, visible=1):
     return slider
 
 
-@pytest.mark.parametrize('value, key, want', [(50, KEY_NEXT, 51), (50, KEY_PREV, 49), (100, KEY_NEXT, 100), (10, KEY_PREV, 10)])
-def test_quick_settings_wheel_sets_the_brightness_slider(fw, keys, value, key, want):
+@pytest.mark.parametrize('key', [KEY_NEXT, KEY_PREV])
+def test_quick_settings_wheel_goes_to_its_tiles(fw, keys, key):
+    """Open, the wheel is the tiles' (quick_tiles.c tiles_key): it moves their focus, and the brightness slider
+    moves only once Centre has taken it (test_flat_pages.py)."""
     ui = Ui(fw)
-    I = fw.var('fw_ctx_g_dropdown_menu_state', C.c_int)
-    I.value = 3  # open
-    slider = quick_window(ui, value)
-    assert keys(key) == STOP and slider.ints[b'value'] == want
+    fw.var('fw_ctx_g_dropdown_menu_state', C.c_int).value = 3  # open
+    slider = quick_window(ui)
+    top = ui.top
+    assert keys(key) == STOP and slider.ints[b'value'] == 50 and top
+    assert top.p in [c[1][0] for c in fw.calls('widget_invalidate_force')]  # the tiles drawn again, their focus moved
 
 
 @pytest.mark.parametrize('state, timer, visible', [(1, -1, 1), (2, -1, 1), (3, 4, 1), (3, -1, 0)])
@@ -2491,14 +2413,20 @@ def test_centre_walks_the_fields_then_presses_ok(fw, keys):
     assert ui.clicks == [(b'btn_enter', EVT_CLICK)] and len(fw.calls('navigator_back')) == 1  # set, and back
 
 
-@pytest.mark.parametrize('key, want', [(KEY_NEXT, 0), (KEY_PREV, 4)])
+def sleep_window(ui):
+    """Stock's sleep timer page: hour and minute, then OK."""
+    top = time_window(ui, 'sleepshutdown_page')
+    top.find(b'time').add(W(ui, 'view', 'view_sleep'))
+    return top
+
+
+@pytest.mark.parametrize('key, want', [(KEY_NEXT, 0), (KEY_PREV, 1)])
 def test_the_wheel_on_ok_goes_back_to_the_fields(fw, keys, key, want):
     ui = Ui(fw)
-    top = time_window(ui)
-    top.ints[b'_edit_field'] = 5
-    top.find(b'slide_view').ints[b'value'] = 1
+    top = sleep_window(ui)
+    top.ints[b'_edit_field'] = 2
     keys(key)
-    assert field(top) == want and top.find(b'slide_view').ints[b'value'] == (want >= 3)
+    assert field(top) == want
 
 
 def test_the_side_buttons_step_between_fields_and_ok(fw, keys):
@@ -2563,23 +2491,6 @@ def test_a_side_button_onto_the_sleep_timers_ok_drops_a_pending_centre(fw, keys)
     assert ui.clicks == [(b'btn_enter', EVT_CLICK)]  # a Centre of its own does
 
 
-def no_toolbar(fw, st):
-    """theme_boot's geometry set as an iPod theme's: no stock toolbar (geom_vals' toolbar 0)."""
-    names = host.tools_theme.GEOM_VALS
-    table = (C.c_short * (fw.sizes['theme_engine__geom_vals'] // 2)).in_dll(fw.lib, 'theme_engine__geom_vals')
-    st('geom').value = next(g for g in range(len(table) // len(names)) if not table[g * len(names) + names.index('toolbar')])
-
-
-def test_the_sleep_timer_switched_off_has_its_row_to_switch(fw, keys, st):
-    no_toolbar(fw, st)
-    ui = Ui(fw)
-    top = time_window(ui, 'sleepshutdown_page')
-    top.find(b'time').add(W(ui, 'view', 'view_sleep')).visible = 0  # only the switch's row shows
-    top.add(W(ui, 'image', 'img_switch'))
-    centre(ui, keys)
-    assert ui.due('navigation__switch_due') and field(top) == 0
-
-
 class Canvas:
     """A canvas and its lcd: the fill and stroke colours stock's setters write, and what's drawn."""
     def __init__(self, fw, lcd=True):
@@ -2621,19 +2532,19 @@ def edit_paint(fw, w, canvas):
 
 def test_the_edited_field_is_framed(fw, keys):
     ui = Ui(fw)
-    top = time_window(ui)
-    top.ints[b'_edit_field'] = 2
+    top = sleep_window(ui)
+    top.ints[b'_edit_field'] = 1
     canvas = Canvas(fw)
-    edit_paint(fw, top.find(b'tselector_month'), canvas)
+    edit_paint(fw, top.find(b'tselector_hour'), canvas)
     assert canvas.drawn == []
-    edit_paint(fw, top.find(b'tselector_day'), canvas)
+    edit_paint(fw, top.find(b'tselector_min'), canvas)
     assert canvas.drawn and canvas.stroke() == 0xff654321  # framed, the stroke given back
 
 
 def test_ok_when_next_is_a_selected_row_with_its_label(fw, keys):
     ui = Ui(fw)
-    top = time_window(ui)
-    top.ints[b'_edit_field'] = 5
+    top = sleep_window(ui)
+    top.ints[b'_edit_field'] = 2
     canvas = Canvas(fw)
     edit_paint(fw, top.find(b'btn_enter'), canvas)
     assert [t for t, _ in canvas.texts] == ['OK'] and canvas.fill() == 0xff123456 and 'canvas_fill_rounded_rect' in canvas.drawn
@@ -2642,8 +2553,8 @@ def test_ok_when_next_is_a_selected_row_with_its_label(fw, keys):
 @pytest.mark.parametrize('size', [(4, 40), (40, 4)])
 def test_a_field_too_small_to_frame_is_left(fw, keys, size):
     ui = Ui(fw)
-    top = time_window(ui)
-    w = top.find(b'tselector_year')
+    top = sleep_window(ui)
+    w = top.find(b'tselector_hour')
     struct.pack_into('<ii', w.block, O['W_W'], *size)
     canvas = Canvas(fw)
     edit_paint(fw, w, canvas)
@@ -2652,18 +2563,13 @@ def test_a_field_too_small_to_frame_is_left(fw, keys, size):
 
 def test_no_lcd_no_frame(fw, keys):
     ui = Ui(fw)
-    top = time_window(ui)
+    top = sleep_window(ui)
     canvas = Canvas(fw, lcd=False)
-    edit_paint(fw, top.find(b'tselector_year'), canvas)
+    edit_paint(fw, top.find(b'tselector_hour'), canvas)
     assert canvas.drawn == []
 
 
-# Classic's Set Date and Set Time.
-@pytest.fixture
-def classic(fw):
-    Config(fw, THEME=b'1')  # IPOD THEME 1, Classic (assets/themes/classic-light)
-
-
+# Set Date and Set Time, the payload's own form (clock.c time_open, time_form): its look is test_flat_pages.py's.
 def open_time(fw, ui, twelve=True, at=(4, 2, 4, 21, 5)):
     fw.var('g_time24h_flag', C.c_ubyte).value = not twelve
     top = time_window(ui, at=at)
@@ -2692,7 +2598,7 @@ def named(title):
     return months[0], sorted(int(n) for n in re.findall(r'\d+', text))
 
 
-def test_classic_titles_the_page_with_the_date_its_selectors_hold(fw, keys, classic):
+def test_set_time_titles_the_page_with_the_date_its_selectors_hold(fw, keys):
     ui = Ui(fw)
     top, title = open_time(fw, ui)
     month, numbers = named(title)
@@ -2702,7 +2608,7 @@ def test_classic_titles_the_page_with_the_date_its_selectors_hold(fw, keys, clas
     assert named(title) == held(top) == (month + 1, numbers)  # the month turned on, the day and year kept
 
 
-def test_classic_lays_its_selectors_over_its_painted_cells(fw, keys, classic):
+def test_set_time_lays_its_selectors_over_its_painted_cells(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     names = ['tselector_year', 'tselector_month', 'tselector_day', 'tselector_hour', 'tselector_min']
@@ -2714,7 +2620,7 @@ def test_classic_lays_its_selectors_over_its_painted_cells(fw, keys, classic):
     assert top.find(b'btn_enter').opacity == 0  # painted too: its box is the touch
 
 
-def test_classic_twelve_hour_has_an_am_pm_cell_that_crosses_noon(fw, keys, classic):
+def test_set_time_twelve_hour_has_an_am_pm_cell_that_crosses_noon(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, at=(4, 2, 4, 9, 5))
     ampm = [w for w in top.find(b'time').children if w.kind == b'image']
@@ -2725,7 +2631,7 @@ def test_classic_twelve_hour_has_an_am_pm_cell_that_crosses_noon(fw, keys, class
     assert index(top, 'tselector_hour') == 9
 
 
-def test_classic_twenty_four_hour_has_no_am_pm(fw, keys, classic):
+def test_set_time_twenty_four_hour_has_no_am_pm(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, twelve=False)
     assert not [w for w in top.find(b'time').children if w.kind == b'image']
@@ -2733,7 +2639,7 @@ def test_classic_twenty_four_hour_has_no_am_pm(fw, keys, classic):
 
 
 @pytest.mark.parametrize('start, key, want', [(23, KEY_NEXT, 12), (12, KEY_PREV, 23), (11, KEY_NEXT, 0), (0, KEY_PREV, 11), (15, KEY_NEXT, 16)])
-def test_classic_twelve_hour_wheel_keeps_the_hours_half(fw, keys, classic, start, key, want):
+def test_set_time_twelve_hour_wheel_keeps_the_hours_half(fw, keys, start, key, want):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, at=(4, 2, 4, start, 5))
     top.ints[b'_edit_field'] = 3
@@ -2742,7 +2648,7 @@ def test_classic_twelve_hour_wheel_keeps_the_hours_half(fw, keys, classic, start
     assert index(top, 'tselector_hour') == want
 
 
-def test_classic_twenty_four_hour_wheel_runs_the_whole_day(fw, keys, classic):
+def test_set_time_twenty_four_hour_wheel_runs_the_whole_day(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, twelve=False, at=(4, 2, 4, 11, 5))
     top.ints[b'_edit_field'] = 3
@@ -2751,7 +2657,7 @@ def test_classic_twenty_four_hour_wheel_runs_the_whole_day(fw, keys, classic):
     assert index(top, 'tselector_hour') == 12
 
 
-def test_classic_wheel_stops_at_a_fields_ends(fw, keys, classic):
+def test_set_time_wheel_stops_at_a_fields_ends(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, at=(0, 11, 4, 9, 5))
     top.ints[b'_edit_field'] = 1
@@ -2763,7 +2669,7 @@ def test_classic_wheel_stops_at_a_fields_ends(fw, keys, classic):
 
 
 @pytest.mark.parametrize('twelve, last', [(True, 5), (False, 4)])
-def test_classic_centre_saves_after_the_last_field(fw, keys, classic, twelve, last):
+def test_set_time_centre_saves_after_the_last_field(fw, keys, twelve, last):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, twelve=twelve)
     seen = []
@@ -2775,7 +2681,7 @@ def test_classic_centre_saves_after_the_last_field(fw, keys, classic, twelve, la
     assert ui.clicks == [(b'btn_enter', EVT_CLICK)]  # no OK stop: Save
 
 
-def test_classic_side_buttons_stop_at_the_last_field(fw, keys, classic):
+def test_set_time_side_buttons_stop_at_the_last_field(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     for _ in range(8):
@@ -2783,7 +2689,7 @@ def test_classic_side_buttons_stop_at_the_last_field(fw, keys, classic):
     assert field(top) == 5
 
 
-def test_a_drag_takes_the_selection_to_its_field(fw, keys, classic):
+def test_a_drag_takes_the_selection_to_its_field(fw, keys):
     ui = Ui(fw)
     top, title = open_time(fw, ui)
     day = top.find(b'tselector_day')
@@ -2792,7 +2698,7 @@ def test_a_drag_takes_the_selection_to_its_field(fw, keys, classic):
     assert field(top) == 2 and named(title) == held(top)  # the title follows the drag
 
 
-def test_a_twelve_hour_drag_keeps_the_hours_half(fw, keys, classic):
+def test_a_twelve_hour_drag_keeps_the_hours_half(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, at=(4, 2, 4, 21, 5))  # 9 PM
     hour = top.find(b'tselector_hour')
@@ -2801,7 +2707,7 @@ def test_a_twelve_hour_drag_keeps_the_hours_half(fw, keys, classic):
     assert index(top, 'tselector_hour') == 20 and field(top) == 3
 
 
-def test_a_swipe_alone_changes_no_field(fw, keys, classic):
+def test_a_swipe_alone_changes_no_field(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     top.ints[b'_edit_field'] = 1
@@ -2809,7 +2715,7 @@ def test_a_swipe_alone_changes_no_field(fw, keys, classic):
     assert field(top) == 1
 
 
-def test_the_page_closing_forgets_it(fw, keys, classic, st):
+def test_the_page_closing_forgets_it(fw, keys, st):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     assert st('slider_win', C.c_void_p).value == top.p
@@ -2826,41 +2732,7 @@ def in_box(canvas, w):
     return [t for t, r in canvas.texts if r == w.box()]
 
 
-@pytest.mark.parametrize('edited', range(len(DATE)))
-def test_classic_paints_the_date_page(fw, keys, classic, edited):
-    ui = Ui(fw)
-    top, _ = open_time(fw, ui, at=(4, 2, 4, 21, 5))
-    top.ints[b'_edit_field'] = edited
-    canvas = Canvas(fw)
-    time_paint(fw, top, canvas)
-    cells = [top.find(n) for n in DATE]
-    assert [[int(t) for t in in_box(canvas, w)] for w in cells] == [[w.int(SELECTOR_INDEX) + first] for w, first in zip(cells, DATE.values())]
-    assert calendar.month_abbr[held(top)[0]] in [t for t, _ in canvas.texts]  # the tile's month
-    lit = [(art, x) for art, x, _ in canvas.placed if art and '_lit_' in art]
-    assert len(lit) == 1
-    art, x = lit[0]
-    assert min(cells, key=lambda w: abs(w.box()[0] - x)) is cells[edited]  # over the edited field
-    assert art.endswith('_%d' % cells[edited].box()[2])  # its art cut to the field's width
-    assert canvas.fill() == 0xff123456
-
-
-@pytest.mark.parametrize('twelve, hour, shown', [(True, 21, ['9', '05', 'PM']), (True, 0, ['12', '05', 'AM']), (True, 12, ['12', '05', 'PM']),
-                                                 (False, 21, ['21', '05'])])
-def test_classic_paints_the_time_page(fw, keys, classic, twelve, hour, shown):
-    ui = Ui(fw)
-    top, _ = open_time(fw, ui, twelve=twelve, at=(4, 2, 4, hour, 5))
-    top.find(b'slide_view').ints[b'value'] = 1
-    top.ints[b'_edit_field'] = 3
-    canvas = Canvas(fw)
-    time_paint(fw, top, canvas)
-    boxes = [top.find(b'tselector_hour'), top.find(b'tselector_min')] + [w for w in top.find(b'time').children if w.kind == b'image']
-    assert [t for w in boxes for t in in_box(canvas, w)] == shown
-    ok = top.find(b'btn_enter')
-    assert in_box(canvas, ok) == [ok.utf8.decode()]  # the hidden button's label, painted in its box
-    assert ':' in [t for t, _ in canvas.texts] and len([a for a in canvas.art if '_lit_' in a]) == 1
-
-
-def test_classic_paints_nothing_without_an_lcd(fw, keys, classic):
+def test_set_time_paints_nothing_without_an_lcd(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     canvas = Canvas(fw, lcd=False)
@@ -2868,7 +2740,7 @@ def test_classic_paints_nothing_without_an_lcd(fw, keys, classic):
     assert canvas.texts == [] and canvas.art == []
 
 
-def test_classic_frames_no_field_itself(fw, keys, classic):
+def test_set_time_frames_no_field_itself(fw, keys):
     ui = Ui(fw)
     top, _ = open_time(fw, ui)
     canvas = Canvas(fw)
@@ -3061,14 +2933,9 @@ def test_a_lit_idle_pass_sleeps_once_input_has_been_still(fw, stock_bytes, st):
     assert loop(1) == [O['IDLE_SLEEP_MS']]
 
 
-@pytest.mark.parametrize('busy', ['animating', 'marquee'])
-def test_a_lit_pass_stays_awake_while_something_moves(fw, stock_bytes, st, busy):
+def test_a_lit_pass_stays_awake_while_a_window_animates(fw, stock_bytes, st):
     loop = Loop(fw, stock_bytes)
-    if busy == 'animating':
-        loop.ui.animating = 1
-    else:
-        loop.ui.window('playing_page')
-        st('np_marquee', C.c_uint).value, st('np_off').value, st('np_over').value = 9, 10, 60  # the album scrolling
+    loop.ui.animating = 1
     assert loop(O['IDLE_MS']) == []
 
 

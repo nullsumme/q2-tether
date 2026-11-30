@@ -29,9 +29,8 @@
 #define META_LH 14
 #define LINE_GAP 3
 
-/* final, [0] dark, [1] light: titles, second lines, quiet numbers */
-static const unsigned al_t1[2] = { 0xf5f5f7, 0x1c1c1e }, al_t2[2] = { 0xa1a1a6, 0x6e6e73 },
-                      al_t3[2] = { 0x6e6e73, 0x8e8e93 };
+/* final: titles, second lines, quiet numbers */
+static const unsigned al_t1 = 0xf5f5f7, al_t2 = 0xa1a1a6, al_t3 = 0x6e6e73;
 
 unsigned album_key(void *r);
 
@@ -162,10 +161,10 @@ static int al_text(canvas_t *canvas, const char *face, unsigned *s, unsigned n, 
 /* The playing song's EQ mark, 14 x 12, its middle at cx, cy */
 static void eq_mark(canvas_t *canvas, int cx, int cy) {
     static const signed char bars[3][3] = { { 0, 4, 8 }, { 5, 0, 12 }, { 11, 6, 6 } }; /* x, y, h */
-    unsigned ink = RGBA(flip_if(ipod_light(), accent_tone(TONE_RED)));
+    unsigned ink = RGBA(accent_tone(TONE_RED));
     for (int i = 0; i < 3; ++i) {
         rect_t b = { cx - 7 + bars[i][0], cy - 6 + bars[i][1], 3, bars[i][2] };
-        flat_box(canvas, &b, ink, 1);
+        fill_box(canvas, &b, ink, 1);
     }
 }
 
@@ -197,7 +196,7 @@ static void row_paint(widget_t *row, canvas_t *canvas) {
     unsigned i = 0, n = widget_count_children(al.view), s[16];
     while (i < n && widget_get_child(al.view, i) != row) ++i;
     if (i == n) return;
-    int light = ipod_light(), h = I(row, W_H), x0 = list_x(row);
+    int h = I(row, W_H), x0 = list_x(row);
     void *songs = album_songs(), *r = songs ? deque_at(songs, i) : 0;
     int now = playing(r);
     widget_t *title = row_title(row);
@@ -205,7 +204,7 @@ static void row_paint(widget_t *row, canvas_t *canvas) {
     if (was != now) {
         if (was >= 0 && !al.timer) al.timer = timer_add(al_due, (void *)0, 0);
         widget_set_prop_int(title, "_q2_now", now);
-        text_ink(title, 0xff000000u | (now ? accent_tone(TONE_RED) : al_t1[0]), INK_LABEL);
+        text_ink(title, 0xff000000u | (now ? accent_tone(TONE_RED) : al_t1), INK_LABEL);
     }
     if (now)
         eq_mark(canvas, NUM_X + NUM_W / 2 - x0, h / 2);
@@ -215,12 +214,12 @@ static void row_paint(widget_t *row, canvas_t *canvas) {
         unsigned k = wide_text(s, 16, t);
         canvas_set_font(canvas, (const char *)0, NUM_PX);
         int box[4] = { NUM_X - x0, 0, NUM_W, h }; /* rect_t: centred in the column */
-        if (k) final_text(canvas, (const char *)0, s, box, NUM_PX, 0xff000000u | al_t3[light]);
+        if (k) final_text(canvas, (const char *)0, s, box, NUM_PX, 0xff000000u | al_t3);
     }
     char len[24];
     if (r && *duration_text(len, sizeof len, r))
         al_text(canvas, (const char *)0, s, wide_text(s, 16, len), TAIL_END - x0, 0, LEN_ROOM + GAP,
-                h, NUM_PX, al_t2[light], 1);
+                h, NUM_PX, al_t2, 1);
 }
 
 /* a non-empty tag of r, or 0 ("(null)" is stock's "%s" of none) */
@@ -261,7 +260,6 @@ static void card_meta(char *to, unsigned size, void *songs) {
  * 14 px t2 and meta in 12 px t3, each left out when empty, centred in the card at top, from
  * TEXT_X to TAIL_END */
 void head_card_text(canvas_t *canvas, int top, const char *name, const char *by, const char *meta) {
-    int light = ipod_light();
     unsigned s[160], n = wide_text(s, 160, name), w = TAIL_END - TEXT_X, cut = n;
     /* the name's first line: as much as fits, broken after a space when one is there */
     canvas_set_font(canvas, "bold", NAME_PX);
@@ -278,21 +276,21 @@ void head_card_text(canvas_t *canvas, int top, const char *name, const char *by,
     for (unsigned i = brk; i < n; ++i)
         if (k || s[i] != ' ') rest[k++] = s[i];
     rest[k] = 0;
-    al_text(canvas, "bold", s, brk, TEXT_X, y, (int)w, NAME_LH, NAME_PX, al_t1[light], 0);
+    al_text(canvas, "bold", s, brk, TEXT_X, y, (int)w, NAME_LH, NAME_PX, al_t1, 0);
     y += NAME_LH;
     if (lines == 2) {
-        al_text(canvas, "bold", rest, k, TEXT_X, y, (int)w, NAME_LH, NAME_PX, al_t1[light], 0);
+        al_text(canvas, "bold", rest, k, TEXT_X, y, (int)w, NAME_LH, NAME_PX, al_t1, 0);
         y += NAME_LH;
     }
     if (by) {
         y += LINE_GAP;
         al_text(canvas, (const char *)0, s, wide_text(s, 160, by), TEXT_X, y, (int)w, BY_LH, BY_PX,
-                al_t2[light], 0);
+                al_t2, 0);
         y += BY_LH;
     }
     if (*meta)
         al_text(canvas, (const char *)0, s, wide_text(s, 160, meta), TEXT_X, y + LINE_GAP, (int)w,
-                META_LH, META_PX, al_t3[light], 0);
+                META_LH, META_PX, al_t3, 0);
 }
 
 /* The card, from the list's ground, scrolled with the rows */
@@ -307,7 +305,7 @@ static void card_paint(canvas_t *canvas) {
                       ? a
                       : first;
     coverflow_cover_paint(canvas, album_key(keyed), COVER_X, top + (CARD_H - COVER) / 2, COVER,
-                          COVER_R, flat_page());
+                          COVER_R, 0);
     char meta[96];
     card_meta(meta, sizeof meta, songs);
     head_card_text(canvas, top, tag(first, REC_ALBUM) ?: tr("Unknown Album"),
@@ -325,5 +323,5 @@ void album_paint(widget_t *w, canvas_t *canvas) {
         card_paint(canvas);
     else
         row_paint(w, canvas);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }

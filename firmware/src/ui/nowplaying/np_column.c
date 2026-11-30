@@ -6,8 +6,8 @@
  * shows. The heart and the play mode stay stock's images, off-screen: their images are the
  * controls' state and their clicks the controls' work. The bar and its times sit on the glass's
  * straight foot, the volume in their place while the wheel turns it (vol_paint), and while paused
- * the cover dims under a pause mark. Colours are final: white (Light Mode's ink) at the design's
- * shares over the cover's ground (np_paper). */
+ * the cover dims under a pause mark. Colours are final: white at the design's shares over the
+ * cover's ground (np_paper). */
 #include "ui/core/navigation.h"
 
 #define TITLE_PX 20 /* the title, bold, a TITLE_LH line at TITLE_Y, centred in the pager */
@@ -38,10 +38,6 @@
 #define PAUSE_BAR_W 5
 #define PAUSE_BAR_H 18
 #define PAUSE_BAR_GAP 4
-#define CARD_X 44 /* Up next's unseen label (np_card), under a theme that shows it */
-#define CARD_Y 240
-#define CARD_W 287
-#define CARD_H 36
 /* The volume on the bar's line (vol_paint over np_column_dial): its track, the level in the
  * accent, the speaker (VOL_SPK, tools/art.py np_vol) where the elapsed time is and the number
  * where the remaining time is */
@@ -68,10 +64,10 @@ static struct {
     widget_t *fav, *mode;
 } nc __attribute__((section(".scratch")));
 
-int np_column(void) { return theme()->np_column && np_layout() == NP_IPOD; }
+int np_column(void) { return theme()->np_column; }
 
-static unsigned ink(void) { return ipod_light() ? 0x1c1c1e : 0xffffff; }
-static unsigned t1(void) { return 0xff000000u | (ipod_light() ? 0x1c1c1e : 0xf5f5f7); }
+static unsigned ink(void) { return 0xffffff; }
+static unsigned t1(void) { return 0xfff5f5f7u; }
 /* the ink at a share over the ground, opaque, 0xAARRGGBB */
 static unsigned over(int a) { return 0xff000000u | mix(np_paper, ink(), a, 255); }
 
@@ -236,7 +232,7 @@ static void control(canvas_t *canvas, const char *name, int on, int cx) {
     if (on)
         tk_snprintf(art, sizeof art, "np_line_%s_on", name);
     else
-        tk_snprintf(art, sizeof art, FLAT_ART "np_line_%s%s", name, ipod_light() ? "_l" : "");
+        tk_snprintf(art, sizeof art, FLAT_ART "np_line_%s", name);
     paint_art(st.np_win, canvas, art, cx - MARK / 2, CTL_Y - MARK / 2);
 }
 static void controls_page(canvas_t *canvas, int x0) {
@@ -269,7 +265,7 @@ static void pager_paint(canvas_t *canvas) {
  * when a text changes) paints the window again when one did */
 void np_column_paint(widget_t *w, canvas_t *canvas) {
     if (!w || !st.np_win || !st.np_title || !P(canvas, CANVAS_LCD) || !np_column()) return;
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), raw = ui_ink_raw(1);
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     if (w == st.np_win)
         pager_paint(canvas);
     else if (w == P(st.np_title, W_PARENT)) {
@@ -283,8 +279,7 @@ void np_column_paint(widget_t *w, canvas_t *canvas) {
             if (!nc.timer) nc.timer = timer_add(col_due, (void *)0, 0);
         }
     }
-    ui_ink_raw(raw);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* Paused (status 3): np_sync asks before each paint (np_column_poll); a change paints the page
@@ -317,7 +312,7 @@ void np_column_poll(void) {
  * dimmed toward the ground and the pause mark, two bars on a dark disc, on its middle */
 void np_column_cover(canvas_t *canvas, int x, int y, int w, int h) {
     if (!nc.paused || !np_column()) return;
-    stock_canvas_set_fill_color(canvas, (RGBA(np_paper) & 0xffffffu) | (unsigned)A_PAUSED << 24);
+    canvas_set_fill_color(canvas, (RGBA(np_paper) & 0xffffffu) | (unsigned)A_PAUSED << 24);
     canvas_fill_rect(canvas, x, y, w, h);
     rect_t disc = { x + (w - PAUSE_D) / 2, y + (h - PAUSE_D) / 2, PAUSE_D, PAUSE_D };
     round_fill(canvas, &disc, mix(np_paper, 0, A_DISC, 255), PAUSE_D / 2);
@@ -327,13 +322,6 @@ void np_column_cover(canvas_t *canvas, int x, int y, int w, int h) {
         rect_t bar = { bx + i * (PAUSE_BAR_W + PAUSE_BAR_GAP), by, PAUSE_BAR_W, PAUSE_BAR_H };
         round_fill(canvas, &bar, 0xffffff, 1);
     }
-}
-
-/* Up next's unseen label on win, under a theme that shows it (np_next_attach) */
-widget_t *np_card(widget_t *win) {
-    widget_t *line = label_create(win, CARD_X, CARD_Y, CARD_W, CARD_H);
-    if (line) widget_set_opacity(line, 0);
-    return line;
 }
 
 /* np_marks' heart and play mode: off-screen, the controls' page draws them; 1 when drawn */
@@ -353,7 +341,7 @@ rect_t np_column_dial(int dy) { return (rect_t){ 0, dy + VOL_TOP, 375, VOL_H }; 
  * track, the level in the accent, Max Volume's limit a tick on it, the speaker and the number.
  * Final colours. */
 void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int level, int max) {
-    unsigned raw = ui_ink_raw(1), s[8];
+    unsigned s[8];
     times_shown(0);
     /* on the window's bar: the dialog sits off the screen's top, its canvas not, so from the
      * window's place and the canvas's origin rather than area's */
@@ -365,16 +353,15 @@ void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int l
     if (on) {
         rect_t lit = { NP_BAR_X, y, NP_BAR_W * on / max < NP_BAR_H ? NP_BAR_H : NP_BAR_W * on / max,
                        NP_BAR_H };
-        round_fill(canvas, &lit, flip_if(ipod_light(), accent_tone(TONE_RED)) & 0xffffff,
-                   NP_BAR_H / 2);
+        round_fill(canvas, &lit, accent_tone(TONE_RED) & 0xffffff, NP_BAR_H / 2);
     }
     if (max > 0 && g_maxvolume < max) { /* the limit: a tick across the track */
-        stock_canvas_set_fill_color(canvas, 0xff000000u | ink());
+        canvas_set_fill_color(canvas, 0xff000000u | ink());
         canvas_fill_rect(canvas, NP_BAR_X + NP_BAR_W * g_maxvolume / max - 1, y - 3, 2,
                          NP_BAR_H + 6);
     }
     char name[32];
-    tk_snprintf(name, sizeof name, FLAT_ART "np_vol%s", ipod_light() ? "_l" : "");
+    tk_snprintf(name, sizeof name, FLAT_ART "np_vol");
     paint_art(top, canvas, name, NP_BAR_X - TIME_GAP - VOL_SPK, y + NP_BAR_H / 2 - VOL_SPK / 2);
     unsigned n = put_num(s, (unsigned)clamp_step(0, 999, level));
     s[n] = 0;
@@ -382,5 +369,4 @@ void np_column_volume(widget_t *top, canvas_t *canvas, const rect_t *area, int l
     int tw = (int)(canvas_measure_text(canvas, s, n) + 1.5f),
         r[4] = { NP_BAR_X + NP_BAR_W + TIME_GAP, y + NP_BAR_H / 2 - 8, tw, 16 };
     final_text(canvas, "bold", s, r, VOL_PX, t1());
-    ui_ink_raw(raw);
 }

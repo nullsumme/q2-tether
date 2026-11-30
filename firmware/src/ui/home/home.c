@@ -28,27 +28,16 @@ enum {
     L_STOCK
 };
 
-/* Every Library row, stock's and the added ones: its label takes the list titles' role. In a set
- * without Library icons (Classic) it also drops its icon and starts its label at the set's
- * text inset on screen, its right edge kept. */
+/* Every Library row, stock's and the added ones: its label takes the list titles' role. */
 static void library_look(widget_t *view) {
-    const theme_t *T = theme();
-    int bare = !geom_val(V_LIB_ART);
-    if (!bare && !T->font[ROLE_TITLE] && !T->font_px[ROLE_TITLE]) return;
+    if (!theme()->font_px[ROLE_TITLE]) return;
     for (unsigned i = 0, n = widget_count_children(view); i < n; ++i) {
         widget_t *row = widget_get_child(view, i);
         widget_t *button = widget_count_children(row) ? widget_get_child(row, 0) : (void *)0;
         for (unsigned j = 0, k = button ? widget_count_children(button) : 0; j < k; ++j) {
             widget_t *c = widget_get_child(button, j);
-            if (tk_strcmp(widget_get_type(c), "hscroll_label")) {
-                if (bare) widget_set_visible(c, 0, 0);
-                continue;
-            }
+            if (tk_strcmp(widget_get_type(c), "hscroll_label")) continue;
             theme_font(c, ROLE_TITLE, FONT_ROW);
-            if (bare) {
-                int x = geom_val(V_TEXT_X) - I(button, W_X);
-                widget_move_resize(c, x, I(c, W_Y), I(c, W_W) + I(c, W_X) - x, I(c, W_H));
-            }
             break;
         }
     }
@@ -121,16 +110,11 @@ void library_count_paint(widget_t *w, canvas_t *canvas) {
         end = 375 - FLAT_CHEVRON_END - 4 - LIB_GAP;
     int r[4] = { end - cw, 0, cw, I(w, W_H) }; /* rect_t */
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    final_text(canvas, (const char *)0, s, r, LIB_COUNT_PX, 0xff000000u | flat_quiet[ipod_light()]);
-    stock_canvas_set_fill_color(canvas, fill);
+    final_text(canvas, (const char *)0, s, r, LIB_COUNT_PX, 0xff000000u | FLAT_QUIET);
+    canvas_set_fill_color(canvas, fill);
 }
 
-/* 1 when the Library leads with Search, in a set without Library icons (Classic): the pull-down's
- * own stock search (0x5350d4, which ignores its arguments) shown, as Home's Split list hides the
- * pull. Home's pane counts Shuffle's row from it (coverflow.c coverflow_home_row). */
-int library_search(void) { return !geom_val(V_LIB_ART); }
-
-/* The Library: Search (library_search), one Shuffle row opening its menu, browsing, the user's own
+/* The Library: one Shuffle row opening its menu, browsing, the user's own
  * lists, listening history, the card's other media and Games, unless Appearance hides it, then
  * upkeep. The added rows' buttons have no name, so stock's row click (atoi of the name, 0x53510c)
  * never sees them. */
@@ -141,8 +125,6 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     widget_t *stock[L_STOCK];
     for (int i = 0; i < L_STOCK; i++) stock[i] = widget_get_child(view, i);
     unsigned n = 0; /* each row moves to n as it comes, so Update Library, left, ends last */
-    if (library_search())
-        widget_restack(library_row(view, (void *)0, stock_search, 0, tr("Search"), 1), n++);
     widget_restack(library_row(view, "local_shuffle", shuffle_menu, 0, tr("Shuffle"), 1), n++);
     static const unsigned char middle[] = { L_ARTISTS,   L_ALBUMS, L_SONGS, L_GENRES,
                                             L_PLAYLISTS, L_FAV,    L_ADDED, L_RECENT };
@@ -200,16 +182,6 @@ void list_row_show(widget_t *row, int on) {
     if (sel >= 0 && (on ? at <= sel : at < sel)) prop(view, SEL, sel + (on ? 1 : -1));
 }
 
-/* Home's Library list (coverflow.c home_library), filled each time it opens, as the page is: the
- * same rows in the same order, whatever the card or the user adds. Stock's constructor takes a
- * window and finds the rows' view by name, so list, which holds one of that name, stands in. What
- * else it sets on the window goes again, list being none: the play gif's timer and its handlers. */
-void library_rows(widget_t *list) {
-    ringnav_localmusic(list, (void *)0);
-    ((int (*)(void *, event_t *))LOCALMUSIC_BG)(list, (void *)0);
-    widget_off_by_ctx(list, list);
-}
-
 /* Home pane's Games caption, and the card's free space in tenths of a GB (0: no card mounted, whose
  * dir shares /mnt's device), read with home_counts, never on a wheel move. */
 void home_pane_read(int *games, int *free_tenths) {
@@ -223,7 +195,7 @@ void home_pane_read(int *games, int *free_tenths) {
                        : 0;
 }
 
-/* A card theme's Podcasts pane (coverflow.c card_info), read as home_pane_read is: the Podcasts
+/* Home's card's Podcasts pane (coverflow.c card_info), read as home_pane_read is: the Podcasts
  * folder's shows, the folders in it; -1 when the card has no Podcasts folder. */
 int home_podcast_shows(void) {
     char root[sizeof st.media_root];

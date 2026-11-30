@@ -44,59 +44,6 @@ void crash_note(const char *path, const char *file, const char *log, unsigned ev
 /* The o32 syscall nr(a, b, c): its result, or -1 when the kernel reports an error
  * (coverflow_loader.c) */
 int cf_syscall(int nr, long a, long b, long c);
-#ifdef canvas_set_fill_color
-/* Light Mode: every colour the payload draws passes ui_ink (theme_engine.c) on its way to these
- * stock setters, as stock's own colours pass the style and image hooks. stock_* sets a colour read
- * back from the LCD, which has passed already. */
-unsigned ui_ink(unsigned rgba);
-unsigned ui_ink_raw(unsigned raw);
-static inline int stock_canvas_set_fill_color(canvas_t *c, unsigned x) {
-    return canvas_set_fill_color(c, x);
-}
-static inline int stock_canvas_set_text_color(canvas_t *c, unsigned x) {
-    return canvas_set_text_color(c, x);
-}
-static inline int stock_canvas_set_stroke_color(canvas_t *c, unsigned x) {
-    return canvas_set_stroke_color(c, x);
-}
-static inline int ink_canvas_fill_rounded_rect(canvas_t *c, const void *r, const void *g,
-                                               const void *color, unsigned radius) {
-    unsigned v = ui_ink(*(const unsigned *)color);
-    return canvas_fill_rounded_rect(c, r, g, &v, radius);
-}
-static inline int ink_canvas_stroke_rounded_rect(canvas_t *c, const void *r, const void *g,
-                                                 const void *color, unsigned radius, unsigned w) {
-    unsigned v = ui_ink(*(const unsigned *)color);
-    return canvas_stroke_rounded_rect(c, r, g, &v, radius, w);
-}
-static inline int ink_vgcanvas_set_fill_color(vgcanvas_t *vg, unsigned x) {
-    return vgcanvas_set_fill_color(vg, ui_ink(x));
-}
-static inline int ink_vgcanvas_set_stroke_color(vgcanvas_t *vg, unsigned x) {
-    return vgcanvas_set_stroke_color(vg, ui_ink(x));
-}
-static inline int ink_vgcanvas_set_fill_linear_gradient(vgcanvas_t *vg, float sx, float sy,
-                                                        float ex, float ey, unsigned from,
-                                                        unsigned to) {
-    return vgcanvas_set_fill_linear_gradient(vg, sx, sy, ex, ey, ui_ink(from), ui_ink(to));
-}
-#undef canvas_set_fill_color
-#undef canvas_set_text_color
-#undef canvas_set_stroke_color
-#undef canvas_fill_rounded_rect
-#undef canvas_stroke_rounded_rect
-#undef vgcanvas_set_fill_color
-#undef vgcanvas_set_stroke_color
-#undef vgcanvas_set_fill_linear_gradient
-#define canvas_set_fill_color(c, x) stock_canvas_set_fill_color(c, ui_ink(x))
-#define canvas_set_text_color(c, x) stock_canvas_set_text_color(c, ui_ink(x))
-#define canvas_set_stroke_color(c, x) stock_canvas_set_stroke_color(c, ui_ink(x))
-#define canvas_fill_rounded_rect ink_canvas_fill_rounded_rect
-#define canvas_stroke_rounded_rect ink_canvas_stroke_rounded_rect
-#define vgcanvas_set_fill_color ink_vgcanvas_set_fill_color
-#define vgcanvas_set_stroke_color ink_vgcanvas_set_stroke_color
-#define vgcanvas_set_fill_linear_gradient ink_vgcanvas_set_fill_linear_gradient
-#endif
 #endif
 #include "ui/theme/theme.h"
 
@@ -245,34 +192,17 @@ typedef struct {
 /* The payload's shared helpers: coverflow.c's pages, hashes and worker, photos.c's, navigation.c's.
  */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
-/* coverflow.c's flip panel, which navigation.c's hold menu wears under Classic */
-#define PANEL_X 40 /* the panel's first column: Cover Flow's axis less half of it */
-#define BACK_W 294 /* its width and its rows' */
-void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over);
-/* The landing's path (coverflow_land.c): the cubic ease-out, and the face's four corners. */
-float land_ease(float x);
-void land_quad(const int from[4], const int to[3], int ms, int len, int travel, float q[8],
-               float *deg);
-/* Classic's landing, the panel turning into Now Playing's art: what a frame of it is drawn from
- * (coverflow_land.c land_frame). from is the panel's box (x, y, w, h), to the art's (x, y, side),
- * in the frame's coordinates; the ms are the motion's, the covers' fade's and Now Playing's. The
- * pixels are the screen's BGRA: shelf the side covers' frame (CF_VIEW_W wide, or 0), back BACK_W x
- * BACK_H (0 once face up), front ART_SIZE square, by rows. */
-typedef struct {
-    int from[4], to[3], len, travel, out_at, out_ms, np_at, np_ms;
-    const unsigned *shelf, *back, *front;
-    unsigned paper; /* opaque */
-} land_t;
-int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int *veil);
+/* the hold menu's card (queue_menu.c): its first column, Cover Flow's axis less half of it, and its
+ * width and its rows' */
+#define PANEL_X 40
+#define BACK_W 294
 void panel_font(widget_t *label, int px, int bold);
 widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
                     int (*keyup)(void *, event_t *));
 void motion_open(widget_t *page,
                  const char *name); /* navigation.c: page_open's page takes the theme's hint */
 widget_t *page_title(widget_t *body, const char *caption, int n);
-void page_empty(widget_t *body, const char *name);
 #define PAGE_TITLE "_page_title" /* the caption the bar reads (navigation.c page_caption) */
-#define PAGE_TALL "_page_tall"   /* a two-line row, its separators' (paint_separators) */
 int page_h(int h);
 int page_x(void);
 void page_retitle(widget_t *page, widget_t *title, const char *caption);
@@ -288,8 +218,6 @@ widget_t *page_row_detail_into(widget_t *view, int index, const char *caption, c
 void page_row_into(widget_t *view, int index, const char *caption, int (*click)(void *, event_t *));
 void row_into(widget_t *item, int h);
 void list_toggle(widget_t *label, const char *title, int on); /* navigation.c: a row's switch */
-/* navigation.c: Classic's value */
-void list_value(widget_t *label, const char *title, const char *value);
 int text_differs(widget_t *w, const char *s);
 void *song_list(void);                              /* coverflow.c: an empty stSongInfo deque */
 long file_size(const char *path);                   /* coverflow.c: -1 when it can't be opened */
@@ -431,7 +359,7 @@ void coverflow_letter_hold(widget_t *w, unsigned letter);
 #define CF_YEAR 0x80000000u
 int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write);
 int blob_load(const char *path, void *buf, unsigned size, unsigned *fails);
-/* card_theme.c: 1 when path holds these n bytes, read at most max */
+/* system.c: 1 when path holds these n bytes, read at most max */
 int file_holds(const char *path, const void *b, unsigned n, unsigned max);
 #define BLOB_IO(file, buf, write) blob_io(file, file ".tmp", &(buf), sizeof(buf), write)
 int clip_within(canvas_t *canvas, int *old, int *clip, int x, int y, int w, int h);
@@ -483,8 +411,7 @@ void lyrics_publish(const lrc_line *l, unsigned n, const lrc_mark *m);
 int lyrics_rows(widget_t *lrc), lyrics_fit(widget_t *lrc), lyrics_on(widget_t *lrc),
     lyrics_now(void), lyrics_sec(void), lyrics_line(widget_t *lrc, int ms, int page);
 void lyrics_paint(widget_t *row, canvas_t *canvas), lyrics_gone(void);
-unsigned
-accent_tone(int tone); /* iPod: the Accent's ACCENTS column (Minimal's own: MINIMAL_FILL) */
+unsigned accent_tone(int tone); /* the Accent's ACCENTS column */
 unsigned rgba(unsigned rgb, unsigned alpha);
 typedef struct {
     int x, y, w, h;
@@ -492,8 +419,8 @@ typedef struct {
 void screen_off(void); /* navigation.c: Centre's release replayed to stock, the screen off */
 /* navigation.c: a rounded box in color, or a square one when the canvas declines to round it */
 void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
-/* flat.c: the hold menu's card, which Cover Flow's flip panel wears under the flat look: HOLD_FOOT
- * of paper under its rows, and its ring no lower than QM_FOOT (the glass hides 38 px of the
+/* flat.c: the hold menu's card: HOLD_FOOT of black under its rows, and its ring no lower than
+ * QM_FOOT (the glass hides 38 px of the
  * screen's corners: the ring is at 39) */
 #define HOLD_FOOT 10
 #define QM_FOOT 308
@@ -528,28 +455,19 @@ int headset_gain(void);
  * keyboard is up. */
 #define EDIT_NAME "q2_edit"
 widget_t *edit_create(widget_t *item, const char *input_type, int y, int h);
-void t9_box(widget_t *page, widget_t *edit,
-            const char *tips); /* classic_pages.c: a search box and its hint */
 /* navigation.c: the theme's font for role on w, or stock's */
 int theme_font(widget_t *w, int role, int was);
 void face_states(widget_t *w, const char *face,
                  int px); /* navigation.c: the face in every label state */
 #define FONT_ROW (-2)     /* was: cache the answer in w's own "_font" prop */
 /* script.c: per-script display (docs/internals.md#themes, Scripts) */
-/* w keeps the theme's bold intent where its text fell back to stock's face */
-void font_weight_mark(widget_t *w, int bold);
-void font_weight_paint(widget_t *w,
-                       canvas_t *canvas); /* a marked label's foreground again 1 px right */
-int script_face(int face, const unsigned *s, int n, int *px); /* the FONT_* that draws s */
-/* canvas text's face, 0: the system font; *px, unless 0: the px to draw it at */
-const char *theme_face(const unsigned *s, int n, int *px);
 /* 1 for a character lyrics break a line beside and time as three: CJK ideographs, kana, Hangul
  * and full-width forms. */
 static inline int script_cjk(unsigned c) {
     return (c >= 0x2e80 && c < 0xa000) || (c >= 0xac00 && c < 0xd7b0) ||
            (c >= 0xff00 && c < 0xfff0);
 }
-/* c's capital for Minimal's small capitals: Unicode's simple capital of each letter of ASCII,
+/* c's capital for small capitals: Unicode's simple capital of each letter of ASCII,
  * Latin-1 and Latin Extended-A but µ and ſ, of ơ ư, Cyrillic and Vietnamese's letters with tone
  * marks; anything else (Greek too) is c. ponytail: checked on stock V1.36's font after font_letters
  * (tools/build.py): where it has the small letter it has the capital (of Cyrillic from U+0492 it
@@ -571,15 +489,8 @@ static inline unsigned script_upper(unsigned c) {
         return (c - 1) | 1; /* pairs, the capital odd */
     return c == 0x4cf ? 0x4c0 : c;
 }
-void bar_title_sync(widget_t *win); /* navigation.c: Classic's bar title names win */
-void bar_title_name(widget_t *win); /* navigation.c: names win by its name, on top or not */
 void np_mark_add(widget_t *const *image, unsigned n); /* np_marks.c: the flat look takes them */
-/* navigation.c: Classic's times and bar fitted to a track sec long (the bar 0: the radio's); 1 when
- * they moved. Not in a paint. */
-int ipod_times(widget_t *elapsed, widget_t *remain, widget_t *bar, int sec);
-int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark);
-/* navigation.c's and clock.c's painters for Classic's info screen (lockscreen.c); colours are
- * final. */
+/* clock.c's clock painter (Set Time's face); colours are final. */
 typedef struct {
     unsigned rgb;       /* 0xRRGGBB */
     short r;            /* a disc's radius in tenths of the -50..50 box; 0: pts */
@@ -589,26 +500,19 @@ typedef struct {
 } clock_part_t;
 void paint_clock(widget_t *w, canvas_t *canvas, int x, int y, int size, const char *art, int h,
                  int m, const clock_part_t *parts, int n);
-void paint_page(widget_t *w, canvas_t *canvas, int y);
 void paint_art(widget_t *w, canvas_t *canvas, const char *name, int x, int y);
 void paint_bar(widget_t *w,
-               canvas_t *canvas); /* classic_pages.c: the status bar, on a window over it */
-int bar_title_x(void);
-int bar_title_y(void);
-void paint_tray(canvas_t *canvas, int x, int y, int w, int h);
-void text_shadow(canvas_t *canvas, const char *face, const unsigned *s, const void *r, unsigned px,
-                 unsigned alpha);
+               canvas_t *canvas); /* flat_pages.c: the status bar, on a window over it */
+
 void final_text(canvas_t *canvas, const char *face, const unsigned *s, const void *r, unsigned px,
                 unsigned color);
 unsigned bar_battery_key(void);
-int clock_minutes(void), bar_status(void);
+int bar_status(void);
 void slider_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face);
-void text_ink(widget_t *w, unsigned color, int n); /* a label's final 0xAARRGGBB, in either half */
+void text_ink(widget_t *w, unsigned color, int n); /* a label's final 0xAARRGGBB */
 void slider_number(widget_t *label), slider_tray_dirty(widget_t *page),
     slider_centre_hint(widget_t *page, int night);
-void switch_row(widget_t *win, widget_t *view); /* the toolbar's, as a row */
 void stock_more_speed(widget_t *win);
-void stock_more_into(widget_t *win);
 /* lockscreen.c: ringnav_input's lock screen events, 1 taken; Layout's row was clicked; a label's
  * face (0 the system font) at px, set again only when it changes */
 int lockscreen_input(widget_t *wm, event_t *e);
@@ -627,24 +531,8 @@ unsigned cover_ground(const unsigned char *data, const unsigned char *o, unsigne
 int glance_paint(widget_t *w, canvas_t *canvas);
 int lockscreen_touch(widget_t *wm, event_t *e, unsigned type);
 int glance_wheel(widget_t *wm, unsigned type, unsigned key);
-void info_poll(void);          /* lockscreen.c: the info screen's timer, with the screen lit */
+void info_poll(void);          /* lockscreen.c: the lock screen's timers, each loop pass */
 int xfade_page(widget_t *top); /* crossfade.c */
-int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a percentage */
-int title_gone(void *w, event_t *event); /* ... and looks for its source again at the next sync */
-int bar_title_fits(widget_t *label);     /* label's text fits the bar's title box */
-int ipod_light(void);                    /* theme_engine.c: Light Mode */
-unsigned flat_page(void);    /* flat.c: the page's ground, 0xRRGGBB, 0 unless the flip is on */
-unsigned unflip(unsigned v); /* theme_engine.c: the grey Light Mode's flip turns into v */
-int ipod_square_art(void);   /* navigation.c: Classic, and Modern under Square */
-/* card_rules.c: a card theme's rules for a page, on its window as it opens */
-enum { CARD_PLAYING, CARD_LOCK, CARD_HOME };
-void card_rules_apply(widget_t *win, int page);
-/* and Home's, for coverflow.c, which reads card_home first (CARD_HOME_ROWS: a Home row's rule,
- * CARD_HOME_ART: homeart names a JPEG) */
-enum { CARD_HOME_ROWS = 1, CARD_HOME_ART = 2 };
-extern int card_home;
-void card_rules_home(widget_t *list);
-unsigned card_rules_art(const char **cover, unsigned key);
 #define SPOT_GREY 0xffaaaaaau
 void toast(const char *text); /* navigation.c */
 /* language.c: Q2 Pod's English in the language picked (the same pointer when it has no line; a
@@ -676,8 +564,9 @@ void *coverflow_playlist(widget_t *page);
 widget_t *coverflow_playlists_close(void);
 void playlist_open(widget_t *win, int cd_num);
 unsigned playlist_index(int cd_num);
-void playlists_edit(int edit);
+void playlists_new(void);
 #define SHORTCUT_NONE 11                   /* IPOD SHORTCUT's None: Home has no Shortcut row */
+#define SHORTCUT_DEFAULT 8                 /* ... and with no key: Podcasts */
 int page_keyup(void *ctx, event_t *event); /* navigation.c: Return leaves a payload page */
 int ringnav_localclass(int cls);           /* navigation.c: load_localclass_list's hook */
 /* page_tabs.c: two tabs over a page's list (Era's), drawn in ringnav_paint (page_tabs_paint);
@@ -687,7 +576,7 @@ int page_tabs_key(widget_t *top, unsigned key);
 void page_tabs_set(widget_t *strip, int tab);
 void page_tabs_paint(widget_t *w, canvas_t *canvas);
 /* games.c: s in the theme's face at px, h rows from y: align 0 from x, 1 centred on it, 2 ending at
- * it; Minimal's capitals spaced. Its width. */
+ * it; capitals spaced under caps_home. Its width. */
 int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
             int align);
 enum { LEFT, MID, RIGHT };    /* text_at's align */

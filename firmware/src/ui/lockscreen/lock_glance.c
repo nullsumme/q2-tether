@@ -1,6 +1,6 @@
 /* At a Glance (docs/internals.md#lock-screen): the Lock Screen's second layout (Display > Lock
  * Screen > Layout, POD_LOCKLAYOUT), taken as each lock window opens. Stock's lock window and its
- * widgets, laid out again in the theme's own ground, ink, "on" colour and faces, either half: the
+ * widgets, laid out again in the theme's own ground, ink, "on" colour and faces: the
  * time top left and the date top right; with a queue, stock's song card across the screen with its
  * cover square and the song's own lines, on Background's ground (the cover's colour, the theme's
  * plain ground, or the cover blurred); without one, the chosen picture, or the time large on the
@@ -29,8 +29,7 @@ static const struct {
 #define GL_TEXT_A 209   /* the album, place and count's ink, of 255 */
 #define GL_DAY_A 220    /* ... the large clock's date's */
 #define GL_BAND_H 88    /* over a picture, the flat band behind the clock */
-#define GL_BAND_A 88    /* ... its alpha in the dark half */
-#define GL_BAND_A_L 200 /* ... in the light half, so the dark ink reads */
+#define GL_BAND_A 88    /* ... its alpha */
 #define GL_TRACK_A 0x30 /* the slider's track: the ink at this alpha */
 #define GL_GRAB 26      /* px round the knob a finger may land */
 #define GL_DONE 625     /* per mille of the knob's travel: let go past it, it unlocks */
@@ -75,10 +74,10 @@ static struct {
     int flip, hold, hold_x, hold_y, fade, turned;
     unsigned hold_timer, fade_timer, fade_at;
     /* the ground behind the song, 0xRRGGBB, from the cover of np_art_key() art_key (sampled 0:
-     * none, the plain ground then), toned for the half paper; with Background: Blurred Cover, the
+     * none, the plain ground then), toned; with Background: Blurred Cover, the
      * cover blurred, GL_W x GL_H, made only then and freed with the window */
     unsigned ground, art_key;
-    int sampled, resample, paper;
+    int sampled, resample;
     void *blur;
 } gl __attribute__((section(".scratch")));
 
@@ -100,56 +99,43 @@ static int forget(void *ctx, event_t *event) {
     return 0;
 }
 
-/* A face's name for script_face's FONT_*, 0 the system font */
-static const char *face_name(int f) {
-    return f == FONT_CLASSIC_LIGHT ? "classic-light" : f == FONT_BOLD ? "bold" : (const char *)0;
-}
-/* A label's face: the theme's for its role (ROLE_NP, ROLE_INFO) at px, else bold, else the system
- * font, for its text in any script (script_face); its "_glance" holds role << 8 | px. */
+/* A label in the system font at px (its "_glance"), written again only when that changes. */
 static void face(widget_t *w) {
-    if (!w) return;
-    int v = widget_get_prop_int(w, "_glance", 0), px = v & 255;
-    lock_face(w, face_name(script_face(theme()->font[v >> 8], widget_get_text(w), -1, &px)), px);
+    if (w) lock_face(w, (const char *)0, widget_get_prop_int(w, "_glance", 0) & 255);
 }
-/* A label: its box, role's face at px, side, and the dark half's white at alpha a, which Light
- * Mode turns to the theme's own ink as on its pages (page_label: plain white, not text_ink's final
- * one, which is white in either half). */
-static void put(widget_t *w, int x, int y, int ww, int h, int px, int role, const char *align,
-                unsigned a) {
+/* A label: its box, the system font at px, side, and white at alpha a (page_label). */
+static void put(widget_t *w, int x, int y, int ww, int h, int px, const char *align, unsigned a) {
     if (!w) return;
     page_label(w, x, y, ww, h, px, "default", 0xffffffu);
     widget_set_prop_str(w, "style:normal:text_align_h", align);
     if (a != 0xff) widget_set_prop_int(w, "style:normal:text_color", (int)(a << 24 | 0xffffffu));
-    widget_set_prop_int(w, "_glance", role << 8 | px);
+    widget_set_prop_int(w, "_glance", px);
     widget_set_prop_int(w, "_ringnav_box", 0);
     face(w);
 }
 static widget_t *new_label(widget_t *parent) {
     return label(parent, 0, 0, 10, 10, "s_label_white20c", 20, 0xffffffffu);
 }
-/* A box filled in a final 0xAARRGGBB (the paint runs with ui_ink_raw on, glance_paint). */
+/* A box filled in a final 0xAARRGGBB. */
 static void box(canvas_t *canvas, int x, int y, int w, int h, unsigned color, unsigned radius) {
     rect_t r = { x, y, w, h };
     fill_box(canvas, &r, (RGBA(color & 0xffffffu) & 0xffffffu) | (color & 0xff000000u), radius);
 }
 
-/* A cover's colour as the ground behind white text, or a pale tint of it under Light Mode's ink.
- * ponytail: 3/8 and 1/4 of the cover are starting points; tune on the device. */
-static unsigned tone(unsigned avg) {
-    return ipod_paper() ? mix(avg, flat_page(), 3, 4) : mix(avg, 0, 5, 8);
-}
-/* A decoded cover's ground (tone()'d): an 8 x 8 lattice of its pixels, each over the half's paper,
- * averaged. o is its format's BITMAP_RGBA_AT row. Now Playing's ground (np_ground) is this too. */
+/* A cover's colour as the ground behind white text.
+ * ponytail: 3/8 of the cover is a starting point; tune on the device. */
+static unsigned tone(unsigned avg) { return mix(avg, 0, 5, 8); }
+/* A decoded cover's ground (tone()'d): an 8 x 8 lattice of its pixels, each over black, averaged.
+ * o is its format's BITMAP_RGBA_AT row. Now Playing's ground (np_ground) is this too. */
 unsigned cover_ground(const unsigned char *data, const unsigned char *o, unsigned w, unsigned h,
                       unsigned stride) {
-    unsigned paper = flat_page(), sum[3] = { 0 };
+    unsigned sum[3] = { 0 };
     for (unsigned j = 0; j < 8; ++j)
         for (unsigned i = 0; i < 8; ++i) {
             const unsigned char *p =
                 data + h * (2 * j + 1) / 16 * stride + w * (2 * i + 1) / 16 * 4;
             unsigned a = p[o[3]];
-            for (int c = 0; c < 3; ++c)
-                sum[c] += (p[o[c]] * a + (paper >> (16 - 8 * c) & 255) * (255 - a)) / 255;
+            for (int c = 0; c < 3; ++c) sum[c] += p[o[c]] * a / 255;
         }
     return tone(sum[0] / 64 << 16 | sum[1] / 64 << 8 | sum[2] / 64);
 }
@@ -222,8 +208,8 @@ static int blur(const unsigned char *data, const unsigned char *o, unsigned w, u
 }
 
 /* The ground behind the song from the playing cover (the lock window's own img_playcover image, as
- * stock loaded it): an 8 x 8 lattice of its pixels, each over the half's paper, averaged and
- * tone()'d; and with Blurred Cover the blur. Once per cover key and half (sync): a cover that
+ * stock loaded it): an 8 x 8 lattice of its pixels, each over black, averaged and tone()'d; and
+ * with Blurred Cover the blur. Once per cover key (sync): a cover that
  * can't be read leaves the plain ground until either moves. The decoded cover is let go after. */
 static void sample(void) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
@@ -273,36 +259,34 @@ static void clock_place(void) {
     int dm = *tr("MD") == 'D';
     if (big) {
         int x = (GL_W - tw - (pm ? pm + 6 : 0)) / 2;
-        put(gl.time, x - 4, G.big_y, tw + 8, px + 8, px, ROLE_NP, "center", 0xff);
-        put(gl.ampm, x + tw + 6, G.big_ampm_y, pm + 4, apx + 4, apx, ROLE_INFO, "left", 0xff);
+        put(gl.time, x - 4, G.big_y, tw + 8, px + 8, px, "center", 0xff);
+        put(gl.ampm, x + tw + 6, G.big_ampm_y, pm + 4, apx + 4, apx, "left", 0xff);
         if (tm && dm)
             tk_snprintf(s, sizeof s, "%s, %d %s", tr(days[tm[6] % 7]), tm[3], month);
         else if (tm)
             tk_snprintf(s, sizeof s, "%s, %s %d", tr(days[tm[6] % 7]), month, tm[3]);
         if (gl.day) widget_set_text_utf8(gl.day, tm ? s : "");
         if (gl.date) widget_set_text_utf8(gl.date, "");
-        put(gl.day, 0, G.big_day_y, GL_W, G.big_day_px + 8, G.big_day_px, ROLE_INFO, "center",
-            GL_DAY_A);
-        put(gl.date, 0, 0, 1, 1, G.date_px, ROLE_INFO, "right", 0xff);
+        put(gl.day, 0, G.big_day_y, GL_W, G.big_day_px + 8, G.big_day_px, "center", GL_DAY_A);
+        put(gl.date, 0, 0, 1, 1, G.date_px, "right", 0xff);
         put(gl.battery, 0, G.big_day_y + G.big_day_px + 10, GL_W, G.date_px + 5, G.date_px,
-            ROLE_INFO, "center", GL_DAY_A);
+            "center", GL_DAY_A);
     } else {
-        put(gl.time, G.x, G.time_y, tw + 8, px + 8, px, ROLE_NP, "left", 0xff);
-        put(gl.ampm, G.x + tw + 6, G.ampm_y, pm + 4, apx + 5, apx, ROLE_INFO, "left", 0xff);
+        put(gl.time, G.x, G.time_y, tw + 8, px + 8, px, "left", 0xff);
+        put(gl.ampm, G.x + tw + 6, G.ampm_y, pm + 4, apx + 5, apx, "left", 0xff);
         if (gl.day) widget_set_text_utf8(gl.day, tm ? tr(days[tm[6] % 7]) : "");
         if (tm && dm)
             tk_snprintf(s, sizeof s, "%d %s", tm[3], month);
         else if (tm)
             tk_snprintf(s, sizeof s, "%s %d", month, tm[3]);
         if (gl.date) widget_set_text_utf8(gl.date, tm ? s : "");
-        put(gl.day, G.right - 170, G.date_y, 170, G.date_px + 5, G.date_px, ROLE_INFO, "right",
+        put(gl.day, G.right - 170, G.date_y, 170, G.date_px + 5, G.date_px, "right", 0xff);
+        put(gl.date, G.right - 170, G.date_y + G.date_gap, 170, G.date_px + 5, G.date_px, "right",
             0xff);
-        put(gl.date, G.right - 170, G.date_y + G.date_gap, 170, G.date_px + 5, G.date_px, ROLE_INFO,
-            "right", 0xff);
         put(gl.battery, G.right - 170, G.date_y - G.date_gap, 170, G.date_px + 5, G.date_px,
-            ROLE_INFO, "right", GL_TEXT_A);
+            "right", GL_TEXT_A);
     }
-    if (gl.battery) widget_set_visible(gl.battery, ipod_battery() != 0, 0);
+    if (gl.battery) widget_set_visible(gl.battery, 1, 0);
     gl.minute = now ? hour * 60 + min : -1;
 }
 
@@ -355,13 +339,10 @@ static void sync(int force) {
         retext(gl.battery, pct);
     if (song) {
         /* another song, or its cover file written since (np_art_key holds the file's size and
-         * time): every song's cover shares one file name, so the ground is sampled again; and
-         * when the half turned under the window (Light Mode's Auto): the ground is toned for its
-         * half, and a label's ink turns with the half as it paints */
+         * time): every song's cover shares one file name, so the ground is sampled again */
         unsigned key = np_art_key();
-        int paper = ipod_paper();
-        if (gl.resample || key != gl.art_key || paper != gl.paper) {
-            gl.art_key = key, gl.paper = paper, gl.resample = 0, changed = 1;
+        if (gl.resample || key != gl.art_key) {
+            gl.art_key = key, gl.resample = 0, changed = 1;
             sample();
         }
         song_lines();
@@ -453,11 +434,11 @@ void glance_init(widget_t *win, widget_t *img, int picture, void *full) {
     int tx = G.text_x, tw = G.right - tx;
     /* the title and artist 6 px over their fonts, the rest 22 high (a label draws nothing in a box
      * shorter than its font); the place and count 90 wide, at either end */
-    put(gl.title, tx, G.title_y, tw, G.title_px + 6, G.title_px, ROLE_NP, "left", 0xff);
-    put(gl.artist, tx, G.artist_y, tw, G.artist_px + 6, G.artist_px, ROLE_NP, "left", 0xff);
-    put(gl.album, tx, G.album_y, tw, 22, G.album_px, ROLE_INFO, "left", GL_TEXT_A);
-    put(gl.place, tx, G.place_y, 90, 22, G.place_px, ROLE_INFO, "left", GL_TEXT_A);
-    put(gl.count, G.right - 90, G.place_y, 90, 22, G.place_px, ROLE_INFO, "right", GL_TEXT_A);
+    put(gl.title, tx, G.title_y, tw, G.title_px + 6, G.title_px, "left", 0xff);
+    put(gl.artist, tx, G.artist_y, tw, G.artist_px + 6, G.artist_px, "left", 0xff);
+    put(gl.album, tx, G.album_y, tw, 22, G.album_px, "left", GL_TEXT_A);
+    put(gl.place, tx, G.place_y, 90, 22, G.place_px, "left", GL_TEXT_A);
+    put(gl.count, G.right - 90, G.place_y, 90, 22, G.place_px, "right", GL_TEXT_A);
     gl.time = new_label(top), gl.ampm = new_label(top), gl.day = new_label(top);
     gl.date = new_label(top), gl.battery = new_label(top);
     gl.slider = widget_factory_create_widget(widget_factory(), "view", top, G.x, G.track_y,
@@ -494,7 +475,6 @@ static void paint_picture(canvas_t *canvas) {
     widget_t *const labels[] = { gl.title, gl.artist, gl.album, gl.place, gl.count,
                                  gl.time,  gl.ampm,   gl.day,   gl.date,  gl.battery };
     int r[4] = { 0, 0, GL_W, GL_H };
-    unsigned plain = flat_page();
     for (unsigned i = 0; i < sizeof labels / sizeof *labels; ++i) face(labels[i]);
     if (gl.mode == GL_SONG && gl.sampled && gl.background == GROUND_BLUR && gl.blur)
         canvas_draw_image(canvas, gl.blur, r, r);
@@ -502,21 +482,20 @@ static void paint_picture(canvas_t *canvas) {
         canvas_draw_image(canvas, gl.full, r, r);
     else if (gl.mode != GL_PICTURE)
         box(canvas, 0, 0, GL_W, GL_H,
-            0xff000000u | (gl.mode == GL_SONG && gl.sampled ? gl.ground : plain), 0);
-    if (gl.mode == GL_PICTURE)
-        box(canvas, 0, 0, GL_W, GL_BAND_H,
-            (unsigned)(ipod_paper() ? GL_BAND_A_L : GL_BAND_A) << 24 | plain, 0);
+            0xff000000u | (gl.mode == GL_SONG && gl.sampled ? gl.ground : 0), 0);
+    if (gl.mode == GL_PICTURE) box(canvas, 0, 0, GL_W, GL_BAND_H, (unsigned)GL_BAND_A << 24, 0);
 }
 
 /* The slider. Flat (Classic Slider off): its track the labels' ink at GL_TRACK_A, the knob where
  * the finger has it in the theme's "on" colour with a plain arrow, the words right of the knob's
- * rest in the ink, fading as the knob leaves. Classic Slider on, alike in every theme and either
- * half (the user's pick, the one place the flat rule is lifted): a white rim round a see-through
+ * rest in the ink, fading as the knob leaves. Classic Slider on (the user's pick, the one place the
+ * flat rule is lifted): a white rim round a see-through
  * black track, a grey two-tone knob with a grey arrow, the words white, and the shine: the same
  * words brighter inside its bands, the innermost brightest, on the words alone. */
 static void paint_slider(canvas_t *canvas) {
     const unsigned *words = gl.words ? widget_get_text(gl.words) : 0;
-    unsigned n = 0, ink = flip_if(ipod_light(), 0xffffffu), on = flat_on();
+    const unsigned ink = 0xffffffu; /* the labels' */
+    unsigned n = 0, on = flat_on();
     while (words && words[n]) ++n;
     int tw = G.right - G.x, th = G.track_h, kw = G.knob_w, kh = G.knob_h;
     int x = G.knob_in + gl.knob, y = (th - kh) / 2;
@@ -527,23 +506,20 @@ static void paint_slider(canvas_t *canvas) {
         box(canvas, x + 1, y + 1, kw - 2, kh - 2, 0xfff4f4f4u, 7);
         box(canvas, x + 2, y + kh / 2, kw - 4, kh / 2 - 2, 0xffd6d6d6u, 6);
         box(canvas, x + 2, y + kh / 2, kw - 4, 6, 0xffd6d6d6u, 0);
-        ink = 0xffffffu;
     } else {
         box(canvas, 0, 0, tw, th, GL_TRACK_A << 24 | ink, (unsigned)th / 2);
         box(canvas, x, y, kw, kh, 0xff000000u | on, (unsigned)kh / 2);
     }
     int fade = gl.knob >= GL_WORDS_FADE ? 0 : 255 - gl.knob * 255 / GL_WORDS_FADE;
-    unsigned color = (unsigned)I(P(canvas, CANVAS_LCD), LCD_TEXT_COLOR),
-             c = gl.shiny ? ink : RGBA(ink) & 0xffffffu; /* the classic white is as it looks */
+    unsigned color = (unsigned)I(P(canvas, CANVAS_LCD), LCD_TEXT_COLOR);
     int px = G.words_px;
-    canvas_set_font(canvas, face_name(script_face(theme()->font[ROLE_INFO], words, (int)n, &px)),
-                    (unsigned)px);
+    canvas_set_font(canvas, (const char *)0, (unsigned)px);
     int text = n ? (int)(canvas_measure_text(canvas, words, n) + 0.5f) : 0;
     int room = G.knob_in + kw + 2;
     int tx = room + (tw - room - G.knob_in - text) / 2, ty = (th - px) / 2;
     gl.words_w = text;
     if (fade && n) {
-        canvas_set_text_color(canvas, (unsigned)(GL_WORDS_A * fade / 255) << 24 | c);
+        canvas_set_text_color(canvas, (unsigned)(GL_WORDS_A * fade / 255) << 24 | ink);
         canvas_draw_text(canvas, words, n, tx, ty);
         int at = tx - GL_SHINE_FROM + gl.shine; /* the shine's middle; past the words it rests */
         for (unsigned b = 0; gl.shiny && b < sizeof shine_w; ++b) {
@@ -554,12 +530,12 @@ static void paint_slider(canvas_t *canvas) {
                                         I(canvas, CANVAS_Y), bw, th))
                 continue;
             canvas_set_clip_rect(canvas, clip);
-            canvas_set_text_color(canvas, (shine_a[b] * (unsigned)fade / 255) << 24 | c);
+            canvas_set_text_color(canvas, (shine_a[b] * (unsigned)fade / 255) << 24 | ink);
             canvas_draw_text(canvas, words, n, tx, ty);
             canvas_set_clip_rect(canvas, old);
         }
     }
-    stock_canvas_set_text_color(canvas, color);
+    canvas_set_text_color(canvas, color);
     int cx = x + kw / 2, cy = y + kh / 2;
     if (gl.shiny) { /* a shaft and a head */
         box(canvas, cx - 14, cy - 3, 16, 6, 0xff6b6b6bu, 0);
@@ -567,7 +543,7 @@ static void paint_slider(canvas_t *canvas) {
             box(canvas, cx + 2 + i, cy - 9 + i, 1, 19 - 2 * i, 0xff6b6b6bu, 0);
         return;
     }
-    unsigned arrow = 0xff000000u | (bright_tone(on) ? flat_ink[1] : 0xffffffu);
+    unsigned arrow = 0xff000000u | (bright_tone(on) ? FLAT_DARK : 0xffffffu);
     box(canvas, cx - 12, cy - 2, 14, 4, arrow, 0);
     for (int i = 0; i < 8; ++i) box(canvas, cx + 2 + i, cy - 7 + i, 1, 15 - 2 * i, arrow, 0);
 }
@@ -579,18 +555,16 @@ int glance_paint(widget_t *w, canvas_t *canvas) {
     void *lcd = canvas ? P(canvas, CANVAS_LCD) : 0;
     if (!lcd) return 1;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
-    unsigned raw = ui_ink_raw(1); /* every colour here is final */
     if (w == gl.img)
         paint_picture(canvas);
     else if (w == gl.slider)
         paint_slider(canvas);
-    else if (gl.fade > 0) { /* stock's setter: Light Mode's ink held off */
+    else if (gl.fade > 0) {
         unsigned a = (unsigned)(gl.fade > 255 ? 255 : gl.fade) << 24;
-        stock_canvas_set_fill_color(canvas, (RGBA(flat_page()) & 0xffffffu) | a);
+        canvas_set_fill_color(canvas, a); /* black */
         canvas_fill_rect(canvas, 0, 0, GL_W, GL_H);
     }
-    ui_ink_raw(raw);
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
     return 1;
 }
 

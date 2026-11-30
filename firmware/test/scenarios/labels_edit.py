@@ -165,126 +165,68 @@ for e in es: m.nodes[e]['text']='row'
 for _ in range(5): m.call(gap=100)
 m.paint(w,gap=0); assert not m.letters; passed()
 
-# Cover Flow caption weight: execute the target helper after the real theme_font
-# chooses each caption's face. Mock only the native widget self painter, not font selection
-# or canvas translation. A failed native paint still restores the canvas for later widgets.
-
-for text,face,extra in (('Joe Hisaishi','classic-light',False),('佐咲紗花','default',True),
-                        ('もののけ姫','default',True),('日本語 Title','default',True),
-                        ('ハウルの動く城 サウンドトラック'*8,'default',True),('Навстречу','bold',False)):
-    m=classic_light_new(CaptionWeightMachine)
-    for field in ('REC_ALBUM','REC_ARTIST'): m.word(m.albums[0]+O[field],m.string(text))
-    m.open()
-    labels=[w for w in m.nodes[m.get(m.slide+O['W_PARENT'])]['children'] if m.nodes[w]['type']=='hscroll_label']
-    assert len(labels)==2 and all(m.nodes[w]['style:normal:font_name']==face for w in labels),(text,face)
-    m.caption_passes=[]
-    m.word(m.canvas+O['CANVAS_X'],7); m.word(m.canvas+O['CANVAS_Y'],9)
-    for w in labels:
-        m.call(address=payload_syms['font_weight_paint'],args=(w,m.canvas,0,0),gap=0)
-        assert (m.get(m.canvas+O['CANVAS_X']),m.get(m.canvas+O['CANVAS_Y']))==(7,9)
-    assert m.caption_passes==([(w,8,9) for w in labels] if extra else []),(text,m.caption_passes)
-    passed()
-# Shared font intent, including Now Playing's role, cached labels, panel headings and track rows.
-for theme_id in ('0','1','2'):
-    def weight_setup(machine): machine.config.update(THEME=theme_id)
-    SETUP[:]=[weight_setup]
-    try: m=CaptionWeightMachine()
-    finally: SETUP.clear()
-    w=m.node('hscroll_label',text='Your Song')
-    english=m.call(address=payload_syms['theme_font'],args=(w,3,0xffffffff,0),gap=0)
-    wanted=theme_id!='0'  # ROLE_NP: Classic and Modern ask for a bold face, Minimal for stock's
-    m.nodes[w]['text']='日本語 Title'
-    answer=m.call(address=payload_syms['theme_font'],args=(w,3,english,0),gap=0)
-    assert bool(m.nodes[w].get('_q2_bold_fallback',0))==wanted,theme_id
-    m.caption_passes=[]
-    m.call(address=payload_syms['font_weight_paint'],args=(w,m.canvas,0,0),gap=0)
-    assert len(m.caption_passes)==int(wanted),theme_id
-    # The cache hit must repair a stale marker without restyling the font.
-    m.nodes[w]['_q2_bold_fallback']=0
-    m.call(address=payload_syms['theme_font'],args=(w,3,answer,0),gap=0)
-    assert bool(m.nodes[w].get('_q2_bold_fallback',0))==wanted
-    m.nodes[w]['text']='Your Song'
-    m.call(address=payload_syms['theme_font'],args=(w,3,answer,0),gap=0)
-    assert not m.nodes[w].get('_q2_bold_fallback',0)
-    passed()
-for title in ('小城故事','もののけ姫','日本語 English','한국어','العربية','देवनागरी'):
-    m=classic_light_new(CaptionWeightMachine); w=m.node('hscroll_label',text=title)
-    for bold in (1,0,1):
-        m.call(address=payload_syms['panel_font'],args=(w,25,bold,0),gap=0)
-        assert m.nodes[w].get('_q2_bold_fallback',0)==bold,title
-        assert m.nodes[w]['style:normal:font_name']=='default'
-        m.caption_passes=[]
-        m.call(address=payload_syms['font_weight_paint'],args=(w,m.canvas,0,0),gap=0)
-        assert len(m.caption_passes)==bold,title
-    passed()
-
-# Position bar against each real built-in theme's shelf geometry and each light/dark scheme.
+# Position bar against the theme's shelf geometry.
 def position_checks():
-    for theme_id in ('0','1','2'):
-        for light in ('0','1'):
-            def position_setup(machine): machine.config.update(THEME=theme_id,LIGHT=light,CFPOSITION='1')
-            SETUP[:]=[position_setup]
-            try: m=CoverflowMachine()
-            finally: SETUP.clear()
-            m.open()
-            covers=m.get(m.slide+O['W_PARENT'])
-            paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)
-            paint_position(m.slide)
-            xs=[]
-            for index in (1,2,0):
-                m.word(m.slide+O['SLIDE_INDEX'],index); m.bands=[]
-                paint_position(m.slide); paint_position(covers)
-                assert len(m.bands)==5,(theme_id,light,m.bands)
-                track,*thumb=m.bands
-                labels=[w for w in m.nodes[covers]['children'] if m.nodes[w]['type']=='hscroll_label']
-                bottom=max(m.get(w+O['W_Y'])+m.get(w+O['W_H']) for w in labels)
-                assert track[:4]==(107,(bottom+m.get(covers+O['W_H']))//2-1,160,2),(theme_id,track,bottom)
-                xs.append(min(b[0] for b in thumb))
-                assert len(thumb)==4 and [b[2:4] for b in thumb]==[(7,1),(9,1),(9,1),(7,1)]
-                assert 2*track[1]+track[3] == thumb[0][1]+thumb[-1][1]+1
-            assert xs[1]>xs[0]>xs[2],(theme_id,light,xs)
-            passed()
+    SETUP[:]=[lambda machine: machine.config.update(CFPOSITION='1')]
+    try: m=CoverflowMachine()
+    finally: SETUP.clear()
+    m.open()
+    covers=m.get(m.slide+O['W_PARENT'])
+    paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)
+    paint_position(m.slide)
+    xs=[]
+    for index in (1,2,0):
+        m.word(m.slide+O['SLIDE_INDEX'],index); m.bands=[]
+        paint_position(m.slide); paint_position(covers)
+        assert len(m.bands)==5,m.bands
+        track,*thumb=m.bands
+        labels=[w for w in m.nodes[covers]['children'] if m.nodes[w]['type']=='hscroll_label']
+        bottom=max(m.get(w+O['W_Y'])+m.get(w+O['W_H']) for w in labels)
+        assert track[:4]==(107,(bottom+m.get(covers+O['W_H']))//2-1,160,2),(track,bottom)
+        xs.append(min(b[0] for b in thumb))
+        assert len(thumb)==4 and [b[2:4] for b in thumb]==[(7,1),(9,1),(9,1),(7,1)]
+        assert 2*track[1]+track[3] == thumb[0][1]+thumb[-1][1]+1
+    assert xs[1]>xs[0]>xs[2],xs
+    passed()
 
 position_checks()
 
-# The position bar's scrub on the real payload, each built-in theme: a press in the footer sends the
+# The position bar's scrub on the real payload: a press in the footer sends the
 # covers to the album under the finger (stock's slide_menu_set_value at once, far; a tap's glide,
 # near), the held thumb fills the strip, and the lift lets go.
 def scrub_checks():
-    for theme_id in ('0','1','2'):
-        def scrub_setup(machine): machine.config.update(THEME=theme_id,CFPOSITION='1')
-        SETUP[:]=[scrub_setup]
-        try: m=CoverflowMachine(albums=8)
-        finally: SETUP.clear()
-        m.open(); m.slide_easing=O['SLIDE_EASING']  # a scrub glides as a tap does, in every theme
-        covers=m.get(m.slide+O['W_PARENT']); n=len(m.nodes[m.slide]['children'])
-        paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)
-        fn=lambda name,*a: signed(m.call(address=payload_syms[name],args=(*a,*(0,)*(4-len(a))),gap=0))
-        ox=oy=0; w=covers  # the covers' view on the screen, as widget_to_local walks it
-        while w: ox+=signed(m.get(w+O['W_X'])); oy+=signed(m.get(w+O['W_Y'])); w=m.get(w+O['W_PARENT'])
-        m.word(m.slide+O['SLIDE_INDEX'],1); m.bands=[]; paint_position(m.slide); paint_position(covers)
-        m.word(m.slide+O['SLIDE_INDEX'],0); m.bands=[]; paint_position(m.slide); paint_position(covers)
-        track=m.bands[0]; left,y=track[0],oy+track[1]+1
-        at=lambda k: ox+left+4+round(k*151/(n-1))  # the thumb's centre on album k, on the screen
-        assert n==8 and track[2:4]==(160,2),(theme_id,track)
-        assert fn('coverflow_position_press',ox+left+80,oy+track[1]-40)==0 and not fn('coverflow_position_held')  # over the captions
-        assert fn('coverflow_position_press',at(n-1),y)==1 and fn('coverflow_position_held')
-        assert m.get(m.slide+O['SLIDE_INDEX'])==n-1 and m.get(m.slide+O['SLIDE_OFFSET'])==0 and not m.slides,theme_id
-        stride=fn('stride_of',m.slide)
-        assert fn('coverflow_position_touch',O['EVT_POINTER_MOVE_BEFORE'],at(n-3),y)==1  # two back: a glide
-        (start,ms,slide,origin,goal),=m.slides.values()
-        assert slide==m.slide and ms==O['CF_TAP_MS'] and origin==0 and goal==2*stride,(theme_id,ms,goal,stride)
-        m.bands=[]; paint_position(m.slide); paint_position(covers)
-        track,*thumb=m.bands
-        assert len(thumb)==8 and [b[2:4] for b in thumb]==[(7,1)]+[(9,1)]*6+[(7,1)],(theme_id,thumb)
-        assert thumb[0][1]==track[1]-3 and thumb[-1][1]==track[1]+4  # the strip's 8 rows round the track's 2
-        assert fn('coverflow_position_touch',O['EVT_POINTER_UP_BEFORE'],at(0),y)==1 and not fn('coverflow_position_held')
-        m.advance(O['CF_TAP_MS']+10)
-        assert m.get(m.slide+O['SLIDE_INDEX'])==n-3 and m.get(m.slide+O['SLIDE_OFFSET'])==0,theme_id
-        m.bands=[]; paint_position(m.slide); paint_position(covers)
-        assert len(m.bands)==5,(theme_id,m.bands)  # let go: the 4-row thumb again
-        assert fn('coverflow_position_touch',O['EVT_POINTER_MOVE_BEFORE'],at(0),y)==0  # not held: the covers' own
-        passed()
+    SETUP[:]=[lambda machine: machine.config.update(CFPOSITION='1')]
+    try: m=CoverflowMachine(albums=8)
+    finally: SETUP.clear()
+    m.open(); m.slide_easing=O['SLIDE_EASING']  # a scrub glides as a tap does
+    covers=m.get(m.slide+O['W_PARENT']); n=len(m.nodes[m.slide]['children'])
+    paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)
+    fn=lambda name,*a: signed(m.call(address=payload_syms[name],args=(*a,*(0,)*(4-len(a))),gap=0))
+    ox=oy=0; w=covers  # the covers' view on the screen, as widget_to_local walks it
+    while w: ox+=signed(m.get(w+O['W_X'])); oy+=signed(m.get(w+O['W_Y'])); w=m.get(w+O['W_PARENT'])
+    m.word(m.slide+O['SLIDE_INDEX'],1); m.bands=[]; paint_position(m.slide); paint_position(covers)
+    m.word(m.slide+O['SLIDE_INDEX'],0); m.bands=[]; paint_position(m.slide); paint_position(covers)
+    track=m.bands[0]; left,y=track[0],oy+track[1]+1
+    at=lambda k: ox+left+4+round(k*151/(n-1))  # the thumb's centre on album k, on the screen
+    assert n==8 and track[2:4]==(160,2),track
+    assert fn('coverflow_position_press',ox+left+80,oy+track[1]-40)==0 and not fn('coverflow_position_held')  # over the captions
+    assert fn('coverflow_position_press',at(n-1),y)==1 and fn('coverflow_position_held')
+    assert m.get(m.slide+O['SLIDE_INDEX'])==n-1 and m.get(m.slide+O['SLIDE_OFFSET'])==0 and not m.slides
+    stride=fn('stride_of',m.slide)
+    assert fn('coverflow_position_touch',O['EVT_POINTER_MOVE_BEFORE'],at(n-3),y)==1  # two back: a glide
+    (start,ms,slide,origin,goal),=m.slides.values()
+    assert slide==m.slide and ms==O['CF_TAP_MS'] and origin==0 and goal==2*stride,(ms,goal,stride)
+    m.bands=[]; paint_position(m.slide); paint_position(covers)
+    track,*thumb=m.bands
+    assert len(thumb)==8 and [b[2:4] for b in thumb]==[(7,1)]+[(9,1)]*6+[(7,1)],thumb
+    assert thumb[0][1]==track[1]-3 and thumb[-1][1]==track[1]+4  # the strip's 8 rows round the track's 2
+    assert fn('coverflow_position_touch',O['EVT_POINTER_UP_BEFORE'],at(0),y)==1 and not fn('coverflow_position_held')
+    m.advance(O['CF_TAP_MS']+10)
+    assert m.get(m.slide+O['SLIDE_INDEX'])==n-3 and m.get(m.slide+O['SLIDE_OFFSET'])==0
+    m.bands=[]; paint_position(m.slide); paint_position(covers)
+    assert len(m.bands)==5,m.bands  # let go: the 4-row thumb again
+    assert fn('coverflow_position_touch',O['EVT_POINTER_MOVE_BEFORE'],at(0),y)==0  # not held: the covers' own
+    passed()
 
 scrub_checks()
 

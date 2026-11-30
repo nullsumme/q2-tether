@@ -217,13 +217,6 @@ assert not m.strokes and [r['rect'] for r in m.rounded if r['kind']=='stroke']==
 assert m.call()==11 and m.selected(d)==1 and not m.moved()
 assert m.call(O['KEY_PREV'])==11 and m.selected(d)==0
 assert m.confirm()==11 and m.dispatched()[0][1]==buttons[0]; passed()
-# Modern's confirm is the flat look's: the cell lit flat, no frame (scenarios/flat_pages.py; Classic's band has its own
-# edge: classic_light cases).
-k=Machine(); k.config['THEME']='2'; kd=k.node('dialog','confirminfo_dialog'); k.word(kd+O['W_PARENT'],k.wm)
-k.word(kd+O['W_W'],375); k.word(kd+O['W_H'],320); k.clip=(0,0,375,320); k.top=kd
-kb=[k.entry(kd,220) for _ in range(2)]; k.nodes[kd]['children']=kb
-for b,x in zip(kb,pair): k.word(b+O['W_X'],x); k.word(b+O['W_W'],80); k.word(b+O['W_H'],80)
-k.paint(kd); assert k.bands and not [r for r in k.rounded if r['kind']=='stroke']; passed()
 # A wide button (autoshutdown's Cancel) gets the full-width bar.
 m.nodes[d]['name']='autoshutdown_dialog'; m.nodes[d]['children']=[buttons[0]]; m.word(buttons[0]+O['W_W'],287)
 m.paint(d); assert m.sel()==(0,220,375,80) and not m.strokes; passed()
@@ -329,25 +322,13 @@ for state,pressed,timer,stuck in ((1,0,None,1),(2,0,-1,1),(3,0,None,0),(0,0,None
     m.call(address=HOOKS['main_loop_sleep_default'][0],args=(0x1234,0,0,0),gap=0)
     assert m.ups==[m.top]*stuck,(state,pressed,timer)
 passed()
-# A held Play/Pause there switches its wheel to stock's volume and back, kept as Q2POD QSVOLUME.
-m=Machine(); bright=m.node('slider','slider_backlight',value=50)
-m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])])
-hold=lambda: m.call(O['KEY_PLAY'],address=syms['on_wm_keylong_fun'],event_type=O['EVT_KEY_LONG'],gap=0)
-saved=lambda: [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']
-assert hold()==11 and saved()==[(1,'Q2POD','QSVOLUME')]
-assert m.call()!=11 and m.nodes[bright]['value']==50  # stock's volume takes the tick
-assert hold()==11 and saved()==[(0,'Q2POD','QSVOLUME')]
-assert m.call()==11 and m.nodes[bright]['value']==51
-m=Machine(); m.config['QSVOLUME']='1'; bright=m.node('slider','slider_backlight',value=50)
-m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])])
-assert m.call()!=11 and m.nodes[bright]['value']==50; passed()
 # While the pull-down slides (stock state 1 or 2, or its timer_idex slide timer running) the wheel
-# does nothing there, brightness and volume mode alike: only the rested, open panel takes a tick.
-for state,timer,volume in ((1,7,'0'),(2,7,'0'),(3,7,'0'),(3,7,'1'),(2,7,'1')):
-    m=Machine(); m.config['QSVOLUME']=volume; bright=m.node('slider','slider_backlight',value=50)
+# does nothing there: only the rested, open panel takes a tick.
+for state,timer in ((1,7),(2,7),(3,7)):
+    m=Machine(); bright=m.node('slider','slider_backlight',value=50)
     m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])],timer_idex=timer)
     m.word(syms['g_dropdown_menu_state'],state)
-    assert m.call()==11 and m.nodes[bright]['value']==50, (state,timer,volume)
+    assert m.call()==11 and m.nodes[bright]['value']==50, (state,timer)
 for state,timer,want in ((1,-1,50),(2,-1,50),(3,-1,51)):  # the state alone gates it, and at rest it ticks
     m=Machine(); bright=m.node('slider','slider_backlight',value=50)
     m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])],timer_idex=timer)
@@ -434,7 +415,7 @@ assert 'navigator_back' not in [c[0] for c in m.calls]; passed()  # the sleep ti
 m=Machine(); w,es=m.page_list(4,name='playmode_page')
 m.nodes[es[2]]['children']=[m.node('image',image='select')]
 m.paint(w); assert m.selected(w)==2; passed()
-# iPod Minimal: the selected row's white radio is drawn again dark on the off-white card: a ring,
+# The selected row's white radio is drawn again dark on the off-white card: a ring,
 # and its dot when checked. Other rows keep stock's.
 for row,image,fills in ((2,'select',3),(0,'unselect',0),(2,'more',4),(0,'more',0)):
     m=Machine(); w,es=m.page_list(4,name='playmode_page')

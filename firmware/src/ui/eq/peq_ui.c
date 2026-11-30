@@ -237,9 +237,9 @@ static widget_t *fit(widget_t *label) {
     widget_set_prop_int(label, "style:normal:font_size", 20);
     return label;
 }
-/* LONG: a value of any length (a file's name), in stock's right-aligned ellipsis label
- * (navigation.c's list_value), grey beside the chevron. It stops short of the caption at x 130,
- * past "Presets" in the widest row font, Classic's 27 px (ends at x 118). Stock's label keeps 2 px
+/* LONG: a value of any length (a file's name), in stock's right-aligned ellipsis label, grey beside
+ * the chevron. It stops short of the caption at x 130, past "Presets" even at 27 px (ends at
+ * x 118). Stock's label keeps 2 px
  * each side; none on the right ends a name that fits where the row's other values do. Stock draws a
  * cut one from the label's left, so it can end up to a letter short of them, and scrolls it while
  * the row is selected (only_focus: the marquee's). ponytail: a fixed column, not the caption's
@@ -1150,7 +1150,7 @@ void peq_paint(widget_t *w, canvas_t *canvas) {
         caption(canvas, labels[i], x - 16, PEQ_PLOT_BOTTOM + 2, 32,
                 PEQ_GRAPH_H - PEQ_PLOT_BOTTOM - 2, 12, CF_GREY);
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
     vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
     if (!vg) return;
     int split = 0;
@@ -1584,7 +1584,7 @@ static void e3_box(canvas_t *canvas, int x, int y, int w, int h, unsigned rgb) {
     canvas_fill_rect(canvas, x, y, w, h);
 }
 
-/* The switch's bar and the gains' bars in the accent's light tone (white in Minimal), grey
+/* The switch's bar and the gains' bars in the accent's light tone, grey
  * while 3EQ is off; the selected control on a lighter card; the slider being adjusted with a white
  * handle and value, the others grey. While PEQ plays the switch shows it on, under the applied
  * preset's name (Advanced unnamed), and the sliders are dimmed: one takes over as 3EQ. */
@@ -1630,7 +1630,7 @@ static void e3_paint(canvas_t *canvas) {
                 focus && e3.adjusting ? 0xffffffffu : CF_GREY);
     }
     e3_box(canvas, 12, zero, 351, 1, 0x8a8a8a); /* 0 dB */
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }
 
 /* The tab bar, unless a message has it: the open tab white over an accent line, the other grey,
@@ -1646,5 +1646,5 @@ static void tabs_paint(canvas_t *canvas) {
                 shown ? 0xffffffffu : CF_GREY);
         if (shown) e3_box(canvas, x + 40, 42, 96, 3, TONE);
     }
-    stock_canvas_set_fill_color(canvas, fill);
+    canvas_set_fill_color(canvas, fill);
 }

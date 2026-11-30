@@ -23,10 +23,7 @@ static struct {
     int on;
     float pos;
 } th;
-static struct {
-    void *panel;
-} fl;
-static int live = 1, albums = 400, cards = 400, centre, fraction, light, invalidations, fills;
+static int live = 1, albums = 400, cards = 400, centre, fraction, invalidations, fills;
 static unsigned fill;
 static unsigned clock_ms, timer_id, next_timer, timer_adds, dot_alpha;
 static int fail_timer;
@@ -96,7 +93,6 @@ static int widget_invalidate_force(void *w, void *r) {
         queued_strip = 1;
     return 0;
 }
-static int ipod_light(void) { return light; }
 static int pointer_pressed = 1; /* a finger on the screen, as the window manager sees it */
 static void *window_manager(void) { return covers; }
 static int window_manager_get_pointer_pressed(void *wm) {
@@ -104,7 +100,7 @@ static int window_manager_get_pointer_pressed(void *wm) {
     return pointer_pressed;
 }
 void coverflow_position_lift(void);
-static int stock_canvas_set_fill_color(void *c, unsigned v) {
+static int canvas_set_fill_color(void *c, unsigned v) {
     fill = v;
     return 0;
 }
@@ -131,14 +127,14 @@ static void paint(int at) {
     coverflow_position_paint(covers, canvas);
     assert(fills == 5 && fill == 0x12345678);
     int x = coverflow_position_offset((float)at, albums, cards, 151), y = footer_mid();
-    unsigned grey = 220u << 24 | (light ? 0x808080 : 0xaaaaaa);
+    unsigned grey = 220u << 24 | 0xaaaaaa;
     int count = 0;
     for (int i = 0; i < 375; ++i) count += pixels[y * 375 + i] == grey;
     assert(count == 9 && pixels[y * 375 + 107 + x + 4] == grey);
     for (int j = -2; j <= 1; ++j) assert(pixels[(y + j) * 375 + 107 + x + 4] == grey);
     assert(!pixels[(y - 3) * 375 + 107 + x + 4] && !pixels[(y + 2) * 375 + 107 + x + 4]);
     /* Track spans rows y-1,y; thumb spans y-2..y+1: centres coincide. */
-    unsigned track = 255u << 24 | (light ? 0xb4b9c0 : 0x444444);
+    unsigned track = 255u << 24 | 0x444444;
     int away = at < albums / 2 ? 107 + 159 : 107;
     assert(pixels[(y - 1) * 375 + away] == track && pixels[y * 375 + away] == track);
     assert(!pixels[(y - 2) * 375 + away] && !pixels[(y + 1) * 375 + away]);
@@ -323,7 +319,7 @@ static void scrub_checks(void) {
     tick(clock_ms + 33);
     assert(!position.held);
     pointer_pressed = 1;
-    /* The covers gone mid-scrub (a load, the panel): the next move lets go and moves nothing. */
+    /* The covers gone mid-scrub (a load): the next move lets go and moves nothing. */
     assert(coverflow_position_press(left + 79, mid));
     int moved = glides;
     live = 0;
@@ -399,9 +395,6 @@ int main(int argc, char **argv) {
     assert(!fills && !position.alpha && !timer_id);
     enabled = 1;
     for (int i = 0; i < 400; ++i) paint(i);
-    light = 1;
-    paint(199);
-    light = 0;
     cfs.text_y = 212;
     cfs.top = 13;
     cfs.artist_y = 32;
@@ -457,16 +450,16 @@ int main(int argc, char **argv) {
     th.pos = .02f;
     coverflow_position_paint(slide, canvas);
     assert(position.alpha == 255 && timer_adds == started + 1);
-    /* Close/reopen, or go to the flipped panel: no stale timer or retained visibility. */
+    /* Close/reopen, or the covers gone: no stale timer or retained visibility. */
     coverflow_position_reset();
     assert(!timer_id && !position.alpha);
     coverflow_position_paint(slide, canvas);
     th.pos = 20;
     coverflow_position_paint(slide, canvas);
-    fl.panel = covers;
+    live = 0;
     tick(2500);
     assert(!timer_id && !position.alpha);
-    fl.panel = 0;
+    live = 1;
     /* The unsigned clock subtraction also works across the device's millisecond rollover. */
     coverflow_position_reset();
     clock_ms = 0xfffffff0u;
@@ -495,10 +488,6 @@ int main(int argc, char **argv) {
     coverflow_position_paint(covers, canvas);
     assert(!fills);
     cf.text_albums = 0;
-    fl.panel = covers;
-    coverflow_position_paint(covers, canvas);
-    assert(!fills);
-    fl.panel = 0;
     albums = 1;
     coverflow_position_paint(covers, canvas);
     assert(!fills);
@@ -518,7 +507,7 @@ int main(int argc, char **argv) {
            38); /* .25 of the 151 px travel: a painter without the touch term gives 0 */
     puts("Cover Flow position: 400 albums, direction, fractional motion, wrap, extra cards, 100000 "
          "albums, cover-aligned track, 9x4 soft-grey thumb, 2px track, coincident centres, footer "
-         "midpoint, no contrasting outline, paint bounds, light/dark, fill "
+         "midpoint, no contrasting outline, paint bounds, fill "
          "restoration, strip invalidation, idle opening, "
          "1000ms hold, 300ms fade, resuming during fade, single transient timer, teardown, clock "
          "rollover, timer failure and hidden states passed");

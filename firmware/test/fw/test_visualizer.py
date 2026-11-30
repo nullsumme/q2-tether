@@ -910,8 +910,8 @@ def test_the_page_is_its_slide_s_width_up_to_the_screen_s(fw, width, page):
     assert Now(fw, width=width).v.w == page
 
 
-def test_classic_s_centred_slide_draws_over_itself(fw):
-    """The 225-wide slide sits 75 px into its view: the art and the drawing go there with it."""
+def test_a_slide_set_into_its_view_draws_over_itself(fw):
+    """A 225-wide slide 75 px into its view: the art and the drawing go there with it."""
     now = Now(fw, width=225, slide_x=75)
     v = now.v
     assert (v.ox, v.oy) == (75, 60)
@@ -922,7 +922,7 @@ def test_classic_s_centred_slide_draws_over_itself(fw):
     assert v.page_x == 0 and canvas.clips[0] == (75, 60, 225, 186)
 
 
-def test_classic_s_centred_page_starts_where_its_lyrics_do(fw):
+def test_a_narrow_page_starts_where_its_lyrics_do(fw):
     now = Now(fw, width=225, lrc_y=18)
     page = struct.unpack_from('<4i', (C.c_char * 16).from_address(now.v.page))
     assert page == (0, 18, 225, 186) and (now.v.w, now.v.oy) == (225, 78)

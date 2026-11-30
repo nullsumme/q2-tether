@@ -39,7 +39,7 @@ static unsigned utf8_char(const unsigned char *t, unsigned n, unsigned *i) {
     return k ? v : c;
 }
 /* s's characters (utf8_char's) into to, at most room - 1 of them and a 0; how many. Shared with
- * the painters that draw a tr() text (classic_pages.c, np_bar.c, clock.c). */
+ * the painters that draw a tr() text. */
 unsigned wide_text(unsigned *to, unsigned room, const char *s) {
     unsigned n = 0, len = (unsigned)strlen(s);
     for (unsigned i = 0; i < len && n + 1 < room;)
@@ -672,5 +672,5 @@ void lyrics_paint(widget_t *row, canvas_t *canvas) {
         if (cut > LYRIC_X) ly_ink(canvas, base, s, n, LYRIC_X, y, 0, cut, rgba(LYRIC_LIT, alpha));
     }
     canvas_set_clip_rect(canvas, base);
-    stock_canvas_set_text_color(canvas, text);
+    canvas_set_text_color(canvas, text);
 }

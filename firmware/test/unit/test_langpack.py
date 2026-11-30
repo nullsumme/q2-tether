@@ -67,7 +67,8 @@ def test_own_strings_of_this_tree():
 def test_asset_strings():
     texts = langpack.asset_strings()
     assert {'Library', 'Playback', 'System', 'Cover Flow', 'Settings', 'Cancel', 'OK', 'Albums', 'Battery Test',
-            'Kolkata', 'Status Bar', 'Show Wordmark', 'Classic Blue'} <= set(texts)
+            'Kolkata'} <= set(texts)
+    assert not {'Status Bar', 'Show Wordmark', 'Classic Blue'} & set(texts)  # the theme options' labels, gone with them
     assert 'abc' not in texts and '«»' not in texts and len(texts) == len(set(texts))
 
 

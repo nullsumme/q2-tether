@@ -1,7 +1,6 @@
-"""src/ui/core/navigation.c's paint hooks and Classic's own screens: the image hook (accent, Light Mode, Minimal's grey
-icons, Classic's marks and tiles, art corners), the style colour and gradient hooks, the background hook, the
-bar title and Quick Settings, with volume.c's volume overlay and classic_pages.c's Search, playlist box, sliders
-and message screens."""
+"""src/ui/core/navigation.c's paint hooks: the image hook (the accent, art corners), the style colour and gradient
+hooks, the background hook and Quick Settings, with volume.c's volume overlay, flat_pages.c's message screens and
+Tether's list header and album page."""
 import collections
 import ctypes as C
 import re
@@ -11,31 +10,22 @@ import pytest
 
 import host
 from conftest import O, Files, block, in_fork, Config, Deques, rgba, st
-from test_nav_loop import LIBC, Clock, Flip, Land  # coverflow.c's cf_flip_t, fl; coverflow_land.c's land
 
 W_X, W_Y, W_W, W_H, W_PARENT = O['W_X'], O['W_Y'], O['W_W'], O['W_H'], O['W_PARENT']
 CANVAS_LCD, LCD_FILL_COLOR = O['CANVAS_LCD'], O['LCD_FILL_COLOR']
 EVT_DESTROY = O['EVT_DESTROY']
-STOCK_RED, PAPER, INK = O['STOCK_RED'], O['LIGHT_PAPER'], O['LIGHT_INK']
+STOCK_RED = O['STOCK_RED']
 RET_OK, RET_REMOVE, RET_REPEAT = 0, 7, 8
 OFFSETS = (host.ROOT/'stock/demo/offsets.inc').read_text()
 STRINGS = dict(re.findall(r'^#define (\w+) +"([^"]*)"', OFFSETS, re.M))
 ACCENTS = [[int(v, 16) for v in re.findall(r'0x[0-9a-f]+', row)] for row in re.findall(r'\{ (0x[^}]*)\}', OFFSETS)][:9]
-GRAPHITE, CRIMSON, TIDAL, IVORY = 0, 1, 2, 7
+TANGERINE = host.tools_theme.builtin()['accent']  # Tether's accent, the one ACCENTS row the firmware draws in
+_sets = host.tools_theme.geometry_sets(host.tools_theme.builtin())
+TETHER_SET = _sets.index(host.tools_theme.geometry(host.tools_theme.builtin()))  # the set theme_boot writes
 LIGHT, RED = 2, 3  # ACCENTS' columns: the light tone, the red tone
-MINIMAL, CLASSIC, MODERN = '0', '1', '2'
-CLASSIC_BLUE = 9  # Classic's own scheme, after the nine accents
 # bitmap_t's formats (u16 @0xe) and where each keeps r, g, b and a (docs/internals.md#accent)
 AT = {1: (0, 1, 2, 3), 2: (3, 2, 1, 0), 3: (2, 1, 0, 3), 4: (1, 2, 3, 0)}
-OPAQUE, PREMULTI = 1, O['BITMAP_PREMULTI']
-# theme_t.font_px[]'s roles, in theme.h's order
-_roles = re.search(r'enum \{ (ROLE_\w+(?:, ROLE_\w+)*) \}', (host.ROOT/'src/ui/theme/theme.h').read_text())
-assert _roles
-ROLE_BAR = _roles[1].split(', ').index('ROLE_BAR')
-# Classic's own geometry set (its theme.xml), which tools/ipod.py bakes into stock's rows
-_set = re.search(r'<geometry name="classic-light" ([^>]*)/>', (host.ROOT/'assets/themes/classic-light/theme.xml').read_text())
-assert _set
-GEOMETRY = {k: int(v) for k, v in re.findall(r'(\w+)="(\d+)"', _set[1])}
+OPAQUE = 1
 
 
 def rgb_of(color):
@@ -58,10 +48,10 @@ def strings(fw):
     fw.mock('tk_str_end_with', lambda s, end, *_: C.string_at(s).endswith(C.string_at(end)))
 
 
-def theme(fw, number=MODERN, **values):
-    """The settings the C reads at its first colour: a theme, its accent and the rest."""
+def theme(fw, **values):
+    """The settings the C reads at its first colour."""
     strings(fw)
-    Config(fw, THEME=number, **values)
+    Config(fw, **values)
 
 
 @pytest.fixture(scope='module')
@@ -173,98 +163,59 @@ def px(c, a=255):
     return (*channels(c), a)
 
 
-def saturation(p):
-    return max(p[:3]) - min(p[:3])
-
-
 RED_PX, WHITE, CLEAR = px(STOCK_RED), (255, 255, 255, 255), (0, 0, 0, 0)
 
 
 @pytest.mark.parametrize('fmt', [1, 2, 3, 4])
-@pytest.mark.parametrize('accent', [TIDAL, 4, 5])
-def test_a_theme_image_s_red_takes_the_accent_s_red_tone_in_any_byte_order(fw, bitmaps, fmt, accent):
-    theme(fw, MODERN, ACCENT=str(accent))
+def test_a_theme_image_s_red_takes_the_accent_s_red_tone_in_any_byte_order(fw, bitmaps, fmt):
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX, px(0x808080), px(0x123456)]], fmt=fmt)
     image_add(fw, b'play_mark', bm)
-    assert bm.rows() == [[px(ACCENTS[accent][RED]), px(0x808080), px(0x123456)]]  # greys and other hues stay
+    assert bm.rows() == [[px(ACCENTS[TANGERINE][RED]), px(0x808080), px(0x123456)]]  # greys and other hues stay
     assert bm.padding() == {b'\x5a' * 8}
 
 
 def test_an_unknown_format_or_no_bitmap_is_left_to_stock(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL))
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX]], fmt=5)
     image_add(fw, b'play_mark', bm)
     image_add(fw, b'play_mark', None, result=3)
     assert bitmaps.locked == [] and bm.get(0, 0) == RED_PX
 
 
-def test_crimson_is_stock(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(CRIMSON))
-    bm = bitmaps(fw, [[RED_PX, WHITE]])
-    image_add(fw, b'play_mark', bm)
-    assert bm.rows() == [[RED_PX, WHITE]]
-
-
 @pytest.mark.parametrize('name', [b'file:///mnt/mmc/Music/a.jpg', b'/usr/share/x.png', b'http://host/a.png', b'menu_music'])
 def test_covers_by_path_and_home_s_cards_keep_their_colours(fw, bitmaps, name):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX, WHITE]])
     image_add(fw, name, bm)
     assert bm.rows() == [[RED_PX, WHITE]]
 
 
-def test_home_s_arrows_still_flip_in_light_mode(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[WHITE, CLEAR]])
-    image_add(fw, b'menu_left', bm)
-    assert bm.rows() == [[(INK, INK, INK, 255), CLEAR]]
-
-
 def test_the_settings_icons_keep_their_category_red(fw, bitmaps, stock_h):
-    theme(fw, MODERN, ACCENT=str(TIDAL))
+    theme(fw)
     name = stock_h['SETTINGS_ICON_NAMES'][0].encode()
     bm = bitmaps(fw, [[RED_PX, WHITE]])
     image_add(fw, name, bm)
     assert bm.rows() == [[RED_PX, WHITE]]
 
 
-def test_graphite_s_knob_red_takes_the_light_tone_and_its_tick_red_the_red_one(fw, bitmaps):
-    """Only Graphite's light and red tones differ: red under an opaque white glyph is a surface (light tone),
-    red alone a mark (red tone)."""
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
-    knob, tick = bitmaps(fw, [[RED_PX, WHITE]]), bitmaps(fw, [[RED_PX, CLEAR]])
-    image_add(fw, b'switch_on', knob)
-    image_add(fw, b'list_tick', tick)
-    assert knob.rows() == [[px(ACCENTS[GRAPHITE][LIGHT]), WHITE]]
-    assert tick.rows() == [[px(ACCENTS[GRAPHITE][RED]), CLEAR]]
-    assert ACCENTS[GRAPHITE][LIGHT] != ACCENTS[GRAPHITE][RED]
-
-
-def test_a_half_white_glyph_is_not_a_surface(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
-    bm = bitmaps(fw, [[RED_PX, (255, 255, 255, 128)]])
-    image_add(fw, b'list_tick', bm)
-    assert bm.get(0, 0) == px(ACCENTS[GRAPHITE][RED])
-
-
-@pytest.mark.parametrize('accent', [CRIMSON, TIDAL, GRAPHITE])
-def test_the_confirm_discs_take_the_dark_surface_under_every_accent(fw, bitmaps, accent):
-    theme(fw, MODERN, ACCENT=str(accent))
+def test_the_confirm_discs_take_the_dark_surface(fw, bitmaps):
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX, WHITE]])
     image_add(fw, STRINGS['CONFIRM_IMAGE'].encode() + b'ok', bm)
     assert bm.rows() == [[px(O['CONFIRM_SURFACE']), WHITE]]
 
 
-@pytest.mark.parametrize('accent, glyph', [(GRAPHITE, O['CONFIRM_SURFACE']), (TIDAL, 0xffffff)])
-def test_an_active_quick_control_s_glyph_turns_dark_on_a_bright_tone(fw, bitmaps, accent, glyph):
-    theme(fw, MODERN, ACCENT=str(accent))
+def test_an_active_quick_control_takes_the_red_tone_and_keeps_its_glyph_white_on_a_dark_one(fw, bitmaps):
+    """The glyph turns CONFIRM_SURFACE only on a tone brighter than GLYPH_LIGHT_MAX: tangerine is darker."""
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX, WHITE]])
     image_add(fw, STRINGS['DROPDOWN_IMAGE'].encode() + b'wifi_on', bm)
-    assert bm.rows() == [[px(ACCENTS[accent][RED]), px(glyph)]]
+    assert bm.rows() == [[px(ACCENTS[TANGERINE][RED]), WHITE]]
 
 
 def test_an_inactive_quick_control_keeps_its_white_glyph(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     bm = bitmaps(fw, [[px(0x555555), WHITE]])
     image_add(fw, STRINGS['DROPDOWN_IMAGE'].encode() + b'wifi_off', bm)
     assert bm.rows() == [[px(0x555555), WHITE]]
@@ -272,192 +223,42 @@ def test_an_inactive_quick_control_keeps_its_white_glyph(fw, bitmaps):
 
 def test_the_brightness_suns_are_not_controls(fw, bitmaps):
     """drop_light*: a sun with red under white is a surface like any other image, its glyph stays white."""
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     bm = bitmaps(fw, [[RED_PX, WHITE]])
     image_add(fw, STRINGS['DROPDOWN_SUN'].encode() + b't_on', bm)
-    assert bm.rows() == [[px(ACCENTS[GRAPHITE][LIGHT]), WHITE]]
-
-
-@pytest.mark.parametrize('fmt', [1, 3])
-def test_minimal_greys_a_list_icon_s_disc_and_keeps_its_glyph(fw, bitmaps, scheme, fmt):
-    """The disc (its most saturated pixels) turns the scheme's chevron grey, the white glyph stays, and an edge
-    halfway between blends halfway."""
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    half = tuple((v + 255) // 2 for v in RED_PX)  # stock red halfway to white: half the disc's saturation
-    bm = bitmaps(fw, [[RED_PX, WHITE, half, px(STOCK_RED, 0x40)]], fmt=fmt)
-    image_add(fw, b'list_music', bm)
-    grey = scheme('chevron') & 255
-    edge = 255 - (255 - grey) * saturation(half) // saturation(RED_PX)
-    assert bm.rows() == [[(grey,) * 3 + (255,), WHITE, (edge,) * 3 + (255,), (grey,) * 3 + (0x40,)]]
-
-
-def test_minimal_leaves_an_already_grey_icon(fw, bitmaps):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    bm = bitmaps(fw, [[px(0x333333), WHITE]])
-    image_add(fw, b'list_music', bm)
-    assert bm.rows() == [[px(0x333333), WHITE]]
-
-
-@pytest.mark.parametrize('name', [b'list_into', b'bt_lefticon', b'bt_refresh', b'list_delete'])
-def test_ivory_s_card_inks_the_list_marks_with_the_chevron(fw, bitmaps, scheme, name):
-    """Under Minimal's own accent the selected row is an off-white card: its white marks would vanish."""
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(IVORY))
-    bm = bitmaps(fw, [[WHITE, (255, 255, 255, 0x80)]])
-    image_add(fw, name, bm)
-    grey = scheme('chevron') & 255
-    assert bm.rows() == [[(grey,) * 3 + (255,), (grey,) * 3 + (0x80,)]]
-
-
-def test_another_minimal_accent_keeps_the_list_marks_white(fw, bitmaps):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    bm = bitmaps(fw, [[WHITE]])
-    image_add(fw, b'list_into', bm)
-    assert bm.rows() == [[WHITE]]
-
-
-def test_minimal_s_navigation_icons_are_grey_after_the_accent(fw, bitmaps):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    bm = bitmaps(fw, [[RED_PX, px(0x2040c0)]])
-    image_add(fw, b'navbar_back', bm)
-    tone = luma(ACCENTS[TIDAL][RED])
-    assert bm.rows() == [[(tone,) * 3 + (255,), (luma(0x2040c0),) * 3 + (255,)]]
+    assert bm.rows() == [[px(ACCENTS[TANGERINE][LIGHT]), WHITE]]
 
 
 @pytest.mark.parametrize('name', [b'play_defaultcover', b'playlist_default', b'tidal_shanling', b'tidal_user'])
-def test_minimal_keeps_its_placeholders_and_tidal_s_own_in_colour(fw, bitmaps, name):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+def test_the_placeholders_and_tidal_s_own_keep_their_colour(fw, bitmaps, name):
+    theme(fw)
     bm = bitmaps(fw, [[px(0x2040c0)]])
     image_add(fw, name, bm)
     assert bm.rows() == [[px(0x2040c0)]]
 
 
-def test_minimal_s_codec_badges_take_the_muted_grey(fw, bitmaps, scheme):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    badge, delete = bitmaps(fw, [[RED_PX, CLEAR]]), bitmaps(fw, [[RED_PX, CLEAR]])
-    image_add(fw, b'img_flac', badge)
-    image_add(fw, b'img_delete', delete)
-    assert badge.rows() == [[px(scheme('muted')), CLEAR]]
-    assert delete.get(0, 0) == (luma(ACCENTS[TIDAL][RED]),) * 3 + (255,)  # an action, not a badge
-
-
 def test_a_card_s_files_keep_their_colours(fw, bitmaps):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+    theme(fw)
     bm = bitmaps(fw, [[px(0x2040c0)]])
     image_add(fw, b'file:///mnt/mmc/.q2apps/radio/cover.png', bm)
     assert bm.rows() == [[px(0x2040c0)]]
 
 
-# Classic's images.
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_classic_s_own_images_are_final(fw, bitmaps, light):
-    theme(fw, CLASSIC, LIGHT=light)
-    bm = bitmaps(fw, [[RED_PX, WHITE]])
-    image_add(fw, b'classic_light_band_top', bm)
-    assert bm.rows() == [[RED_PX, WHITE]]
-
-
-def test_classics_art_stays_final_on_a_status_bar_of_its_look(fw, bitmaps):
-    theme(fw, MINIMAL, LIGHT='1', STATUSBAR='3')
-    bm = bitmaps(fw, [[RED_PX, WHITE]])
-    image_add(fw, b'classic_light_bolt', bm)
-    assert bm.rows() == [[RED_PX, WHITE]]
-
-
-@pytest.mark.parametrize('name', [b'classic_light_sort_bars', b'classic_light_vol_lo'])
-def test_classic_s_marks_on_the_paper_flip_in_light_mode(fw, bitmaps, name):
-    theme(fw, CLASSIC, LIGHT='1')
-    bm = bitmaps(fw, [[WHITE, CLEAR]])
-    image_add(fw, name, bm)
-    assert bm.rows()[0][0][:3] != (255, 255, 255) and bm.get(1, 0) == CLEAR
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-@pytest.mark.parametrize('premul', [0, PREMULTI])
-def test_classic_s_codec_badges_take_the_half_s_ink(fw, bitmaps, scheme, light, premul):
-    theme(fw, CLASSIC, LIGHT=light)
-    bm = bitmaps(fw, [[RED_PX, (0x40, 0x10, 0x10, 0x80), CLEAR]], flags=premul)
-    image_add(fw, b'bar_ldac', bm)
-    ink = channels(scheme('ink'))
-    half = tuple(v * 0x80 // 255 for v in ink) if premul else ink
-    zero = (0, 0, 0) if premul else ink
-    assert bm.rows() == [[(*ink, 255), (*half, 0x80), (*zero, 0)]]
-
-
-@pytest.mark.parametrize('name', [b'list_into', b'select', b'unselect'])
-def test_classic_empties_stock_s_chevron_and_radio_rings(fw, bitmaps, name):
-    """paint_into and paint_radio draw them instead: the images draw nothing, and are not opaque."""
-    theme(fw, CLASSIC)
-    bm = bitmaps(fw, fill(3, 2, WHITE), flags=OPAQUE | PREMULTI)
-    image_add(fw, name, bm)
-    assert bm.rows() == fill(3, 2, CLEAR) and bm.flags == PREMULTI and bm.padding() == {b'\x5a' * 8}
-
-
-@pytest.mark.parametrize('name', [b'list_folder', b'list_song'])
-def test_classic_s_grey_tiles_shrink_to_the_placeholder_size_in_their_middle(fw, bitmaps, theme_t, name):
-    """The theme's art placeholder size (theme.xml's list art placeholder), square, as much room either side."""
-    theme(fw, CLASSIC)
-    size = theme_t('art_placeholder', C.c_short)
-    bm = bitmaps(fw, fill(48, 48, px(0x606060)), flags=OPAQUE)
-    image_add(fw, name, bm)
-    rows = bm.rows()
-    inside = [(x, y) for y in range(48) for x in range(48) if rows[y][x][3]]
-    xs, ys = {x for x, _ in inside}, {y for _, y in inside}
-    assert 0 < size < 48 and len(inside) == size * size and max(xs) - min(xs) == max(ys) - min(ys) == size - 1
-    assert abs(min(xs) - (47 - max(xs))) <= 1 and abs(min(ys) - (47 - max(ys))) <= 1  # centred
-    assert {rows[y][x] for x, y in inside} == {px(0x606060)}
-    assert bm.flags & OPAQUE == 0
-
-
-def test_other_themes_keep_the_grey_tiles_whole(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL))
+def test_the_grey_tiles_stay_whole(fw, bitmaps):
+    theme(fw)
     bm = bitmaps(fw, fill(48, 48, px(0x606060)), flags=OPAQUE)
     image_add(fw, b'list_folder', bm)
     assert bm.rows() == fill(48, 48, px(0x606060)) and bm.flags == OPAQUE
 
 
-def shrink(fw, bm, to, a=3):
-    fw.fn('navigation__shrink_centred', None, C.c_void_p, C.c_int, C.c_int)(bm.header, to, a)
-
-
-def test_a_shrunk_pixel_is_the_alpha_weighted_mean_of_the_block_it_covers(fw, bitmaps):
-    """A 4 x 4 into 2 x 2 in its middle: each pixel from a 2 x 2 block; clear pixels add no colour."""
-    rows = fill(4, 4, CLEAR)
-    rows[0][0], rows[0][1] = (200, 0, 0, 255), (0, 0, 0, 0)  # block (0, 0): one red, one clear...
-    rows[1][0], rows[1][1] = (100, 0, 0, 255), (0, 0, 0, 0)
-    rows[0][2] = rows[0][3] = rows[1][2] = rows[1][3] = (10, 20, 30, 255)
-    bm = bitmaps(fw, rows, fmt=1)
-    shrink(fw, bm, 2)
-    out = bm.rows()
-    assert out[1][1] == (150, 0, 0, 127) and out[1][2] == (10, 20, 30, 255)
-    assert out[2][1] == out[2][2] == CLEAR  # blocks of clear pixels
-    assert all(out[y][x] == CLEAR for y in range(4) for x in range(4) if not (1 <= x <= 2 and 1 <= y <= 2))
-
-
-def test_a_premultiplied_shrink_is_the_plain_mean(fw, bitmaps):
-    rows = fill(4, 4, CLEAR)
-    rows[0][0] = (200, 0, 0, 255)
-    bm = bitmaps(fw, rows, flags=PREMULTI | OPAQUE)
-    shrink(fw, bm, 2)
-    assert bm.get(1, 1) == (50, 0, 0, 63) and bm.flags == PREMULTI
-
-
-@pytest.mark.parametrize('w, h, to', [(65, 65, 38), (48, 48, 48), (48, 48, 0), (30, 48, 38)])
-def test_shrink_leaves_what_it_can_t_shrink(fw, bitmaps, w, h, to):
-    bm = bitmaps(fw, fill(w, h, WHITE), flags=OPAQUE)
-    shrink(fw, bm, to)
-    assert bitmaps.locked == [] and bm.flags == OPAQUE
-
-
-# Rounded thumbnails and square discs (Corners).
+# Rounded thumbnails.
 
 SLDP = b'file:///mnt/mmc/.sldp/1f3a.jpg'
 
 
-@pytest.mark.parametrize('config', [dict(number=MINIMAL), dict(number=MODERN, ROUNDED='1')])
 @pytest.mark.parametrize('name', [SLDP, b'file:///mnt/mmc/.downpic/fd0007.jpg'])
-def test_rounded_art_rounds_stock_s_thumbnails(fw, bitmaps, config, name):
-    theme(fw, **config)
+def test_rounded_art_rounds_stock_s_thumbnails(fw, bitmaps, name):
+    theme(fw)
     bm = bitmaps(fw, fill(166, 166, WHITE), flags=OPAQUE)
     image_add(fw, name, bm)
     alpha = [[p[3] for p in row] for row in bm.rows()]
@@ -471,16 +272,9 @@ def test_rounded_art_rounds_stock_s_thumbnails(fw, bitmaps, config, name):
     assert bm.flags & OPAQUE == 0 and {p[:3] for row in bm.rows() for p in row} == {(255, 255, 255)}
 
 
-def test_square_art_keeps_the_thumbnails_square(fw, bitmaps):
-    theme(fw, MODERN, ROUNDED='0')
-    bm = bitmaps(fw, fill(20, 20, WHITE), flags=OPAQUE)
-    image_add(fw, SLDP, bm)
-    assert bm.rows() == fill(20, 20, WHITE) and bm.flags == OPAQUE
-
-
 @pytest.mark.parametrize('name', [b'file:///mnt/mmc/Music/a.jpg', b'file:///mnt/mmc/.downpic/cover.jpg'])
 def test_other_covers_are_not_rounded(fw, bitmaps, name):
-    theme(fw, MINIMAL)
+    theme(fw)
     bm = bitmaps(fw, fill(20, 20, WHITE), flags=OPAQUE)
     image_add(fw, name, bm)
     assert bm.rows() == fill(20, 20, WHITE)
@@ -497,93 +291,12 @@ def disc(n, edge):
     return rows
 
 
-@pytest.mark.parametrize('name', [b'play_defaultcover', b'default_bigcover', STRINGS['PLACEHOLDER'].encode(),
-                                  b'default_album_big', b'default_album_small'])
-def test_square_art_fills_a_disc_placeholder_s_corners_with_its_edge(fw, bitmaps, name):
-    theme(fw, MODERN, ROUNDED='0')
-    bm = bitmaps(fw, disc(10, px(0x707070)))
-    image_add(fw, name, bm)
-    rows = bm.rows()
-    assert rows[0][0] == px(0x707070) and rows[9][9] == px(0x707070)  # the corners: the edge's grey
-    assert rows[5][5] == px(0x404040) and all(p[3] == 255 for row in rows for p in row)
-    assert bm.flags & OPAQUE
-
-
-def test_a_disc_with_a_clear_edge_stays_round(fw, bitmaps):
-    theme(fw, MODERN, ROUNDED='0')
-    bm = bitmaps(fw, disc(10, (0x70, 0x70, 0x70, 0)))
-    before = bm.rows()
-    image_add(fw, b'play_defaultcover', bm)
-    assert bm.rows() == before and not bm.flags & OPAQUE
-
-
 def test_rounded_art_keeps_the_discs_round(fw, bitmaps):
-    theme(fw, MODERN, ROUNDED='1')
+    theme(fw)
     bm = bitmaps(fw, disc(10, px(0x707070)))
     before = bm.rows()
     image_add(fw, b'play_defaultcover', bm)
     assert bm.rows() == before
-
-
-# Light Mode's flip of glyph images.
-
-@pytest.mark.parametrize('premul', [0, PREMULTI])
-def test_light_mode_flips_a_glyph_image(fw, bitmaps, premul):
-    """White marks on clear turn the light half's ink, a half-covered pixel its own share of it."""
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    edge = (0x80, 0x80, 0x80, 0x80) if premul else (255, 255, 255, 0x80)
-    bm = bitmaps(fw, [[WHITE, edge, CLEAR]], flags=premul)
-    image_add(fw, b'list_more', bm)
-    flipped = (INK * 0x80 // 255,) * 3 if premul else (INK,) * 3
-    assert bm.rows() == [[(INK, INK, INK, 255), (*flipped, 0x80), CLEAR]]
-
-
-def test_light_mode_keeps_a_dark_disc_s_white_glyph(fw, bitmaps):
-    """Mostly dark (a disc or plate): the white glyph on it stays white."""
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[px(0x303030)] * 3 + [WHITE]])
-    image_add(fw, b'list_disc', bm)
-    assert bm.rows() == [[px(0x303030)] * 3 + [WHITE]]
-
-
-def test_light_mode_keeps_a_coloured_image(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[px(0x2080ff), WHITE]])
-    image_add(fw, b'list_more', bm)
-    assert bm.rows() == [[px(0x2080ff), WHITE]]
-
-
-def test_light_mode_flips_a_quick_control_s_inactive_disc_whole(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    rows = [[px(0x303030)] * 3 + [WHITE]]
-    control, plate = bitmaps(fw, rows), bitmaps(fw, rows)
-    image_add(fw, STRINGS['DROPDOWN_IMAGE'].encode() + b'bt_off', control)
-    image_add(fw, b'list_disc', plate)
-    assert control.get(3, 0) == (INK, INK, INK, 255) and control.get(0, 0)[0] > 0x30
-    assert plate.rows() == rows
-
-
-def test_light_mode_keeps_switch_off_s_white_knob(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[WHITE, CLEAR]])
-    image_add(fw, b'switch_off', bm)
-    assert bm.rows() == [[WHITE, CLEAR]]
-
-
-@pytest.mark.parametrize('name', [b'scrsaver_slide', b'gain_low', b'gain_high'])
-@pytest.mark.parametrize('number, flips', [(CLASSIC, 0), (MODERN, 1)])
-def test_a_theme_s_own_light_half_keeps_the_lock_hint_and_gain_s_thumb_white(fw, bitmaps, name, number, flips):
-    theme(fw, number, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[WHITE, CLEAR]])
-    image_add(fw, name, bm)
-    assert bm.get(0, 0) == ((INK, INK, INK, 255) if flips else WHITE)
-
-
-def test_light_mode_leaves_an_image_the_accent_mapped(fw, bitmaps):
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    bm = bitmaps(fw, [[RED_PX, WHITE, WHITE, WHITE]])
-    image_add(fw, b'list_more', bm)
-    assert bm.rows()[0][1:] == [WHITE] * 3
 
 
 # The colour hooks.
@@ -612,44 +325,28 @@ def style_color(fw, stock, name, fallback=0, inner=None):
                                         (b'text_color', RED), (b'highlight_text_color', RED)])
 @pytest.mark.parametrize('alpha', [0xff, 0x40])
 def test_stock_red_takes_the_light_tone_and_text_the_red_one(fw, name, tone, alpha):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
-    assert style_color(fw, rgba(STOCK_RED, alpha), name) == rgba(ACCENTS[GRAPHITE][tone], alpha)
+    theme(fw)
+    assert style_color(fw, rgba(STOCK_RED, alpha), name) == rgba(ACCENTS[TANGERINE][tone], alpha)
 
 
 @pytest.mark.parametrize('color', [rgba(0x808080), rgba(0x2050c0), rgba(0xffffff, 0x80)])
 def test_other_colours_stay(fw, color):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     assert style_color(fw, color, b'bg_color') == style_color(fw, color, b'text_color') == color
 
 
 def test_an_edit_s_selected_text_keeps_stock_s_colour(fw):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE), LIGHT='1')
+    theme(fw)
     assert style_color(fw, rgba(STOCK_RED), b'selected_text_color') == rgba(STOCK_RED)
-    assert style_color(fw, rgba(0x101010), b'selected_text_color') == rgba(0x101010)  # not flipped to paper
 
 
-def test_crimson_s_dark_half_is_stock(fw):
-    theme(fw, MODERN, ACCENT=str(CRIMSON))
-    assert style_color(fw, rgba(STOCK_RED), b'bg_color') == rgba(STOCK_RED)
-    assert style_color(fw, rgba(STOCK_RED), b'text_color') == rgba(STOCK_RED)
-
-
-@pytest.mark.parametrize('name, stock, light', [(b'text_color', 0xffffff, INK), (b'bg_color', 0x000000, PAPER)])
-def test_only_the_outermost_ask_maps(fw, name, stock, light):
-    """Light Mode's flip is not its own inverse: a style that asks again from inside its answer is mapped once."""
-    theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT='1')
-    once = style_color(fw, rgba(stock), name)
-    outer, inner = style_color(fw, rgba(stock), name, inner=name)
-    assert once == outer == rgba(light * 0x010101) and inner == rgba(stock)
-
-
-@pytest.mark.parametrize('number, same, stock_hint', [(CLASSIC, 1, 1), (CLASSIC, 0, 0), (MODERN, 1, 0)])
-def test_classic_s_hint_with_no_colour_of_its_own_is_already_mapped(fw, number, same, stock_hint):
-    """Its fallback is the text colour Light Mode already flipped: flipping it again would hide it."""
-    theme(fw, number, LIGHT='1')
-    white = rgba(0xffffff)
-    got = style_color(fw, white, b'tips_text_color', fallback=white if same else rgba(0x808080))
-    assert (got == white) == bool(stock_hint)
+@pytest.mark.parametrize('name, tone', [(b'text_color', RED), (b'bg_color', LIGHT)])
+def test_only_the_outermost_ask_maps(fw, name, tone):
+    """A style that asks again from inside its answer is mapped once, by the outer ask."""
+    theme(fw)
+    once = style_color(fw, rgba(STOCK_RED), name)
+    outer, inner = style_color(fw, rgba(STOCK_RED), name, inner=name)
+    assert once == outer == rgba(ACCENTS[TANGERINE][tone]) and inner == rgba(STOCK_RED)
 
 
 # The style hooks read where the paint is: widgets as stock's calls see them.
@@ -812,8 +509,8 @@ def world(fw):
     return World(fw)
 
 
-def test_classic_s_scrollbar_draws_its_own_thumb(fw, st, world):
-    theme(fw, CLASSIC)
+def test_the_theme_s_scrollbar_draws_its_own_thumb(fw, st, world):
+    theme(fw)
     bar = world.add(world.window('list_page'), 'bar', 'scroll_bar_m')
     st('paint_w', C.c_void_p).value = bar
     assert style_color(fw, rgba(0x808080), b'fg_color') == rgba(0x808080, 0)
@@ -821,45 +518,22 @@ def test_classic_s_scrollbar_draws_its_own_thumb(fw, st, world):
     assert style_color(fw, rgba(0x404040), b'border_color') == rgba(0x404040)
 
 
-def test_a_theme_without_its_own_thumb_keeps_stock_s(fw, st, world):
-    theme(fw, MODERN, ACCENT=str(TIDAL))
-    st('paint_w', C.c_void_p).value = world.add(world.window('list_page'), 'bar', 'scroll_bar_m')
-    assert style_color(fw, rgba(0x808080), b'fg_color') == rgba(0x808080)
-
-
-def test_the_keyboard_s_keys_draw_their_own_text(fw, st, world):
-    theme(fw, CLASSIC)
-    kb = world.window('kb_default_t9')
-    key = world.add(world.add(world.add(world.add(kb, 'panel'), 'page'), 'row'), 'a', 'button')
-    st('kb_win', C.c_void_p).value = kb
-    st('paint_w', C.c_void_p).value = key
-    assert style_color(fw, rgba(0xffffff), b'text_color') == rgba(0xffffff, 0)
-    st('paint_w', C.c_void_p).value = world.find(kb, 'row')  # not a key: three up, not four
-    assert style_color(fw, rgba(0xffffff), b'text_color') == rgba(0xffffff)
-
-
-def test_minimal_s_caps_draw_the_bar_s_idle_text(fw, st, world):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+def test_the_bar_s_idle_text_is_the_payload_s(fw, st, world):
+    """paint_caps draws the mark, so stock's label's own ink is clear."""
+    theme(fw)
     idle = world.add(world.window('system_bar'), 'label_idle', 'label')
     st('bar_idle', C.c_void_p).value = st('paint_w', C.c_void_p).value = idle
     assert style_color(fw, rgba(0xffffff), b'text_color') == rgba(0xffffff, 0)
 
 
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_modern_s_bar_idle_text_is_the_payload_s_too(fw, st, world, light):
-    """paint_caps draws the mark under every theme, so stock's label's own ink is clear in either half."""
-    theme(fw, MODERN, LIGHT=light)
-    idle = world.add(world.window('system_bar'), 'label_idle', 'label')
-    st('bar_idle', C.c_void_p).value = st('paint_w', C.c_void_p).value = idle
-    assert style_color(fw, rgba(0xffffff), b'text_color') == rgba(0xffffff, 0)
-
-
-@pytest.mark.parametrize('enabled, grey', [((1, 1), 0xffffff), ((1, 0), 0xaaaaaa), ((0, 1), 0xaaaaaa)])
-def test_a_playlist_row_s_delete_and_rename_grey_under_a_disabled_parent(fw, st, world, enabled, grey):
-    theme(fw, MODERN, ACCENT=str(TIDAL))
+@pytest.mark.parametrize('enabled', [(1, 1), (1, 0), (0, 1)])
+def test_a_playlist_row_s_delete_and_rename_grey_under_a_disabled_parent(fw, st, world, scheme, enabled):
+    """Stock's grey, 0xaaaaaa, as secondary text: the scheme's quieter grey."""
+    theme(fw)
     win = world.window('playlist_page', enable=enabled[0])
     label = world.add(world.add(win, 'view_bottom', enable=enabled[1]), 'label_del', 'label')
     st('paint_w', C.c_void_p).value = label
+    grey = 0xffffff if all(enabled) else scheme('muted')
     assert style_color(fw, rgba(0x123456, 0xc0), b'text_color') == rgba(grey, 0xc0)
 
 
@@ -873,28 +547,8 @@ def selection(world, st):
     return surface, row, label
 
 
-def test_classic_s_selection_text_is_its_own(fw, st, world, scheme):
-    theme(fw, CLASSIC)
-    _, row, _ = selection(world, st)
-    st('sel_accent', C.c_void_p).value = row
-    assert style_color(fw, rgba(0x808080, 0x80), b'text_color') == rgba(scheme('sel_text'), 0x80)
-    st('sel_accent', C.c_void_p).value = 0
-    assert style_color(fw, rgba(0x808080, 0x80), b'text_color') == rgba(0x808080, 0x80)
-
-
-def test_ivory_s_card_darkens_the_selected_row_s_text(fw, st, world, scheme):
-    """On the off-white card (the scheme's fill) white text would vanish: both inks darker than the card, the
-    title's darker than a second line's, which every grey shares; alpha kept."""
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(IVORY))
-    _, row, _ = selection(world, st)
-    st('sel_widget', C.c_void_p).value = row
-    title, grey, quieter = (style_color(fw, rgba(c, 0xc0), b'text_color') for c in (0xffffff, 0xaaaaaa, 0x8c8c8c))
-    assert {c >> 24 for c in (title, grey, quieter)} == {0xc0}
-    assert luma(rgb_of(title)) < luma(rgb_of(grey)) < luma(scheme('fill')) and grey == quieter
-
-
 def test_home_s_selected_row_is_white_and_the_rest_grey(fw, st, world):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+    theme(fw)
     surface, row, label = selection(world, st)
     st('sel_home').value = 1
     st('sel_widget', C.c_void_p).value = row
@@ -904,8 +558,8 @@ def test_home_s_selected_row_is_white_and_the_rest_grey(fw, st, world):
     assert style_color(fw, rgba(0xffffff), b'text_color') == rgba(0xaaaaaa)
 
 
-def test_minimal_s_secondary_text_is_its_quieter_grey(fw, st, world, scheme):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+def test_secondary_text_is_the_scheme_s_quieter_grey(fw, st, world, scheme):
+    theme(fw)
     _, row, _ = selection(world, st)
     assert style_color(fw, rgba(0xaaaaaa), b'text_color') == rgba(scheme('muted'))
     st('sel_widget', C.c_void_p).value = row  # on the selected row: stock's grey
@@ -931,26 +585,26 @@ def gradient_hook(fw, colors, name=b'bg_color', own=False):
 
 
 def test_a_gradient_s_stops_take_the_light_tone(fw):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     stops, got, keep = gradient_hook(fw, [rgba(STOCK_RED), rgba(0x808080), rgba(STOCK_RED, 0x40)])
-    assert stops == [rgba(ACCENTS[GRAPHITE][LIGHT]), rgba(0x808080), rgba(ACCENTS[GRAPHITE][LIGHT], 0x40)]
+    assert stops == [rgba(ACCENTS[TANGERINE][LIGHT]), rgba(0x808080), rgba(ACCENTS[TANGERINE][LIGHT], 0x40)]
     assert got == keep[0]
 
 
 def test_a_gradient_maps_its_eight_stops_and_nothing_past_them(fw):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     stops, _, _ = gradient_hook(fw, [rgba(STOCK_RED)] * 10)  # a count past what gradient_t holds
-    assert stops == [rgba(ACCENTS[GRAPHITE][LIGHT])] * 8 + [rgba(STOCK_RED)] * 2
+    assert stops == [rgba(ACCENTS[TANGERINE][LIGHT])] * 8 + [rgba(STOCK_RED)] * 2
 
 
 def test_a_style_s_own_cached_gradient_is_left(fw):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     stops, got, keep = gradient_hook(fw, [rgba(STOCK_RED)], own=True)
     assert stops == [rgba(STOCK_RED)] and got == keep[0]
 
 
 def test_no_style_has_no_gradient(fw):
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     hook = fw.fn('ringnav_style_gradient', C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p)
     out = C.create_string_buffer(0x4c)
     assert hook(None, b'bg_color', C.addressof(out)) is None
@@ -961,16 +615,16 @@ def test_no_style_has_no_gradient(fw):
 
 def test_the_selected_row_s_background_is_clear(fw, st, world):
     """The selection painter draws it: stock's background over it would hide the bar."""
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     _, row, _ = selection(world, st)
     st('sel_widget', C.c_void_p).value = row
     assert gradient_hook(fw, [rgba(STOCK_RED), rgba(0x808080)])[0] == [0, 0]
-    assert gradient_hook(fw, [rgba(STOCK_RED)], name=b'border_color')[0] == [rgba(ACCENTS[GRAPHITE][LIGHT])]
+    assert gradient_hook(fw, [rgba(STOCK_RED)], name=b'border_color')[0] == [rgba(ACCENTS[TANGERINE][LIGHT])]
 
 
 def test_a_gradient_asked_for_a_colour_is_left_to_the_colour_hook(fw):
     """style_get_color asks for the gradient first: the colour hook alone picks the tone, text's or not."""
-    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    theme(fw)
     seen = []
 
     def stock_color(out, style, name, fb, *_):
@@ -980,7 +634,7 @@ def test_a_gradient_asked_for_a_colour_is_left_to_the_colour_hook(fw):
     out = C.c_uint(0)
     fw.fn('ringnav_style_color', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p, C.c_uint)(
         C.addressof(out), 0x7000, b'text_color', 0)
-    assert seen == [[rgba(STOCK_RED)]] and out.value == rgba(ACCENTS[GRAPHITE][RED])
+    assert seen == [[rgba(STOCK_RED)]] and out.value == rgba(ACCENTS[TANGERINE][RED])
 
 
 # The background hook: what it paints, under what it leaves to stock.
@@ -1049,22 +703,21 @@ def press_row(world, width=375, h=52, style='s_btn_listitem', state='pressed', t
     return row, button
 
 
-@pytest.mark.parametrize('rounded, inset', [('0', 0), ('1', O['SEL_INSET'])])
-def test_a_pressed_row_is_grey_in_the_selection_s_shape(fw, world, rounded, inset):
-    """The whole row square, or under Rounded Corners the selection's pill, SEL_INSET in, its ends half its
-    height round; the button's own box is skipped."""
-    theme(fw, MINIMAL, ROUNDED=rounded)
+def test_a_pressed_row_is_grey_in_the_selection_s_shape(fw, world):
+    """The selection's pill, SEL_INSET in, its ends half its height round; the button's own box is skipped."""
+    theme(fw)
+    inset = O['SEL_INSET']
     row, button = press_row(world)
     canvas = Canvas(fw)
     assert paint_bg(fw, row, canvas, stock=5) == 5  # the row's own (clear) background is still stock's
     _, _, w, h = world.at(row)
-    assert canvas.rounded == [((inset, 0, w - 2 * inset, h), PH_GREY, h // 2 if inset else 0)]
+    assert canvas.rounded == [((inset, 0, w - 2 * inset, h), PH_GREY, h // 2)]
     assert paint_bg(fw, button, canvas, stock=5) == 0 and len(fw.calls('stock_paint_bg_trampoline')) == 1
 
 
 @pytest.mark.parametrize('style', ['s_btn_forwardspeed', 's_listitem_black'])
 def test_the_other_list_buttons_press_grey_too(fw, world, style):
-    theme(fw, MINIMAL)
+    theme(fw)
     row, _ = press_row(world, style=style)
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
@@ -1073,7 +726,7 @@ def test_the_other_list_buttons_press_grey_too(fw, world, style):
 
 @pytest.mark.parametrize('style, state', [('s_btn_white', 'pressed'), ('s_btn_listitem', 'normal')])
 def test_an_unpressed_or_other_button_is_stock_s(fw, world, style, state):
-    theme(fw, MINIMAL)
+    theme(fw)
     row, button = press_row(world, style=style, state=state)
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
@@ -1084,7 +737,7 @@ def test_an_unpressed_or_other_button_is_stock_s(fw, world, style, state):
 def test_a_released_row_repaints_its_edges_once_after(fw, world):
     """The press invalidated the whole surface, the release only the button: the row's edges wait for a
     repaint of the top window, once."""
-    theme(fw, MINIMAL)
+    theme(fw)
     row, button = press_row(world)
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
@@ -1096,9 +749,9 @@ def test_a_released_row_repaints_its_edges_once_after(fw, world):
     assert len(world.timers) == 1  # once
 
 
-@pytest.mark.parametrize('rounded, radius', [('0', 0), ('1', O['SEL_RADIUS'])])
-def test_a_pressed_tile_is_grey_inside_its_card(fw, world, rounded, radius):
-    theme(fw, MINIMAL, ROUNDED=rounded)
+def test_a_pressed_tile_is_grey_inside_its_card(fw, world):
+    theme(fw)
+    radius = O['SEL_RADIUS']
     row, tile = press_row(world, tile=True)
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
@@ -1110,16 +763,17 @@ def test_a_pressed_tile_is_grey_inside_its_card(fw, world, rounded, radius):
 
 def test_a_row_its_own_target_draws_its_pill_as_its_background(fw, world):
     """A page row (its own touch target, no button over it): its clear background is the pill's."""
-    theme(fw, MINIMAL, ROUNDED='0')
+    theme(fw)
+    inset = O['SEL_INSET']
     surface = world.add(world.window('list_page'), 'list', 'scroll_view')
     row = world.add(surface, 'row', 'list_item', box=(0, 0, 375, 52), style='s_listitem_black', state_for_style='pressed')
     world.add(row, 'title', 'label', box=(20, 0, 300, 52))
     canvas = Canvas(fw)
-    assert paint_bg(fw, row, canvas, stock=5) == 0 and canvas.rounded == [((0, 0, 375, 52), PH_GREY, 0)]
+    assert paint_bg(fw, row, canvas, stock=5) == 0 and canvas.rounded == [((inset, 0, 375 - 2 * inset, 52), PH_GREY, 26)]
 
 
 def test_a_childless_page_is_no_row(fw, world):
-    theme(fw, MINIMAL)
+    theme(fw)
     surface = world.add(world.window('playing_page'), 'list', 'scroll_view')
     page = world.add(surface, 'vis', 'list_item', box=(0, 0, 375, 52), style='s_listitem_black', state_for_style='pressed')
     canvas = Canvas(fw)
@@ -1140,7 +794,7 @@ def album_grid(world, window='album_page', w=110, h=160, kind='button'):
 
 @pytest.mark.parametrize('window', ['album_page', 'artistinfo_page'])
 def test_an_album_tile_insets_its_cover_and_name_inside_the_card(fw, world, window):
-    theme(fw, MINIMAL)
+    theme(fw)
     fw.mock('image_set_draw_type', lambda w, t, *_: world.set(w, 'draw_type', t))
     tile, cover, overlay, badge, name = album_grid(world, window)
     paint_bg(fw, tile, Canvas(fw))
@@ -1158,44 +812,10 @@ def test_an_album_tile_insets_its_cover_and_name_inside_the_card(fw, world, wind
 @pytest.mark.parametrize('window, w, h, kind', [('home_page', 110, 160, 'button'), ('album_page', 110, 150, 'button'),
                                                  ('album_page', 100, 160, 'button'), ('album_page', 110, 160, 'view')])
 def test_anything_else_keeps_its_layout(fw, world, window, w, h, kind):
-    theme(fw, MINIMAL)
+    theme(fw)
     tile, cover, *_ = album_grid(world, window, w, h, kind)
     paint_bg(fw, tile, Canvas(fw))
     assert world.at(cover) == (0, 0, 110, 110) and fw.calls('widget_move_resize') == []
-
-
-# The confirm pop-up's prompt, outside Classic.
-
-def confirm(world, check=None):
-    win = world.window('confirminfo_dialog', 'dialog')
-    shade = world.add(win, 'shade', 'view', box=(0, 0, 375, 320))
-    prompt = world.add(win, 'prompt', 'label', box=(30, 60, 315, 40))
-    note = world.add(win, 'note', 'label', box=(30, 200, 315, 20))  # it ends past the rows' top
-    ok = world.add(win, 'btn_ok', 'button', box=(30, 220, 150, 60))
-    box = world.add(win, 'msg_delcheckbutton', 'check_button', box=(30, check, 315, 20)) if check else 0
-    return win, shade, prompt, note, ok, box
-
-
-@pytest.mark.parametrize('check, bottom', [(None, O['CONFIRM_TOP']), (124, 124)])
-def test_the_prompt_fills_the_space_above_the_rows_centred(fw, world, check, bottom):
-    theme(fw, MINIMAL)
-    win, shade, prompt, note, ok, box = confirm(world, check)
-    paint_bg(fw, win, Canvas(fw))
-    assert world.at(prompt) == (0, 0, 375, bottom)
-    assert world[prompt].props == {'style:normal:font_size': O['CONFIRM_PROMPT_PX'], 'style:normal:text_align_h': 'center',
-                                   'style:normal:text_align_v': 'middle'}
-    for kept, place in [(shade, (0, 0, 375, 320)), (note, (30, 200, 315, 20)), (ok, (30, 220, 150, 60))]:
-        assert world.at(kept) == place and world[kept].props.get('style:normal:font_size') is None
-    if box:
-        assert world.at(box) == (30, 124, 315, 20)
-
-
-def test_another_dialog_s_labels_stay(fw, world):
-    theme(fw, MINIMAL)
-    win = world.window('msginfo_dialog', 'dialog')
-    prompt = world.add(win, 'prompt', 'label', box=(30, 60, 315, 40))
-    paint_bg(fw, win, Canvas(fw))
-    assert world.at(prompt) == (30, 60, 315, 40)
 
 
 # Quick Settings.
@@ -1228,164 +848,30 @@ def fill_props(world, slider):
     return {k: v for k, v in world[slider].props.items() if k.endswith(('fg_color', 'bg_color')) or k == '_ringnav_fill'}
 
 
-def test_quick_settings_brightness_fills_in_the_accent_once(fw, world):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    _, _, slider = quick_window(world)
-    paint_bg(fw, slider, Canvas(fw))
-    tone = C.c_int(rgba(ACCENTS[TIDAL][LIGHT])).value
-    assert fill_props(world, slider) == {'_ringnav_fill': tone, **{f'style:{s}:fg_color': tone for s in ('normal', 'pressed', 'over', 'focused')}}
-    sets = len(fw.calls('widget_set_prop_int'))
-    paint_bg(fw, slider, Canvas(fw))
-    assert len(fw.calls('widget_set_prop_int')) == sets
-
-
-def test_classic_s_brightness_clears_stock_s_bar_for_its_own(fw, world):
-    theme(fw, CLASSIC)
+def test_quick_settings_brightness_clears_stock_s_bar_once_for_the_tiles(fw, world):
+    """quick_scrub draws the tiles' bar over it."""
+    theme(fw)
     _, _, slider = quick_window(world)
     paint_bg(fw, slider, Canvas(fw))
     states = ('normal', 'pressed', 'over', 'focused')
     assert fill_props(world, slider) == {'_ringnav_fill': 1, **{f'style:{s}:fg_color': 0 for s in states},
                                          **{f'style:{s}:bg_color': 0 for s in states}}
+    sets = len(fw.calls('widget_set_prop_int'))
+    paint_bg(fw, slider, Canvas(fw))
+    assert len(fw.calls('widget_set_prop_int')) == sets
 
 
 def test_another_slider_is_left(fw, world):
-    theme(fw, MINIMAL)
+    theme(fw)
     win = world.window('playset_page')
     slider = world.add(win, 'slider_backlight', 'slider')
     paint_bg(fw, slider, Canvas(fw))
     assert fill_props(world, slider) == {}
 
 
-@pytest.mark.parametrize('text, lines', [('Wi-Fi', ['Wi-Fi']), ('Output Way', ['Output', 'Way']),
-                                         ('Low Gain', ['Low Gain']), ('Equalisers', ['Equalise', 'rs']),
-                                         ('Sys Settings', ['Sys', 'Settings'])])
-def test_a_quick_label_wraps_at_the_last_space_that_fits(fw, world, text, lines):
-    """10 px a character here, 80 px a line: a word too long for one breaks where the line is full."""
-    theme(fw, CLASSIC, LIGHT='1')
-    win = world.window('statusbar_dialog', 'dialog')
-    label = world.add(win, 'label_wifi', 'label', text=text)
-    canvas = Canvas(fw)
-    x, y = 100, 200  # its first line's box
-    fw.fn('quick_settings__quick_label', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(canvas.p, label, x, y)
-    assert [t for t, *_ in canvas.texts] == lines
-    boxes = [r for _, r, *_ in canvas.texts]
-    box = world.at(label)
-    assert boxes[0][:2] == box[:2] == (x, y) and {(b[0], b[2], b[3]) for b in boxes} == {(x, box[2], boxes[0][3])}
-    assert all(10 * len(t) <= r[2] for t, r, *_ in canvas.texts)  # each line fits the column
-    assert all(0 < b[1] - a[1] < a[3] for a, b in zip(boxes, boxes[1:]))  # each under the last, tighter than a box
-    assert box[1] + box[3] == boxes[-1][1] + boxes[-1][3]  # stock's box round all its lines, for its repaint
-    assert {c for _, _, c, _ in canvas.texts} == {0xffffffff}  # white in the light half too: final
-    assert world[label].props['style:normal:text_color'] == 0  # its own ink clear
-    sets = len(fw.calls('widget_set_prop_int'))
-    fw.fn('quick_settings__quick_label', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(canvas.p, label, x, y)
-    assert len(fw.calls('widget_set_prop_int')) == sets  # the box once
-
-
-def test_an_empty_quick_label_draws_nothing(fw, world):
-    theme(fw, CLASSIC)
-    label = world.add(world.window('statusbar_dialog', 'dialog'), 'label_wifi', 'label', text='')
-    canvas = Canvas(fw)
-    fw.fn('quick_settings__quick_label', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(canvas.p, label, 100, 200)
-    assert canvas.texts == [] and fw.calls('widget_move_resize') == []
-
-
-class Quick(C.Structure):
-    _fields_ = [*((n, C.c_void_p) for n in ('win', 'icon', 'slider', 'pressed')), ('timer', C.c_uint),
-                *((n, C.c_int) for n in ('x', 'y', 'sx', 'sy', 'slide', 'wheel'))]
-
-
 ICONS = ['img_wifiswitch', 'img_btswitch', 'img_lock', 'img_gain', 'img_usbmode', 'img_po', 'img_playset', 'img_sysset']
 LABELS = dict(zip(ICONS, ['label_wifi', 'label_bt', 'label_lock', 'label_gain', 'label_usbmode', 'label_outputway',
                           'label_playset', 'label_sysset']))
-
-
-def quick_page(fw, world, images, light='0', pressed=None, number=CLASSIC, size=60, **config):
-    theme(fw, number, LIGHT=light, **config)
-    win = world.window('statusbar_dialog', 'dialog')
-    icons = {}
-    for i, (name, image) in enumerate(images.items()):
-        icons[name] = world.add(win, name, 'image', box=(30 + 80 * (i % 4), 40 + 100 * (i // 4), size, size), image=image)
-        world.add(win, LABELS[name], 'label', box=(0, 0, 80, 18), text='Label')
-    if pressed:
-        fw.var('quick_settings__quick', Quick).pressed = icons[pressed]
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
-    return win, icons, canvas
-
-
-def tile(canvas, icon_box, row=30):
-    """A quick button's tile, over its icon's box, on one of its rows past the corners: its face's colour (a pixel
-    inside its ring) and its ring's (the row under the face)."""
-    x, y, w, _ = icon_box
-    face = [c for fx, fy, fw_, h, c in canvas.fills if (fx, fy, fw_, h) == (x + 1, y + row, w - 2, 1)]
-    ring = [c for fx, fy, fw_, h, c in canvas.fills if (fx, fy, fw_, h) == (x, y + row, w, 1)]
-    return face[0], ring[0]
-
-
-def blue(color):
-    r, g, b = channels(rgb_of(color))
-    return b > max(r, g)
-
-
-def test_quick_buttons_on_are_the_accent_s_and_off_the_bar_s_dark(fw, world, stock_h, scheme):
-    on, off = stock_h['QS_LIT'][0], 'drop_wifi'
-    assert off not in stock_h['QS_LIT']
-    _, icons, canvas = quick_page(fw, world, {'img_wifiswitch': on, 'img_btswitch': off})
-    (lit, lit_ring), (plain, plain_ring) = tile(canvas, world.at(icons['img_wifiswitch'])), tile(canvas, world.at(icons['img_btswitch']))
-    assert lit == lit_ring and blue(lit)  # Classic Blue's blue, flat with no ring
-    assert plain == plain_ring == rgba(scheme('bar_line')) != lit  # the dark bar's hairline
-    assert canvas.art(f'classic_light_{on}') == [world.at(icons['img_wifiswitch'])[:2] + (20, 10)]  # white on
-    assert canvas.art(f'classic_light_{off}_d') == [world.at(icons['img_btswitch'])[:2] + (20, 10)]  # dark off
-    assert canvas.fill == 0xff123456
-
-
-def test_a_light_off_button_is_silver_lighter_at_the_top_in_a_darker_ring(fw, world):
-    _, icons, canvas = quick_page(fw, world, {'img_wifiswitch': 'drop_wifi'}, light='1')
-    box = world.at(icons['img_wifiswitch'])
-    (top, ring), (foot, _) = tile(canvas, box, row=12), tile(canvas, box, row=47)
-    assert luma(rgb_of(top)) > luma(rgb_of(foot)) > luma(rgb_of(ring))
-    assert canvas.art('classic_light_drop_wifi_l')  # the glyph dark on silver
-
-
-def test_a_light_on_button_s_ring_is_a_shade_darker(fw, world, stock_h):
-    on = stock_h['QS_LIT'][0]
-    _, icons, canvas = quick_page(fw, world, {'img_wifiswitch': on}, light='1')
-    face, ring = tile(canvas, world.at(icons['img_wifiswitch']))
-    assert blue(face) and blue(ring) and luma(rgb_of(ring)) < luma(rgb_of(face))
-
-
-@pytest.mark.parametrize('accent, ink', [(GRAPHITE, '_l'), (TIDAL, '')])
-def test_another_accent_s_on_button_takes_its_red_tone_and_a_glyph_that_shows(fw, world, stock_h, accent, ink):
-    on = stock_h['QS_LIT'][0]
-    _, icons, canvas = quick_page(fw, world, {'img_wifiswitch': on}, CLASSIC_LIGHT_ACCENT=str(accent))
-    assert tile(canvas, world.at(icons['img_wifiswitch'])) == (rgba(ACCENTS[accent][RED]),) * 2
-    assert canvas.art(f'classic_light_{on}{ink}')
-
-
-@pytest.mark.parametrize('image', ['drop_wifi', 'drop_wifiopen'])
-def test_a_pressed_quick_button_is_a_sixth_darker(fw, world, image):
-    _, icons, canvas = quick_page(fw, world, {'img_wifiswitch': image, 'img_btswitch': image}, pressed='img_wifiswitch')
-    pressed, shown = tile(canvas, world.at(icons['img_wifiswitch'])), tile(canvas, world.at(icons['img_btswitch']))
-    for a, b in zip(pressed, shown):
-        assert channels(rgb_of(a)) == tuple(v * 5 // 6 for v in channels(rgb_of(b)))
-
-
-def test_each_quick_button_has_its_label_under_it(fw, world):
-    _, icons, canvas = quick_page(fw, world, {name: 'drop_wifi' for name in ICONS})
-    for name, icon in icons.items():
-        x, y, w, h = world.at(icon)
-        lx, ly, lw, _ = world.at(world.find(world.top, LABELS[name]))
-        assert 2 * lx + lw == 2 * x + w and ly >= y + h  # centred under its icon
-    assert sorted(r[:2] for _, r, *_ in canvas.texts) == sorted(world.at(world.find(world.top, LABELS[n]))[:2] for n in icons)
-
-
-def test_quick_settings_outside_classic_is_stock_s(fw, world):
-    theme(fw, MINIMAL)
-    win = world.window('statusbar_dialog', 'dialog')
-    world.add(win, 'img_wifiswitch', 'image', box=(30, 40, 60, 60), image='drop_wifi')
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
-    assert canvas.fills == [] and canvas.arts == []
 
 
 def scrub(fw, world, slider, value):
@@ -1396,372 +882,6 @@ def scrub(fw, world, slider, value):
     return canvas
 
 
-def quick_scrub(fw, world, value, **config):
-    theme(fw, CLASSIC, **config)
-    return scrub(fw, world, quick_window(world)[2], value)
-
-
-def hued(f):
-    """A fill in a hue: the scrub's fill, over its grey track."""
-    r, _, b = channels(rgb_of(f[4]))
-    return b - r > 0x30
-
-
-def track_of(canvas):
-    """The scrub's grey track: its x, its width (its corners' soft pixels included) and its rows."""
-    grey = [f for f in canvas.fills if not hued(f)]
-    x = min(f[0] for f in grey)
-    return x, max(f[0] + f[2] for f in grey) - x, {f[1] for f in grey}
-
-
-def test_the_brightness_knob_travels_the_track_with_the_value(fw, world):
-    """It moves with the fill's end: from empty to full the track's width, and a value's share of it."""
-    theme(fw, CLASSIC)
-    _, _, slider = quick_window(world)
-    knobs, tracks = {}, set()
-    for value in (0, 25, 50, 100):
-        canvas = scrub(fw, world, slider, value)
-        x, w, rows = track_of(canvas)
-        tracks.add((x, w, min(rows)))
-        (knob,) = canvas.art('classic_light_drop_knob')
-        knobs[value] = knob[0]
-        (image,) = canvas.art('classic_light_drop_track')
-        assert image[:2] == (x, min(rows))  # its image over the track
-    (_, w, _), = tracks  # the track stays
-    assert {v: knobs[v] - knobs[0] for v in knobs} == {v: w * v // 100 for v in knobs}
-
-
-@pytest.mark.parametrize('value', [5, 6, 50, 100])
-def test_the_brightness_fill_shows_from_where_the_knob_no_longer_covers_it(fw, world, value):
-    canvas = quick_scrub(fw, world, value)
-    x, w, rows = track_of(canvas)
-    part = w * value // 100
-    fills = [f for f in canvas.fills if hued(f)]
-    assert bool(fills) == (part >= 12)  # under 12 px the knob covers it
-    assert all(x <= fx and fx + fw_ <= x + part for fx, _, fw_, _, _ in fills)  # from the track's start to the value's share
-    assert {y for _, y, *_ in fills} == (rows if fills else set())  # on the track's rows
-
-
-def test_the_brightness_fill_is_another_accent_s_light_tone(fw, world):
-    canvas = quick_scrub(fw, world, 100, CLASSIC_LIGHT_ACCENT=str(TIDAL))
-    assert {rgb_of(f[4]) for f in canvas.fills if hued(f)} == {ACCENTS[TIDAL][LIGHT]}
-
-
-def test_the_brightness_track_is_classic_s_alone(fw, world):
-    theme(fw, MINIMAL)
-    _, _, slider = quick_window(world)
-    canvas = Canvas(fw)
-    fw.fn('quick_scrub', None, C.c_void_p, C.c_void_p)(slider, canvas.p)
-    assert canvas.fills == [] and canvas.arts == []
-
-
-# The bar's title (Classic's label_title) names the top window.
-
-def bar_title(fw, world, st, number=CLASSIC, **config):
-    theme(fw, number, **config)
-    bar = world.window('system_bar', 'system_bar', box=(0, 0, 375, 26), top=False)
-    title = world.add(bar, 'label_title', 'hscroll_label', box=(142, 0, 91, 26))
-    st('bar_title', C.c_void_p).value = title
-    return title
-
-
-def sync(fw, win):
-    fw.fn('bar_title_sync', None, C.c_void_p)(win)
-
-
-@pytest.mark.parametrize('name, title', [('playing_page', 'Now Playing'), ('playing_page_stock', 'Now Playing'),
-                                         ('coverflow_page', 'Cover Flow'), ('equalizer_page', 'EQ'),
-                                         ('usbmode_page', ''),  # USB mode's: no wordmark
-                                         ('saverscreen_page', '')])  # the lock screen's date has the bar
-def test_a_page_known_by_name_titles_the_bar(fw, world, st, name, title):
-    label = bar_title(fw, world, st)
-    world[label].text = 'Albums'  # the page before
-    win = world.window(name)
-    world.add(world.add(win, 'view_navbar'), 'label_name', 'hscroll_label', text='Its own label')
-    sync(fw, win)
-    assert world[label].text == title
-    (fn, _, ms), = world.timers
-    assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(label, None)]  # after the paint
-
-
-def test_cover_flow_s_landing_keeps_the_bar_s_title_until_it_lands(fw, world, st):
-    """Now Playing comes up under Cover Flow's landing (coverflow_turning): the bar names it once the art lands,
-    the next paint after the turn."""
-    label = bar_title(fw, world, st)
-    win = world.window('playing_page')
-    flip = fw.var('fl', Flip)
-    flip.dir = 1
-    sync(fw, win)
-    assert world[label].text in ('', None) and not world.timers
-    flip.dir = 0
-    sync(fw, win)
-    assert world[label].text == 'Now Playing'
-
-
-@pytest.mark.parametrize('key, taken, stop', [('KEY_NEXT', 0, 0), ('KEY_RETURN', 1, 0), ('KEY_RETURN', 0, 1)])
-def test_the_wheel_or_return_ends_cover_flow_s_landing_and_the_bar_names_now_playing(fw, world, st, key, taken, stop):
-    """land_key: the bar names Now Playing at once, not after a volume pop-up the tick opens; a Return before Now
-    Playing is the window manager's key target (its open event) is dropped, as Cover Flow's page under it would
-    take it."""
-    label = bar_title(fw, world, st)
-    win = world.window('playing_page')
-    C.c_void_p.from_address(world.wm + O['W_KEY_TARGET']).value = win if taken else world.window('coverflow_page', top=False)
-    land = fw.var('coverflow_land__land', Land)
-    land.front, land.ms = LIBC.calloc(4, 1), -1  # clicked, not painted yet
-    assert fw.fn('land_key', C.c_int, C.c_uint)(O[key]) == stop
-    assert not land.front and world[label].text == 'Now Playing'
-
-
-@pytest.mark.parametrize('name, kind, title', [('msginfo_dialog', 'dialog', 'Now Playing'),
-                                              ('playerjumpinfo_page', 'window', 'Cover Flow')])
-def test_a_dialog_that_ends_cover_flow_s_landing_leaves_the_bar_naming_now_playing(fw, world, st, name, kind, title):
-    """land_tick: a pop-up over Now Playing during the motion ends the landing. A dialog keeps the bar's title, which
-    the landing had left on Cover Flow's: it is Now Playing's now. A page names its own as it paints."""
-    label = bar_title(fw, world, st)
-    sync(fw, world.window('coverflow_page'))
-    win = world.window('playing_page')
-    land = fw.var('coverflow_land__land', Land)
-    land.front, land.win, land.ms, land.len = LIBC.calloc(4, 1), win, 100, 400
-    world.window(name, kind)
-    assert world[label].text == 'Cover Flow'
-    assert fw.fn('coverflow_land__land_tick', C.c_int, C.c_void_p)(None) == 0 and not land.front
-    assert world[label].text == title
-
-
-def test_a_wheel_tick_after_the_landing_s_clock_but_before_its_last_frame_still_names_now_playing(fw, world, st):
-    """coverflow_turning's clock runs out a tick (or a stall) before the motion's last frame, which names the bar:
-    land_key goes by the frame drawn."""
-    label = bar_title(fw, world, st)
-    world.window('playing_page')
-    Clock(fw, 5000)
-    land = fw.var('coverflow_land__land', Land)
-    land.front, land.ms, land.t0, land.len = LIBC.calloc(4, 1), 384, 4000, 400  # a stall: the clock 1000 on
-    assert not fw.fn('coverflow_turning', C.c_int)() and fw.fn('land_key', C.c_int, C.c_uint)(O['KEY_NEXT']) == 0
-    assert not land.front and world[label].text == 'Now Playing'
-    land.front, land.ms = LIBC.calloc(4, 1), 400  # the last frame drawn: the hold's, the key Now Playing's
-    assert fw.fn('land_key', C.c_int, C.c_uint)(O['KEY_NEXT']) == 0 and land.front
-    fw.fn('coverflow_land__land_end', None)()
-
-
-def test_search_is_titled_though_a_dialog(fw, world, st):
-    label = bar_title(fw, world, st)
-    win = world.window('search_dialog', 'dialog')
-    st('search_win', C.c_void_p).value = win
-    sync(fw, win)
-    assert world[label].text == 'Search'
-
-
-def test_update_library_s_dialog_titles_the_bar_it_covers(fw, world, st):
-    """The scan's dialog paints the real bar (paint_bar), which names it as the row that opens it; any other
-    dialog keeps the window's title."""
-    label = bar_title(fw, world, st)
-    world[label].text = 'Settings'  # the page under it
-    other = world.window('updatemusic_dialog', 'dialog')  # not the one msg_open took: not Classic's own
-    sync(fw, other)
-    assert world[label].text == 'Settings'
-    win = world.window('updatemusic_dialog', 'dialog')
-    st('msg_win', C.c_void_p).value = win
-    sync(fw, win)
-    assert world[label].text == 'Update Library'
-
-
-def navbar_page(world, text='Albums', kind='hscroll_label'):
-    win = world.window('albums_page')
-    nav = world.add(win, 'view_navbar')
-    world.add(nav, 'img_back', 'image')
-    return win, world.add(nav, 'label_title', kind, text=text)
-
-
-@pytest.mark.parametrize('kind', ['hscroll_label', 'label'])
-def test_a_stock_page_s_navbar_title_titles_the_bar_and_is_followed(fw, world, st, kind):
-    label = bar_title(fw, world, st)
-    win, own = navbar_page(world, kind=kind)
-    sync(fw, win)
-    assert world[label].text == 'Albums'
-    sync(fw, win)
-    assert len(fw.calls('widget_set_text_utf8')) == 1 and len(world.timers) == 1  # unchanged: not written
-    world.set_text(own, 'Album Artists')
-    sync(fw, win)
-    assert world[label].text == 'Album Artists' and len(world.timers) == 2
-
-
-@pytest.mark.parametrize('text, title', [('Channel Balance', 'Balance'), ('(null)', ''), ('', '')])
-def test_a_title_too_long_or_stock_s_null_name(fw, world, st, text, title):
-    label = bar_title(fw, world, st)
-    world.set_text(label, 'Before')
-    win, _ = navbar_page(world, text)
-    sync(fw, win)
-    assert world[label].text == title
-
-
-def test_a_payload_page_s_caption_on_show_titles_the_bar(fw, world, st):
-    label = bar_title(fw, world, st)
-    win = world.window('games_page')
-    world.add(win, 'sheet', 'view')
-    hidden = world.add(win, 'caption', 'hscroll_label', box=(0, 0, 375, 48), text='Games')
-    world[hidden].visible = 0
-    world.add(win, 'note', 'hscroll_label', box=(0, 60, 375, 30), text='Not a caption')
-    body = world.add(win, 'body', 'view')
-    world.add(body, 'caption2', 'hscroll_label', box=(0, 0, 375, 48), text='Tetris')
-    sync(fw, win)
-    assert world[label].text == 'Tetris'
-
-
-def test_a_hidden_caption_still_names_the_page(fw, world, st):
-    label = bar_title(fw, world, st)
-    win = world.window('games_page')
-    first = world.add(win, '_page_title', 'hscroll_label', box=(0, 0, 375, 32), text='Games')  # page_title's
-    second = world.add(win, 'other', 'hscroll_label', box=(0, 0, 375, 48), text='Second')
-    world[first].visible = world[second].visible = 0
-    sync(fw, win)
-    assert world[label].text == 'Games'
-
-
-def test_a_dialog_keeps_the_window_s_title(fw, world, st):
-    label = bar_title(fw, world, st)
-    win, _ = navbar_page(world)
-    sync(fw, win)
-    dialog = world.window('confirminfo_dialog', 'dialog')
-    sync(fw, dialog)
-    assert world[label].text == 'Albums'
-
-
-def test_only_the_top_window_titles_the_bar(fw, world, st):
-    label = bar_title(fw, world, st)
-    win, _ = navbar_page(world)
-    world.window('other_page')  # on top
-    sync(fw, win)
-    assert world[label].text is None and world.handlers == []
-
-
-def test_no_title_label_no_title(fw, world, st):
-    theme(fw, CLASSIC)
-    win, _ = navbar_page(world)
-    sync(fw, win)
-    assert world.handlers == [] and fw.calls('widget_set_text_utf8') == []
-
-
-def test_the_window_going_drops_its_title_s_source(fw, world, st):
-    label = bar_title(fw, world, st)
-    win, own = navbar_page(world)
-    sync(fw, win)
-    assert st('title_win', C.c_void_p).value == win and st('title_lbl', C.c_void_p).value == own
-    for gone in world.on(win, EVT_DESTROY):
-        gone()
-    assert st('title_win', C.c_void_p).value is None and st('title_lbl', C.c_void_p).value is None
-    assert {a[0] for _, a in fw.calls('widget_off_by_func')} == {win, own}
-    world.set_text(own, 'Songs')
-    sync(fw, win)  # the same window again: found afresh
-    assert world[label].text == 'Songs'
-
-
-def test_home_s_own_list_is_q2_pod(fw, world, st):
-    label = bar_title(fw, world, st)
-    sync(fw, world.window('home_page'))
-    assert world[label].text == 'Q2 Pod'
-    win, _ = navbar_page(world)
-    sync(fw, win)
-    assert world[label].text == 'Albums'
-
-
-def classic_geom(fw, st):
-    """The set Classic boots with, as theme_boot would leave it."""
-    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
-
-
-def test_songs_action_bar_is_found_with_the_title(fw, world, st):
-    bar_title(fw, world, st)
-    classic_geom(fw, st)
-    win, _ = navbar_page(world)
-    action = world.add(win, 'view_navbar_allplay')
-    sync(fw, win)
-    assert st('action_view', C.c_void_p).value == action
-
-
-def action_view(world, n):
-    view = world.add(world.window('songs_page'), 'view_navbar_allplay', box=(0, 0, 375, 40))
-    made = [lambda: world.add(view, 'label', 'label', box=(40, 0, 200, 40), text='Play All'),
-            lambda: world.add(view, 'play', 'image', box=(0, 0, 40, 40), style='s_img_playall'),
-            lambda: world.add(view, 'sort', 'image', box=(335, 0, 40, 40), style='s_img_sort')]
-    return view, [make() for make in made[:n]]
-
-
-def test_songs_action_bar_is_a_plain_row(fw, world, st):
-    """The set's action_row high (Classic's theme.xml); the label at the list's text x, over Play All's left part
-    of the row, Sort's bars to their right, inside the row."""
-    theme(fw, CLASSIC)
-    classic_geom(fw, st)
-    fw.mock('image_set_draw_type', lambda w, t, *_: world.set(w, 'draw_type', t))
-    view, (label, play, sort) = action_view(world, 3)
-    fw.fn('navigation__action_row', None, C.c_void_p)(view)
-    h = GEOMETRY['action_row']
-    (lx, ly, lw, lh), (px_, py, pw, ph), (sx, sy, sw, sh) = world.at(label), world.at(play), world.at(sort)
-    assert (ly, lh) == (py, ph) == (sy, sh) == (0, h) and lx == GEOMETRY['text_x']
-    assert px_ == 0 and px_ < lx < lx + lw <= sx and pw < sx and sx + sw <= world.at(view)[2]  # side by side
-    assert world[play].props['style'] == world[sort].props['style'] == 'default'
-    assert fw.calls('image_base_set_image') and world[sort].props['draw_type'] == O['IMAGE_DRAW_CENTER']
-    moves = len(fw.calls('widget_move_resize'))
-    fw.fn('navigation__action_row', None, C.c_void_p)(view)
-    assert len(fw.calls('widget_move_resize')) == moves  # done: its first child's height says so
-
-
-@pytest.mark.parametrize('n, moved', [(1, 0), (2, 2)])
-def test_an_action_bar_without_sort_or_play(fw, world, st, n, moved):
-    theme(fw, CLASSIC)
-    classic_geom(fw, st)
-    view, _ = action_view(world, n)
-    fw.fn('navigation__action_row', None, C.c_void_p)(view)
-    assert len(fw.calls('widget_move_resize')) == moved
-
-
-def test_the_action_bar_has_the_rows_lines_under_it(fw, world, st):
-    theme(fw, CLASSIC)
-    view, _ = action_view(world, 2)
-    st('action_view', C.c_void_p).value = view
-    canvas = Canvas(fw)
-    paint_bg(fw, view, canvas)
-    lines = {y: c for x, y, w, h, c in canvas.fills if (x, w, h) == (0, 375, 1)}
-    assert lines and max(lines) == 39 and sorted(lines) == list(range(40 - len(lines), 40))
-    assert canvas.fill == 0xff123456
-
-
-def test_a_bar_title_measures_on_the_bar_s_canvas(fw, world, st, theme_t):
-    label = bar_title(fw, world, st)
-    canvas = Canvas(fw)
-    fw.mock('widget_get_canvas', lambda w, *_: canvas.p if w == label else 0)
-    fits = fw.fn('bar_title_fits', C.c_int, C.c_void_p)
-    page = world.window('x_page')
-    short, long_ = world.add(page, 'a', 'label', text='Settings'), world.add(page, 'b', 'label', text='Playlists')
-    assert fits(short) == 1 and fits(long_) == 0  # 91 px less 2 px each side: 8 of these characters
-    assert canvas.font[1] == theme_t('font_px', C.c_ubyte, ROLE_BAR)  # at the bar's size
-
-
-def test_no_bar_title_fits_nothing(fw, world, st):
-    theme(fw, CLASSIC)
-    page = world.window('x_page')
-    assert fw.fn('bar_title_fits', C.c_int, C.c_void_p)(world.add(page, 'a', 'label', text='A')) == 0
-
-
-def test_an_empty_page_keeps_its_message_and_the_bar_its_name(fw, world, st):
-    label = bar_title(fw, world, st)
-    win = world.window('songs_page')
-    body = world.add(win, 'body', 'view')
-    caption = world.add(body, 'caption', 'hscroll_label', box=(0, 0, 375, 48), text='No Songs')
-    fw.fn('page_empty', None, C.c_void_p, C.c_char_p)(body, b'Songs')
-    assert world[caption].text == 'Songs' and world[caption].visible == 0
-    message = world[body].children[-1]
-    assert world[message].text == 'No Songs' and world[message].name == '' and world[message].visible
-    assert world[label].text == 'Songs'
-
-
-def test_a_theme_with_in_page_titles_leaves_an_empty_page(fw, world, st):
-    theme(fw, MINIMAL)
-    body = world.add(world.window('songs_page'), 'body', 'view')
-    caption = world.add(body, 'caption', 'hscroll_label', box=(0, 0, 375, 48), text='No Songs')
-    fw.fn('page_empty', None, C.c_void_p, C.c_char_p)(body, b'Songs')
-    assert world[caption].text == 'No Songs' and len(world[body].children) == 1
-
-
 # The background hook's own windows.
 
 def system_bar(fw, world, **props):
@@ -1770,111 +890,45 @@ def system_bar(fw, world, **props):
     return bar
 
 
-@pytest.mark.parametrize('number, light, color', [(MINIMAL, '0', 0x000000), (MINIMAL, '1', PAPER * 0x010101),
-                                                  (MODERN, '0', 0x000000)])
-def test_a_flat_bar_is_black_or_its_light_half(fw, world, number, light, color):
-    theme(fw, number, LIGHT=light)
+def test_the_bar_is_black(fw, world):
+    theme(fw)
     bar = system_bar(fw, world)
     canvas = Canvas(fw)
     paint_bg(fw, bar, canvas)
-    assert canvas.fills[0] == (0, 0, 375, 26, rgba(color)) and canvas.fill == 0xff123456
-
-
-def test_modern_s_light_bar_is_an_ipod_s_grey(fw, world, scheme):
-    theme(fw, MODERN, LIGHT='1')
-    bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
-    assert canvas.fills[0] == (0, 0, 375, 26, rgba(scheme('bar_light'))) and scheme('bar_light')
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_classic_s_bar_is_its_gloss_over_its_line(fw, world, scheme, light):
-    theme(fw, CLASSIC, LIGHT=light)
-    bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
-    rows = canvas.rows(x=0, w=375, tall=True)
-    assert sorted(rows) == list(range(26))
-    assert len(canvas.rows(x=0, w=375)) == (1 if light == '0' else 26)  # the dark gloss is one colour: one fill
-    assert rows[25] == rgba(scheme('bar_line'))
-    if light == '1':
-        assert rows[24] == rgba(scheme('bar_line2')) and luma(rgb_of(rows[0])) > luma(rgb_of(rows[23]))  # lit from above
-    assert canvas.fill == 0xff123456
+    assert canvas.fills[0] == (0, 0, 375, 26, rgba(0x000000)) and canvas.fill == 0xff123456
 
 
 @pytest.mark.parametrize('name', ['backlight_page', 'maxvol_page', 'bootvol_page', 'balance_page', 'manualtime_page',
                                   'usbmode_page', 'saverscreen_page'])
-@pytest.mark.parametrize('light, look', [('1', '0'), ('0', '0'), ('1', '1'), ('1', '2')])
-def test_no_page_swaps_the_bar_for_a_dark_one(fw, world, name, light, look):
-    """The slider pages, Set Time, USB mode and the lock screen once had a fixed dark bar in either half: each
-    has the bar every page has, the theme's or Status Bar's look in the half shown."""
+def test_no_page_swaps_the_bar_for_a_dark_one(fw, world, name):
+    """The slider pages, Set Time, USB mode and the lock screen once had a fixed dark bar: each has the bar every
+    page has."""
     def painted(top):
         world.top = world.window(top)
         canvas = Canvas(fw)
         paint_bg(fw, bar, canvas)
         return [f for f in canvas.fills if f[2] == 375]  # the bar's own rows
-    theme(fw, CLASSIC, LIGHT=light, STATUSBAR=look)
+    theme(fw)
     bar = system_bar(fw, world)
     assert painted(name) == painted('albums_page') != []
 
 
-LOOKS = {'1': MINIMAL, '2': MODERN, '3': CLASSIC}  # Status Bar's values, the picker's order
-
-
-@pytest.mark.parametrize('number, look', [(t, v) for t in LOOKS.values() for v in LOOKS if LOOKS[v] != t])
-def test_status_bar_paints_the_bar_of_the_theme_it_names(fw, world, number, look):
+def test_painting_the_bar_keeps_its_clock_current(fw, world, st):
+    theme(fw)
     bar = system_bar(fw, world)
-
-    def painted(t, **keys):
-        theme(fw, t, **keys)
-        canvas = Canvas(fw)
-        paint_bg(fw, bar, canvas)
-        assert canvas.fill == 0xff123456
-        return canvas.fills
-    assert painted(number, STATUSBAR=look) == painted(LOOKS[look])
-
-
-def test_status_bar_at_theme_is_the_theme_s_own(fw, world):
-    bar = system_bar(fw, world)
-
-    def painted(**keys):
-        theme(fw, CLASSIC, **keys)
-        canvas = Canvas(fw)
-        paint_bg(fw, bar, canvas)
-        return canvas.fills
-    assert painted(STATUSBAR='0') == painted()
-
-
-def test_status_bar_goes_by_the_light_half_of_the_theme_shown(fw, world, scheme):
-    theme(fw, MINIMAL, LIGHT='1', STATUSBAR='3')  # Classic's gloss on Minimal's Light Mode: its light rows
-    bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
-    rows = canvas.rows(x=0, w=375)
-    assert sorted(rows) == list(range(26)) and luma(rgb_of(rows[0])) > luma(rgb_of(rows[23]))
-
-
-def test_painting_the_bar_keeps_its_clock_and_title_current(fw, world, st):
-    theme(fw, CLASSIC)
-    bar = system_bar(fw, world)
-    title = world.add(bar, 'label_title', 'hscroll_label', box=(142, 0, 91, 26))
-    st('bar_title', C.c_void_p).value = title
-    win, _ = navbar_page(world)
+    win = world.window('albums_page')
     paint_bg(fw, bar, Canvas(fw))
-    assert world[title].text == 'Albums'
-    assert st('clock_timer', C.c_uint).value and len(world.timers) >= 2  # the clock's, at once, and the title's
+    assert st('clock_timer', C.c_uint).value and world.timers  # the clock's, at once
     timers = len(world.timers)
     paint_bg(fw, win, Canvas(fw))  # the top window: the same, but the clock is armed
     assert len(world.timers) == timers
 
 
-def test_home_keeps_its_title_while_music_plays_and_the_state_sits_by_the_battery(fw, world, st):
+def test_the_play_state_sits_by_the_battery_on_home_as_over_a_page(fw, world, st):
     """Home's own list is like any page for the play state: the bar's paint shows it by the battery, as over a
-    page, and repaints the bar after it; 'Q2 Pod' stays shown."""
-    theme(fw, CLASSIC)
+    page, and repaints the bar after it."""
+    theme(fw)
     bar = system_bar(fw, world)
-    title = world.add(bar, 'label_title', 'hscroll_label', box=(142, 0, 91, 26))
     state = world.add(bar, 'img_state', 'image', box=(250, 0, 18, 26))
     world[state].visible = 0
     fw.mock('image_base_set_image', lambda w, s, *_: world.set(w, 'image', C.string_at(s).decode()))
@@ -1882,80 +936,25 @@ def test_home_keeps_its_title_while_music_plays_and_the_state_sits_by_the_batter
     fw.mock('mclGetPlayStatus', lambda *_: status[0])
 
     def shown():
-        """After the bar's paint: the title, whether it shows, and the state's image when it shows."""
+        """After the bar's paint: the state's image when it shows."""
         paint_bg(fw, bar, Canvas(fw))
-        return world[title].text, world[title].visible, world[state].visible and world[state].props.get('image')
+        return world[state].visible and world[state].props.get('image')
 
     home = world.window('home_page')
     on_home = shown()
-    assert on_home[:2] == ('Q2 Pod', 1) and on_home[2]
+    assert on_home
     assert st('bar_timer', C.c_uint).value  # mid-paint: the bar again after this frame
-    navbar_page(world)
-    assert shown() == ('Albums', 1, on_home[2])  # over a page: the same image in the same img_state
+    world.window('albums_page')
+    assert shown() == on_home  # over a page: the same image in the same img_state
     world.top = home
     status[0] = 0  # stopped
-    assert shown() == ('Q2 Pod', 1, 0)
-
-
-def field_image(canvas):
-    """The field's image (paint_field_plain: 15 px caps round a stretched column, the row under it included):
-    its box, once its caps meet the column."""
-    left, mid, right = canvas.art('classic_light_field')
-    assert left[2] == right[2] == 15 and left[0] + left[2] == mid[0] and mid[0] + mid[2] == right[0]
-    assert left[1] == mid[1] == right[1] and left[3] == mid[3] == right[3]
-    return left[0], left[1], right[0] + right[2] - left[0], left[3]
+    assert shown() == 0
 
 
 def inside(r, box):
     x, y, w, h = r
     bx, by, bw, bh = box
     return bx <= x and by <= y and x + w <= bx + bw and y + h <= by + bh
-
-
-def test_the_t9_page_has_the_dark_strip_and_its_field(fw, world, st):
-    """A search box alone on a page (t9_box): the dark strip from the top round the field the edit is in, and the
-    chevron where its tap is."""
-    theme(fw, CLASSIC)
-    page = world.window('t9_page')
-    edit = world.add(page, 'edit', 'edit', box=(0, 0, 300, 30))
-    fw.fn('t9_box', None, C.c_void_p, C.c_void_p, C.c_char_p)(page, edit, b'Search Songs')
-    canvas = Canvas(fw)
-    paint_bg(fw, page, canvas)
-    rows = sorted(canvas.rows(x=0, w=375, tall=True))
-    x, y, w, h = field_image(canvas)
-    ex, ey, ew, eh = world.at(edit)
-    assert rows == list(range(rows[-1] + 1)) and y + h <= len(rows)  # from the page's top, past the field
-    assert (x, w) == (ex, ew) and inside((ex, ey, ew, eh), (x, y, w, h))  # the typed text in the drawn field
-    (back,) = canvas.art('classic_light_kb_back')
-    assert inside(back, world.at(st('t9_back', C.c_void_p).value)) and back[0] + back[2] <= x  # left of it
-    assert canvas.fill == 0xff123456
-
-
-def test_the_keyboard_is_a_ramp_darkening_down_its_window(fw, world, st):
-    theme(fw, CLASSIC)
-    kb = world.window('kb_default_t9', box=(0, 60, 375, 260))
-    st('kb_win', C.c_void_p).value = kb
-    canvas = Canvas(fw)
-    paint_bg(fw, kb, canvas)
-    rows = canvas.rows(x=0, w=375)
-    assert sorted(rows) == list(range(260))  # screen rows 60 to 319, in the window's
-    shades = [luma(rgb_of(rows[y])) for y in range(260)]
-    assert shades == sorted(shades, reverse=True) and shades[0] > shades[-1]
-
-
-def test_the_rating_box_is_classic_s_panel(fw, world, st):
-    theme(fw, CLASSIC)
-    box = world.add(world.window('rate_dialog', 'dialog'), 'box', 'view', box=(30, 100, 320, 126))
-    st('rate_box', C.c_void_p).value = box
-    canvas = Canvas(fw)
-    paint_bg(fw, box, canvas)
-    (shadow,) = canvas.art('classic_light_rate_shadow')
-    pad, drop = 8, 2  # the shadow image reaches PANEL_PAD past its box, PANEL_DROP below the panel
-    panel = (pad, pad - drop, 304, 110)
-    assert shadow[:2] == (panel[0] - pad, panel[1] - pad + drop) == (0, 0)  # the box's own corner
-    ys = {y for x, y, w, h, c in canvas.fills}
-    assert min(ys) == panel[1] - 1 and max(ys) == panel[1] + panel[3]  # a ring a pixel outside it
-    assert canvas.fill == 0xff123456
 
 
 # The volume (stock's dialog/volume_dialog over another window).
@@ -1982,57 +981,20 @@ def vol_paint(fw, dialog, canvas):
     fw.fn('vol_paint', None, C.c_void_p, C.c_void_p)(dialog, canvas.p)
 
 
-@pytest.mark.parametrize('level, fill', [(37, 231 * 37 // 100), (100, 231), (1, 10), (0, None)])
-def test_away_from_now_playing_the_volume_is_a_pill_and_its_number_on_a_panel(fw, world, st, level, fill):
-    theme(fw, MINIMAL)
-    dialog, vol, label = volume(fw, world, st, level)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    x, y, w, h = O['VOL_PANEL_X'], O['VOL_PANEL_Y'], 375 - 2 * O['VOL_PANEL_X'], O['VOL_PANEL_H']
-    pad, bar, room = O['VOL_PANEL_PAD'], O['VOL_PANEL_BAR'], O['VOL_PANEL_TEXT']
-    track = (x + pad, y + (h - bar) // 2, w - 2 * pad - room, bar)
-    assert canvas.rounded[0] == ((x, y, w, h), O['LETTER_ALPHA'] << 24 | O['FILL_RGB'], O['LETTER_RADIUS'])
-    assert canvas.rounded[1] == (track, rgba(O['VOL_PANEL_TRACK']), bar // 2)
-    assert canvas.rounded[2:] == ([((track[0], track[1], fill, bar), rgba(0xffffff), bar // 2)] if fill else [])
-    assert [(t, r) for t, r, *_ in canvas.texts] == [(str(level), (track[0] + track[2], y, room, h))]
-    assert world.at(vol) == (x, y, w, h) and world[vol].visible == world[label].visible == 0  # stock's under it
-    assert canvas.fill == 0xff123456
-
-
-def test_the_volume_with_no_range_is_empty(fw, world, st):
-    theme(fw, MINIMAL)
-    dialog, *_ = volume(fw, world, st, 5, maximum=0)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    assert len(canvas.rounded) == 2 and canvas.texts[0][0] == '5'
-
-
 def mark(x, y):
     """Max Volume's triangle, tip up at x from row y: its six rows (x, y, w, h)."""
     return [(x - h, y + i, 2 * h, 1) for i, h in enumerate((1, 1, 2, 3, 4, 5))]
 
 
-# Each look of the volume but flat Quick Settings' (test_flat_pages.py): its theme, where volume() puts the dialog,
-# and its bar's x, width and first row under it. volume()'s Now Playing slider is 243 px from 66, 20 high from 245,
-# its bar the theme's (np_theme): Classic's NP_BAR_IPOD, Modern's NP_BAR_CLASSIC and Minimal's 4 px, centred.
-NP_BARS = {CLASSIC: O['NP_BAR_IPOD'], MODERN: O['NP_BAR_CLASSIC'], MINIMAL: 4}
-VOL_LOOKS = {'classic np': (CLASSIC, dict(under='playing_page', np=True, beside=True), (66, 243, 245 + 20)),
-             'minimal np': (MINIMAL, dict(under='playing_page', np=True), (66, 243, 245 + 8 + 4)),
-             'modern np': (MODERN, dict(under='playing_page', np=True), (66, 243, 245 + 6 + 8)),
-             'classic panel': (CLASSIC, {}, (68, 243, 271 + 17)),
-             'flat panel': (MODERN, {}, (28 + 40, 375 - 2 * 28 - 92, 256 + 48 // 2 + 2)),
-             'minimal panel': (MINIMAL, {}, (O['VOL_PANEL_X'] + O['VOL_PANEL_PAD'],
-                                             375 - 2 * O['VOL_PANEL_X'] - 2 * O['VOL_PANEL_PAD'] - O['VOL_PANEL_TEXT'],
-                                             O['VOL_PANEL_Y'] + (O['VOL_PANEL_H'] + O['VOL_PANEL_BAR']) // 2))}
+# The volume panel away from Now Playing (its look over Now Playing: test_nav_playing.py's np_column_volume): where
+# volume() puts the dialog, and its bar's x, width and first row under it.
+VOL_PANEL = (28 + 40, 375 - 2 * 28 - 92, 256 + 48 // 2 + 2)
 
 
-def limit_paints(fw, world, st, look, light, level, limit):
-    """A look's dialog painted with no limit, then under limit: (canvas, canvas, the area stock's slider is on)."""
-    which, where, _ = VOL_LOOKS[look]
-    theme(fw, which, LIGHT=light)
-    dialog, vol, _ = volume(fw, world, st, level, **where)
-    if where:
-        world.set(st('np_slider', C.c_void_p).value, 'bar_size', NP_BARS[which])
+def limit_paints(fw, world, st, level, limit, maximum=100):
+    """The panel painted with no limit, then under limit: (canvas, canvas, the area stock's slider is on)."""
+    theme(fw)
+    dialog, vol, _ = volume(fw, world, st, level, maximum)
     free = Canvas(fw)
     vol_paint(fw, dialog, free)
     fw.var('g_maxvolume', C.c_ubyte).value = limit
@@ -2041,49 +1003,36 @@ def limit_paints(fw, world, st, look, light, level, limit):
     return free, canvas, world.at(vol)
 
 
-@pytest.mark.parametrize('light', ['0', '1'])
-@pytest.mark.parametrize('look', list(VOL_LOOKS))
-def test_the_volume_bar_marks_max_volume_under_the_limit_s_place(fw, world, st, look, light):
-    """As an iPod's: Max Volume's triangle, tip up under the bar where a fill of the limit ends, in the ink of the
-    bar's ground (Classic's half's; white, as the setter shows it, on the dark bands and panels); all else as with
-    no limit."""
-    free, canvas, _ = limit_paints(fw, world, st, look, light, 30, 60)
-    x, w, y = VOL_LOOKS[look][2]
+def test_the_volume_bar_marks_max_volume_under_the_limit_s_place(fw, world, st):
+    """As an iPod's: Max Volume's triangle, tip up under the bar where a fill of the limit ends, white on the dark
+    panel; all else as with no limit."""
+    free, canvas, _ = limit_paints(fw, world, st, 30, 60)
+    x, w, y = VOL_PANEL
     extra = added(canvas, free)
     assert [f[:4] for f in extra] == mark(x + w * 60 // 100, y)
-    classic = rgba(0xffffff if light == '0' else 0)
-    want = {'classic np': classic, 'classic panel': classic, 'flat panel': rgba(0xffffff)}.get(
-        look, fw.fn('ui_ink', C.c_uint, C.c_uint)(rgba(0xffffff)))
-    assert {f[4] for f in extra} == {want}
+    assert {f[4] for f in extra} == {rgba(0xffffff)}
     assert len(canvas.fills) == len(free.fills) + 6
     assert (canvas.rounded, canvas.texts, canvas.arts) == (free.rounded, free.texts, free.arts)
     assert canvas.fill == 0xff123456
 
 
 @pytest.mark.parametrize('limit', [0, 1, 99])
-@pytest.mark.parametrize('look', list(VOL_LOOKS))
-def test_the_limit_s_mark_stays_inside_what_the_volume_repaints(fw, world, st, look, limit):
+def test_the_limit_s_mark_stays_inside_what_the_volume_repaints(fw, world, st, limit):
     """At either end the mark, still under the fill's end, lies inside the area the overlay moves stock's slider onto
-    (what its repaints cover), off the number and Classic's times."""
-    free, canvas, (ax, ay, aw, ah) = limit_paints(fw, world, st, look, '0', limit, limit)
-    x, w, y = VOL_LOOKS[look][2]
+    (what its repaints cover)."""
+    free, canvas, (ax, ay, aw, ah) = limit_paints(fw, world, st, limit, limit)
+    x, w, y = VOL_PANEL
     assert [f[:4] for f in added(canvas, free)] == mark(x + w * limit // 100, y)
-    # the number, centred in its box, as wide as its digits at most 0.7 of its size each (default.ttf's are 0.45)
-    words = [(tx + (tw - len(t) * px * 7 // 10) // 2, ty, len(t) * px * 7 // 10, th)
-             for t, (tx, ty, tw, th), _, (_, px) in canvas.texts] + [(16, 247, 46, 16), (313, 247, 46, 16)] * (
-                 look == 'classic np')
     for x, y, w, h, _ in added(canvas, free):
         assert ax <= x and x + w <= ax + aw and ay <= y and y + h <= ay + ah, (x, y, w, h)
-        assert not any(tx < x + w and x < tx + tw and ty < y + h and y < ty + th for tx, ty, tw, th in words)
 
 
 def test_the_volume_with_no_limit_draws_no_mark(fw, world, st):
-    """The limit at the slider's max (none set, or AirPlay's 100 while a speaker plays) marks nothing."""
-    theme(fw, MINIMAL)
-    dialog, *_ = volume(fw, world, st, 40, maximum=80, limit=80)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    assert canvas.fills == []
+    """The limit at the slider's max (none set, or AirPlay's 100 while a speaker plays) marks nothing: a limit under
+    it adds the mark alone."""
+    free, canvas, _ = limit_paints(fw, world, st, 40, 40, maximum=80)  # free: Max Volume 100, past the slider's 80
+    x, w, y = VOL_PANEL
+    assert [f[:4] for f in added(canvas, free)] == mark(x + w * 40 // 80, y)
 
 
 def added(after, before):
@@ -2094,144 +1043,8 @@ def added(after, before):
     return extra
 
 
-def volume_bar(fw, world, dialog, vol, level):
-    """Classic's panel at no volume and at level: (the rows the level added: x, width, rows; the track's width
-    on those rows; the canvas at level)."""
-    world.set(vol, 'value', 0)
-    silent = Canvas(fw)
-    vol_paint(fw, dialog, silent)
-    world.set(vol, 'value', level)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    lit = added(canvas, silent)
-    (x, w), = {(f[0], f[2]) for f in lit}
-    rows = {f[1] for f in lit}
-    (track,) = {f[2] for f in silent.fills if f[0] == x and f[1] in rows}
-    return (x, w, rows), track, canvas
-
-
-@pytest.mark.parametrize('light, ink', [('0', 'd'), ('1', 'l')])
-def test_classic_s_volume_is_its_bar_between_two_speakers_and_no_number(fw, world, st, light, ink):
-    theme(fw, CLASSIC, LIGHT=light)
-    dialog, vol, _ = volume(fw, world, st)
-    (_, full, _), track, _ = volume_bar(fw, world, dialog, vol, 100)
-    (x, w, rows), track, canvas = volume_bar(fw, world, dialog, vol, 60)
-    assert full == track and w == track * 60 // 100  # the level's share of the track, from its start
-    quiet, loud = canvas.art(f'classic_light_spk_quiet_{ink}'), canvas.art(f'classic_light_spk_loud_{ink}')
-    assert quiet[0][0] < x and loud[0][0] >= x + track  # each speaker outside the bar
-    assert canvas.texts == [] and canvas.art('classic_light_panel_shadow')
-
-
-def test_over_now_playing_the_volume_takes_the_times_band(fw, world, st):
-    theme(fw, MINIMAL)
-    dialog, *_ = volume(fw, world, st, 37, under='playing_page', np=True)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    band = (0, 245, 375, 270 + 16 - 245)  # from the progress bar's top to the times' foot
-    assert (*band, 0xff000000) in canvas.fills
-    bar = (66, 245 + (20 - 4) // 2, 243, 4)
-    assert canvas.rounded[0] == (bar, rgba(O['TRACK_COLOR']), 2)
-    assert canvas.rounded[1][0] == (66, bar[1], 243 * 37 // 100, 4)
-    assert [(t, r, f[1]) for t, r, _, f in canvas.texts] == [('Volume 37', (0, 270, 375, 16), O['NP_TIMES_PX'])]
-
-
-@pytest.mark.parametrize('level', [20, 80])
-def test_over_classic_s_now_playing_speakers_take_the_times_places(fw, world, st, level):
-    theme(fw, CLASSIC)
-    dialog, *_ = volume(fw, world, st, level, under='playing_page', np=True, beside=True)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    assert (16, 247, 46, 16, 0xff000000) in canvas.fills and (313, 247, 46, 16, 0xff000000) in canvas.fills
-    (lo,), (hi,) = canvas.art('classic_light_vol_lo'), canvas.art('classic_light_vol_hi')
-    assert lo[0] + lo[2] == 16 + 46 and hi[0] == 313  # ending where the elapsed time ended, from the remaining's
-    top = 245 + (20 - 4) // 2  # the bar's first row
-    assert abs((2 * lo[1] + lo[3]) - (2 * top + 4)) <= 1 and lo[1] == hi[1]  # centred on the bar's rows
-    starts = {x for x, y, w, h, c in canvas.fills if h == 1 and y >= top and x > 66}
-    assert 66 + 243 * level // 100 in starts  # the track resumes where the volume ends
-    assert canvas.texts == []
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_classic_s_volume_percentage_is_the_speakers_ink_in_either_half(fw, world, st, light):
-    """White on the dark half's black paper; in the light half the ink on its white paper, as the speakers beside
-    the bar are (white art, which Light Mode flips). Flipped before the setter's own flip, it read white on white."""
-    theme(fw, CLASSIC, LIGHT=light)
-    dialog, *_ = volume(fw, world, st, 40, under='playing_page', np=True, beside=True)
-    page = st('np_win', C.c_void_p).value
-    world.add(world.add(page, 'slide_view_view', box=(0, 8, 375, 200)), 'slide_indicator1', 'slide_indicator',
-              box=(0, 182, 375, 10))
-    vol_paint(fw, dialog, Canvas(fw))  # hides the dots; the number is the next paint's
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    ((text, _, color, _),) = canvas.texts
-    ink = fw.fn('ui_ink', C.c_uint, C.c_uint)(rgba(0xffffff))  # white, as the setter shows it in this half
-    assert text == '40%' and color == ink
-    assert color == (rgba(0xffffff) if light == '0' else fw.fn('flip', C.c_uint, C.c_uint)(rgba(0xffffff)))
-
-
-def test_over_classic_s_now_playing_the_volume_s_percentage_takes_the_page_dots_place(fw, world, st, vd):
-    theme(fw, CLASSIC)
-    dialog, vol, _ = volume(fw, world, st, 20, maximum=80, under='playing_page', np=True, beside=True)
-    page = st('np_win', C.c_void_p).value
-    column = world.add(page, 'slide_view_view', box=(0, 8, 375, 200))
-    dots = world.add(column, 'slide_indicator1', 'slide_indicator', box=(0, 182, 375, 10))
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    assert not world[dots].visible and canvas.texts == []  # hidden first: the number is the next paint's
-    assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
-    px = O['VOL_PCT_PX']
-    assert px > O['NP_TIMES_PX']  # larger than the times it sits above
-    assert [(t, r, f[1]) for t, r, _, f in canvas.texts] == [('25%', (0, 8 + 182 + 5 - px // 2 - 2, 375, px + 4), px)]
-    world.invalid.clear()
-    assert world.fire(1) == RET_REPEAT and world.invalid == [] and not world[dots].visible
-    world.set(vol, 'value', 40)  # a repaint of the bar's rows alone draws the bar at 50%, the number clipped away
-    canvas = Canvas(fw)
-    canvas.clip = (0, 240, 375, 30)
-    vol_paint(fw, dialog, canvas)
-    assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]  # so the poll repaints it whole
-    vol_paint(fw, dialog, Canvas(fw))
-    world.invalid.clear()
-    assert world.fire(1) == RET_REPEAT and world.invalid == []
-    world.window('home_page')  # the dialog gone: the dots are back and their page repainted
-    assert world.fire(1) == RET_OK and world[dots].visible and world.invalid == [(page, None)]
-    assert vd('vol_dots', C.c_void_p).value is None
-
-
-def test_dots_hidden_by_another_or_a_volume_without_its_poll_keep_the_dots(fw, world, st, vd):
-    theme(fw, CLASSIC)
-    dialog, *_ = volume(fw, world, st, 20, under='playing_page', np=True, beside=True)
-    dots = world.add(st('np_win', C.c_void_p).value, 'slide_indicator1', 'slide_indicator', box=(0, 182, 375, 10))
-    fw.mock('timer_add', lambda *_: 0)  # no poll to bring them back
-    for _ in range(2):
-        canvas = Canvas(fw)
-        vol_paint(fw, dialog, canvas)
-        assert world[dots].visible and canvas.texts == []
-    vd('vol_timer', C.c_uint).value = 1
-    world[dots].visible = 0
-    for _ in range(2):
-        canvas = Canvas(fw)
-        vol_paint(fw, dialog, canvas)
-        assert canvas.texts == [] and vd('vol_dots', C.c_void_p).value is None
-
-
-def test_the_volume_over_another_window_gives_the_dots_back(fw, world, st, vd):
-    theme(fw, CLASSIC)
-    dialog, *_ = volume(fw, world, st, 20, under='playing_page', np=True, beside=True)
-    page = st('np_win', C.c_void_p).value
-    dots = world.add(page, 'slide_indicator1', 'slide_indicator', box=(0, 182, 375, 10))
-    vol_paint(fw, dialog, Canvas(fw))
-    assert not world[dots].visible
-    world.window('home_page')
-    again = world.window('volume_dialog', 'dialog')  # reopened over Home before the poll saw the first close
-    world.add(again, 'slider_vol', 'slider', box=(0, 100, 375, 40), max=100, value=20)
-    vol_paint(fw, again, Canvas(fw))
-    assert world[dots].visible and vd('vol_dots', C.c_void_p).value is None
-
-
 def test_the_volume_polls_while_it_is_on_top(fw, world, st, vd):
-    theme(fw, CLASSIC)
+    theme(fw)
     dialog, vol, _ = volume(fw, world, st, 37)
     vol_paint(fw, dialog, Canvas(fw))
     vol_paint(fw, dialog, Canvas(fw))
@@ -2246,7 +1059,7 @@ def test_the_volume_polls_while_it_is_on_top(fw, world, st, vd):
 
 @pytest.mark.parametrize('name, below', [('home_page', 1), ('volume_dialog', 0)])
 def test_no_volume_dialog_no_volume(fw, world, st, name, below):
-    theme(fw, MINIMAL)
+    theme(fw)
     if below:
         world.window('below')
     dialog = world.window(name, 'dialog')
@@ -2258,7 +1071,7 @@ def test_no_volume_dialog_no_volume(fw, world, st, name, below):
 
 def test_the_bar_s_paint_with_the_volume_on_top_draws_it(fw, world, st):
     """The dialog painted as the top window draws all that vol_paint draws over it."""
-    theme(fw, CLASSIC)
+    theme(fw)
     system_bar(fw, world)
     dialog, *_ = volume(fw, world, st, 50)
     canvas = Canvas(fw)
@@ -2271,38 +1084,15 @@ def test_the_bar_s_paint_with_the_volume_on_top_draws_it(fw, world, st):
 
 
 def test_the_volume_panel_s_colour_is_defined(fw, world, st):
-    """The panel away from Now Playing: its fill is the fast-scroll letter's, 85% of the dark surface."""
-    theme(fw, MINIMAL)
+    """The panel away from Now Playing: its fill is the toast's box's (navigation.h TOAST_RGBA)."""
+    theme(fw)
     dialog, *_ = volume(fw, world, st, 50)
     canvas = Canvas(fw)
     vol_paint(fw, dialog, canvas)
-    assert canvas.rounded[0][1] == O['LETTER_ALPHA'] << 24 | O['FILL_RGB']
+    assert canvas.rounded[0][1] == 0xee2b2b2b
 
 
-def test_classic_dresses_its_own_confirm(fw, world):
-    """Classic's pop-up is its own form: the plain prompt's layout leaves it."""
-    theme(fw, CLASSIC)
-    win, shade, prompt, *_ = confirm(world)
-    paint_bg(fw, win, Canvas(fw))
-    assert world.at(prompt) == (30, 60, 315, 40)
-
-
-def test_a_keyboard_key_is_classic_s_own_not_stock_s(fw, world, st):
-    theme(fw, CLASSIC)
-    kb = world.window('kb_default_t9')
-    key = world.add(world.add(world.add(world.add(kb, 'panel'), 'page'), 'row'), '2', 'button', box=(0, 0, 60, 40), text='abc')
-    st('kb_win', C.c_void_p).value = kb
-    canvas = Canvas(fw)
-    assert paint_bg(fw, key, canvas, stock=5) == 0
-    assert fw.calls('stock_paint_bg_trampoline') == [] and [t for t, *_ in canvas.texts][-1] == 'abc'
-
-
-# Classic's Search: stock's dialog laid out as it loads, then painted.
-
-TABS = ['btn_track', 'btn_artist', 'btn_album', 'btn_genre']
-LISTS = ['scroll_view_track', 'scroll_view_artist', 'scroll_view_album', 'scroll_view_genre']
-MESSAGES = ['label_track_msg', 'label_artist_msg', 'label_album_msg', 'label_genre_msg', 'label_tip']
-
+# Loading a page.
 
 def ui_load(fw, st, name, root, parent=0x4000):
     """ringnav_ui_load over stock's loader, which builds root: its answer and the names stock was asked for."""
@@ -2314,347 +1104,11 @@ def ui_load(fw, st, name, root, parent=0x4000):
     return got or 0, [n for n, _ in asked]
 
 
-def search_window(world, results=True, missing=()):
-    win = world.window('search_dialog', 'dialog')
-    world.add(win, 'view_navbar', box=(0, 0, 375, 64))
-    item = world.add(win, 'list_item_search', 'list_item', box=(0, 20, 300, 30))
-    world.add(item, 'search_edit', 'edit', box=(0, 0, 300, 30), text='')
-    world.add(item, 'img_search', 'image', box=(0, 0, 30, 30))
-    world.add(win, 'img_return', 'image', box=(0, 0, 60, 60))
-    control = world.add(win, 'tab_control', 'tab_control', box=(0, 100, 375, 220))
-    group = world.add(control, 'tab_button_group', 'tab_button_group', box=(0, 0, 375, 40))
-    for i, name in enumerate(TABS):
-        world.add(group, name, 'tab_button', box=(90 * i, 0, 90, 40), text=name[4:])
-    pages = world.add(control, 'pages', 'pages', box=(0, 40, 375, 180))
-    for name in ('view_album', 'view_genre'):
-        world.add(pages, name, box=(0, 0, 375, 100))
-    for name in LISTS:
-        world.add(world.add(pages, 'lv_' + name, 'list_view'), name, 'scroll_view')
-    for name in MESSAGES:
-        world.add(pages, name, 'label')
-    history = world.add(win, 'view', box=(0, 64, 375, 256))
-    world.add(history, 'list_view', 'list_view', box=(0, 50, 375, 206))
-    world.add(win, 'view_tip', box=(0, 64, 375, 256))
-    world[control].visible = results
-    for name in missing:
-        world[world.find(win, name)].name = 'gone'
-    return win
-
-
 def named(world, win, name):
     return world.find(win, name)
 
 
-def keyboard_up(fw, world, st):
-    """T9's window opening over the page under it, from screen row 60 (kb_ramp's)."""
-    kb = world.window('kb_default_t9', box=(0, 60, 375, 260), top=False)
-    ui_load(fw, st, b'kb_default_t9', kb)
-    return kb
-
-
-def search_paint(fw, world, st, results=True, keyboard=False, typed=''):
-    """Classic's Search loaded, with results or the history, the keyboard down or up, then painted: (window, the
-    system bar, the canvas)."""
-    theme(fw, CLASSIC)
-    bar = system_bar(fw, world)
-    win = search_window(world, results)
-    ui_load(fw, st, b'search_dialog', win)
-    world.set_text(named(world, win, 'search_edit'), typed)
-    if keyboard:
-        keyboard_up(fw, world, st)
-    canvas = Canvas(fw)
-    fw.mock('widget_paint', lambda w, c, *_: canvas.arts.append(('widget_paint', w)))
-    paint_bg(fw, win, canvas)
-    return win, bar, canvas
-
-
-def test_search_s_tabs_split_the_field_s_width_under_it_with_no_gap(fw, world, st):
-    win, _, canvas = search_paint(fw, world, st)
-    x, y, w, h = field_image(canvas)
-    control, group = world.at(named(world, win, 'tab_control')), world.at(named(world, win, 'tab_button_group'))
-    assert (control[0] + group[0], group[2]) == (x, w) and control[1] + group[1] > y + h  # as wide as it, under it
-    boxes = [world.at(named(world, win, n)) for n in TABS]
-    assert [b[0] for b in boxes] == [0] + [x + w for x, _, w, _ in boxes[:-1]]  # each starts where the last ends
-    assert boxes[-1][0] + boxes[-1][2] == group[2] and max(b[2] for b in boxes) - min(b[2] for b in boxes) <= 1
-    assert {(b[1], b[3]) for b in boxes} == {(0, group[3])}  # each the group's height
-    for name in TABS:
-        props = world[named(world, win, name)].props
-        bg = {k: v for k, v in props.items() if k.endswith(':bg_color')}
-        assert len(bg) == 10 and set(bg.values()) == {0}  # the painter draws the track: stock's tab clear
-        assert {v for k, v in props.items() if k.endswith(':font_name')} == {'classic-light'}
-
-
-def test_search_s_tabs_pages_fill_the_control_under_them(fw, world, st):
-    win, _, canvas = search_paint(fw, world, st)
-    _, y, _, h = field_image(canvas)
-    W, H = world.at(win)[2:]
-    control, group = world.at(named(world, win, 'tab_control')), world.at(named(world, win, 'tab_button_group'))
-    pages = world.at(named(world, win, 'pages'))
-    assert control == (0, y + h, W, H - y - h)  # under the field, whose taps stock binds, to the screen's foot
-    assert pages[1] >= group[1] + group[3] and (pages[0], pages[2], pages[1] + pages[3]) == (0, control[2], control[3])
-    (_, (target, *params)), = fw.calls('widget_set_self_layout_params')
-    assert target == named(world, win, 'pages')
-    assert [int(C.string_at(p)) for p in params[:4]] == list(pages)  # a relayout keeps them there
-    for name in ('view_album', 'view_genre'):
-        assert world.at(named(world, win, name)) == (0, 0, pages[2], pages[3])
-
-
-def test_search_s_history_starts_where_the_field_s_strip_ends(fw, world, st):
-    """The history and its tip show while the tabs don't, so they sit in their place, right under the strip."""
-    win, _, canvas = search_paint(fw, world, st, results=False)
-    end = max(canvas.rows(x=0, w=375)) + 1
-    W, H = world.at(win)[2:]
-    history, tip = world.at(named(world, win, 'view')), world.at(named(world, win, 'view_tip'))
-    assert history == tip == (0, end, W, H - end)
-    rows = world.at(named(world, win, 'list_view'))
-    assert history[1] + rows[1] + rows[3] == H  # its list, under its header, ends at the screen's foot
-
-
-def test_search_s_field_is_the_drawn_field_and_its_rows_the_set_s(fw, world, st):
-    win, _, canvas = search_paint(fw, world, st)
-    x, y, w, h = field_image(canvas)
-    item = world.at(named(world, win, 'list_item_search'))
-    assert item[:3] == (x, y, w) and h == item[3] + 1  # the image's row under it included
-    assert world.at(named(world, win, 'search_edit')) == (0, 0, item[2], item[3])  # the edit fills it
-    assert world[named(world, win, 'view_navbar')].visible == 0  # the toolbar hides with the keyboard down
-    assert world[named(world, win, 'img_return')].props['style'] == 'default'
-    for name in LISTS:  # Classic's own geometry's search rows
-        assert world[world[named(world, win, name)].parent].props['default_item_height'] == GEOMETRY['search_row']
-    tab_px = {v for k, v in world[named(world, win, TABS[0])].props.items() if k.endswith('font_size')}
-    for name in MESSAGES:  # a note, under the tabs' size
-        px_ = {v for k, v in world[named(world, win, name)].props.items() if k.endswith('font_size')}
-        assert px_ and max(px_) < min(tab_px)
-    assert st('search_win', C.c_void_p).value == win
-    assert st('search_tabs', C.c_void_p).value == named(world, win, 'tab_button_group')
-    for gone in world.on(win, EVT_DESTROY):
-        gone()
-    assert st('search_win', C.c_void_p).value is None and st('search_tabs', C.c_void_p).value is None
-
-
-@pytest.mark.parametrize('missing', ['tab_control', 'tab_button_group', 'pages'])
-def test_a_search_dialog_missing_its_tabs_is_left(fw, world, st, missing):
-    theme(fw, CLASSIC)
-    win = search_window(world, missing=(missing,))
-    ui_load(fw, st, b'search_dialog', win)
-    assert fw.calls('widget_move_resize') == [] and st('search_win', C.c_void_p).value is None
-
-
-def test_search_s_tabs_take_the_bin_s_words(fw, world, st):
-    theme(fw, CLASSIC)
-    win = search_window(world)
-    ui_load(fw, st, b'search_dialog', win)
-    fw.mock('stock_search_init_trampoline', lambda *_: 9)
-    init = fw.fn('ringnav_search_init', C.c_int, C.c_void_p, C.c_void_p)
-    assert init(win, 0x77) == 9
-    assert [world[named(world, win, n)].text for n in TABS] == ['Songs', 'Artists', 'Albums', 'Genres']
-    other = world.window('search_dialog', 'dialog')
-    assert init(other, 0x77) == 9 and len(fw.calls('widget_set_text')) == 4  # another window's tabs: stock's words
-
-
-def search_over(fw, win):
-    over = Canvas(fw)
-    fw.fn('search_over', None, C.c_void_p, C.c_void_p)(win, over.p)
-    return over.fills
-
-
-@pytest.mark.parametrize('results', [True, False])
-def test_search_s_dark_strip_ends_under_the_tabs_or_under_the_field(fw, world, st, results):
-    """From under the bar, round the field; with results it holds the tabs and ends where their pages start, with
-    the history it ends as far under the field as it starts above (SEARCH_HISTORY_Y's 7 rows either side)."""
-    win, bar, canvas = search_paint(fw, world, st, results)
-    rows = sorted(canvas.rows(x=0, w=375, tall=True))
-    top, end = rows[0], rows[-1] + 1
-    x, y, w, h = field_image(canvas)
-    assert rows == list(range(top, end)) and top == world.at(bar)[3] and top < y and y + h < end
-    if results:
-        assert end == world.at(named(world, win, 'tab_control'))[1] + world.at(named(world, win, 'pages'))[1]
-    else:
-        assert end - (y + h) == y - top
-    assert ('widget_paint', bar) in canvas.arts and canvas.fill == 0xff123456
-    (fx, fy, fw_, fh, c), = search_over(fw, win)  # the strip's row below it, over the rows
-    assert (fx, fy, fw_, fh) == (0, end, world.at(win)[2], 1) and c & 0xffffff == 0 and 0 < c >> 24 < 255  # a shade
-
-
-def test_with_the_keyboard_up_search_s_strip_is_the_top_of_the_screen(fw, world, st):
-    """Down to the keyboard, round the field, which moves over the keyboard; the chevron over Return's tap."""
-    win, bar, canvas = search_paint(fw, world, st, keyboard=True)
-    kb = st('kb_win', C.c_void_p).value
-    rows = sorted(canvas.rows(x=0, w=375, tall=True))
-    assert rows == list(range(world.at(kb)[1]))
-    x, y, w, h = field_image(canvas)
-    item = world.at(named(world, win, 'list_item_search'))
-    assert item[:3] == (x, y, w) and h == item[3] + 1 and y + h <= len(rows)
-    assert world.at(named(world, win, 'search_edit')) == (0, 0, item[2], item[3])
-    assert world[named(world, win, 'view_navbar')].visible  # the toolbar back with the keyboard
-    (back,) = canvas.art('classic_light_kb_back')
-    assert inside(back, world.at(named(world, win, 'img_return'))) and back[0] + back[2] <= x
-    assert ('widget_paint', bar) not in canvas.arts  # no bar over the keyboard's page
-    assert search_over(fw, win) == []
-
-
-def test_search_s_field_shows_its_hint_smaller_than_a_query(fw, world, st):
-    """The hint smaller still with the keyboard up, where the field is narrower; a query's size either way.
-    Written once per change: it's on the paint."""
-    win, _, _ = search_paint(fw, world, st)
-    edit = named(world, win, 'search_edit')
-    px_ = {}
-    for typed, keyboard in [('', False), ('abba', False), ('', True), ('abba', True)]:
-        if keyboard and not st('kb_win', C.c_void_p).value:
-            keyboard_up(fw, world, st)
-        world.set_text(edit, typed)
-        paint_bg(fw, win, Canvas(fw))
-        px_[typed, keyboard] = world[edit].props['style:disable:font_size']
-        sets = len(fw.calls('widget_set_prop_int'))
-        paint_bg(fw, win, Canvas(fw))
-        assert len(fw.calls('widget_set_prop_int')) == sets
-    assert px_['', True] < px_['', False] < px_['abba', False] == px_['abba', True]
-
-
-def history_row(world, win, style):
-    row = world.add(named(world, win, 'list_view'), 'row', 'list_item', box=(0, 0, 375, 52))
-    return row, world.add(row, 'btn', 'button', box=(320, 0, 40, 52), style=style)
-
-
-@pytest.mark.parametrize('selected', [0, 1])
-def test_a_history_row_s_x_is_the_theme_s_mark(fw, world, st, scheme, selected):
-    theme(fw, CLASSIC, LIGHT='1')  # where the selection's text and the ink differ
-    win = search_window(world)
-    ui_load(fw, st, b'search_dialog', win)
-    row, x = history_row(world, win, 's_btn_cancel_navbar')
-    st('sel_accent', C.c_void_p).value = row if selected else None
-    canvas = Canvas(fw)
-    paint_bg(fw, x, canvas, stock=5)
-    assert fw.calls('stock_paint_bg_trampoline') == []  # stock's image and border give way
-    runs = [(fx, fy, w) for fx, fy, w, h, _ in canvas.fills]
-    rows = sorted({y for _, y, _ in runs})
-    _, _, bw, bh = world.at(x)
-    # search_x's comment: 3 px runs, 15 x 13, two strokes crossing on the middle row
-    assert {w for *_, w in runs} == {3} and rows == list(range(rows[0], rows[0] + 13)) and len(runs) == 2 * 13 - 1
-    left, right = min(fx for fx, _, _ in runs), max(fx + 3 for fx, _, _ in runs)
-    assert right - left == 15 and left + right - 1 == bw  # centred in the button
-    assert rows[0] + rows[-1] == bh
-    assert {c for *_, c in canvas.fills} == {rgba(scheme('sel_text') if selected else scheme('ink'))}
-    assert scheme('sel_text') != scheme('ink')
-    assert canvas.fill == 0xff123456
-
-
-def test_a_history_header_s_trash_is_stock_s(fw, world, st):
-    theme(fw, CLASSIC)
-    win = search_window(world)
-    ui_load(fw, st, b'search_dialog', win)
-    _, trash = history_row(world, win, 's_btn_delete_navbar')
-    canvas = Canvas(fw)
-    assert paint_bg(fw, trash, canvas, stock=5) == 5 and canvas.fills == []
-
-
-def test_an_x_outside_search_is_stock_s(fw, world, st):
-    theme(fw, CLASSIC)
-    row = world.add(world.window('playlist_page'), 'row', 'list_item')
-    x = world.add(row, 'btn', 'button', box=(320, 0, 40, 52), style='s_btn_cancel_navbar')
-    assert paint_bg(fw, x, Canvas(fw), stock=5) == 5
-
-
-def tabs(fw, world, st, light='0'):
-    theme(fw, CLASSIC, LIGHT=light)
-    win = search_window(world)
-    ui_load(fw, st, b'search_dialog', win)
-    return win, named(world, win, 'tab_button_group')
-
-
-@pytest.mark.parametrize('lit', [0, 2, 3])
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_the_lit_tab_fills_its_own_slot(fw, world, st, lit, light):
-    win, group = tabs(fw, world, st, light)
-    plain = Canvas(fw)
-    paint_bg(fw, group, plain)
-    world.set(named(world, win, TABS[lit]), 'value', 1)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
-    extra = added(canvas, plain)  # all the plain track's, and more
-    x, _, w, _ = world.at(named(world, win, TABS[lit]))
-    assert extra and all(x <= fx and fx + fw_ <= x + w for fx, _, fw_, _, _ in extra)
-    assert {fy for _, fy, *_ in extra} == set(range(world.at(group)[3] + 1))  # the track's rows and the light row under it
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_the_tab_track_takes_the_half_s_ground(fw, world, st, scheme, light):
-    """Nearer the half's paper than its ink: a light track in the light half, a dark one in the dark."""
-    win, group = tabs(fw, world, st, light)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
-    _, _, _, h = world.at(group)
-    middle = max((f for f in canvas.fills if f[1] == h // 2), key=lambda f: f[2])  # its middle row, across it
-    tone, paper, ink = luma(rgb_of(middle[4])), luma(scheme('paper')), luma(scheme('ink'))
-    assert abs(tone - paper) < abs(tone - ink)
-
-
-def test_each_tab_s_label_has_a_shadow_a_pixel_above_it(fw, world, st):
-    win, group = tabs(fw, world, st)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
-    boxes = [world.at(named(world, win, n)) for n in TABS]
-    assert [(t, r) for t, r, *_ in canvas.texts] == [(world[named(world, win, n)].text, (x, y - 1, w, h))
-                                                     for n, (x, y, w, h) in zip(TABS, boxes)]
-    assert all(c & 0xffffff == 0 and 0 < c >> 24 < 255 for _, _, c, _ in canvas.texts)  # black, faint
-    assert canvas.fill == 0xff123456
-
-
-# Classic's New Playlist and Rename: the keyboard's page under the bar.
-
-def playlist_box(world, name='addplaylist_dialog', item='list_item_ssedit', edit='ssedit', back=True):
-    win = world.window(name, 'dialog')
-    row = world.add(win, item, 'list_item', box=(0, 60, 375, 50), bg_color=0x12345678)
-    world.add(row, edit, 'edit', box=(10, 5, 355, 40))
-    if back:
-        world.add(win, 'img_return', 'image', box=(0, 0, 60, 60))
-    return win
-
-
-@pytest.mark.parametrize('name, item, edit', [('addplaylist_dialog', 'list_item_ssedit', 'ssedit'),
-                                              ('renameplaylist_dialog', 'list_item_edit', 'edit')])
-def test_the_playlist_box_s_field_sits_beside_the_chevron(fw, world, st, name, item, edit):
-    theme(fw, CLASSIC)
-    win = playlist_box(world, name, item, edit)
-    ui_load(fw, st, name.encode(), win)
-    field, box, back = world.at(named(world, win, item)), world.at(named(world, win, edit)), world.at(named(world, win, 'img_return'))
-    assert back[0] + back[2] == field[0]  # the chevron's tap right up to the field
-    assert box == (0, 0, field[2], field[3])  # the edit fills it
-    assert abs((back[1] + back[3] / 2) - (field[1] + field[3] / 2)) <= 1  # on one line
-    props = world[named(world, win, item)].props
-    assert len([k for k in props if k.startswith('style:')]) == 15 and {props[k] for k in props if k.startswith('style:')} == {0}
-    assert world[named(world, win, edit)].props['style:normal:margin_left'] == 15  # no glass to clear
-    assert st('pl_box', C.c_void_p).value == win and [ms for _, _, ms in world.timers] == [0]
-    for gone in world.on(win, EVT_DESTROY):
-        gone()
-    assert st('pl_box', C.c_void_p).value is None
-
-
-def test_a_playlist_box_without_its_return_is_left(fw, world, st):
-    theme(fw, CLASSIC)
-    win = playlist_box(world, back=False)
-    ui_load(fw, st, b'addplaylist_dialog', win)
-    assert fw.calls('widget_move_resize') == [] and st('pl_box', C.c_void_p).value is None
-
-
-@pytest.mark.parametrize('with_bar', [0, 1])
-def test_the_playlist_box_s_page_darkens_down_to_the_keyboard(fw, world, st, with_bar):
-    theme(fw, CLASSIC)
-    bar = system_bar(fw, world) if with_bar else 0
-    win = playlist_box(world)
-    ui_load(fw, st, b'addplaylist_dialog', win)
-    canvas = Canvas(fw)
-    fw.mock('widget_paint', lambda w, c, *_: canvas.arts.append(('widget_paint', w)))
-    paint_bg(fw, win, canvas)
-    rows = canvas.rows(x=0, w=375)
-    assert sorted(rows) == list(range(320))
-    shades = [luma(rgb_of(rows[y])) for y in range(320)]
-    assert shades == sorted(shades, reverse=True) and shades[0] > shades[-1]
-    assert canvas.art('classic_light_kb_back') and canvas.art('classic_light_field')
-    assert canvas.art('classic_light_field_glass') == []  # a name, not a query: no glass
-    assert (('widget_paint', bar) in canvas.arts) == bool(bar) and canvas.fill == 0xff123456
-
-
-# Classic's slider pages.
+# The slider pages (flat_pages.c; their look: test_flat_pages.py).
 
 SLIDER_LIGHT, SLIDER_MAX, SLIDER_BALANCE, SLIDER_BOOT = range(4)
 SLIDER_PAGES = ['backlight_page', 'maxvol_page', 'balance_page', 'bootvol_page']
@@ -2662,10 +1116,9 @@ SLIDERS = ['slider_backlight', 'slider_maxvol', 'slider_balance', 'slider_bootvo
 NUMBERS = ['label_backlight', 'label_vol', 'label_balance', 'label_vol']  # [SLIDER_*]: the value's label
 
 
-def slider_page(fw, world, st, kind, value=50, band=True, number=None, look=CLASSIC, **config):
-    """Stock's slider page of kind as look loads it (slider_open), its band's view shown or not: (window,
-    slider)."""
-    theme(fw, look, **config)
+def slider_page(fw, world, st, kind, value=50, band=True, number=None, **config):
+    """Stock's slider page of kind as it loads (slider_open), its band's view shown or not: (window, slider)."""
+    theme(fw, **config)
     win = world.window(SLIDER_PAGES[kind])
     view = world.add(win, 'view_slider', box=(0, 120, 375, 60))
     slider = world.add(view, SLIDERS[kind], 'slider', box=(81, 15, 204, 30), min=0, max=100, value=value)
@@ -2689,107 +1142,10 @@ def on_page(world, w):
     return x + px_, y + py, ww, h
 
 
-@pytest.mark.parametrize('value', [0, 25, 100])
-def test_max_volume_s_triangle_points_at_the_fill_s_end(fw, world, st, value):
-    """Tip up, a row wider each row down, centred on the fill's end, inside the band."""
-    win, slider = slider_page(fw, world, st, SLIDER_MAX, value)
-    canvas = slider_paint(fw, win)
-    tip = sorted((y, x, w) for x, y, w, h, c in canvas.fills if h == 1 and c == 0xffffffff)
-    ys, widths = [y for y, _, _ in tip], [w for *_, w in tip]
-    assert len(ys) > 1 and ys == list(range(ys[0], ys[0] + len(ys)))  # rows one under another
-    assert widths == sorted(widths) and widths[0] < widths[-1]
-    x, _, w, _ = on_page(world, slider)
-    assert all(fx + fw_ / 2 == x + w * value // 100 for _, fx, fw_ in tip)
-    (top,), (foot,) = canvas.art('classic_light_band_top'), canvas.art('classic_light_band_foot')
-    assert top[1] <= ys[0] and ys[-1] < foot[1]
-
-
-@pytest.mark.parametrize('kind, ends', [(SLIDER_MAX, ('spk_quiet_w', 'spk_loud_w')), (SLIDER_BOOT, ('spk_quiet_w', 'spk_loud_w')),
-                                        (SLIDER_LIGHT, ('sun_small', 'sun_big')), (SLIDER_BALANCE, ())])
-def test_each_slider_page_s_band_has_its_ends(fw, world, st, kind, ends):
-    win, slider = slider_page(fw, world, st, kind)
-    canvas = slider_paint(fw, win)
-    assert canvas.art('classic_light_band_top') and canvas.art('classic_light_band_foot')
-    drawn = [n for n, _ in canvas.arts if n and n.startswith(('classic_light_spk', 'classic_light_sun'))]
-    assert drawn == ['classic_light_' + e for e in ends]
-    if ends:
-        x, _, w, _ = on_page(world, slider)
-        (low,), (high,) = canvas.art('classic_light_' + ends[0]), canvas.art('classic_light_' + ends[1])
-        assert low[0] < x and high[0] >= x + w - 1  # outside the slider, either end
-
-
-def test_a_slider_page_s_caption_has_its_shadow_a_pixel_under_it(fw, world, st):
-    win, _ = slider_page(fw, world, st, SLIDER_MAX)
-    canvas = slider_paint(fw, win)
-    caption = named(world, win, 'caption')
-    x, y, w, h = world.at(caption)
-    props = world[caption].props
-    (text, r, color, font), = canvas.texts
-    assert text == world[caption].text and r == (x, y + 1, w, h)
-    assert font == (props['style:normal:font_name'], props['style:normal:font_size'])  # in its face and size
-    assert color & 0xffffff == 0 and 0 < color >> 24 < 255  # black, faint
-
-
-def test_a_hidden_band_draws_no_band(fw, world, st):
-    win, _ = slider_page(fw, world, st, SLIDER_MAX, band=False)
-    canvas = slider_paint(fw, win)
-    assert canvas.art('classic_light_band_top') == [] and not [f for f in canvas.fills if f[4] == 0xffffffff]
-    assert canvas.texts  # the caption still
-
-
-def test_the_value_s_label_takes_the_page_s_number_box_once(fw, world, st):
-    """Across the page, over the band; stock writes its text after the load, and its face is checked again."""
-    win, _ = slider_page(fw, world, st, SLIDER_BALANCE, number='')
-    label = named(world, win, 'label_balance')
-    world.set_text(label, 'L 3')
-    canvas = slider_paint(fw, win)
-    x, y, w, h = world.at(label)
-    (top,) = canvas.art('classic_light_band_top')
-    assert (x, w) == (0, world.at(win)[2]) and y + h <= top[1] and world[label].visible
-    moves = len(fw.calls('widget_move_resize'))
-    slider_paint(fw, win)
-    assert len(fw.calls('widget_move_resize')) == moves
-
-
-def test_boot_volume_finds_its_switch(fw, world, st):
-    win, _ = slider_page(fw, world, st, SLIDER_BOOT)
-    switch = world.add(win, 'img_bootswitch', 'image', image='switch_on')
-    canvas = slider_paint(fw, win)
-    assert st('slider_sw', C.c_void_p).value == switch
-    assert canvas.art('classic_light_tray_shadow')  # its tray drawn, as the switch is shown
-    world[switch].visible = 0
-    assert slider_paint(fw, win).art('classic_light_tray_shadow') == []
-
-
 def slider_scrub(fw, slider):
     canvas = Canvas(fw)
     fw.fn('slider_scrub', None, C.c_void_p, C.c_void_p)(slider, canvas.p)
     return canvas
-
-
-def bar_rows(width):
-    """The slider's bar, w wide: its rows 31 to 38 of the slider's touch (slider_open's comment), the first and
-    last inset a pixel at each end (slider_scrub's)."""
-    return [(1, 31, width - 2)] + [(0, y, width) for y in range(32, 38)] + [(1, 38, width - 2)]
-
-
-@pytest.mark.parametrize('value', [50, 80])
-def test_the_slider_s_bar_is_a_track_and_its_lit_part(fw, world, st, value):
-    _, slider = slider_page(fw, world, st, SLIDER_LIGHT, value)
-    canvas = slider_scrub(fw, slider)
-    w = world.at(slider)[2]
-    part = w * value // 100
-    track = [f for f in canvas.fills if f[2] in (w, w - 2)]
-    lit = [f for f in canvas.fills if f[2] in (part, part - 2)]
-    assert [(x, y, fw_) for x, y, fw_, *_ in track] == bar_rows(w)
-    assert [(x, y, fw_) for x, y, fw_, *_ in lit] == bar_rows(part)  # the value's share, from the start
-    assert all(luma(rgb_of(l[4])) > luma(rgb_of(t[4])) for l, t in zip(lit, track))  # lit over the dark track
-    assert canvas.fill == 0xff123456
-
-
-def test_an_almost_empty_slider_has_no_lit_part(fw, world, st):
-    _, slider = slider_page(fw, world, st, SLIDER_LIGHT, 1)
-    assert len(slider_scrub(fw, slider).fills) == 8
 
 
 def test_another_slider_is_stock_s(fw, world, st):
@@ -2798,7 +1154,8 @@ def test_another_slider_is_stock_s(fw, world, st):
     assert slider_scrub(fw, other).fills == []
 
 
-# Classic's message screens: Update Library's dialog and USB mode's page.
+# The message screens (flat_pages.c msg_open; their look: test_flat_pages.py): Update Library's dialog and USB
+# mode's page.
 
 SCAN_WHOLE = O['SCAN_WHOLE']
 
@@ -2812,8 +1169,9 @@ def whole(fw):
     flag.value = saved
 
 
-def scan_dialog(fw, world, st, text='Scanned 0', create=0, look=CLASSIC, **config):
-    theme(fw, look, **config)
+def scan_dialog(fw, world, st, text='Scanned 0', create=0, **config):
+    """Stock's scan dialog at text as it loads, its count's thread made (create: its answer)."""
+    theme(fw, **config)
     win = world.window('updatemusic_dialog', 'dialog')
     for name in ('img_animation', 'label_scanfolder'):
         world.add(win, name, 'image')
@@ -2837,15 +1195,12 @@ def count(fw, threads, songs):
     C.CFUNCTYPE(C.c_void_p, C.c_void_p)(thread)(None)
 
 
-def test_the_scan_dialog_is_classic_s_message_screen(fw, world, st):
+def test_the_scan_dialog_counts_once_and_goes_with_its_window(fw, world, st):
     win, threads = scan_dialog(fw, world, st)
     for name in ('img_animation', 'label_msg', 'label_scanfolder'):
         assert world[named(world, win, name)].visible == 0  # stock's widgets stay for its look-ups, hidden
-    heading, line = named(world, win, 'msg_heading'), named(world, win, 'msg_line')
-    assert world[heading].text and world.at(heading)[3] > world.at(line)[3]  # a heading, taller than the line
     x, y, w, h = world.at(named(world, win, 'btn_no'))
     assert 2 * x + w == world.at(win)[2]  # centred
-    assert world[named(world, win, 'btn_no')].props['style:normal:font_name'] == 'classic-light'
     assert len(threads) == 1 and fw.calls('fw_pthread_detach')
     (fn, _, ms), = world.timers
     assert ms == 200 and st('msg_win', C.c_void_p).value == win
@@ -2886,13 +1241,14 @@ def msg_paint(fw, win, y=0, world=None):
     return canvas
 
 
-def scan_bar(fills):
-    """The scan's bar among fills, if it has its track (the translucent black rows): the track's x, end and rows,
-    and its fill's end (the opaque rows', the furthest) and rows."""
-    track = [f for f in fills if not f[4] & 0xffffff and 0 < f[4] >> 24 < 255]
+def scan_bar(fw, fills):
+    """The scan's bar among fills, if it has its track (FLAT_REST rows above Cancel's pill): the track's x, end and
+    rows, and its fill's end (the accent's rows', the furthest) and rows."""
+    rest, on = rgba(0x2c2c2e) & 0xffffff, rgba(fw.fn('flat_on', C.c_uint)()) & 0xffffff
+    track = [f for f in fills if f[1] < 248 and f[4] & 0xffffff == rest]
     if not track:
         return None
-    lit = [f for f in fills if f[4] >> 24 == 255]
+    lit = [f for f in fills if f[1] < 248 and f[4] & 0xffffff == on]
     return (min(f[0] for f in track), max(f[0] + f[2] for f in track), {f[1] for f in track},
             max((f[0] + f[2] for f in lit), default=-1), {f[1] for f in lit})
 
@@ -2904,7 +1260,7 @@ def counted(fw, world, st, whole, text, songs=704):
     win, threads = scan_dialog(fw, world, st, text)
     before = msg_paint(fw, win)
     count(fw, threads, songs)
-    return win, scan_bar(added(msg_paint(fw, win), before))
+    return win, scan_bar(fw, added(msg_paint(fw, win), before))
 
 
 def test_the_scan_counts_against_the_library_before_it(fw, world, st, whole):
@@ -2915,11 +1271,11 @@ def test_the_scan_counts_against_the_library_before_it(fw, world, st, whole):
     assert poll(world) == RET_REPEAT
     line, button = named(world, win, 'msg_line'), named(world, win, 'btn_no')
     assert world[line].text == '312 of 704 songs'  # msg_sync's own example
-    assert world[button].text not in ('Stop', '', None)  # over stock's word
+    assert world[button].text == 'Cancel'  # over stock's word
     (target, box), = world.invalid
     after = msg_paint(fw, win)  # the line in its place, the bar drawn
     bar = added(after, before)
-    assert target == win and scan_bar(bar) and inside(world.at(line), box)
+    assert target == win and scan_bar(fw, bar) and inside(world.at(line), box)
     assert all(inside(f[:4], box) for f in bar)  # the line and the bar repainted
     assert poll(world) == RET_REPEAT and len(world.invalid) == 1  # nothing new: nothing repainted
 
@@ -2930,7 +1286,8 @@ def test_the_bar_holds_under_its_end_until_the_dialog_closes(fw, world, st, whol
     done while the dialog is up; under that it is the count's share."""
     _, (x, end, _, fill_end, _) = counted(fw, world, st, whole, text)
     share = x + (end - x) * int(re.findall(r'\d+', text)[0]) // 704
-    assert fill_end < end and fill_end == (x + (end - x) * 99 // 100 if held else share) and fill_end <= share
+    want = x + (end - x) * 99 // 100 if held else share
+    assert fill_end < end and abs(fill_end - want) <= 1 and fill_end <= share + 1  # its round end's soft pixel aside
 
 
 @pytest.mark.parametrize('flag, text, songs', [(0, 'Scanned 312', 704), (1, 'Scanned 800', 704), (1, 'Scanning', 704),
@@ -2952,34 +1309,18 @@ def test_before_the_count_answers_the_line_is_stock_s_and_no_bar(fw, world, st, 
     before = msg_paint(fw, win)
     assert world[named(world, win, 'msg_line')].text == 'Scanned 9'
     count(fw, threads, 704)
-    assert scan_bar(added(msg_paint(fw, win), before))  # the track comes with the count
+    assert scan_bar(fw, added(msg_paint(fw, win), before))  # the track comes with the count
 
 
-def test_the_scan_s_bar_fills_to_its_part(fw, world, st, whole):
-    win, (x, end, rows, fill_end, fill_rows) = counted(fw, world, st, whole, 'Scanned 352')
-    assert fill_end == x + (end - x) * 352 // 704 and fill_rows <= rows  # the count's share, on the track
-    heading, line = named(world, win, 'msg_heading'), named(world, win, 'msg_line')
-    assert world.at(heading)[1] < world.at(line)[1] and world.at(line)[1] + world.at(line)[3] <= min(rows)
-    assert {'352', '704'} <= set(re.findall(r'\d+', world[line].text))  # the line carries both numbers
-    canvas = msg_paint(fw, win)
-    texts = [t for t, *_ in canvas.texts]
-    assert texts == [world[heading].text, world[line].text]  # their shadows; the bar's title is the real bar's
-    assert canvas.art('classic_light_orb_note') and canvas.fill == 0xff123456
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_the_scan_s_dialog_paints_the_real_status_bar(fw, world, st, light):
-    """The dialog covers the bar, so it paints the bar itself over its page, as Search does: the theme's or Status
-    Bar's look in the half shown, not a dark bar of its own, and no battery or title of its own either."""
+def test_the_scan_s_dialog_paints_the_real_status_bar(fw, world, st):
+    """The dialog covers the bar, so it paints the bar itself over its page: not a dark bar of its own, and no
+    battery of its own either."""
     win, _ = scan_dialog(fw, world, st, 'Scanned 9')
-    theme(fw, CLASSIC, LIGHT=light)
     bar = system_bar(fw, world)
-    title = world.add(bar, 'label_title', 'hscroll_label', box=(142, 0, 91, 26))
-    st('bar_title', C.c_void_p).value = title
     canvas = msg_paint(fw, win)
     page = canvas.fills[0]
     assert page[:4] == (0, 26, 375, 294) and canvas.arts.index(('widget_paint', bar)) == 0  # the page, then the bar
-    assert [f for f in canvas.fills if f[1] < 26] == [] and world[title].text == 'Update Library'
+    assert [f for f in canvas.fills if f[1] < 26] == []
     assert st('paint_w', C.c_void_p).value == win and canvas.fill == 0xff123456
 
 
@@ -2994,15 +1335,16 @@ def test_a_message_window_under_the_bar_draws_no_bar_of_its_own(fw, world, st, w
     assert [t for t, *_ in full.texts] == [t for t, *_ in canvas.texts]
     assert ('widget_paint', bar) in full.arts and ('widget_paint', bar) not in canvas.arts
     assert canvas.fills[0][:4] == (0, 0, w, h)  # the page from its own top
-    (orb,), (was,) = canvas.art('classic_light_orb_note'), full.art('classic_light_orb_note')
-    assert orb[1] + dy == was[1]  # the screen's place, in the window's rows
+    (mark,), (was,) = canvas.art('flat_msg_note_d'), full.art('flat_msg_note_d')
+    assert mark[1] + dy == was[1]  # the screen's place, in the window's rows
 
 
 USB_LUN = '/sys/kernel/config/usb_gadget/storage_demo/functions/mass_storage.msg/lun.0/file'
 
 
-def usb_page(fw, world, st, look=CLASSIC, mode=0, **config):
-    theme(fw, look, **config)
+def usb_page(fw, world, st, mode=0, **config):
+    """USB mode's page as it loads, in g_usbmode mode."""
+    theme(fw, **config)
     fw.var('g_usbmode', C.c_ubyte).value = mode
     win = world.window('usbmode_page')
     world.add(win, 'img_usbmode', 'image')
@@ -3011,58 +1353,9 @@ def usb_page(fw, world, st, look=CLASSIC, mode=0, **config):
     return win
 
 
-def test_classic_s_usb_page_says_connected_and_to_eject(fw, world, st):
-    """A heading and a line, under the bar with no title (no wordmark); no bar, no Cancel."""
-    win = usb_page(fw, world, st)
-    heading, line = world[named(world, win, 'msg_heading')].text, world[named(world, win, 'msg_line')].text
-    assert heading and line and heading != line
-    assert world[named(world, win, 'scrlabel_info')].visible == 0 and st('usb_win', C.c_void_p).value == win
-    canvas = msg_paint(fw, win)
-    assert [t for t, *_ in canvas.texts] == [heading, line]
-    below = world.at(named(world, win, 'msg_line'))[1]
-    assert [f for f in canvas.fills if f[1] >= below] == [] and canvas.art('classic_light_orb_usb')
-    for gone in world.on(win, EVT_DESTROY):
-        gone()
-    assert st('usb_win', C.c_void_p).value is None
-
-
 def test_usb_audio_mode_has_nothing_to_eject(fw, world, st):
     win = usb_page(fw, world, st, mode=1)
     assert world[named(world, win, 'msg_line')].text is None and world.timers == []
-
-
-def test_minimal_s_usb_page_says_to_eject_before_the_eject(fw, world, st):
-    """Stock's page keeps its box and style: its line is covered as the page loads by a label that says to eject."""
-    Files(fw, {USB_LUN: b'/dev/mmcblk0p1\n'})
-    win = usb_page(fw, world, st, MINIMAL)
-    info = named(world, win, 'scrlabel_info')
-    (ok,) = [c for c in world[win].children if c != info and world[c].kind == 'hscroll_label']  # before any tick
-    assert poll(world) == RET_REPEAT and poll(world) == RET_REPEAT and world[win].children.count(ok) == 1
-    assert world[ok].text == 'Eject before disconnecting' and world[info].visible == 0
-    assert world.at(ok) == world.at(info) and world[ok].props['style'] == 's_scrlabel_white24c'
-
-
-@pytest.mark.parametrize('number', [CLASSIC, MINIMAL])
-def test_the_computer_s_eject_says_ok_to_disconnect(fw, world, st, number):
-    """Classic's heading says so and its line goes; elsewhere a label of internals.md's style covers stock's line,
-    which stock's timer would write back."""
-    files = Files(fw, {USB_LUN: b'/dev/mmcblk0p1\n'})
-    win = usb_page(fw, world, st, number)
-    (_, ctx, ms), = world.timers
-    assert ctx == win and ms == 500
-    info = named(world, win, 'scrlabel_info')
-    was = world[named(world, win, 'msg_heading') or info].text
-    assert poll(world) == RET_REPEAT and st('usb_lun').value == 1  # the LUN open: storage in use
-    files.files[USB_LUN] = b''
-    assert poll(world) == RET_REMOVE and world.invalid[-1] == (win, None)
-    if number == CLASSIC:
-        assert world[named(world, win, 'msg_heading')].text not in (was, '', None)
-        assert world[named(world, win, 'msg_line')].text == ''
-    else:
-        (ok,) = [c for c in world[win].children if c != info and world[c].kind == 'hscroll_label']
-        assert world[ok].text not in (was, '', None)
-        assert world.at(ok) == world.at(info) and world[info].visible == 0
-        assert world[ok].props['style'] == 's_scrlabel_white24c'
 
 
 @pytest.mark.parametrize('files', [{}, {USB_LUN: b''}])
@@ -3076,33 +1369,24 @@ def test_no_lun_open_yet_is_no_eject(fw, world, st, files):
 # Loading a window.
 
 def test_a_loaded_window_is_stock_s_root(fw, world, st):
-    theme(fw, MINIMAL)
+    theme(fw)
     win = world.window('albums_page')
     assert ui_load(fw, st, b'albums_page', win) == (win, ['albums_page'])
     assert ui_load(fw, st, b'albums_page', 0)[0] == 0
 
 
-@pytest.mark.parametrize('centred, page', [('0', 'playing_page'), ('1', 'playing_page_stock')])
-def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, centred, page):
-    theme(fw, MINIMAL, NPCENTRED=centred)
+def test_now_playing_loads_its_own_page(fw, world, st):
+    theme(fw)
     win = world.window('playing_page')
     _, asked = ui_load(fw, st, b'playing_page', win)
-    assert asked[0].endswith(page)  # the set's own copy, if it has one, of that page
+    assert asked[0].endswith('playing_page')  # the set's own copy, if it has one
 
 
-@pytest.mark.parametrize('name', ['showsn_dialog', 'checkfw_dialog'])
-@pytest.mark.parametrize('number, cleared', [(CLASSIC, 1), (MINIMAL, 0)])
-def test_the_small_dialogs_don_t_dim_what_is_under_them(fw, world, st, name, number, cleared):
-    theme(fw, number)
+@pytest.mark.parametrize('name', ['showsn_dialog', 'checkfw_dialog', 'msginfo_dialog'])
+def test_a_dialog_s_highlight_is_stock_s(fw, world, st, name):
+    theme(fw)
     win = world.window(name, 'dialog', highlight='default(alpha=200)')
     ui_load(fw, st, name.encode(), win)
-    assert (world[win].props['highlight'] == '') == bool(cleared)
-
-
-def test_a_dialog_s_highlight_is_stock_s_for_the_others(fw, world, st):
-    theme(fw, CLASSIC)
-    win = world.window('msginfo_dialog', 'dialog', highlight='default(alpha=200)')
-    ui_load(fw, st, b'msginfo_dialog', win)
     assert world[win].props['highlight'] == 'default(alpha=200)'
 
 
@@ -3110,7 +1394,7 @@ def test_a_dialog_s_highlight_is_stock_s_for_the_others(fw, world, st):
 
 def test_the_full_screen_art_shows_its_name_then_fades_it(fw, world, st):
     """The name and its shade shown BC_MS, then faded together, BC_STEPS steps BC_STEP_MS apart, to nothing."""
-    theme(fw, MINIMAL)
+    theme(fw)
     fw.mock('stock_bigcover_trampoline', lambda *_: 4)
     win = world.window('bigcover_page')
     title, shade = world.add(win, 'scrlabel_title', 'hscroll_label'), world.add(win, 'view_shade')
@@ -3137,7 +1421,7 @@ def test_the_full_screen_art_shows_its_name_then_fades_it(fw, world, st):
 
 
 def test_closing_the_full_screen_art_drops_its_fade(fw, world, st):
-    theme(fw, MINIMAL)
+    theme(fw)
     fw.mock('stock_bigcover_trampoline', lambda *_: 4)
     win = world.window('bigcover_page')
     world.add(win, 'scrlabel_title', 'hscroll_label'), world.add(win, 'view_shade')
@@ -3148,7 +1432,7 @@ def test_closing_the_full_screen_art_drops_its_fade(fw, world, st):
 
 
 def test_no_full_screen_art_window_is_stock_s_answer(fw, world):
-    theme(fw, MINIMAL)
+    theme(fw)
     fw.mock('stock_bigcover_trampoline', lambda *_: 3)
     assert fw.fn('ringnav_bigcover', C.c_int, C.c_void_p, C.c_void_p)(None, 0x55) == 3
     assert world.handlers == [] and world.timers == []
@@ -3156,12 +1440,12 @@ def test_no_full_screen_art_window_is_stock_s_answer(fw, world):
 
 def test_a_set_date_page_is_painted_as_the_time_form(fw, world, st):
     """The slider window with no slider is Set Date's or Set Time's: its own painter, its Save under it."""
-    theme(fw, CLASSIC)
+    theme(fw)
     win = world.window('manualtime_page')
     st('slider_win', C.c_void_p).value = win
     canvas = Canvas(fw)
     paint_bg(fw, win, canvas)
-    assert 'Save' in [t for t, *_ in canvas.texts] and canvas.art('classic_light_band_top') == []
+    assert 'Save' in [t for t, *_ in canvas.texts]
 
 
 # The theme's boot, at the system bar's load (application_init's first window).
@@ -3174,20 +1458,19 @@ def boot(fw, world, st):
     return load
 
 
-def test_a_set_the_boot_can_t_write_boots_as_minimal(fw, world, st):
-    theme(fw, CLASSIC)
+def test_a_set_the_boot_can_t_write_stays_set0(fw, world, st):
+    theme(fw)
     fw.mock('theme_mprotect', lambda *_: -1)
     boot(fw, world, st)
-    assert st('theme_booted').value == 1 and st('theme').value == 0 and st('geom').value == 0
+    assert st('theme_booted').value == 1 and st('geom').value == 0
 
 
 @in_fork
-def test_the_system_bar_s_load_boots_the_theme_s_set_once(fw, world, st):
+def test_the_system_bar_s_load_boots_the_theme_s_set_once(fw, world, st, theme_t):
     """In a child: the boot writes the set's values into stock's code pages, which outlive a test here."""
-    theme(fw, CLASSIC)
+    theme(fw)
     load = boot(fw, world, st)
-    want = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
-    assert st('theme').value == 1 and st('geom').value == want != 0
+    assert st('geom').value == theme_t('geom', C.c_ubyte) != 0
     calls = len(fw.calls('theme_mprotect'))
     assert calls and load(b'system_bar', 0)
     assert len(fw.calls('theme_mprotect')) == calls  # once
@@ -3196,7 +1479,7 @@ def test_the_system_bar_s_load_boots_the_theme_s_set_once(fw, world, st):
 # Boot may paint Home before the screen is usable: once the list is reachable, it is repainted.
 
 def test_the_first_reachable_list_is_repainted_once(fw, world, st):
-    theme(fw, MINIMAL)
+    theme(fw)
     bar = system_bar(fw, world)
     win = world.window('games_page')
     rows = world.add(win, 'list', 'scroll_view')
@@ -3211,13 +1494,13 @@ def test_the_first_reachable_list_is_repainted_once(fw, world, st):
 
 # Tether's list header (list_head.c, geometry head): under the bar, the page's title, its back mark and, past five rows, where
 # the selection is; on the window's ground where the toolbar hides, on the toolbar where stock keeps it.
-TETHER = '4'
 HEAD = 36
 
 
-def head_page(fw, st, world, t=TETHER, toolbar=0, list_y=HEAD):
-    theme(fw, t)
-    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+def head_page(fw, st, world, toolbar=0, list_y=HEAD):
+    """Stock's album page under its hidden (or kept) toolbar, its list from list_y."""
+    theme(fw)
+    st('geom').value = TETHER_SET
     win = world.window('albuminfo_page')
     nav = world.add(win, 'view_navbar', box=(0, 0, 375, HEAD if toolbar else 50))
     world[nav].visible = toolbar
@@ -3262,25 +1545,22 @@ def test_a_kept_toolbar_draws_the_header_and_its_window_none(fw, st, world):
     assert [t for t, *_ in head(fw, nav).texts] == ['Blue Train']
 
 
-@pytest.mark.parametrize('t, list_y', [(MINIMAL, HEAD), (TETHER, 0)])
-def test_no_header_without_the_set_s_or_over_a_page_s_own_top(fw, st, world, t, list_y):
-    win, nav, view = head_page(fw, st, world, t=t, list_y=list_y)
+@pytest.mark.parametrize('geom, list_y', [(0, HEAD), (TETHER_SET, 0)])
+def test_no_header_without_the_set_s_or_over_a_page_s_own_top(fw, st, world, geom, list_y):
+    win, nav, view = head_page(fw, st, world, list_y=list_y)
+    st('geom').value = geom
     canvas = head(fw, win)
     assert canvas.texts == [] and canvas.fills == [] and canvas.rounded == []
 
 
-@pytest.mark.parametrize('number, flat', [(TETHER, 1), (MODERN, 0)])
-def test_tether_s_list_into_is_a_small_quiet_line(fw, bitmaps, number, flat):
-    theme(fw, number)
+def test_tether_s_list_into_is_a_small_quiet_line(fw, bitmaps):
+    theme(fw)
     rows = fill(50, 50, CLEAR)
     for y in range(16, 34):
         rows[y][25] = WHITE  # stock's `>`, as a stroke
     bm = bitmaps(fw, rows, flags=OPAQUE)
     image_add(fw, b'list_into', bm)
     inked = {(x, y): p for y, row in enumerate(bm.rows()) for x, p in enumerate(row) if p[3]}
-    if not flat:
-        assert (0x6e, 0x6e, 0x73) not in {p[:3] for p in inked.values()}
-        return
     assert {p[:3] for p in inked.values()} == {(0x6e, 0x6e, 0x73)} and max(p[3] for p in inked.values()) == 255
     xs, ys = {x for x, _ in inked}, {y for _, y in inked}
     assert (min(xs), max(xs), min(ys), max(ys)) == (21, 28, 19, 30)  # 7 x 12 in the middle, the stroke's edges soft
@@ -3293,12 +1573,12 @@ def test_tether_s_list_into_is_a_small_quiet_line(fw, bitmaps, number, flat):
 CARD, TRACK = 96, 46
 
 
-def album_page(fw, st, world, t=TETHER, albums=(b'Blue Train', b'Blue Train'), mcl=None, playing=-1):
+def album_page(fw, st, world, albums=(b'Blue Train', b'Blue Train'), mcl=None, playing=-1):
     """Stock's album page as stock leaves it: Play All's row under the header, the list under it, a row a song (its
     button, the title and artist labels), and the show list its songs; the queue them too, playing one."""
     from test_nav_library_pages import Songs
-    theme(fw, t)
-    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    theme(fw)
+    st('geom').value = TETHER_SET
     win = world.window('albuminfo_page')
     bar = world.add(win, 'view_navbar_allplay', box=(0, HEAD, 375, 50))
     lst = world.add(win, 'list_view', 'list_view', box=(0, HEAD + 50, 375, 296 - HEAD - 50))
@@ -3338,9 +1618,8 @@ def test_an_album_s_songs_lose_play_all_and_sit_under_the_card(fw, st, world):
     assert struct.unpack_from('<i', world[view].block, O['VIEW_CONTENT_H'])[0] == CARD + 2 * TRACK
 
 
-@pytest.mark.parametrize('t, albums', [(MINIMAL, (b'A', b'A')), (TETHER, (b'A', b'B'))])
-def test_other_themes_and_a_list_of_more_albums_keep_stock_s_page(fw, st, world, t, albums):
-    win, bar, lst, view, rows = album_page(fw, st, world, t=t, albums=albums)
+def test_a_list_of_more_albums_keeps_stock_s_page(fw, st, world):
+    win, bar, lst, view, rows = album_page(fw, st, world, albums=(b'A', b'B'))
     album_layout(fw, lst, view, 0)
     album_layout(fw, lst, view, 1)
     assert world[bar].visible and world.at(lst)[1] == HEAD + 50 and [world.at(r)[1] for r in rows] == [0, 52]
