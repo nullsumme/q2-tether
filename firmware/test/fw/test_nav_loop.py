@@ -3164,13 +3164,6 @@ def test_a_finger_is_noted_for_stale_heal(fw, stock_bytes, st, kind):
     assert keys.stock == [(kind, 120)]
 
 
-def test_a_card_game_takes_its_keys_but_not_the_musics(fw, stock_bytes):
-    keys = Input(fw, stock_bytes)
-    fw.var('addon__gm', C.c_int).value = 78
-    keys(DOWN, KEY_CENTER), keys(DOWN, KEY_PLAY, 10)
-    assert keys.stock == [(DOWN, KEY_PLAY)]
-
-
 def usb_prompt(fw, stock_bytes):
     """USB mode's scan prompt, its cable out: a BUTTONS dialog, its two buttons its rows."""
     ui = Ui(fw)

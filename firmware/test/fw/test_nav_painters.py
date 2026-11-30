@@ -1816,28 +1816,17 @@ def test_a_power_page_without_stock_s_named_row_is_left_alone(fw):
     assert ui.text(title) == 'Sleep Timer' and tr_texts(fw, title) == []
 
 
-def test_system_update_adds_remind_daily_under_network_update_on_by_default(fw):
+def test_system_update_hides_stock_s_online_update_and_keeps_the_tf_card_s(fw):
+    """Stock's second row would fetch Shanling's own firmware: hidden, its taps too. The TF card's stays."""
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'fwupdate_page', 'scroll_view_fwupdate', 2)
 
     def stock(*_):
         build()
-        for item in view.children:
-            ui.add('hscroll_label', item.children[0], (0, 0, 200, 70), 'label')
         return 3
     fw.mock('stock_fwupdate_trampoline', stock)
     assert fw.fn('ringnav_fwupdate', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
-    assert len(view.children) == 3
-    remind = view.children[2]
-    assert ui.text(label_of(remind)) == 'Update Notifications: On' and switch(remind) is None  # a missing key reads On
-    click(ui, remind)
-    assert ui.text(label_of(remind)) == 'Update Notifications: Off' and settings.written == [('REMINDDAILY', 0)]
-    click(ui, remind)
-    assert ui.text(label_of(remind)) == 'Update Notifications: On' and settings.written[-1] == ('REMINDDAILY', 1)
-
-
-def test_remind_daily_off_in_config_reads_off(fw):
-    fw.mock('toolsReadConfig', lambda p, s, key, out, d, *_: C.memmove(out, b'0\0', 2) if C.string_at(key) == b'REMINDDAILY' else 0)
-    assert pod_value(fw, 'POD_REMIND_DAILY') == 0
+    tf, online = view.children
+    assert tf.visible and not online.visible
 
 
 def test_standby_limit_cycles_its_four_choices_and_saves_each(fw):
@@ -2136,7 +2125,7 @@ def test_artists_toggles_stocks_artist_type(fw):
     assert settings.written == [('ARTISTTYPE', 0)]
 
 
-POD_ALBUM_GRID = 27  # navigation.h
+POD_ALBUM_GRID = POD['POD_ALBUM_GRID']  # navigation.h
 
 
 def album_view(fw, grid):
