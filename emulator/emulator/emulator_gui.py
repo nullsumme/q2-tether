@@ -1731,7 +1731,7 @@ def main():
     a = ap.parse_args()
     if os.geteuid():
         sys.exit('q2emu needs root: chroot, mounts and binfmt_misc.\n'
-                 '  Run with: ./start.sh')
+                 '  Run with: dev/q2.sh')
     gui = EmulatorGUI(
         firmware_path=a.firmware,
         sd_card=a.sd_card,

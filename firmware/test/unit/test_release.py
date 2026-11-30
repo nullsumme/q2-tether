@@ -138,9 +138,7 @@ def test_validate_refuses_wrong_checksum_lines(tmp_path, scripts, line2, line3):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """release's module globals pointed at a temporary checkout with this version's changelog entry."""
-    (tmp_path/'docs').mkdir()
-    (tmp_path/'docs/changelog.md').write_text(f'- **{release.VERSION}**: One.\n')
+    """release's module globals pointed at a temporary checkout."""
     monkeypatch.setattr(release, 'ROOT', tmp_path)
     monkeypatch.setattr(release, 'source_sha256', lambda: 'source')
     return tmp_path
@@ -148,7 +146,7 @@ def repo(tmp_path, monkeypatch):
 
 class Packaging:
     def __init__(self, monkeypatch, sources=('source',) * 2, revisions=('rev',) * 2, status='', repeat=b'tar'):
-        self.calls, self.builds, self.validated, self.scripts = [], [], [], []
+        self.calls, self.builds, self.validated = [], [], []
         sources, revisions = iter(sources), iter(revisions)
         def run(*args):
             self.calls.append(args)
@@ -157,14 +155,9 @@ class Packaging:
             self.builds.append((stock, directory, logo))
             directory.mkdir()
             (directory/'update.tar').write_bytes(repeat if directory.name.endswith('-repeat') else b'tar')
-        def script(args, check):
-            self.scripts.append((args, check))
-            for name in release.GUIDES:  # build.py writes the .epub and .md beside the .pdf
-                (pathlib.Path(args[2]).parent/name).write_bytes(name.encode())
         monkeypatch.setattr(release, 'run', run)
         monkeypatch.setattr(release, 'build', builder)
         monkeypatch.setattr(release, 'validate', self.validated.append)
-        monkeypatch.setattr(subprocess, 'run', script)
         monkeypatch.setattr(release, 'source_sha256', lambda: next(sources))
 
 
@@ -172,18 +165,14 @@ def test_package(repo, monkeypatch, tmp_path, capsys):
     p = Packaging(monkeypatch)
     out = tmp_path/'nested/release'
     release.package(pathlib.Path('stock.zip'), out)
-    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'docs', 'test', 'requirements.txt')
+    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt')
     assert p.calls[1] == p.calls[2] == ('git', '-C', repo, 'rev-parse', 'HEAD')
     logo = repo/'assets/boot-logo.jpg'
     assert p.builds == [(pathlib.Path('stock.zip'), out/'build', logo), (pathlib.Path('stock.zip'), out/'build-repeat', logo)]
     assert p.validated == [out/'build']
     assert (out/release.ASSET).read_bytes() == b'tar'
-    assert p.scripts == [([release.sys.executable, str(repo/'docs/manual/build.py'), str(out/release.GUIDES[0])], True)]
-    notes = f'**{release.VERSION}**\n- One.\n\nSHA-256:\n- update.tar ({release.TAG}): `{sha(b"tar")}`\n'
-    assert (out/'release-notes.md').read_text() == notes
     record = json.loads((out/'release.json').read_text())
-    assert record == dict(tag=release.VERSION, revision='rev', source_sha256='source', assets={'update.tar': sha(b'tar')},
-                          guide={name: sha(name.encode()) for name in release.GUIDES}, notes_sha256=sha(notes.encode()))
+    assert record == dict(tag=release.VERSION, revision='rev', source_sha256='source', assets={'update.tar': sha(b'tar')})
     assert (out/'release.json').read_text().endswith('}\n') and '\n  "tag"' in (out/'release.json').read_text()
     assert capsys.readouterr().out == f'Validated and reproducible: {out}\n'
 
@@ -211,15 +200,6 @@ def test_package_wants_committed_inputs(repo, monkeypatch, tmp_path):
     assert not (tmp_path/'out').exists() and not p.builds
 
 
-def test_package_wants_the_newest_changelog_entry(repo, monkeypatch, tmp_path):
-    # A VERSION behind docs/changelog.md's newest entry is refused before anything is built or written.
-    (repo/'docs/changelog.md').write_text(f'# Changelog\n\n- **9.9.9**: Newer.\n- **{release.VERSION}**: One.\n')
-    p = Packaging(monkeypatch)
-    with pytest.raises(ValueError, match='^' + re.escape(f"{release.VERSION} is not docs/changelog.md's newest entry") + '$'):
-        release.package(pathlib.Path('stock.zip'), tmp_path/'out')
-    assert not (tmp_path/'out').exists() and not p.builds
-
-
 def test_package_ignores_blank_status(repo, monkeypatch, tmp_path):
     p = Packaging(monkeypatch, status=' \n')
     release.package(pathlib.Path('stock.zip'), tmp_path/'out')
@@ -239,208 +219,3 @@ def test_package_wants_a_steady_source(repo, monkeypatch, tmp_path, kwargs):
     with pytest.raises(ValueError, match='^Source changed during release build$'):
         release.package(pathlib.Path('stock.zip'), tmp_path/'out')
     assert not (tmp_path/'out/release.json').exists()
-
-
-def packaged(root):
-    out = root/'package'
-    (out/'build').mkdir(parents=True)
-    (out/'build/update.tar').write_bytes(b'pod')
-    (out/release.ASSET).write_bytes(b'pod')
-    for name in release.GUIDES:
-        (out/name).write_bytes(name.encode())
-    (out/'release-notes.md').write_bytes(b'notes\n')
-    (out/'release.json').write_text(json.dumps(dict(tag=release.VERSION, revision='rev', source_sha256='source',
-                                                    assets={release.ASSET: sha(b'pod')},
-                                                    guide={name: sha(name.encode()) for name in release.GUIDES},
-                                                    notes_sha256=sha(b'notes\n'))))
-    return out
-
-
-class Gh:
-    def __init__(self, monkeypatch, out, releases='[]', corrupt=None, tag='', record=None):
-        self.calls, self.out = [], out
-        self.releases, self.corrupt, self.tag, self.record = releases, corrupt, tag, record
-        monkeypatch.setattr(release, 'run', self)
-
-    def __call__(self, *args):
-        self.calls.append(args)
-        if args[3:5] == ('release', 'list') or args[4:5] == ('list',):
-            return self.releases
-        if args[:2] == ('git', 'ls-remote'):
-            return self.tag
-        if 'view' in args:  # GitHub's record of the upload, unless a test changes it
-            data = (self.out/release.ASSET).read_bytes()
-            return json.dumps({'assets': [{'name': release.ASSET, 'size': len(data), 'digest': 'sha256:' + sha(data),
-                                           **(self.record or {})}]})
-        if 'download' in args:
-            target = pathlib.Path(args[-1])
-            for name in [release.ASSET] if args[5] == release.VERSION else release.GUIDES:
-                (target/name).write_bytes(b'bad' if name == self.corrupt else (self.out/name).read_bytes())
-        return ''
-
-
-def test_upload_draft(repo, monkeypatch, capsys):
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out)
-    release.upload(out)
-    prefix = ('gh', '--repo', release.REPO, 'release')
-    assert gh.calls[0] == (*prefix, 'list', '--limit', '1000', '--json', 'tagName,isDraft')
-    assert gh.calls[1] == ('git', 'ls-remote', f'https://github.com/{release.REPO}.git', f'refs/tags/{release.VERSION}',
-                           f'refs/tags/{release.VERSION}^{{}}')
-    assert gh.calls[2] == (*prefix, 'create', release.VERSION, '--draft', '--target', 'rev', '--title', release.VERSION,
-                           '--notes-file', out/'release-notes.md')
-    assert gh.calls[3] == (*prefix, 'upload', release.VERSION, out/release.ASSET, '--clobber')
-    assert gh.calls[4][:6] == (*prefix, 'download', release.VERSION) and gh.calls[4][6] == '--dir'
-    assert gh.calls[5] == (*prefix, 'view', release.VERSION, '--json', 'assets') and len(gh.calls) == 6
-    assert (out/'release-notes.md').read_bytes() == b'notes\n'  # sent as packaged
-    assert capsys.readouterr().out == f'Verified draft: https://github.com/{release.REPO}/releases/tag/{release.VERSION}\n'
-
-
-def test_upload_sends_the_packaged_notes(repo, monkeypatch, tmp_path):
-    # The notes are the changelog's at packaging: a newer entry, or an edit, before upload changes nothing sent.
-    Packaging(monkeypatch)
-    out = tmp_path/'out'
-    release.package(pathlib.Path('stock.zip'), out)
-    body = (out/'release-notes.md').read_text()
-    (repo/'docs/changelog.md').write_text(f'- **9.9.9**: Newer.\n- **{release.VERSION}**: Edited.\n')
-    monkeypatch.setattr(release, 'source_sha256', lambda: 'source')
-    gh = Gh(monkeypatch, out)
-    release.upload(out)
-    assert gh.calls[2][-2:] == ('--notes-file', out/'release-notes.md')
-    assert (out/'release-notes.md').read_text() == body and '- One.' in body
-
-
-@pytest.mark.parametrize('releases', [[], [{'tagName': release.GUIDE_TAG, 'isDraft': False}]])
-def test_upload_publish(repo, monkeypatch, capsys, releases):
-    # Publishing also puts the guide in its own release, made once as a pre-release, never Latest.
-    monkeypatch.setattr(release, 'BETA', 0)
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, json.dumps(releases))
-    release.upload(out, publish=True)
-    prefix = ('gh', '--repo', release.REPO, 'release')
-    made = [(*prefix, 'create', release.GUIDE_TAG, '--prerelease', '--latest=false', '--title', 'User Guide', '--notes',
-             gh.calls[6][-1])] if not releases else []
-    assert gh.calls[6:-2] == [*made, (*prefix, 'upload', release.GUIDE_TAG, *(out/name for name in release.GUIDES), '--clobber')]
-    assert gh.calls[-2][:6] == (*prefix, 'download', release.GUIDE_TAG)
-    assert gh.calls[-1] == (*prefix, 'edit', release.VERSION, '--draft=false')
-    assert capsys.readouterr().out.startswith('Published: https://github.com/')
-
-
-def test_upload_never_publishes_a_beta(repo, monkeypatch):
-    monkeypatch.setattr(release, 'BETA', 2)
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out)
-    with pytest.raises(ValueError, match='^A beta is a pre-release'):
-        release.upload(out, publish=True)
-    assert not gh.calls
-
-
-def test_upload_updates_a_draft(repo, monkeypatch):
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, json.dumps([{'tagName': 'old', 'isDraft': False}, {'tagName': release.VERSION, 'isDraft': True}]))
-    release.upload(out)
-    assert gh.calls[2][4] == 'edit'
-
-
-@pytest.mark.parametrize('tag', ['rev\trefs/tags/{v}\n', 'object\trefs/tags/{v}\nrev\trefs/tags/{v}^{{}}\n'])
-def test_upload_takes_a_tag_on_its_own_commit(repo, monkeypatch, tag):
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, tag=tag.format(v=release.VERSION))
-    release.upload(out)
-    assert gh.calls[2][4] == 'create'
-
-
-@pytest.mark.parametrize('tag', ['beta\trefs/tags/{v}\n', 'rev\trefs/tags/{v}\nbeta\trefs/tags/{v}^{{}}\n'])
-def test_upload_refuses_a_tag_left_on_another_commit(repo, monkeypatch, tag):
-    # GitHub would keep the tag, a deleted pre-release's, and ignore --target
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, tag=tag.format(v=release.VERSION))
-    with pytest.raises(ValueError, match=f'^Tag {release.VERSION} is on another commit: gh release delete'):
-        release.upload(out)
-    assert len(gh.calls) == 2
-
-
-def test_upload_never_overwrites_a_published_release(repo, monkeypatch):
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, json.dumps([{'tagName': release.VERSION, 'isDraft': False}]))
-    with pytest.raises(ValueError, match='^Refusing to overwrite a published release$'):
-        release.upload(out)
-    assert len(gh.calls) == 1
-
-
-@pytest.mark.parametrize('record', [dict(size=2), dict(digest='sha256:' + 'a' * 64), dict(digest=None), dict(name='other.tar')])
-def test_upload_checks_githubs_record_of_the_tar(repo, monkeypatch, record):
-    # Network Update reads that size and digest: a release without them is never published.
-    monkeypatch.setattr(release, 'BETA', 0)
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, record=record)
-    with pytest.raises(ValueError, match="^GitHub's record of update.tar has no matching size and digest"):
-        release.upload(out, publish=True)
-    assert not any('--draft=false' in c for c in gh.calls)
-
-
-@pytest.mark.parametrize('name', [release.ASSET, *release.GUIDES])
-def test_upload_checks_what_landed(repo, monkeypatch, name):
-    monkeypatch.setattr(release, 'BETA', 0)
-    out = packaged(repo)
-    gh = Gh(monkeypatch, out, corrupt=name)
-    with pytest.raises(ValueError, match=f'^Remote asset mismatch: {name}$'):
-        release.upload(out, publish=True)
-    assert not any('--draft=false' in c for c in gh.calls)
-
-
-@pytest.mark.parametrize('change,message', [
-    (dict(tag='0.0.0'), '^Wrong release source/tag$'),
-    (dict(source_sha256='other'), '^Wrong release source/tag$'),
-    (dict(assets={release.ASSET: 'x', 'extra.zip': 'y'}), '^The release is update.tar alone$'),
-    (dict(assets={release.ASSET: 'x'}), '^Release update mismatch$'),
-    (dict(guide={release.GUIDES[0]: 'x'}), '^User guide mismatch$'),
-    (dict(notes_sha256='x'), '^Release notes mismatch, '),
-])
-def test_upload_checks_the_record_first(repo, monkeypatch, change, message):
-    out = packaged(repo)
-    record = json.loads((out/'release.json').read_text())
-    (out/'release.json').write_text(json.dumps({**record, **change}))
-    gh = Gh(monkeypatch, out)
-    with pytest.raises(ValueError, match=message):
-        release.upload(out)
-    assert not gh.calls
-
-
-def test_upload_of_a_record_without_notes_hash_says_to_package_again(repo, monkeypatch):
-    out = packaged(repo)
-    record = json.loads((out/'release.json').read_text())
-    del record['notes_sha256']
-    (out/'release.json').write_text(json.dumps(record))
-    gh = Gh(monkeypatch, out)
-    with pytest.raises(ValueError, match='package again'):
-        release.upload(out)
-    assert not gh.calls
-
-
-def test_upload_wants_the_build_tree_unchanged(repo, monkeypatch):
-    out = packaged(repo)
-    (out/'build/update.tar').write_bytes(b'other')
-    gh = Gh(monkeypatch, out)
-    with pytest.raises(ValueError, match='^Release update mismatch$'):
-        release.upload(out)
-    assert not gh.calls
-
-
-def test_notes_one_bullet_a_sentence(repo):
-    (repo/'docs/changelog.md').write_text(f'# Changelog\n\n- **{release.VERSION}**: Covers load. **Coverflow** opens faster! '
-                                          '"Wake" works? iPod mode stays on, e.g. after a restart, as in 1.6.3. Done.\n'
-                                          '- **1.0.0**: Old.\n')
-    assert release.notes() == (f'**{release.VERSION}**\n- Covers load.\n- **Coverflow** opens faster!\n- "Wake" works?\n'
-                               '- iPod mode stays on, e.g. after a restart, as in 1.6.3.\n- Done.')
-
-
-def test_notes_needs_this_versions_entry(repo):
-    (repo/'docs/changelog.md').write_text('- **1.0.0**: Old.\n')
-    with pytest.raises(ValueError, match='^' + re.escape(f'docs/changelog.md has no - **{release.VERSION}** entry') + '$'):
-        release.notes()
-
-
-def test_release_body(repo):
-    assert release.release_body(release.notes(), {release.ASSET: 'abc'}) == (
-        f'**{release.VERSION}**\n- One.\n\nSHA-256:\n- update.tar ({release.TAG}): `abc`\n')

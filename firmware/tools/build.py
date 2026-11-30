@@ -1252,9 +1252,8 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 def source_sha256():
     """Hash every build input, so a test run cannot silently use a stale output directory."""
     h = hashlib.sha256()
-    manual = [ROOT/'docs/manual'/f for f in ('build.py', 'guide.html')]
     for path in sorted([*(p for p in ROOT.glob('assets/**/*') if p.is_file()), *(p for d in ('src', 'stock') for p in (ROOT/d).rglob('*') if p.is_file()),
-                        *ROOT.glob('tools/*.py'), *ROOT.glob('tools/hotspot.sh'), *manual]):
+                        *ROOT.glob('tools/*.py'), *ROOT.glob('tools/hotspot.sh')]):
         h.update(str(path.relative_to(ROOT)).encode() + b'\0')
         h.update(path.read_bytes())
     return h.hexdigest()

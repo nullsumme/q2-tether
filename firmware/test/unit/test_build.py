@@ -883,11 +883,11 @@ def test_jpeg_size_refuses(data, message):
 def test_source_sha256_hashes_every_input_by_path(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'ROOT', tmp_path)
     files = ['assets/icons/a.png', 'assets/b.jpg', 'src/ui/c.c', 'src/patches/g.S', 'stock/demo/s.inc', 'tools/d.py',
-             'tools/hotspot.sh', 'docs/manual/build.py', 'docs/manual/guide.html']
+             'tools/hotspot.sh']
     for name in files:
         (tmp_path/name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/name).write_text(name)
-    for name in ('tools/g.S', 'tools/note.txt', 'tools/check.sh', 'docs/other.md', 'test/x.py', 'tools/sub/deep.py'):
+    for name in ('tools/g.S', 'tools/note.txt', 'tools/check.sh', 'docs/manual/guide.html', 'test/x.py', 'tools/sub/deep.py'):
         (tmp_path/name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/name).write_text(name)
     expected = hashlib.sha256()

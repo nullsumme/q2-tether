@@ -15,10 +15,4 @@ q2remote.key
 .build-number*
 .coverage
 c-coverage/
-docs/manual/*.pdf
-graphify-out/
 
-# graphify install regenerates these per agent
-.claude/skills/
-.codex/skills/
-.agents/skills/
