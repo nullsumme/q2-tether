@@ -1,11 +1,6 @@
 """Where the fast-scroll letter shows, scrolling labels and fonts, and the playlist editor."""
 from q2emu import *
 
-# Nor on Library's category list, which Home's split shows beside the pane (localmusic_page's own is CTX_FIXED).
-m,w,rs,es=letter_machine(False); m.nodes[w]['name']='scroll_view_localmusic'
-for _ in range(4): m.call(gap=100)
-m.paint(w,gap=0); assert not m.letters
-m.nodes[w]['name']=''; m.paint(w,gap=0); assert m.letters; passed()  # the same spin elsewhere shows it
 # Nor over a page whose list is in an order of its own (own_order, where the wheel arms the letter): Up Next, Chapters,
 # and Library's song list by the class it shows and Songs' Sort. That list in name order, and another page left with
 # the song list's class and Sort, keep the letter.

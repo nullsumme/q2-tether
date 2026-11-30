@@ -2,11 +2,11 @@
 from q2emu import *
 
 # Centre arms the intended final icon while its slide is still unfinished.
-m=Machine(); w=m.page('home_page','slide_menu')
+m=Machine(); w=m.page('coverflow_page','slide_menu')
 for _ in range(5): m.call(gap=20)
 m.release(0); m.advance(75); m.advance(O['DOUBLE_CLICK_MS']-75)
 assert m.clicks==[m.nodes[w]['children'][5]] and not m.slides, (m.clicks,m.get(w+O['SLIDE_INDEX']),m.timers,m.slides); passed()
-m=Machine(); w=m.page('home_page','slide_menu'); m.release(0); m.call(gap=20)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); m.release(0); m.call(gap=20)
 m.advance(300); assert not m.clicks; passed()
 # Other slide menus retain stock next/previous handling.
 m=Machine(); m.page('sysset_page','slide_menu')
@@ -38,13 +38,13 @@ assert any(c[0]=='playpause_quick_click' for c in m.calls) and not m.clicks; pas
 m=Machine(); w,es=m.page_list(3); m.release(); old=m.top
 m.top=m.node('window','playing_page'); m.paint(m.top,gap=100)
 m.top=old; m.advance(300); assert not m.clicks and not m.timers; passed()
-m=Machine(); w=m.page('home_page','slide_menu'); home=m.top; m.call(gap=0)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); home=m.top; m.call(gap=0)
 m.top=m.node('window','playing_page'); m.paint(m.top,gap=20)
 m.top=home; assert m.call(gap=1)==11 and m.moved(); passed()
 # Local query and home selection changes invalidate pending confirmation too.
 m=Machine(); w,rs,es=m.table_page(); m.release()
 m.word(syms['g_class_type'],0xf002); m.advance(300); assert not m.clicks; passed()
-m=Machine(); w=m.page('home_page','slide_menu')
+m=Machine(); w=m.page('coverflow_page','slide_menu')
 m.word(w+O['SLIDE_INDEX'],0); m.nodes[w]['children']=[m.entry(w),m.entry(w)]
 m.release(); m.word(w+O['SLIDE_INDEX'],1); m.advance(300); assert not m.clicks; passed()
 # Unsigned milliseconds may wrap while confirmation is pending.

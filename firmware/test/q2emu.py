@@ -303,6 +303,10 @@ class Machine:
         if self.rounded and self.rounded[0]['kind']=='fill' and self.rounded[0]['color']==color_t(0xeeeeec):
             x,y,w,h=self.rounded[0]['rect']
             return (x-O['SEL_INSET'],y,w+2*O['SEL_INSET'],h) if x else (x,y,w,h)  # the card; a square list row's spans the surface
+        t=theme_builtin()
+        if self.rounded and self.rounded[0]['kind']=='fill' and self.rounded[0]['color']==color_t(t['fill']):
+            x,y,w,h=self.rounded[0]['rect']; ix,iy=t['sel_inset_x'] or O['SEL_INSET'],t['sel_inset_y']
+            return (x-ix,y-iy,w+2*ix,h+2*iy)  # the theme's card (list.selection), in from its row
         ys=[b[1] for b in self.bands]; x=min(b[0] for b in self.bands); w=max(b[2] for b in self.bands)
         if x==O['SEL_INSET']: x,w=0,w+2*O['SEL_INSET']  # a band inset as the card
         return (x,min(ys),w,max(ys)-min(ys)+1)
@@ -834,6 +838,8 @@ def passed(tally=[0]):  # tally counts again, out of a scenario's reach: one tha
     assert checks==tally[0],f'a scenario assigned to checks, the count of them: {checks} after {tally[0]} passed'
     trace(f'== {checks}')
 def theme_at(m): return m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
+def art_pane(m):  # Home's art in its own panel (img_homeart's image), a theme without the pane's card (home.pane.card, .glass, its stops)
+    for f in ('pane_card','pane_glass','home_pane.n'): m.byte(theme_at(m)+theme_offset(f),0)
 def set_motion(m,kind,ms,easing):  # the active theme's motion row for a widget kind (motion_t, THEME_MOTION_OFF)
     m.u.mem_write(theme_at(m)+THEME_MOTION_OFF+8*(MOTION_WINDOW+MOTION_WIDGET).index(kind)+4,struct.pack('<HB',ms,easing))
 def set_hint(m,kind,hint): m.word(theme_at(m)+THEME_MOTION_OFF+8*MOTION_WINDOW.index(kind),m.string(hint))  # a window kind's hint, as a theme with one has
@@ -926,6 +932,8 @@ def check_title_bounds(m, button, drill=False):
     gap=m.u.mem_read(layout+O['DEFAULT_LAYOUT_SPACING'],1)[0]
     widths={c:m.get(c+O['W_W']) for c in children}
     title_yh=(m.get(title+O['W_Y']),m.get(title+O['W_H']))
+    # Stock's columns: a theme without list.art (theme_t.art_x 0), whose text box spans what the row leaves
+    m.u.mem_write(theme_at(m)+theme_offset('art_x'),b'\0\0')
     attributes={k:v for k,v in m.nodes[title].items() if k=='style' or 'hscroll' in k}
     for artwork in (0,1):
         for controls in (0,1):
@@ -948,7 +956,7 @@ def check_title_bounds(m, button, drill=False):
                     assert m.get(text+O['W_X'])==left
                     # A long title keeps its ellipsis: it scrolls only focused, which no row is.
                     assert m.nodes[title].get('hscroll_label_set_only_focus')==1
-                    assert left+m.get(text+O['W_W'])==right
+                    assert left+m.get(text+O['W_W'])==right,(left,m.get(text+O['W_W']),right,m.get(button+O['W_W']),[(m.nodes[c]['name'],m.nodes[c]['visible'],widths[c]) for c in children],margin,gap,edge)
                     if title!=text:
                         assert m.get(title+O['W_X'])+m.get(title+O['W_W'])==m.get(text+O['W_W'])
                     cursor=right+gap
@@ -2082,7 +2090,8 @@ class CoverflowMachine(QueueMachine):
             if a in getattr(self,'poison',{}): self.u.mem_write(a,b'\0'*self.poison.pop(a))
         elif name=='statfs': self.word(b+4,4096); self.word(b+28,1<<20)
         elif name=='pthread_create':  # tests count a page's threads
-            self.word(a,77); (self.checks if c==payload_syms.get('nc_worker') else self.threads).append((c,d))
+            if c==payload_syms.get('count_worker'): ret=11  # Home's pane counts: none here (EAGAIN), so no scan waits on them
+            else: self.word(a,77); (self.checks if c==payload_syms.get('nc_worker') else self.threads).append((c,d))
         elif name=='pthread_join': self.joins.append(a)
         self.returns(ret,clobber=True)
     def open(self):
@@ -2380,7 +2389,6 @@ def tm_hand(tm_run,deg):
 
 
 from fontTools.ttLib import TTFont
-from ipod import CLASSIC_LIGHT_FONT_SRC
 
 def opaque(m,y,h=30): return [b for b in m.bands if b[4]>>24==0xff and y<=b[1]<y+h and b[3]==1]
 
@@ -2518,12 +2526,12 @@ class AlbumLyricsMachine(CoverflowMachine):
         view=self.node('scroll_view','scroll_view_more',list(self.stock)); self.top=self.node('window','playermore_page',[view])
         assert self.call(address=HOOKS['playermore_page_init'][0],args=(self.top,0,0,0),gap=0)==0
         assert self.calls[0][:2]==('stock_playermore',self.top)
-        looked=self.accessed[:]; self.accessed.clear()  # over stock's rows the page looks for AirPlay's app (airplay.c)
-        assert looked==(['/mnt/mmc/.airplay/q2-airplay'] if rows==8 else []),looked
+        looked=self.accessed[:]; self.accessed.clear()
+        assert looked==[],looked  # no card app (AirPlay's) to look for
         return self.nodes[view]['children']
 
 def album_lyrics_page(**queue):
-    m=AlbumLyricsMachine(**queue); button=m.nodes[m.more()[4]]['children'][0]; label=m.nodes[button]['children'][1]
+    m=AlbumLyricsMachine(**queue); button=m.nodes[m.more()[3]]['children'][0]; label=m.nodes[button]['children'][1]
     cue=m.song('Cue'); m.word(cue+O['REC_CUE_END'],90)
     m.found=[m.song('T1'),cue,m.song('T2')]
     def press():
@@ -2747,7 +2755,7 @@ class RolloverMachine(CoverflowMachine):
         self.handlers.pop(syms['player_mainscheduling'])  # runs stock's, as tick() calls it
         self.native_trace={syms[n]:n for n in ('mclAutoChange','mclNextSong','on_player_autochange','toolsLoadNextDir',
                           'player_refresh_playqueue','mclLoadPlayList','player_get_id3info','player_set_coverinfo','mclClearChangeFlag')}
-        self.native_trace[syms['open@GLIBC_2.0']]='press_open'  # only a stamp opens a file here; it fails at the write
+        self.native_trace[syms['open@GLIBC_2.0']]='open'  # a stamp's opens PRESS_FILE's .tmp; it fails at the write
         self.mock('open@GLIBC_2.0','write@GLIBC_2.0','close@GLIBC_2.0')
         self.trace=[]; self.files={}; self.dirs={}; self.artfiles=set(); self.worker=False; self.forks=0
         self.handlers[0x5d5614]='r:directory'; self.handlers[0x5d58e4]='r:directory'
@@ -2781,7 +2789,8 @@ class RolloverMachine(CoverflowMachine):
         self.call(address=syms['player_get_id3info'],args=(0,0,0,0),gap=0)
         self.handlers.pop(payload_syms['press_stamp'])  # the natural changes from here run the real one
     def hook(self,u,address,size,unused):
-        if address in getattr(self,'native_trace',{}): self.trace.append((self.native_trace[address],None))
+        if address in getattr(self,'native_trace',{}):
+            n=self.native_trace[address]; self.trace.append((n,self.text(u.reg_read(REGS[0])) if n=='open' else None))
         name=self.handlers.get(address,'')
         if name=='widget_load_image':
             path=self.text(u.reg_read(UC_MIPS_REG_A1))

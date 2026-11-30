@@ -43,7 +43,7 @@ m.paint(w2); assert m.selected(w2)==12
 m.confirm(); assert m.dispatched()[0][1]==es2[1]; passed()
 
 # Home keeps its native carousel presentation and value (including touch changes).
-m=Machine(); w=m.page('home_page','slide_menu'); m.word(w+O['SLIDE_INDEX'],1)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); m.word(w+O['SLIDE_INDEX'],1)
 child=[m.entry(w),m.entry(w)]; m.nodes[w]['children']=child
 assert m.paint(w)==0 and not m.drawn()
 assert any(c[0]=='stock_paint' for c in m.calls)
@@ -155,7 +155,7 @@ assert m.release()==11 and m.release(100)==11
 assert not m.timers and not m.clicks and m.screens==[0]; passed()
 # Audit the stock creation path independently: live offset, duration, easing,
 # completion address and deselection agree with the fields used by the patch.
-m=Machine(); w=m.page('home_page','slide_menu')
+m=Machine(); w=m.page('coverflow_page','slide_menu')
 m.call(address=0x606290,args=(w,-240,0,0),gap=0)
 a=m.get(w+O['SLIDE_ANIMATOR'])
 assert m.get(a+O['ANIM_DURATION'])==150 and signed(m.get(a+O['ANIM_X_TO']))==-240

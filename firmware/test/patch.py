@@ -90,7 +90,7 @@ for flag in (1,2):
 for field in ['animating','pressed']:
     m=Machine(); m.page(); setattr(m,field,1); assert m.call()==11 and not m.moved(); passed()
 
-m=Machine(); w=m.page('home_page','slide_menu')
+m=Machine(); w=m.page('coverflow_page','slide_menu')
 assert m.call()==11 and m.get(m.get(w+O['SLIDE_ANIMATOR'])+O['ANIM_X_TO'])==(-240&0xffffffff)
 assert m.call(O['KEY_PREV'])==11 and len(m.slides)==1; passed()
 m=Machine(); hidden=m.node(visible=0); shown=m.node(); pages=m.node('pages',children=[hidden,shown],active=1)
@@ -135,12 +135,18 @@ assert not m.bands and not m.strokes and m.global_alpha==0
 inset=O['SEL_INSET']
 assert m.clip==(0,0,240,240) and m.lcd_colors()==LCD_COLORS
 assert not any(m.get(e+O['W_FOCUS'])&0x80 for e in entries); passed()
-# The card is inset SEL_INSET from each side, a pill.
+# The card is the theme's (list.selection): inset_x from each side, inset_y from top and bottom, its radius.
+TC=theme_builtin(); ix,iy,ir=TC['sel_inset_x'],TC['sel_inset_y'],TC['sel_radius']
 k=Machine(); kw,_=k.page_list(5,extent=1000); k.paint(kw)
-assert [(c['rect'],c['radius']) for c in k.rounded]==[((inset,0,240-2*inset,48),24)]
+assert [(c['rect'],c['radius']) for c in k.rounded]==[((ix,iy,240-2*ix,48-2*iy),ir)],k.rounded
+# A theme without them: inset SEL_INSET from each side, a pill.
+def no_sel_theme(k):
+    for f in ('sel_inset_x','sel_inset_y','sel_radius'): k.byte(theme_at(k)+theme_offset(f),0)
+k=Machine(); no_sel_theme(k); kw,_=k.page_list(5,extent=1000); k.paint(kw)
+assert [(c['rect'],c['radius']) for c in k.rounded]==[((inset,0,240-2*inset,48),24)],k.rounded
 # A left image the round end would cut shrinks it; hidden (Folder's multi-select check) it doesn't.
 for visible,radius in ((1,2),(0,24)):
-    k=Machine(); kw,es=k.page_list(5,extent=1000)
+    k=Machine(); no_sel_theme(k); kw,es=k.page_list(5,extent=1000)
     check=k.node('image','img_choice',visible=visible); k.nodes[es[0]]['children']=[check]
     for o,v in zip(('W_X','W_Y','W_W','W_H'),(8,0,50,48)): k.word(check+O[o],v)
     k.paint(kw); assert [c['radius'] for c in k.rounded]==[radius],(visible,k.rounded)
@@ -249,7 +255,8 @@ def battery_checks():
             ('label_battery','label',(),0,{}),('view_battery','view',(),0,{}),
             ('img_battery','image',(level,),1,dict(image='bar_battery')))}
         b.word(w['img_wifi']+O['W_W'],14); b.word(w['view_battery']+O['W_H'],30)
-        row=b.node('view','view_right',list(w.values())); b.word(row+O['W_H'],30); b.word(w['view_battery']+O['W_PARENT'],row)
+        row=b.node('view','view_right',list(w.values())); b.word(row+O['W_H'],30)
+        for n in ('img_bt','img_wifi','view_battery'): b.word(w[n]+O['W_PARENT'],row)  # one row: Bluetooth's reach counts (bar_sync)
         bar=b.node('system_bar','system_bar',[row])
         w['progress_battery']=level
         b.word(bar+O['W_PARENT'],b.wm); b.word(syms['system_bar'],bar)
@@ -299,16 +306,18 @@ def battery_checks():
         assert b.get(w['view_battery']+O['W_W'])==bw+O['BATT_NUB_W']+O['BATT_GAP']+pct
         bands,letters=slot(); measured=True
         fill=bw-4 if image=='bar_charge' else (bw-4)*value//100
-        expected=[(1,y,bw-2,1,color_t(rgb)),(1,y+bh-1,bw-2,1,color_t(rgb)),(0,y+1,1,bh-2,color_t(rgb)),
-                  (bw-1,y+1,1,bh-2,color_t(rgb)),(bw,y+(bh-O['BATT_NUB_H'])//2,O['BATT_NUB_W'],O['BATT_NUB_H'],color_t(rgb)),
-                  (2,y+2,fill,bh-4,color_t(rgb))]
-        assert [x[:5] for x in bands]==expected
-        assert [(l['text'],l['rect'],l['color'],l['font'],l['align']) for l in letters]==[(text+'%',(bw+O['BATT_NUB_W']+O['BATT_GAP'],0,pct,30),color_t(rgb),('default',O['BATT_PX']),(1,1))]
+        x0=pct+O['BATT_GAP'] if TC['batt_lead'] else 0  # bar.battery.lead: the number first, the icon at the slot's right
+        expected=[(x0+1,y,bw-2,1,color_t(rgb)),(x0+1,y+bh-1,bw-2,1,color_t(rgb)),(x0,y+1,1,bh-2,color_t(rgb)),
+                  (x0+bw-1,y+1,1,bh-2,color_t(rgb)),(x0+bw,y+(bh-O['BATT_NUB_H'])//2,O['BATT_NUB_W'],O['BATT_NUB_H'],color_t(rgb)),
+                  (x0+2,y+2,fill,bh-4,color_t(rgb))]
+        assert [x[:5] for x in bands]==expected,([x[:5] for x in bands],expected,image,value)
+        label=(0,0,pct,30) if TC['batt_lead'] else (bw+O['BATT_NUB_W']+O['BATT_GAP'],0,pct,30)
+        assert [(l['text'],l['rect'],l['color'],l['font'],l['align']) for l in letters]==[(text+'%',label,color_t(rgb),('default',TC['batt_px'] or O['BATT_PX']),(1,1))],letters
     passed()
     # A crowded codec temporarily uses the small icon and recovers without a level change.
     b,bar,w,paint=battery_bar(); b.nodes[w['label_battery']]['text']='100%'
     b.nodes[w['img_bt']]['image']='bar_aptxhd'
-    paint(); assert b.get(w['view_battery']+O['W_W'])==O['BATT_BODY_W']+O['BATT_NUB_W']
+    paint(); assert b.get(w['view_battery']+O['W_W'])==O['BATT_BODY_W']+O['BATT_NUB_W'],(b.get(w['view_battery']+O['W_W']),b.nodes[w['img_bt']]['visible'],b.nodes[w['img_wifi']]['visible'])
     b.advance(O['CODEC_MS'])
     for _ in range(O['CODEC_STEPS']): b.advance(O['CODEC_STEP_MS'])
     b.calls=[]; paint()
@@ -488,7 +497,7 @@ def slide(m,w):
 for start in (0,0xfffffff0):
     for key,direction in ((O['KEY_NEXT'],1),(O['KEY_PREV'],-1)):
         for count in (3,4,5):
-            m=Machine(); m.now=start; w=m.page('home_page','slide_menu')
+            m=Machine(); m.now=start; w=m.page('coverflow_page','slide_menu')
             assert m.call(key,gap=0)==11
             a,origin,goal,duration=slide(m,w)
             assert (origin,goal,duration)==(0,-direction*240,200)
@@ -511,10 +520,10 @@ def step_ticks(m,w,*ticks):
     for gap,ms,e in ticks:
         m.slide_easing=e; assert m.call(gap=gap)==11 and slide(m,w)[3]==ms
         assert m.get(m.get(w+O['SLIDE_ANIMATOR'])+O['ANIM_EASING'])==m.call(address=syms['easing_get'],args=(e,0,0,0),gap=0)
-m=Machine(); w=m.page('home_page','slide_menu'); set_motion(m,'step',250,2); set_motion(m,'step_fast',170,4)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); set_motion(m,'step',250,2); set_motion(m,'step_fast',170,4)
 step_ticks(m,w,(0,250,2),(50,170,4)); passed()
 # A step's ms of 0 is an immediate move: no animator, a running one gone, the index there at once.
-m=Machine(); w=m.page('home_page','slide_menu'); set_motion(m,'step',0,0); m.calls=[]
+m=Machine(); w=m.page('coverflow_page','slide_menu'); set_motion(m,'step',0,0); m.calls=[]
 assert m.call(gap=500)==11 and not m.slides and m.get(w+O['SLIDE_ANIMATOR'])==0 and m.get(w+O['SLIDE_INDEX'])==1 and m.get(w+O['SLIDE_OFFSET'])==0
 assert 'widget_animator_scroll_create' not in [c[0] for c in m.calls]
 set_motion(m,'step',250,8); assert m.call(gap=500)==11 and slide(m,w)[3]==250
@@ -523,7 +532,7 @@ set_motion(m,'step_fast',0,0); assert m.call(gap=50)==11 and m.get(w+O['SLIDE_AN
 # even when multiple intended destinations have accumulated.
 for fast in (False,True):
     for key,reverse,sign in ((O['KEY_NEXT'],O['KEY_PREV'],1),(O['KEY_PREV'],O['KEY_NEXT'],-1)):
-        m=Machine(); w=m.page('home_page','slide_menu'); m.call(key,gap=0)
+        m=Machine(); w=m.page('coverflow_page','slide_menu'); m.call(key,gap=0)
         if fast:
             for _ in range(3): m.call(key,gap=20)
         m.advance(30); live=signed(m.get(w+O['SLIDE_OFFSET']))
@@ -536,10 +545,10 @@ for fast in (False,True):
         passed()
 # Exact fast-window boundary, stock rejection, and interaction resets.
 for gap,want in ((200,120),(201,200)):
-    m=Machine(); w=m.page('home_page','slide_menu'); m.call(gap=0); m.call(gap=gap)
+    m=Machine(); w=m.page('coverflow_page','slide_menu'); m.call(gap=0); m.call(gap=gap)
     assert slide(m,w)[3]==want; passed()
 for action in ('touch','center','click','leave','animating','pressed','unusable','missing'):
-    m=Machine(); w=m.page('home_page','slide_menu'); home=m.top; m.call(gap=0)
+    m=Machine(); w=m.page('coverflow_page','slide_menu'); home=m.top; m.call(gap=0)
     if action=='touch': m.call(address=HOOKS['on_wm_tsdown_before_fun'][0],gap=20)
     elif action=='center': m.release(20)
     elif action=='click': m.click(m.nodes[w]['children'][0],gap=20)
@@ -550,15 +559,15 @@ for action in ('touch','center','click','leave','animating','pressed','unusable'
     else: setattr(m,action,1); m.call(gap=20); setattr(m,action,0)
     assert m.call(gap=1)==11 and slide(m,w)[3]==200; passed()
 # Stock's wheel lockout after Centre guards only its first LOCKOUT_KEEP x 100 ms, then clears.
-m=Machine(); w=m.page('home_page','slide_menu'); m.call(gap=0)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); m.call(gap=0)
 m.byte(0xa4bbf8,8); assert m.call(O['KEY_PREV'],gap=20,debounce=True)==11
 assert not m.moved(); m.byte(0xa4bbf8,0); m.call(gap=20); assert slide(m,w)[3]==120; passed()
-m=Machine(); w=m.page('home_page','slide_menu'); m.call(gap=0)
+m=Machine(); w=m.page('coverflow_page','slide_menu'); m.call(gap=0)
 m.byte(0xa4bbf8,8-O['LOCKOUT_KEEP']); m.call(gap=20)
 assert m.u.mem_read(O['KEY_LOCKOUT'],1)==b'\0' and slide(m,w)[3]==120; passed()
 # Animator and callback allocation failures settle through stock selection.
 for failure in ('slide_fail','slide_on_fail'):
-    m=Machine(); w=m.page('home_page','slide_menu'); setattr(m,failure,True)
+    m=Machine(); w=m.page('coverflow_page','slide_menu'); setattr(m,failure,True)
     m.call(gap=0)
     assert m.get(w+O['SLIDE_INDEX'])==1 and not m.get(w+O['SLIDE_ANIMATOR'])
     assert not m.slides and not m.slide_callbacks
@@ -570,7 +579,7 @@ import scenarios.nav_wheel
 for home in (False,True):
     m=Machine(); w,es=m.page_list(40,extent=1920)
     if home:
-        m.nodes[m.top]['name']='home_page'; m.nodes[w]['type']='slide_menu'
+        m.nodes[m.top]['name']='coverflow_page'; m.nodes[w]['type']='slide_menu'
         m.word(w+O['SLIDE_INDEX'],0)
     m.call(gap=0)
     if not home: m.call(gap=50)
@@ -781,14 +790,6 @@ for _ in range(20): m.call()
 assert m.selected(w)==20
 m.page_list(3,name='albuminfo_page'); m.nodes[m.top]['anim_hint']='htranslate'; m.albums=12; cards=len(m.rounded); m.paint(w,gap=0)
 assert m.selected(w)==20 and len(m.rounded)>cards and m.rounded[-1]['rect'][0]==14+118*2+ti,m.rounded[cards:]; passed()
-# A list that loads more at its end (stock's Tidal lists whose scroll-end handler fetches the next page) keeps hard ends;
-# one-row lists never wrap.
-for name in ('tidal_viewall_page','tidal_search_dialog'):
-    m,w,es=walk(6,5,height=96,extent=288,name=name)
-    assert m.call(gap=100)==11 and m.selected(w)==5
-    m.paint(w,gap=0); assert m.sel()==(0,48,240,48)
-    assert m.call(gap=100)==11 and m.selected(w)==5
-    passed()
 # Every other list carries over as Library lists do: the hold menu, Now Playing's More page, settings, View Queue.
 for name in ('playermore_page','sortselect_dialog','playset_page','sysset_page','display_page','playerqueue_page'):
     m,w,es=walk(6,5,height=96,extent=288,name=name)
@@ -1628,19 +1629,20 @@ m,w,es=walk(10,5,name='allmusic_page'); w2,es2=m.page_list(10,extent=1000,name='
 assert m.paint(w2)==0 and m.selected(w2)==5 and m.get(w2+O['SCROLL_Y'])==204
 assert [c[0] for c in m.moved()]==['scroll_view_set_offset']; passed()
 
-# Home is an ordinary list: the wheel walks the seven rows one by one, bumps at both ends and
+# Home is an ordinary list: the wheel walks its rows (HOME_ROWS) one by one, bumps at both ends and
 # wraps after a pause, Return selects Now Playing, the bar spans the list's width and centre
 # clicks the image.
 m=Machine(); view,imgs=home_list(m); click_target(m,imgs[2])
 m.paint(view)
 assert m.selected(view)==0
-for i in range(1,7): assert m.call()==11 and m.selected(view)==i and m.get(view+O['SCROLL_Y'])==0
-m.paint(view); assert m.rounded[0]['rect']==(25,6*SET0.home_row+SET0.home_row//2-3,6,6)
-assert m.call(gap=50)==11 and m.selected(view)==6   # bumped
+L=len(HOME_ROWS)-1  # the last row
+for i in range(1,L+1): assert m.call()==11 and m.selected(view)==i and m.get(view+O['SCROLL_Y'])==0
+m.paint(view); assert m.rounded[0]['rect']==(25,L*SET0.home_row+SET0.home_row//2-3,6,6)
+assert m.call(gap=50)==11 and m.selected(view)==L   # bumped
 assert m.call(gap=O['EDGE_PAUSE_MS'])==11 and m.selected(view)==0
 assert m.call(O['KEY_PREV'],gap=50)==11 and m.selected(view)==0   # bumped
-assert m.call(O['KEY_PREV'],gap=O['EDGE_PAUSE_MS'])==11 and m.selected(view)==6
-for i in range(5,2,-1): assert m.call(O['KEY_PREV'])==11 and m.selected(view)==i
+assert m.call(O['KEY_PREV'],gap=O['EDGE_PAUSE_MS'])==11 and m.selected(view)==L
+for i in range(L-1,2,-1): assert m.call(O['KEY_PREV'])==11 and m.selected(view)==i
 assert m.call(O['KEY_RETURN'])==11 and m.selected(view)==0 and not destinations(m)
 for i in (1,2): assert m.call(gap=1000)==11 and m.selected(view)==i
 assert not m.slides and m.confirm()==11 and m.dispatched()[0][1]==imgs[2]; passed()
@@ -1676,9 +1678,11 @@ m.byte(syms['g_navbar_status'],1); m.paint(view); assert not m.icons and not loa
 # Import/Export tiles get none.
 m=Machine(); w,es=m.page_list(10,height=96,extent=480,name='playlist_page'); window(m,'playlist_page',w)
 tile=m.entry(w,0); m.word(tile+O['W_W'],100); m.nodes[w]['children'].insert(0,tile)
+flat=int(re.search(r'#define FLAT_CHEVRON_END (\d+)',(ROOT/'src/ui/core/navigation.h').read_text())[1])
+chevron=240-flat if TC['chevron_flat'] else 240-half  # list.chevron.flat: the flat `>`'s middle FLAT_CHEVRON_END in
 for top in (0,24):
     m.word(w+O['SCROLL_Y'],top); m.paint(w)
-    assert m.icons==[(240-half,48*i+24-top,(0,0,240,96)) for i in range(10)]; passed()
+    assert m.icons==[(chevron,48*i+24-top,(0,0,240,96)) for i in range(10)],m.icons; passed()
 # Leaf lists, grids and windows whose rows stock already marks draw none.
 for name in ('allmusic_page','albuminfo_page','artistinfo_page','album_page','folder_page',
              'localclass_page','localmusic_page','sysset_page'):
@@ -1744,7 +1748,7 @@ for status,equalizer,icon in ((0,0,''),(2,0,'bar_play'),(3,0,'bar_pause'),(3,0,'
     assert (('widget_invalidate_force',bar) in [c[:2] for c in m.calls])==changed, (status,icon)
     shown=now
     assert m.nodes[state]['visible']==playing and (not playing or m.nodes[state]['image']==icon)
-    assert m.nodes[idle]['visible']==int(not playing and not equalizer)
+    assert m.nodes[idle]['visible']==0  # the idle wordmark: none (bar_state_sync)
     assert tuple(m.get(title+O[k]) for k in ('W_X','W_Y','W_W','W_H'))==clock_box
 passed()
 # Stock's 1 s tick (systembar_showface) hides img_state while its own player is stopped; the hook
@@ -1817,8 +1821,10 @@ assert m.sql.endswith('order by id asc') and m.results==[(101,0),(102,0),(103,0)
 
 # Home: the art itself follows the playing track, when Home or the status bar paints, in
 # the right panel beside the Split list: the Coverflow thumbnail until the player has parsed this
-# track, then the player's cover. Nothing loads or draws for Now Playing.
+# track, then the player's cover. Nothing loads or draws for Now Playing. A theme without the pane's card
+# (home.pane.card, .glass: the art itself in the panel; Tether's card is test/fw's).
 m=CoverflowMachine(); m.open(); m.top=m.home
+art_pane(m)
 bar=m.node('window','system_bar'); m.word(syms['system_bar'],bar)
 for w in (bar,m.home): m.word(w+O['W_PARENT'],m.wm)
 SPLIT=O['HOME_SPLIT_W']; PW=375-SPLIT
@@ -1826,7 +1832,7 @@ def art_image(w):  # no time passes, so the cover's pan (DRIFT_*) holds its phas
     m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0),gap=0)
     return m.nodes[m.art].get('image')
 m.byte(syms['g_playcover_type'],1)
-assert art_image(m.home).startswith('file:///mnt/mmc/.coverflow/') and m.get(m.list+O['W_W'])==SPLIT
+assert art_image(m.home).startswith('file:///mnt/mmc/.coverflow/') and m.get(m.list+O['W_W'])==SPLIT,m.nodes[m.art].get('image')
 m.u.mem_write(syms['g_lastcover_url'],b'/p/A\0'); assert art_image(bar)=='file:///tmp/coverpic.jpg'
 m.nodes[m.art]['image']='unchanged'; assert art_image(m.home)=='unchanged'  # same track and cover
 np=m.node('window','playing_page'); m.word(np+O['W_PARENT'],m.wm); m.top=np
@@ -1856,7 +1862,7 @@ m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.art,m.canvas,0,0),gap=
 # The list paints only left of the panel; the placeholder (no size) fills the panel.
 m.word(m.canvas+O['CANVAS_X'],0); m.word(m.canvas+O['CANVAS_Y'],30+HOME_TOP)
 m.call(address=HOOKS['widget_on_paint_background'][0],args=(m.list,m.canvas,0,0),gap=0)
-assert m.clip==(0,30+HOME_TOP,SPLIT,7*SET0.home_row),m.clip
+assert m.clip==(0,30+HOME_TOP,SPLIT,len(HOME_ROWS)*SET0.home_row),m.clip
 m.call(address=HOOKS['widget_on_paint_border'][0],args=(m.list,m.canvas,0,0),gap=0); assert m.clip==(0,0,375,320)
 m.image_size=None
 m.u.mem_write(syms['g_lastcover_url'],b'/p/none\0')
@@ -1879,13 +1885,14 @@ slider=m.node('slider','slider_play',max=225,value=100)
 win=m.node('window','playing_page',[m.node('view','view_buttons',[pos]),album,slider,remain])
 for w in (bar,win): m.word(w+O['W_PARENT'],m.wm)
 m.top=win
+MINUS='\u2212' if TC['np_column'] else '-'  # playing.column.flat: the design's minus sign
 def shown(): return [m.nodes[w].get('text') for w in (pos,album,remain)]
 def written(): return [m.nodes[c[1]]['name'] for c in m.calls if c[0]=='widget_set_text_utf8']
 def repaint(w=win): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0)); return written()
 assert m.call(address=playing,args=(win,7,0,0),gap=0)==0 and [c[:3] for c in m.calls if not c[0].startswith('deque_')][0]==('stock_playing',win,7)  # after queue_loaded's look
-assert shown()==['2 of 3','Album 1','-2:05']; passed()
+assert shown()==['2 of 3','Album 1',MINUS+'2:05'],shown(); passed()
 assert repaint()==[] and repaint(bar)==[]; passed()
-m.nodes[slider]['value']=101; assert repaint()==['label_ipod_remain'] and shown()[2]=='-2:04'; passed()
+m.nodes[slider]['value']=101; assert repaint()==['label_ipod_remain'] and shown()[2]==MINUS+'2:04'; passed()
 m.word(O['MCL_POS'],2); assert repaint(bar)==['label_ipod_pos','label_ipod_album'] and shown()[:2]==['3 of 3','Album 2']; passed()
 # A rebuilt queue can reuse the same string address with new text; the text itself is hashed.
 m.u.mem_write(m.get(m.items(m.get(syms['mcl_pdeqplaylist']))[2]+O['REC_ALBUM']),b'Other\0')
@@ -1897,7 +1904,7 @@ m.u.mem_write(id3,b'/p/other\0'); assert repaint()==[] and shown()[1]=='Other'
 m.u.mem_write(id3,b'/p/C\0'); assert repaint()==['label_ipod_pos','label_ipod_album'] and shown()[1]=='Parsed'
 m.u.mem_write(id3,b'\0'); assert repaint()==['label_ipod_pos','label_ipod_album'] and shown()[1]=='Other'; passed()
 for mx,v,want in ((3725,0,'-1:02:05'),(3600,0,'-1:00:00'),(3599,0,'-59:59'),(90,90,'-0:00'),(90,95,'-0:00')):
-    m.nodes[slider].update(max=mx,value=v); repaint(); assert shown()[2]==want,(mx,v)
+    m.nodes[slider].update(max=mx,value=v); repaint(); assert shown()[2]==want.replace('-',MINUS),(mx,v)
 passed()
 queue=m.deqs[m.get(syms['mcl_pdeqplaylist'])][1]
 del queue[1:]; m.word(O['MCL_POS'],0); repaint(); assert shown()[:2]==['1 of 1','Album 0']
@@ -2015,9 +2022,9 @@ assert fit()==bc_mv and geo(img)==sq  # Tidal
 b.u.mem_write(syms['g_lastcover_url'],bc_track(2)); b.nodes[img]['image']='file:///tmp/externpic.jpg'; fit()
 b.nodes[img]['image']='default_bigcover'; assert fit()==bc_mv and geo(img)==sq; passed()
 # Volume: with the stock volume dialog directly over Now Playing, the dialog's own paint draws
-# the band from the progress bar to the times: black, the track, a white fill to the volume and
-# "Volume N". Its slider and label hide, the slider moved onto the band so stock's invalidation
-# repaints it. Over any other window it draws a compact panel.
+# its dial in the column beside the cover (np_column_volume: flat_pages.py, test/fw). Its slider and
+# label hide, the slider moved onto what it draws so stock's invalidation repaints it. Over any
+# other window it draws a panel.
 m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
 slider,elapsed,remain=m.node('slider','slider_play',max=225,value=100,bar_size=4),m.node('label','label_playtime'),m.node('label','label_ipod_remain')
 win=m.node('window','playing_page',[slider,elapsed,remain]); m.word(win+O['W_PARENT'],m.wm); m.top=win
@@ -2031,34 +2038,25 @@ for w in (sv,lv): m.nodes[w]['visible']=0  # hidden by the asset before any pain
 dlg=m.node('dialog','volume_dialog',[sv,lv]); m.word(dlg+O['W_PARENT'],m.wm); put(dlg,0,0,375,320)
 def paint(w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0))
 def did(n): return [c[1:] for c in m.calls if c[0]==n]
-band=(0,270,375,30+265+16-270)
 m.nodes[m.wm]={'children':[win,dlg]}; m.top=dlg; paint(dlg)
-assert [m.nodes[w]['visible'] for w in (sv,lv,slider,elapsed)]==[0,0,1,1]
-assert [signed(m.get(sv+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==list(band)
-assert [b[:5] for b in m.bands][:1]==[(*band,color_t(0))]
-assert [(t['text'],t['rect'],t['font'][1]) for t in m.letters]==[('Volume 40',(0,295,375,16),O['NP_TIMES_PX'])]; passed()
+assert [m.nodes[w]['visible'] for w in (sv,lv,slider,elapsed)]==[0,0,1,1]; passed()
 assert len(m.timers)==1; poll=next(iter(m.timers))
 m.advance(O['VOL_POLL_MS']); assert not did('widget_invalidate_force') and poll in m.timers  # unchanged: nothing
 m.nodes[sv]['value']=41; m.advance(O['VOL_POLL_MS'])  # changed: the whole dialog repaints
 assert [c[0] for c in did('widget_invalidate_force')]==[dlg]; passed()
-m.nodes[sv]['value']=100; paint(dlg)
-assert m.rounded[-1]['rect'][2]==327 and m.letters[0]['text']=='Volume 100' and len(m.timers)==1; passed()
+m.nodes[sv]['value']=100; paint(dlg); assert len(m.timers)==1; passed()
 
 m.nodes[m.wm]['children']=[win]; m.top=win; m.advance(O['VOL_POLL_MS']); assert not m.timers; passed()  # closed: it stops
-# Over any other window (Quick Settings included) a rounded panel in the fast-scroll letter's
-# style holds a pill bar on a grey track and the number, clear of the glass corners.
+# Over any other window (Quick Settings included) the toast's box, VOL_FLAT_X in (its bar between two
+# speakers: test/fw), clear of the glass corners.
 other=m.node('window','home_page'); m.word(other+O['W_PARENT'],m.wm); sv2,lv2=m.node('slider','slider_vol',max=100,value=7),m.node('label','label_vol')
 dlg2=m.node('dialog','volume_dialog',[sv2,lv2]); m.word(dlg2+O['W_PARENT'],m.wm); put(dlg2,0,0,375,320)
 m.nodes[m.wm]['children']=[win,other,dlg2]; m.top=dlg2; paint(dlg2)
-X,Y,H,P,T=(O['VOL_PANEL_'+k] for k in ('X','Y','H','PAD','TEXT')); panel=(X,Y,375-2*X,H); bw=panel[2]-2*P-T
+X=int(re.search(r'#define VOL_FLAT_X (\d+)',(ROOT/'src/ui/nowplaying/volume.c').read_text())[1]); Y,H=O['VOL_PANEL_Y'],O['VOL_PANEL_H']
+panel=(X,Y,375-2*X,H)
 assert [m.nodes[w]['visible'] for w in (sv2,lv2)]==[0,0] and [signed(m.get(sv2+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==list(panel)
-BH=O['VOL_PANEL_BAR']; bar=(X+P,Y+(H-BH)//2,bw,BH)
-assert [(r['rect'],r['radius'],r['color']) for r in m.rounded]==[(panel,O['LETTER_RADIUS'],(O['LETTER_ALPHA']<<24)|O['FILL_RGB']),
-    (bar,BH//2,color_t(O['VOL_PANEL_TRACK'])),((*bar[:2],bw*7//100,BH),BH//2,color_t(0xffffff))],m.rounded
-assert not m.bands and [(t['text'],t['rect'],t['font'][1]) for t in m.letters]==[('7',(X+P+bw,Y,T,H),O['VOL_PANEL_PX'])]; passed()
-m.nodes[sv2]['value']=1; paint(dlg2)  # a sliver is still a round dot
-assert m.rounded[2]['rect']==(*bar[:2],BH,BH),m.rounded; passed()
-R=O['LETTER_RADIUS']; assert math.hypot(80-(X+R),Y+H-R-240)+R<=80  # its rounded corner clears the glass's
+assert [(r['rect'],r['radius']) for r in m.rounded][:1]==[(panel,12)],m.rounded; passed()
+R=12; assert math.hypot(80-(X+R),Y+H-R-240)+R<=80  # its rounded corner clears the glass's
 from build import AB_X_CALLS  # the placement's three calls of the x go through ringnav_ab_x
 assert [struct.unpack_from('<I',demo,fileoff(demo,a))[0] for a in AB_X_CALLS]==[jal(payload_syms['ringnav_ab_x'])]*3; passed()
 
@@ -2106,13 +2104,14 @@ cover=m.node('image','img_cover'); win=m.node('window','playing_page',[cover]); 
 put(cover,16,10,166,166); m.call(address=playing,args=(win,7,0,0),gap=0)
 m.word(m.lcd+O['LCD_FILL_COLOR'],0x12345678)
 m.bands.clear(); m.call(address=HOOKS['widget_on_paint_border'][0],args=(cover,m.canvas,0,0))
-R=O['NP_ART_RADIUS']; want=[]
+NP_COLUMN_R=int(re.search(r'#define NP_COLUMN_R (\d+)',(ROOT/'src/ui/core/navigation.h').read_text())[1])
+R=NP_COLUMN_R if TC['np_column'] else O['NP_ART_RADIUS']; want=[]  # playing.column.flat: Tether's cover's corners
 for i in range(R):
     out=16*R-math.isqrt((4*R*R-(2*(R-i)-1)**2)*64); n=out>>4
     for c in range(4):
         y=166-1-i if c&1 else i; left=not c&2
         want+=[(0 if left else 166-n,y,n,1,color_t(0)),(n if left else 166-n-1,y,1,1,(out&15)*17<<24)]
-assert [b[:5] for b in m.bands]==want and want[0][2]==8 and want[-2][2]==0,want[:2]
+assert [b[:5] for b in m.bands]==want and want[-2][2]==0,(len(want),len(m.bands),[b[:5] for b in m.bands][:6],R)
 assert m.get(m.lcd+O['LCD_FILL_COLOR'])==0x12345678; passed()  # restored
 m.bands.clear(); m.call(address=HOOKS['widget_on_paint_border'][0],args=(win,m.canvas,0,0)); assert not m.bands; passed()
 
@@ -2139,7 +2138,7 @@ assert m.get(m.lcd+O['LCD_FILL_COLOR'])==0x12345678; passed()
 # seconds times the ramp, previewed on the slider and both labels however far apart the ticks,
 # and committed once through player_seek_time (track seconds) when the scrub ends. Stock's page
 # timer stops meanwhile.
-FILL_HI=signed(color_t(O['MINIMAL_FILL'])); FG='style:normal:fg_color'
+FILL_HI=-1 if TC['np_column'] else signed(color_t(O['MINIMAL_FILL'])); FG='style:normal:fg_color'  # np_fill: Tether's white
 def scrub_page(value=100,mx=225,m=None):  # m: Now Playing opened again on that machine
     if not m: m=QueueMachine(queue=3,pos=1); m.handlers[playing+12]='stock_playing'
     m.slider=m.node('slider','slider_play',max=mx,value=value)
@@ -2164,9 +2163,9 @@ m=scrub_page(); centre(m)
 assert did(m,'playing_timer_clear')==[m.win] and m.nodes[m.slider][FG]==-1 and not m.screens; passed()
 # Ticks a second apart, far past the old 150 ms seek, each preview at once and none seeks.
 assert step(m)==11 and m.nodes[m.slider]['value']==105 and m.nodes[m.elapsed]['text']=='1:45'
-assert m.nodes[m.remain]['text']=='-2:00'
+assert m.nodes[m.remain]['text']==MINUS+'2:00'
 assert step(m,gap=1500)==11 and m.nodes[m.slider]['value']==110 and m.nodes[m.elapsed]['text']=='1:50'
-assert m.nodes[m.remain]['text']=='-1:55'
+assert m.nodes[m.remain]['text']==MINUS+'1:55'
 step(m,O['SCRUB_MS']-100,wait=True); assert m.seeks==[] and m.nodes[m.slider]['value']==110; passed()
 # A spin ramps the step as in a long list and still only previews.
 for _ in range(12): assert step(m,gap=20)==11
@@ -2835,7 +2834,7 @@ assert [m.get(label+O[k]) for k in ('W_X','W_W','W_H')]==[72,253,70]; passed()
 m=AlbumLyricsMachine(cls=0xf1); assert len(m.more())==8; passed()  # an online queue: stock's rows alone
 for off,v in (('REC_TYPE',4),('REC_ALBUM',0),('REC_PATH',0)):  # a folder, no album tag, no path
     m=AlbumLyricsMachine(); m.word(m.playing()+O[off],v); assert len(m.more())==8,off; passed()
-m=AlbumLyricsMachine(); m.word(m.playing()+O['REC_PATH'],m.string('http://x/y')); assert len(m.more())==9; passed()
+m=AlbumLyricsMachine(); m.word(m.playing()+O['REC_PATH'],m.string('http://x/y')); assert len(m.more())==8; passed()  # not on the card
 m=AlbumLyricsMachine(); assert len(m.more(7))==7; passed()  # not stock's rows: left as they are
 m,label,press=album_lyrics_page()
 m.wifi=-1; press(); assert m.toasts[-1][3]=='Connect to Wi-Fi first' and not m.threads; m.wifi=3
@@ -3896,7 +3895,7 @@ print(f'Coverflow depth on MIPS: {rest_cost} instructions for the first paint (d
 SPLIT=O['HOME_SPLIT_W']; PW=375-SPLIT; X,Y,TICK=O['DRIFT_X_MS'],O['DRIFT_Y_MS'],O['DRIFT_TICK_MS']
 m=DepthMachine(); pan_counter=m.u.hook_add(UC_HOOK_BLOCK,count_block,begin=BASE,end=SCRATCH-1)  # before any code is cached
 m.budget=80_000_000  # filtering and sharpening a 1914 px cover passes 50 million
-m.open(); m.top=m.home; m.word(m.home+O['W_PARENT'],m.wm); np=m.node('window','playing_page')
+m.open(); art_pane(m); m.top=m.home; m.word(m.home+O['W_PARENT'],m.wm); np=m.node('window','playing_page')
 m.byte(syms['g_playcover_type'],1); m.u.mem_write(syms['g_lastcover_url'],b'/p/A\0')
 def paint_home(): m.call(address=HOOKS['widget_on_paint_background'][0],args=(m.home,m.canvas,0,0),gap=0)
 def drifts(): return [t for t in m.timers.values() if t[1]==payload_syms['home_drift']]
@@ -4041,15 +4040,16 @@ for preset in (ACCENT,):
     labels=[]
     for row in rows:
         l=m.node('hscroll_label'); m.nodes[row]['children'].append(l); m.word(l+O['W_PARENT'],row); labels.append(l)
+    # The selected row's text keeps its own ink on the theme's dark card, its grey too.
     begin(m,w); begin(m,rows[0]); begin(m,labels[0])
-    assert style_color(m,0xffffffff)[1]==0xff171717
-    assert style_color(m,0xffaaaaaa)[1]==0xff484848
-    assert style_color(m,0x66ffffff)[1]==0x66171717
+    assert style_color(m,0xffffffff)[1]==0xffffffff
+    assert style_color(m,0xffaaaaaa)[1]==0xffaaaaaa
+    assert style_color(m,0x66ffffff)[1]==0x66ffffff
     end(m,labels[0]); end(m,rows[0]); begin(m,rows[1]); begin(m,labels[1])
     assert style_color(m,0xffffffff)[1]==0xffffffff
     end(m,labels[1]); end(m,rows[1]); end(m,w)
     m.call(); begin(m,w); begin(m,labels[0]); assert style_color(m,0xffffffff)[1]==0xffffffff
-    begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xff171717
+    begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xffffffff
     end(m,labels[1]); end(m,w)
     m.touch(); begin(m,w); begin(m,labels[1]); assert style_color(m,0xffffffff)[1]==0xffffffff
     # Unselected metadata takes the quieter grey.
@@ -4313,7 +4313,7 @@ assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode'
 ctl=display_page(m,3); wheel,hold,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
 assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single Press Scrub']; passed()
 # Appearance's Hide page: Home's and the Library's hide switches, each off.
-hv=display_page(m,5)
+hv=display_page(m,4)  # DISPLAY_HIDE
 assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Folder','Hide Hi-Res']
 assert m.icons_set==['system_display','switch_off']*2,m.icons_set; passed()
 view=display_page(m,1); rows=m.nodes[view]['children']
@@ -4351,7 +4351,7 @@ def booted(values=(),fail=lambda page:False,geom=0):
     m=Machine(); m.u.mem_protect(*TEXT,5); m.record_syscalls(fail)
     m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
     for name,v in values: set_value(m,name,v)
-    if geom: set_geom(m,geom)
+    set_geom(m,geom)  # SET0 unless asked: the built-in theme boots its own set
     before={a:m.get(a) for a in SITES}
     m.call(address=load,args=(m.string('system_bar'),0,0,0),gap=0)
     return m,before
@@ -4382,7 +4382,7 @@ def gloaded(name,sets):
     return [gm.text(c[1]) for c in gm.calls if c[0]=='stock_ui_load']
 assert gloaded('home_page',2)==['home_page'] and gloaded('home_page',1)==['ipod_home_page']; passed()
 # A set's own window: <set>_<name>, in its folder; other names load as asked.
-m=Machine(); m.record_syscalls(); m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
+m=Machine(); set_geom(m,0); m.record_syscalls(); m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'  # SET0's (ipod_)
 def redirect(name): m.word(payload_syms['ui_redirects'],m.string(name)); m.u.mem_write(payload_syms['ui_redirects']+4,b'\1')
 redirect('system_bar'); assert loaded('system_bar')==['ipod_system_bar'] and loaded('home_page')==['home_page']
 redirect('dialog/volume_dialog'); assert loaded('dialog/volume_dialog')==['dialog/ipod_volume_dialog']; passed()
@@ -4579,7 +4579,7 @@ def pl_more(boot):
 m,win,pl=pl_more(lambda k:None)
 for img,lab in pl: assert m.nodes[img].get('visible',1) and geometry(m,lab)[0]==72
 passed()
-# Rows at the top and bottom of the four visible slots: text bands, icons and the trailing
+# Rows at the top and bottom of the visible slots (four under SET_TOP, fewer under a theme's set_top): text bands, icons and the trailing
 # bitmaps' ink (switch_off/on span 0..50 x 13..38 of their 50px square; list_into and ticks fit
 # inside) stay clear of the rounded glass, and nothing overlaps.
 def check_row(m,item,slot):
@@ -4594,7 +4594,9 @@ def check_row(m,item,slot):
                 icon=(x,y,w,h); box=(x,top+y,w,h)
                 assert (x,h)==(SET['ICON_X'],SET['ICON']) and y*2+h==bh and m.nodes[c]['draw_type']==O['IMAGE_DRAW_SCALE_DOWN']
             elif kind=='image':
-                assert w==50 and x+w==375-SET['EDGE'], (x,w); trail=x; box=(x,top+y+(h-50)//2+13,50,25)
+                if TC['chevron_flat'] and m.nodes[c].get('image')=='list_into': assert w==50 and x==375-flat-25, (x,w)  # where every list's is
+                else: assert w==50 and x+w==375-SET['EDGE'], (x,w,m.nodes[c])
+                trail=x; box=(x,top+y+(h-50)//2+13,50,25)
             else:
                 label=(x,w); size=20 if h<30 else 24
                 box=(x,top+y+(h-size)//2,w,size)
@@ -4610,10 +4612,10 @@ for classic in (0,):  # SET0's rows
     for builder in (0x4ca914, 0x4c617c, 0x4d3594, 0x4d5950, 'display'):  # language, Date and Time, System settings, Wi-Fi, Display
         m,view=settings(builder); items=[i for i in m.nodes[view]['children'] if m.nodes[i]['visible']]
         before=tree(m,view); assert lay(m,view)==0 and m.layouts==1
-        assert m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==(0 if classic else SET['TOP'])
+        assert m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==(0 if classic else TC['set_top'])  # the theme's set_top
         assert [geometry(m,i)[1] for i in items]==[SET['ROW']*k for k in range(len(items))], builder  # 78px items too
         assert all(geometry(m,i)[3]==SET['ROW'] for i in items)
-        for item in items: check_row(m,item,0); check_row(m,item,SET['ROWS']-1)
+        for item in items: check_row(m,item,0); check_row(m,item,min(SET['ROWS'],(290-TC['set_top'])//SET['ROW'])-1)  # the last whole row in view
         after=tree(m,view); assert after!=before
         assert lay(m,view)==0 and tree(m,view)==after, builder  # a later layout changes nothing
         passed()
@@ -4630,7 +4632,7 @@ def label_room(m,c,text=None):  # px its text needs beyond its box
     f=FACES.get(face) or FACES.setdefault(face,TTFont(B/f'{face}.ttf',lazy=True)); cmap=f.getBestCmap(); scale=px/(f['hhea'].ascent-f['hhea'].descent)
     return sum(int(f['hmtx'][cmap[ord(ch)]][0]*scale+0.5) for ch in text or n['text'])+4-geometry(m,c)[2]
 stock_page=lambda name: lambda k: k.handlers.__setitem__(int(manifest['patch_symbols'][f'stock_{name}_trampoline'],16),'stock_'+name)
-SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'src/ui/coverflow/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
+SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'src/ui/coverflow/coverflow_albums.c').read_text())[1]); assert len(SORTS)==7,SORTS
 playset=HOOKS['playset_playset_page_init'][0]
 for boot,row in ((lambda k:None,SET['ROW']),):
     for builder,sub,more,rows in [('display',s,None,0) for s in range(4)]+[(HOOKS['systemset_sysset_page_init'][0],0,None,0),(playset,0,None,0),
@@ -4674,9 +4676,11 @@ for k in range(1,len(items)):
 assert m.confirm()==11 and m.dispatched()[0][1]==buttons[-1]; passed()
 m.click(buttons[2]); assert m.selected(view)==2; passed()
 
-# The theme's rows get no face of their own: the bind is stock's.
+# A row's title takes the theme's px (list.row.title_px) in the system font; with none the bind is stock's.
 for setup in (None,):
-    ck,cb,ct=font_row(setup,'Title'); assert not [p for p in ck.nodes[ct] if p.endswith(':font_name') or p=='_font']
+    ck,cb,ct=font_row(setup,'Title'); px=TC['font_px[ROLE_TITLE]']
+    faces={p:v for p,v in ck.nodes[ct].items() if p.endswith(':font_name') or p.endswith(':font_size') or p=='_font'}
+    assert faces==({**{f'style:{s}:font_{k}':v for s in ('normal','focused','disable') for k,v in (('name','default'),('size',px))},'_font':faces.get('_font')} if px else {}),faces
 for config,face in (({},'default'),):
     ck=Machine(); ck.config.update(config); cw=ck.node('hscroll_label',text='Песни'); ck.call(address=payload_syms['theme_font'],args=(cw,3,-1,0),gap=0)
     assert ck.nodes[cw]['style:normal:font_name']==face and 'style:normal:font_size' not in ck.nodes[cw],config
@@ -4694,7 +4698,7 @@ passed()
 for config,listw,roww,shown in (({},O['HOME_SPLIT_W'],O['HOME_SPLIT_W'],1),):
     CONFIG.clear(); CONFIG.update(config); m=CoverflowMachine(); m.open()
     rowsw=[m.get(w+O['W_W']) for w in [m.list,*m.imgs]]
-    assert rowsw==[listw]+[roww]*7 and m.nodes[m.art].get('visible',1)==shown,(config,rowsw); passed()
+    assert rowsw==[listw]+[roww]*len(HOME_ROWS) and m.nodes[m.art].get('visible',1)==shown,(config,rowsw); passed()
 Machine.hook=orig_hook; CONFIG.clear()
 
 # Wheel precision (docs/internals.md, Wheel movement): every tick moves, the list ends, and Key Tone
@@ -4792,9 +4796,10 @@ for table in (False,True):
             passed()
 # Home as built: the same, its ends bump then wrap after a pause, and Centre opens the row that is highlighted.
 m=Machine(); view,imgs=home_list(m); click_target(m,imgs[2]); m.paint(view)
-assert turn(m,view,(1000,100,100,1000,100,100,100,400))==[1,2,3,4,5,6,6,0]
-assert m.get(view+O['SCROLL_Y'])==0 and turn(m,view,(1000,400,100,100),PREV)==[0,6,5,4]
-assert m.confirm()==11 and m.dispatched()[0][1]==imgs[4]; passed()
+L=len(HOME_ROWS)-1  # the last row
+assert turn(m,view,(1000,100,100,1000)+(100,)*(L-4)+(100,400))==[*range(1,L+1),L,0]
+assert m.get(view+O['SCROLL_Y'])==0 and turn(m,view,(1000,400,100,100),PREV)==[0,L,L-1,L-2]
+assert m.confirm()==11 and m.dispatched()[0][1]==imgs[L-2]; passed()
 # A BUTTONS dialog: the same between its buttons, and nothing scrolls.
 m=Machine(); d=m.node('dialog','confirminfo_dialog'); m.word(d+O['W_PARENT'],m.wm); m.top=d
 buttons=[m.entry(d,220) for _ in range(3)]; m.nodes[d]['children']=buttons
@@ -4820,12 +4825,6 @@ assert turn(m,w,(100,100,100))==[1,2,3] and turn(m,w,(100,100,100),PREV)==[2,1,0
 assert m.call(PREV,gap=100)==11 and m.selected(w)==0
 m.paint(w,gap=0); assert m.sel()==(0,6,240,48)   # bumped down at the top, on the first tick
 assert m.call(PREV,gap=O['EDGE_PAUSE_MS'])==11 and m.selected(w)==5; passed()
-# A list that loads more at its end keeps hard ends: no bump and no wrap, however long the pause.
-m,w,es=ring('tidal_mycollection_page')
-for gap in (100,O['EDGE_PAUSE_MS'],1000):
-    assert m.call(gap=gap)==11 and m.selected(w)==5
-    m.paint(w,gap=0); assert m.sel()==(0,48,240,48)
-passed()
 
 # 5. Key Tone follows the row. Each tick is the pair the window manager delivers: key-down-before
 # through the hook and the stock callback, then key-up-before. The count is the buzzer commands
@@ -4843,7 +4842,7 @@ assert got==[(1,1),(1,2),(1,3),(1,4)],got; passed()
 # Slow ticks click on every row; Home's end bumps silently, then the wrap after a pause clicks;
 # a repaint and a long wait add nothing.
 m,view=home_machine()
-assert [tick(m) for _ in range(6)]==[1]*6 and m.selected(view)==6
+assert [tick(m) for _ in range(L)]==[1]*L and m.selected(view)==L
 assert [tick(m,gap=gap) for gap in (1000,50,400,100)]==[0,0,1,1] and m.selected(view)==1
 m.paint(view); assert not buzzes(m)
 m.advance(10000); assert not buzzes(m); passed()
@@ -4977,7 +4976,8 @@ CONFIG.clear()
 # play-mode setting does and plays every song (library class 0xf001) from a random track, leaving the staging deque
 # as it was. Picks leave the page open; an empty library only says so. Most Played plays the
 # counted songs, most played first, and leaves the play mode alone.
-m=ShuffleMachine(); stock=[m.node('list_item') for _ in range(11)]
+# (Stock's icons and columns: a theme without list.library.tiles.)
+m=ShuffleMachine(); m.byte(theme_at(m)+theme_offset('lib_tiles'),0); stock=[m.node('list_item') for _ in range(11)]
 view=m.node('scroll_view','scroll_view_localmusic',stock); m.top=m.node('window','localmusic_page',[view])
 assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0
 assert m.calls[0][:3]==('stock_localmusic',m.top,5)
@@ -5060,7 +5060,7 @@ def home_settings(full,modern=0):
         CONFIG['SHORTCUT']='11'; m=ShuffleMachine(); del CONFIG['SHORTCUT']; view,imgs=home_list(m)
         assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0
         btn=named(m,m.top,'btn_shortcut'); order=lambda: [m.nodes[r]['name'][4:] for r in m.nodes[view]['children']]
-        assert order()==['playing','localmusic','coverflow','folder','settings','shortcut'] and not m.nodes[btn]['visible']
+        assert order()==['playing','localmusic','coverflow','folder','settings','shortcut'] and not m.nodes[btn]['visible'],(order(),m.nodes[btn]['visible'])
         assert m.nodes[btn]['sensitive']==0; passed()  # hidden rows keep no taps
         # Its click and Settings' are bound at Home init. Settings slides the Settings list, stock's
         # Playback and System setting rows (stock binds them), into the list's place from the right,

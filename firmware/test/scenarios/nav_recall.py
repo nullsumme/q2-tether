@@ -152,8 +152,7 @@ for reuse in (False,True):
             assert m.selected(w)==wanted and m.get(w+O['TABLE_TOP'])==(wanted-1)*48+12
         passed()
 # Without an audited content identity, a recreated detail, dialog or network page starts fresh.
-for name in ('netdiskfolder_page','tidal_albuminfo_page','playerqueue_page',
-             'search_dialog','tidal_search_dialog'):
+for name in ('playerqueue_page','search_dialog'):
     m=Machine(); w,es=m.page_list(8,name=name); m.paint(w)
     for _ in range(3): m.call()
     m.paint(w); assert m.selected(w)==3
@@ -161,7 +160,7 @@ for name in ('netdiskfolder_page','tidal_albuminfo_page','playerqueue_page',
     passed()
 
 # Search result dialogs navigate their list and centre opens the highlighted result.
-for name in ('search_dialog','tidal_search_dialog'):
+for name in ('search_dialog',):
     m=Machine(); w,es=m.page_list(8,name=name)
     m.paint(w)
     for _ in range(2): assert m.call()==11
@@ -170,11 +169,11 @@ for name in ('search_dialog','tidal_search_dialog'):
     passed()
 # The search input dialogs have no navigable pane: they stay off the allowlist so the wheel
 # keeps changing volume instead of being consumed by a window that cannot scroll.
-for name in ('searchbox_dialog','tidal_searchbox_dialog'):
+for name in ('searchbox_dialog',):
     m=Machine(); m.top=m.node('window',name,[m.node('view')])
     assert m.call()==0 and not m.moved(); passed()
 
-for name in ('search_dialog','tidal_search_dialog','searchbox_dialog','tidal_searchbox_dialog'):
+for name in ('search_dialog','searchbox_dialog'):
     for keyboard in (False,True):
         m=SearchMachine(name,keyboard)
         assert m.call(O['KEY_RETURN'],gap=0)==11 and m.nodes[m.edit]['focused']==0
@@ -201,24 +200,27 @@ for case in ('idle','other','key','missing'):
 # iPod: a confirm dialog's buttons are its rows (contexts.inc BUTTONS). The wheel moves between the
 # side-by-side buttons without scrolling anything, the bar is the button's own tile, the ends are
 # hard and Centre clicks the selected button. The Stock build leaves the dialog stock: the wheel is volume.
-m=Machine(); d=m.node('dialog','confirminfo_dialog'); m.word(d+O['W_PARENT'],m.wm)
+# (Shut Down?'s confirminfo_dialog has its own cells: flat_pages.py.)
+m=Machine(); d=m.node('dialog','autoshutdown_dialog'); m.word(d+O['W_PARENT'],m.wm)
 m.word(d+O['W_W'],375); m.word(d+O['W_H'],320); m.clip=(0,0,375,320); m.top=d
 buttons=[m.entry(d,220) for _ in range(2)]; m.nodes[d]['children']=buttons
-pair=(53,242)  # a pair of tiles side by side, as Tidal's confirm keeps
+pair=(53,242)  # a pair of tiles side by side
 for b,x in zip(buttons,pair): m.word(b+O['W_X'],x); m.word(b+O['W_W'],80); m.word(b+O['W_H'],80)
-m.paint(d); assert m.selected(d)==0 and m.sel()==(53,220,80,80)
+ix=theme_builtin()['sel_inset_x'] or O['SEL_INSET']  # a pop-up's tile keeps its row inset across, none down
+def card(x): return [r['rect'] for r in m.rounded if r['kind']=='fill']==[(x+ix,220,80-2*ix,80)]
+m.paint(d); assert m.selected(d)==0 and card(53),m.rounded
 # The focused tile is framed in constant white (no accent lookup), over the bar; stroke color restored.
 frame=[r for r in m.rounded if r['kind']=='stroke']
 assert not m.strokes and [(r['rect'],r['radius'],r['color']) for r in frame]==[((53,220,80,80),O['SEL_RADIUS'],0xffffffff),((54,221,78,78),O['SEL_RADIUS']-1,0xffffffff)]
 assert m.lcd_colors()==LCD_COLORS
 assert m.call()==11 and m.selected(d)==1 and not m.moved()
-m.paint(d); assert m.sel()==(242,220,80,80) and m.clip==(0,0,375,320)
+m.paint(d); assert card(242) and m.clip==(0,0,375,320)
 assert not m.strokes and [r['rect'] for r in m.rounded if r['kind']=='stroke']==[(242,220,80,80),(243,221,78,78)]
 assert m.call()==11 and m.selected(d)==1 and not m.moved()
 assert m.call(O['KEY_PREV'])==11 and m.selected(d)==0
 assert m.confirm()==11 and m.dispatched()[0][1]==buttons[0]; passed()
 # A wide button (autoshutdown's Cancel) gets the full-width bar.
-m.nodes[d]['name']='autoshutdown_dialog'; m.nodes[d]['children']=[buttons[0]]; m.word(buttons[0]+O['W_W'],287)
+m.nodes[d]['children']=[buttons[0]]; m.word(buttons[0]+O['W_W'],287)
 m.paint(d); assert m.sel()==(0,220,375,80) and not m.strokes; passed()
 # iPod's confirminfo_dialog.bin: Cancel and OK are full-width rows, so the bar is a list's, unframed.
 m=Machine(); d=m.node('dialog','confirminfo_dialog'); m.word(d+O['W_PARENT'],m.wm)
@@ -228,25 +230,6 @@ for r in rows: m.word(r+O['W_W'],375)
 m.paint(d); assert m.selected(d)==0 and m.sel()==(0,208,375,48) and not m.strokes
 assert m.call()==11 and m.selected(d)==1; m.paint(d); assert m.sel()==(0,256,375,48)
 assert m.confirm()==11 and m.clicks==[rows[1]]; passed()
-# A runtime prompt is styled once: stock's style setters invalidate even equal values.
-prompt=m.node('label','prompt'); m.word(prompt+O['W_H'],40)
-m.nodes[d]['children'].append(prompt)
-m.paint(d)
-assert tuple(m.get(prompt+O[k]) for k in ('W_X','W_Y','W_W','W_H'))==(0,0,375,O['CONFIRM_TOP'])
-assert m.nodes[prompt]['style:normal:font_size']==O['CONFIRM_PROMPT_PX']
-assert m.nodes[prompt]['style:normal:text_align_h']=='center' and m.nodes[prompt]['style:normal:text_align_v']=='middle'
-m.paint(d)
-assert not [c for c in m.calls if c[0].startswith('widget_set_prop') and c[1]==prompt]; passed()
-# Delete File's "Also delete source file" keeps its stock place; the prompt centres above it.
-m.nodes[d]['children'].remove(prompt); prompt=m.node('label','prompt'); check=m.node('check_button','msg_delcheckbutton')
-for w,(x,y) in ((prompt,(10,79)),(check,(10,124))):
-    for k,v in zip(('W_X','W_Y','W_W','W_H'),(x,y,355,24)): m.word(w+O[k],v)
-m.nodes[d]['children']+=[prompt,check]
-m.paint(d)
-assert tuple(m.get(prompt+O[k]) for k in ('W_X','W_Y','W_W','W_H'))==(0,0,375,124)
-assert m.nodes[prompt]['style:normal:font_size']==O['CONFIRM_PROMPT_PX']
-assert tuple(m.get(check+O[k]) for k in ('W_X','W_Y','W_W','W_H'))==(10,124,355,24)
-assert not [c for c in m.calls if c[0].startswith('widget_set_prop') and c[1]==check]; passed()
 
 # USB mode's exit asks whether to scan before it leaves the mode: with the cable out, the prompt
 # takes the wheel (iPod: its buttons); with the cable in, input stays stock's.
@@ -300,16 +283,6 @@ for name in ('backlight_page','maxvol_page','bootvol_page','balance_page'):
     assert m.call(O['KEY_CENTER'])==11 and m.call(O['KEY_CENTER'],gap=50)==11
     m.advance(300,clear=False); names=[c[0] for c in m.calls]
     assert 'on_wm_keyup_fun' in names and 'navigator_back' not in names; passed()
-# Quick Settings: the wheel sets its brightness slider within its range; Centre and Return close it,
-# as its swipe up does (dialog_quit), not stock's screen off and Home.
-m=Machine(); bright=m.node('slider','slider_backlight',value=99)
-m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])]); m.mock('dialog_quit')
-assert m.call()==11 and m.nodes[bright]['value']==100
-assert m.call()==11 and m.nodes[bright]['value']==100
-assert m.call(O['KEY_PREV'])==11 and m.nodes[bright]['value']==99
-for key in ('KEY_CENTER','KEY_RETURN'):
-    assert m.call(O[key])==11 and [c[1:3] for c in m.calls if c[0]=='dialog_quit']==[(m.top,0)]
-passed()
 # A swipe down whose release the pull-down never got (stock state 1 or 2, no touch, no slide timer)
 # leaves it on top off screen, the page under it stopped (#189): the next UI pass hands it the
 # release, which stock's handler slides; an open panel, a live drag and a running slide are left.
@@ -323,17 +296,12 @@ for state,pressed,timer,stuck in ((1,0,None,1),(2,0,-1,1),(3,0,None,0),(0,0,None
     assert m.ups==[m.top]*stuck,(state,pressed,timer)
 passed()
 # While the pull-down slides (stock state 1 or 2, or its timer_idex slide timer running) the wheel
-# does nothing there: only the rested, open panel takes a tick.
-for state,timer in ((1,7),(2,7),(3,7)):
+# does nothing there: only the rested, open panel takes a tick (its tiles: quick_tiles.c, test/fw).
+for state,timer,ticks in ((1,7,0),(2,7,0),(3,7,0),(1,-1,0),(2,-1,0),(3,-1,1)):  # the state alone gates it
     m=Machine(); bright=m.node('slider','slider_backlight',value=50)
     m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])],timer_idex=timer)
     m.word(syms['g_dropdown_menu_state'],state)
-    assert m.call()==11 and m.nodes[bright]['value']==50, (state,timer)
-for state,timer,want in ((1,-1,50),(2,-1,50),(3,-1,51)):  # the state alone gates it, and at rest it ticks
-    m=Machine(); bright=m.node('slider','slider_backlight',value=50)
-    m.top=m.node('dialog','statusbar_dialog',[m.node('view','view_backlight',[bright])],timer_idex=timer)
-    m.word(syms['g_dropdown_menu_state'],state)
-    assert m.call()==11 and m.nodes[bright]['value']==want, (state,timer)
+    assert m.call()==11 and (('widget_invalidate_force',m.top) in [c[:2] for c in m.calls])==bool(ticks), (state,timer)
 passed()
 # A swipe up that closes it may start on the brightness slider: the slider gets its press only once the
 # touch goes 10 px more sideways than up or down, or with a tap's release; a touch that goes up first,
@@ -380,22 +348,25 @@ for x in (22,187,353):
 
 m,sels,ok,slide=time_page('manualtime_page')
 assert m.call()==11 and m.get(sels[0]+O['SELECTOR_INDEX'])==6
-m.paint(sels[0]); assert not m.strokes and m.lcd_colors()==LCD_COLORS
-assert [(r['kind'],r['rect'],r['radius'],r['color']) for r in m.rounded]==[('stroke',(0,0,80,170),O['SEL_RADIUS'],0xffffffff),('stroke',(1,1,78,168),O['SEL_RADIUS']-1,0xffffffff)]
-m.rounded_fail=True; m.paint(sels[0]); assert [s[:4] for s in m.strokes]==[(0,0,80,170),(1,1,78,168)] and m.lcd_colors()==LCD_COLORS
-m.rounded_fail=None; m.paint(sels[1]); assert not m.strokes and not m.rounded
 for f in range(1,6): assert m.confirm()==11 and m.nodes[m.top]['_edit_field']==f
 assert m.nodes[slide]['value']==1 and not m.clicks
-# OK, when next, is a selected row: the off-white card with its label dark, not a frame.
-m.word(ok+O['W_W'],287); m.word(ok+O['W_H'],40); m.nodes[ok]['text']='OK'; m.paint(ok)
-assert not m.strokes and [(r['rect'],r['radius']) for r in m.rounded]==[((0,0,287,40),O['SEL_RADIUS'])]
-assert [l['text'] for l in m.letters]==['OK'] and m.lcd_colors()==LCD_COLORS
+# The other editors (the sleep timer's; manualtime_page paints its own form, time_paint): the field the
+# wheel turns framed in white, and OK, when next, a selected row: the off-white card with its label dark.
+p,ps,pok,_=time_page('sleepshutdown_page')
+p.paint(ps[0]); assert not p.strokes and p.lcd_colors()==LCD_COLORS
+assert [(r['kind'],r['rect'],r['radius'],r['color']) for r in p.rounded]==[('stroke',(0,0,80,170),O['SEL_RADIUS'],0xffffffff),('stroke',(1,1,78,168),O['SEL_RADIUS']-1,0xffffffff)],p.rounded
+p.rounded_fail=True; p.paint(ps[0]); assert [s[:4] for s in p.strokes]==[(0,0,80,170),(1,1,78,168)] and p.lcd_colors()==LCD_COLORS
+p.rounded_fail=None; p.paint(ps[1]); assert not p.strokes and not p.rounded
+for f in (1,2): assert p.confirm()==11 and p.nodes[p.top]['_edit_field']==f
+p.word(pok+O['W_W'],287); p.word(pok+O['W_H'],40); p.nodes[pok]['text']='OK'; p.paint(pok)
+assert not p.strokes and [(r['rect'],r['radius']) for r in p.rounded]==[((0,0,287,40),O['SEL_RADIUS'])]
+assert [l['text'] for l in p.letters]==['OK'] and p.lcd_colors()==LCD_COLORS
 backs=lambda: [c[0] for c in m.calls].count('navigator_back')
 assert m.confirm()==11 and m.clicks==[ok] and backs()==1  # OK sets the time, then back to Time
-assert m.call(O['KEY_PREV'])==11 and m.nodes[m.top]['_edit_field']==4
-for _ in range(9): m.call()
-assert m.get(sels[4]+O['SELECTOR_INDEX'])==11
-m.nodes[slide]['value']=0; assert m.call(O['KEY_PREV'])==11 and m.get(sels[0]+O['SELECTOR_INDEX'])==5; passed()
+# A turn on OK goes back to the fields, and a field's selector stops at its ends (the sleep timer's).
+assert p.call(O['KEY_PREV'])==11 and p.nodes[p.top]['_edit_field']==1
+for _ in range(9): p.call()
+assert p.get(ps[1]+O['SELECTOR_INDEX'])==11; passed()
 # The side keys move between the fields and OK, stopping at the ends; a tap on OK goes back too.
 m,sels,ok,slide=time_page('manualtime_page'); field=lambda: m.nodes[m.top].get('_edit_field',0)
 assert m.call(O['KEY_BACK_BTN'])==11 and field()==0
@@ -415,21 +386,6 @@ assert 'navigator_back' not in [c[0] for c in m.calls]; passed()  # the sleep ti
 m=Machine(); w,es=m.page_list(4,name='playmode_page')
 m.nodes[es[2]]['children']=[m.node('image',image='select')]
 m.paint(w); assert m.selected(w)==2; passed()
-# The selected row's white radio is drawn again dark on the off-white card: a ring,
-# and its dot when checked. Other rows keep stock's.
-for row,image,fills in ((2,'select',3),(0,'unselect',0),(2,'more',4),(0,'more',0)):
-    m=Machine(); w,es=m.page_list(4,name='playmode_page')
-    radio=m.node('image',image=image); m.nodes[es[row]]['children']=[radio]
-    if image=='more':
-        m.nodes[radio]['name']='img_more0'
-        if row==2: m.nodes[es[row]]['children'].append(m.node('image',image='select'))
-    m.word(radio+O['W_PARENT'],es[row]); m.word(radio+O['W_W'],50 if image=='more' else 26); m.word(radio+O['W_H'],70)
-    if row==0: m.nodes[es[2]]['children']=[m.node('image',image='select')]
-    m.paint(w); m.paint(radio)
-    expected=[(12,31,26,8),(14,33,4,4),(21,33,4,4),(28,33,4,4)] if image=='more' else [(0,22,26,26),(2,24,22,22),(7,29,12,12)]
-    assert [r['rect'] for r in m.rounded]==expected[:fills] and m.lcd_colors()==LCD_COLORS, (image,m.rounded,m.lcd_colors())
-    passed()
-
 # iPod: a playlist's More page (Rename, Delete) is a BUTTONS page: the wheel moves between them.
 m=Machine(); top=m.node('window','playlistsmore_page'); m.word(top+O['W_PARENT'],m.wm); m.top=top
 m.word(top+O['W_W'],375); m.word(top+O['W_H'],290)

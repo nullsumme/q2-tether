@@ -96,7 +96,7 @@ passed()
 from build import PLAYER_COVER
 assert struct.unpack_from('<I',demo,fileoff(demo,PLAYER_COVER[0]))[0]==jal(payload_syms['coverflow_player_cover'])
 for sizes in ((2,2,1,1),(1,1,1,1)):
-    m=RolloverMachine(sizes); m.setup_ui(); m.artwork(); m.ui()
+    m=RolloverMachine(sizes); art_pane(m); m.setup_ui(); m.artwork(); m.ui()
     paths=[path for path in m.files]
     assert m.text(syms['g_play_id3_info'])==paths[0]
     for index,path in enumerate(paths[1:],1):
@@ -135,7 +135,7 @@ for sizes in ((2,2,1,1),(1,1,1,1)):
     for event in ('on_player_autochange','toolsLoadNextDir','player_refresh_playqueue'): assert events.count(event)==3
     assert events.count('mclLoadPlayList')==4 and events.count('mclClearChangeFlag')==len(paths)-1
     # Folder Skip's rollover is a natural change: its load stamps no press (docs/internals.md#wired-start).
-    assert 'press_open' not in events
+    opened=[p for e,p in m.trace if e=='open']; assert not [p for p in opened if 'q2press' in p],opened  # PRESS_FILE (peq.h)
 # A CUE track (issue #59): its record's PERFORMER is kept, a missing sheet TITLE takes the file's album.
 from build import ID3_PATH
 assert struct.unpack_from('<I',demo,fileoff(demo,ID3_PATH[0]))[0]==jal(payload_syms['ringnav_id3_path'])
