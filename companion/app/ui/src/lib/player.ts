@@ -1,4 +1,4 @@
-// The desktop player's commands and event (docs/app-api.md, "Player"): the one module that talks to them.
+// The desktop player's commands and event: the one module that talks to them.
 // `lib/nowplaying.svelte.ts` keeps the reactive state the components read.
 
 import { invoke } from "@tauri-apps/api/core";

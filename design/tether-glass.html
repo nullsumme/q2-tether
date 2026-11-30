@@ -1,0 +1,759 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tether Glass</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: a design review read top to bottom; each Q2 screen is a 375 x 320 artboard behind its glass, current beside glass-native. Page tokens follow tether.html. */
+:root{
+  --bg:#eceff2; --panel:#ffffff; --raise:#f5f7f9; --ink:#14171b; --muted:#59626d; --faint:#8b939d; --line:#d7dce2; --soft:#e6eaee;
+  --accent:#d6520b; --ok:#1d8656; --bad:#b4372f;
+  --bez:#1f2124; --bez-line:rgba(255,255,255,.22);
+  --display:"Archivo",system-ui,sans-serif; --sans:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --ok:#4cc38a; --bad:#ef7b72; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --ok:#4cc38a; --bad:#ef7b72; color-scheme:dark}
+html,body{background:var(--bg);color:var(--ink)}
+body{font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 72px}
+.wrap{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.1}
+h1{font-size:clamp(38px,6vw,64px);font-weight:800;letter-spacing:-.025em}
+h2{font-size:26px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:16px;font-weight:700}
+p{margin:0}
+code,.mono{font-family:var(--mono);font-size:.88em}
+code{background:var(--soft);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-block:44px 28px;display:grid;gap:16px}
+.lede{font-size:18px;max-width:66ch}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start}
+@media (max-width:900px){.intro{grid-template-columns:minmax(0,1fr)}}
+.princ{margin:0;padding:0;list-style:none;display:grid;gap:12px;max-width:62ch}
+.princ li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px}
+.princ li::before{content:"";width:12px;height:12px;margin-top:6px;border-radius:4px 4px 4px 9px;border:2px solid var(--accent)}
+.princ b{font-weight:600}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;padding-block:10px;margin-top:8px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+nav.toc a{color:var(--muted);text-decoration:none;font:500 13px var(--sans)}
+nav.toc a:hover{color:var(--accent)}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.btn{font:600 12px var(--sans);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+section{padding-block:34px;border-top:1px solid var(--line);display:grid;gap:16px}
+nav.toc + section{border-top:0}
+.notes{display:grid;gap:8px;max-width:78ch}
+.notes p{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px}
+.notes p b{font:600 11px/22px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.notes p.ch b{color:var(--accent)}
+.pairs{display:flex;flex-wrap:wrap;gap:20px 24px;align-items:flex-start;min-width:0}
+figure{margin:0;display:grid;gap:8px;min-width:0}
+figcaption{display:flex;gap:8px;align-items:baseline;font:600 12px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+figcaption.gl{color:var(--accent)}
+.fr{zoom:var(--k,1);width:403px;padding:14px;border-radius:20px;background:var(--bez);box-sizing:border-box}
+.scw{position:relative;width:375px;height:320px}
+.ov{position:absolute;left:0;top:0;width:375px;height:320px;overflow:visible;pointer-events:none}
+.ov .mask{fill:var(--bez)}
+body.xray .ov .mask{fill-opacity:.55}
+.ov .slack{display:none}
+body.slack .ov .slack{display:inline}
+.mk{display:none}
+body.marks .mk{display:inline}
+.chk{font:500 12px/1.4 var(--mono);color:var(--muted);max-width:403px;display:flex;gap:6px;align-items:baseline}
+.chk::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--faint);transform:translateY(-1px)}
+.chk.pass{color:var(--ok)}.chk.pass::before{background:var(--ok)}
+.chk.fail{color:var(--bad)}.chk.fail::before{background:var(--bad)}
+.nums{width:100%;max-width:100%;overflow-x:auto}
+.nums table{border-collapse:collapse;font-size:13px;min-width:min(100%,560px)}
+.nums th,.nums td{text-align:left;padding:5px 14px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.nums th{font:500 12px var(--mono);color:var(--muted);white-space:nowrap}
+.nums td{font-variant-numeric:tabular-nums}
+.kept{color:var(--muted);font-size:14px;max-width:78ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 12px var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+@media (max-width:700px){nav.toc{position:static}.notes p{grid-template-columns:minmax(0,1fr);gap:2px}}
+footer{padding-block:30px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:grid;gap:8px;max-width:78ch}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+
+/* ---------- the Q2 screen: fixed device palette, Q2 pixels ---------- */
+.scr{position:absolute;left:0;top:0;width:375px;height:320px;overflow:hidden;background:#000;color:#f5f5f7;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;line-height:1.25;-webkit-font-smoothing:antialiased;
+  --s1:#161618;--s2:#26262a;--s3:#36363b;--ln:#2c2c30;--t1:#f5f5f7;--t2:#a1a1a6;--t3:#6e6e73;--ac:#ff8a3d;--ack:#1f0e00;--red:#ff6b61}
+.scr *{box-sizing:border-box}
+.scr .a{position:absolute}
+.scr svg{display:block}
+.scr svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.scr .el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--t1)}
+.sbr{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:500}
+.sbr .sy{display:flex;gap:3px;align-items:center;color:var(--ac);font-weight:600}
+.sbr .sy svg.i{width:13px;height:13px;stroke-width:2.2}
+/* home */
+.hli{display:flex;align-items:center;font-size:14px;font-weight:500;letter-spacing:.12em;color:var(--t2);white-space:nowrap}
+.hli.sel{color:var(--t1);font-weight:600}
+.hdot{width:6px;height:6px;border-radius:50%;background:var(--ac)}
+.bdg{margin-left:8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ac);color:var(--ack);font-size:11px;font-weight:700;letter-spacing:0;line-height:18px;text-align:center}
+.pane{background:var(--s1);overflow:hidden}
+.mos{display:grid;gap:1px;background:#000}
+.pv-t{font-size:15px;font-weight:600;line-height:20px}
+.pv-s{font-size:13px;color:var(--t2);line-height:16px;margin-top:2px}
+.pv-s.ac{color:var(--ac)}
+/* lists */
+.hd{font-size:16px;font-weight:600;text-align:center;line-height:36px;padding:0 56px}
+.bk{width:8px;height:14px;fill:none;stroke:var(--t2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pos{font-size:12px;font-weight:500;color:var(--t3);font-variant-numeric:tabular-nums;line-height:14px}
+.rw{display:flex;align-items:center;gap:12px;padding:0 14px 0 10px;color:var(--t1)}
+.rw.sel{background:var(--s2)}
+.rw .tl{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:#fff}
+.rw .tl svg.i{width:19px;height:19px}
+.rw .cv{flex:none;width:40px;height:40px;border-radius:5px;overflow:hidden}
+.rw .av{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--s3);color:var(--t2);font-size:14px;font-weight:600}
+.rw .num{flex:none;width:22px;text-align:center;font-size:13px;color:var(--t3);font-variant-numeric:tabular-nums}
+.rw .num svg{margin:auto}
+.rw .dt{flex:none;width:8px;height:8px;margin:0 2px;border-radius:50%}
+.rw .dt.new{background:var(--ac)}
+.rw .dt.part{box-shadow:inset 0 0 0 1.6px var(--ac)}
+.rw .tx{flex:1;min-width:0}
+.rw .t{display:block;font-size:16px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .s{display:block;margin-top:2px;font-size:13px;line-height:16px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .w{flex:none;font-size:13px;color:var(--t2);font-variant-numeric:tabular-nums}
+.rw.now .t{color:var(--ac)}
+.rw.muted .t{color:var(--t2)}
+.tag{flex:none;height:18px;line-height:18px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:700;letter-spacing:.05em}
+.tag.new{background:var(--ac);color:var(--ack)}
+.tag.out{color:var(--t2);box-shadow:inset 0 0 0 1.2px var(--t3)}
+.tag.red{color:var(--red);box-shadow:inset 0 0 0 1.2px var(--red)}
+.rw .ch{flex:none;width:7px;height:12px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rw .mini{position:absolute;left:32px;right:14px;bottom:5px;height:2px;border-radius:1px;background:var(--s3);overflow:hidden}
+.rw .mini b{display:block;height:100%;background:var(--ac)}
+.swt{flex:none;position:relative;width:38px;height:22px;border-radius:11px;background:var(--s3)}
+.swt::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff}
+.rw.k-sec{align-items:flex-end;padding:0 0 5px 12px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);line-height:14px}
+.rw.k-head{gap:14px;padding-left:8px}
+.rw.k-head .cv{width:72px;height:72px;border-radius:7px}
+.rw .hx{flex:1;min-width:0;display:grid;gap:3px}
+.rw .hx b{font-size:17px;font-weight:600;line-height:1.2}
+.rw .hx span{font-size:14px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .hx em{font-style:normal;font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw.k-hero{display:block;background:var(--s1)}
+.rw.k-hero.sel{background:var(--s2)}
+.rw.k-hero .rg{position:absolute;left:12px;top:12px;width:52px;height:52px}
+.rg .ri{position:absolute;inset:0;display:grid;place-items:center}
+.rw.k-hero .hx{position:absolute;left:78px;right:84px;top:17px}
+.rw.k-hero .hx b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw.k-hero .hx span{font-size:13px}
+.rw.k-hero .go{position:absolute;right:12px;top:22px;height:28px;line-height:28px;padding:0 14px;border-radius:14px;background:var(--ac);color:var(--ack);font-size:13px;font-weight:700}
+.rw.k-hero .hs{position:absolute;left:12px;right:12px;bottom:11px}
+.stb{display:flex;gap:1px;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.stb b{display:block;height:100%}
+.stl{display:flex;justify-content:space-between;margin-top:5px;font-size:12px;line-height:14px;color:var(--t2)}
+.sbar{width:3px;border-radius:2px;background:var(--t3)}
+.chin{left:50%;transform:translateX(-50%);height:26px;max-width:220px;display:flex;align-items:center;gap:7px;padding:0 13px;border-radius:13px;background:var(--s1);color:var(--t2);font-size:13px;line-height:16px;white-space:nowrap}
+.chin span{overflow:hidden;text-overflow:ellipsis}
+.chin svg{flex:none;width:9px;height:6px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* now playing */
+.cnl{display:flex;gap:6px;align-items:center;font-size:12px;line-height:17px;color:rgba(255,255,255,.62);white-space:nowrap}
+.fmt{height:17px;line-height:17px;padding:0 5px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--t1)}
+.npt{margin-top:12px;font-size:18px;font-weight:600;line-height:1.2}
+.npa{margin-top:6px;font-size:15px;line-height:18px;color:rgba(255,255,255,.82)}
+.npal{margin-top:5px;font-size:12px;line-height:15px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.58)}
+.ics{display:flex;gap:14px;align-items:center;color:rgba(255,255,255,.62)}
+.ics svg.i{width:22px;height:22px}
+.bar{height:4px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
+.bar b{display:block;height:100%;background:#fff}
+.tm{display:flex;justify-content:space-between;font-size:12px;line-height:15px;color:rgba(255,255,255,.62);font-variant-numeric:tabular-nums}
+.nx{height:36px;display:flex;align-items:center;gap:8px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.08);font-size:13px;line-height:16px;white-space:nowrap}
+.nx .nk{flex:none;color:rgba(255,255,255,.58)}
+.nx .nv{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nx .ch{flex:none;width:7px;height:12px;fill:none;stroke:rgba(255,255,255,.5);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vol{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.vol .vb{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
+.vol .vb b{display:block;height:100%;background:var(--ac)}
+/* sheet */
+.scrim{inset:0;background:rgba(0,0,0,.6)}
+.sheet{background:#1c1c1f;box-shadow:0 0 0 1px #2c2c30;overflow:hidden}
+.hh{display:flex;gap:10px;align-items:center;padding:0 14px;border-bottom:1px solid var(--ln)}
+.hh .cv{flex:none;width:36px;height:36px;border-radius:5px;overflow:hidden}
+.hh div{min-width:0}
+.hh b{display:block;font-size:15px;font-weight:600;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hh span{display:block;margin-top:2px;font-size:12px;line-height:15px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op{height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:15px;line-height:19px}
+.op.sel{background:var(--s3)}
+.op svg.i{flex:none;width:18px;height:18px;color:var(--t2)}
+.op.tq svg.i{color:var(--ac)}
+.op.red,.op.red svg.i{color:var(--red)}
+.ol{height:26px;line-height:32px;font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--t3)}
+/* quick settings */
+.qt{display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:16px;background:var(--s1)}
+.qt .ci{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--s3)}
+.qt.on .ci{background:var(--ac);color:var(--ack)}
+.qt>div{min-width:0}
+.qt b{display:block;font-size:15px;font-weight:600;line-height:19px}
+.qt span{display:block;margin-top:2px;font-size:12px;line-height:15px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qb{text-align:center;font-size:12px;line-height:14px;color:var(--t2)}
+.qb i{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 6px;border-radius:50%;background:var(--s2);color:var(--t1)}
+.qb.on i{background:var(--t1);color:#000}
+.qsl{background:var(--s2);overflow:hidden}
+.qsl b{position:absolute;left:0;top:0;bottom:0;background:#e5e5ea}
+.qsl .si{position:absolute;left:12px;top:10px;color:#000}
+.qsl .sv{position:absolute;right:12px;top:11px;font-size:13px;font-weight:600;line-height:18px;color:var(--t2);font-variant-numeric:tabular-nums}
+.qf{box-shadow:0 0 0 2px var(--ac)}
+.toast{width:max-content;padding:4px 14px;background:#2c2c30;box-shadow:0 0 0 1px #3a3a3f;color:var(--t1);font-size:13px;font-weight:500;line-height:16px;text-align:center}
+/* anatomy */
+.anat text{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:10px}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Tether for the Shanling Q2 · design review</span>
+  <h1>Designed for the glass</h1>
+  <p class="lede">The Q2's glass shows a 375 × 320 rounded rectangle with 80 px corners. Draft 5 now fits inside it. This review draws every screen again with the glass as the starting point. Each screen shows the fitted version and the glass-native one side by side, at 1:1 in Q2 pixels, with the hidden corners drawn in.</p>
+  <div class="intro">
+    <ul class="princ">
+      <li><span><b>One shape.</b> A surface that reaches into a corner is concentric with the glass: equal insets on both edges, radius 80 − inset. At inset 8 that is 72, so the gap to the glass stays 8 px all the way round.</span></li>
+      <li><span><b>The corners stay empty.</b> Status is grouped in a centred crown at the top. The bottom centre (the chin) holds one centred pill that says what comes next. Nothing is pinned to a corner.</span></li>
+      <li><span><b>Wide things go in the band.</b> Between y 80 and 240 the glass is full width. Selections, tiles, sliders and progress go there. Round things go in the curved parts: buttons in the shoulders, rings where the wheel turns a value.</span></li>
+      <li><span><b>Wheel targets never reach a corner.</b> The selection capsule (inset 10, radius 16) fits every list slot down to y 282. Lists end at y 284 and draw whole rows, never rows half under the glass.</span></li>
+      <li><span><b>Text near the top and bottom is centred.</b> Left-aligned columns start where the glass is straight, or follow its curve (Home's menu).</span></li>
+      <li><span><b>Kept as it is:</b> palette, type sizes, row heights and contents, the wheel and touch model, and flat drawing (rounded boxes, rings, arcs, text).</span></li>
+    </ul>
+    <figure>
+      <figcaption>Glass anatomy · Q2 px</figcaption>
+      <div class="fr"><div class="scw" id="anatomy"></div></div>
+      <div class="legend"><span><i style="background:#ff8a3d"></i>inset 8, r 72</span><span><i style="background:#3ccf7c"></i>4 px line, r 76</span></div>
+    </figure>
+  </div>
+</header>
+
+<nav class="toc" id="toc" aria-label="Screens">
+  <div class="tools" role="group" aria-label="View">
+    <button class="btn" id="sc-fit" aria-pressed="true">Fit</button>
+    <button class="btn" id="sc-2" aria-pressed="false">2×</button>
+    <button class="btn" id="t-xray" aria-pressed="false">See under the glass</button>
+    <button class="btn" id="t-slack" aria-pressed="false">4 px line</button>
+    <button class="btn" id="t-marks" aria-pressed="true">Checker marks</button>
+  </div>
+</nav>
+<div id="secs"></div>
+<footer>
+  <p><b>Left as it was.</b> The palette, type sizes (row titles 16, second lines 13, minimum 12), row heights, list headers (back mark at x 22, count at right 22, both 8 px clear of the glass), Now Playing’s cover, meta and progress bar, the album head card, Tether’s hero contents, the fast-scroll letter (a centred 80 px box) and every input. The two input changes are small. Lists move by whole rows, and a drag snaps back to a row. The wheel in Quick Settings now steps top to bottom in the new order.</p>
+  <p><b>Lock screen.</b> Draft 5 has none. Touch Lock is a Quick Settings button with a toast. If a lock screen comes, the same rules apply: the time large and centred in the band, the crown above it, unlock hints in the chin.</p>
+  <p><b>How the check works.</b> After the page loads, a script traces the outline of every drawn box (with its corner radii), every line of text and every ring on each artboard. It skips anything clipped by a parent and measures the distance to the r 80 glass. Red dots mark points closer than 4 px or under the glass. Rows that the fitted design lets run under the glass on purpose are counted separately.</p>
+  <p>Sources: <code>design/tether.html</code> (prototype) and <code>design/tether-spec.md</code> (draft 5 with the Glass section). The content is the prototype's invented library.</p>
+</footer>
+</div>
+
+<script>
+/* ---------- helpers ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const G = 80, W = 375, H = 320, SLACK = 4;
+/* the x where a curve concentric with the glass at inset i passes, at screen y */
+function concX(i, y) { const d = Math.min(y, H - y); if (d >= G) return i; const R = G - i, dy = G - d; return dy >= R ? null : G - Math.sqrt(R * R - dy * dy); }
+const PAL = [['#1d3557','#e76f51','#f1faee'],['#22223b','#c9ada7','#f2e9e4'],['#0b3d2e','#f4d35e','#ee964b'],['#3d405b','#81b29a','#f2cc8f'],['#2b2d42','#ef233c','#edf2f4'],
+  ['#5f0f40','#fb8b24','#e36414'],['#0f4c5c','#e9c46a','#9a031e'],['#283618','#dda15e','#fefae0'],['#1b263b','#778da9','#e0e1dd'],['#432818','#bb9457','#ffe6a7'],
+  ['#14213d','#fca311','#e5e5e5'],['#3a0ca3','#f72585','#ffd60a'],['#264653','#2a9d8f','#e9c46a'],['#3c096c','#ff9e00','#ffd8a8'],['#003049','#f77f00','#eae2b7'],['#6b705c','#cb997e','#ffe8d6']];
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[16, 8, 0].map(s => Math.round((n >> s & 255) * k)).join(',')})`; };
+function art(p, size, pod, ini) {
+  const [a, b, c] = PAL[p];
+  if (pod) return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><circle cx="50" cy="50" r="34" fill="none" stroke="${b}" stroke-width="7"/><circle cx="50" cy="50" r="19" fill="none" stroke="${b}" stroke-width="4" opacity=".6"/><text x="50" y="60" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-weight="800" font-size="28" fill="${c}">${ini}</text></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><circle cx="62" cy="40" r="24" fill="${b}"/><rect y="70" width="100" height="8" fill="${c}"/><rect x="14" y="84" width="46" height="4" fill="${c}" opacity=".6"/></svg>`;
+}
+const ic = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  shuffle: ic('<path d="M4 7h3c4 0 6 10 10 10h3M4 17h3c1.6 0 2.8-1.6 3.8-3.4M13.2 10.4C14.2 8.6 15.4 7 17 7h3M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>'),
+  repeat: ic('<path d="M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>'),
+  artist: ic('<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'),
+  albums: ic('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/>'),
+  songs: ic('<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+  podcasts: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>'),
+  recent: ic('<circle cx="11" cy="12" r="7.5"/><path d="M11 8v4l2.5 2M18 16v6M15 19h6"/>'),
+  playlist: ic('<path d="M4 6h11M4 11h11M4 16h6M18 8v9"/><circle cx="16" cy="17" r="2"/>'),
+  folder: ic('<path d="M3.5 7V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5A1.5 1.5 0 0 0 3.5 6.5z"/>'),
+  wifi: ic('<path d="M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/>'),
+  bt: ic('<path d="m7 7 10 10-5 4V3l5 4L7 17"/>'),
+  lock: ic('<rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M9 11V8a3 3 0 0 1 6 0"/>'),
+  gain: ic('<path d="M5 19v-3M10 19v-7M15 19V9M20 19V5"/>'),
+  globe: ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.5 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.5-3.5-8.5s1.1-6 3.5-8.5z"/>'),
+  sun: ic('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  vol: ic('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  heart: ic('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  sync: ic('<path d="M19.5 10A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5M4.5 14a8 8 0 0 0 14.2 2.8L20 15M20 19.5V15h-4.5"/>'),
+  check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  play2: ic('<path d="M7 5v14l12-7z"/>'),
+  next: ic('<path d="M4 6h10M4 11h10M4 16h6M15 14v6l5-3z"/>'),
+  queue: ic('<path d="M4 6h14M4 11h14M4 16h8M17 14v6M14 17h6"/>'),
+  trash: ic('<path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/>'),
+  keep: ic('<rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v10h14V9M10 13h4"/>'),
+};
+const EQ = '<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><rect x="0" y="4" width="3" height="8" rx="1" fill="#ff8a3d"/><rect x="5.5" y="0" width="3" height="12" rx="1" fill="#ff8a3d"/><rect x="11" y="6" width="3" height="6" rx="1" fill="#ff8a3d"/></svg>';
+const CHEV = '<svg class="ch" viewBox="0 0 7 12"><path d="M1 1l5 5-5 5"/></svg>';
+const DOWN = '<svg viewBox="0 0 9 6"><path d="M1 1l3.5 3.5L8 1"/></svg>';
+const PLAYG = '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 1l9 5-9 5z" fill="#f5f5f7"/></svg>';
+const WIFI = '<svg viewBox="0 0 18 14" width="16" height="12.4"><path d="M1 5a11.5 11.5 0 0 1 16 0M3.8 8a7.5 7.5 0 0 1 10.4 0M6.6 11a3.5 3.5 0 0 1 4.8 0" fill="none" stroke="#f5f5f7" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const BATT = '<svg viewBox="0 0 25 13" width="24" height="12.5"><rect x=".8" y=".8" width="20.4" height="11.4" rx="3" fill="none" stroke="#f5f5f7" stroke-width="1.3" opacity=".55"/><rect x="22.4" y="4.2" width="1.8" height="4.6" rx=".9" fill="#f5f5f7" opacity=".55"/><rect x="3" y="3" width="9" height="7" rx="1.4" fill="#f5f5f7"/></svg>';
+const SYNC = `<span class="sy">${ICON.sync}42%</span>`;
+function ring(size, p, col, sw = 4) {
+  const c = size / 2, r = c - sw / 2 - 1, C = 2 * Math.PI * r;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="border-radius:50%"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#36363b" stroke-width="${sw}"/>${p > 0 ? `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(C * Math.min(p, .999)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>` : ''}</svg>`;
+}
+const A = (x, y, w, h, st = '', inner = '', cls = '', attr = '') => `<div class="a ${cls}" style="left:${x}px;top:${y}px;${w != null ? `width:${w}px;` : ''}${h != null ? `height:${h}px;` : ''}${st}" ${attr}>${inner}</div>`;
+
+/* ---------- content (from the prototype's invented library) ---------- */
+const AL = {
+  salt:{t:'Salt Lines', a:'Glass Harbour', p:0}, night:{t:'Night Freight', a:'Kessel Lights', p:1}, orbit:{t:'Orbit Small', a:'Mira Okafor', p:2},
+  ground:{t:'Ground Hum', a:'Atlas Quiet', p:3}, copper:{t:'Copper Hours', a:'The Vales', p:6}, distant:{t:'Distant Signals', a:'Ines Duarte', p:7},
+  hollow:{t:'Hollow Gardens', a:'Pixel Choir', p:8}, late:{t:'Late Rivers', a:'Teo Marsh', p:9}, north:{t:'Northern Static', a:'Ottilie Brandt', p:10},
+  open:{t:'Open Fields', a:'Harbour Union', p:11}, pale:{t:'Pale Engines', a:'Kaito Sora', p:14}, velvet:{t:'Velvet Islands', a:'Juno Reyes', p:15},
+};
+const TRACKS = [['Tidewater','4:12'],['Ferry','3:38'],['Breakwater','4:35'],['Lantern (Interlude)','1:52'],['Slow Return','5:01'],['Paper Moon','3:47'],['Signal','4:20'],['Harbour','3:55'],['Small Hours','4:48'],['Long Way','6:02']];
+const cover = (k, s = 40) => art(AL[k].p, s);
+const albumRow = (k, tags = []) => ({kind:'art', cover:cover(k), t:AL[k].t, s:AL[k].a, tags, chev:1});
+const ROWS = {
+  lib: [
+    {kind:'icon', icon:'shuffle', tint:'#3d63c9', t:'Shuffle All'},
+    {kind:'icon', icon:'artist', tint:'#c0455b', t:'Artists', w:'14', chev:1},
+    {kind:'icon', icon:'albums', tint:'#c9762a', t:'Albums', w:'17', tags:[['3 NEW','new']], chev:1},
+    {kind:'icon', icon:'songs', tint:'#bf4a85', t:'Songs', w:'181', chev:1},
+    {kind:'icon', icon:'podcasts', tint:'#8a4fc4', t:'Podcasts', tags:[['1 NEW','new']], chev:1},
+    {kind:'icon', icon:'recent', tint:'#2e9467', t:'Recently Added', chev:1},
+    {kind:'icon', icon:'playlist', tint:'#2f86ad', t:'Playlists', chev:1},
+    {kind:'icon', icon:'folder', tint:'#5d6470', t:'Folders', chev:1}],
+  albums: [albumRow('copper'), albumRow('distant'), albumRow('ground'), albumRow('hollow'), albumRow('late', [['NEW','new']]), albumRow('night'),
+    albumRow('north', [['NEW','new']]), albumRow('open', [['NEW','new']]), albumRow('orbit'), albumRow('pale', [['LEAVING','red']]), albumRow('salt'), albumRow('velvet'),
+    ...Array.from({length:5}, () => albumRow('ground'))],
+  songs: [['Arcade','hollow','3:41'],['Breakwater','salt','4:35',1],['Cold Open','night','2:58'],['Drift','orbit','4:06'],['Ferry','salt','3:38'],['Glass','distant','3:12'],['Harbour','salt','3:55']]
+    .map(([t, k, w, now]) => ({kind:'art', cover:cover(k), t, s:`${AL[k].a} · ${AL[k].t}`, w, cls:now ? 'now' : ''})),
+  artists: [['Atlas Quiet','1 album · 8 songs'],['Glass Harbour','1 album · 10 songs'],['Harbour Union','1 album · 11 songs'],['Ines Duarte','1 album · 9 songs'],['Juno Reyes','1 album · 12 songs'],['Kaito Sora','1 album · 10 songs'],['Kessel Lights','1 album · 9 songs']]
+    .map(([t, s]) => ({kind:'art', av:t.split(' ').map(w => w[0]).join(''), t, s, chev:1})),
+  pods: [{kind:'art', cover:art(12, 40, 1, 'LM'), t:'The Long Middle', s:'3 episodes', tags:[['2 NEW','new']], chev:1},
+    {kind:'art', cover:art(13, 40, 1, 'SP'), t:'Signal Path', s:'2 episodes', chev:1}],
+  eps: [{kind:'head', html:`<span class="cv">${art(12, 72, 1, 'LM')}</span><span class="hx"><b>The Long Middle</b><span>Halde Media</span><em>3 episodes · 2 h 10 min</em></span>`},
+    {kind:'ep', dot:'new', t:'Paper Moon and glass', s:'#214 · 48 min', tags:[['NEW','new']]},
+    {kind:'ep', dot:'part', t:'Signal and paper moon', s:'#213 · 18 min left', p2:.64},
+    {kind:'ep', t:'Harbour and arcade', s:'#212 · 42 min', tags:[['PLAYED','out']], cls:'muted'}],
+  album: [{kind:'head', html:`<span class="cv">${cover('salt', 72)}</span><span class="hx"><b>Salt Lines</b><span>Glass Harbour</span><em>10 songs · 42 min · ALAC 24/48</em></span>`},
+    ...TRACKS.map(([t, w], i) => ({kind:'track', no:i + 1, now:i === 2, cls:i === 2 ? 'now' : '', t, w}))],
+  queue: [{kind:'sec', t:'Now playing'}, {kind:'track', no:3, now:1, cls:'now', t:'Breakwater', w:'4:35'}, {kind:'sec', t:'Next from Salt Lines'},
+    ...TRACKS.slice(3).map(([t, w], i) => ({kind:'track', no:i + 4, t, w}))],
+  tether: [{kind:'hero', html:`<span class="rg">${ring(52, 1, '#3ccf7c')}<span class="ri" style="color:#3ccf7c">${ICON.check}</span></span><span class="hx"><b>Synced 5 h ago</b><span>Home Hub · online</span></span><span class="go">Sync</span><span class="hs"><span class="stb" style="display:flex"><b style="width:33.6%;background:#a1a1a6"></b><b style="width:.8%;background:#ff8a3d"></b></span><span class="stl"><span>39.4 GB free</span><span>Music 19.8 GB · Podcasts 0.4 GB</span></span></span>`},
+    {kind:'item', t:'New on This Q2', s:'3 albums', tags:[['3','new']], chev:1},
+    {kind:'item', t:'On This Q2', s:'17 albums · 3 episodes', chev:1},
+    {kind:'item', t:'Waiting at Home', s:'Nothing waiting', chev:1},
+    {kind:'toggle', t:'Stay Online', s:'Wi-Fi only while charging', sw:0}],
+};
+const ROW_H = {icon:52, art:56, track:46, ep:56, item:52, toggle:52, sec:30, hero:112, head:96};
+const rowH = r => ROW_H[r.kind];
+const pickable = r => r.kind !== 'sec' && r.kind !== 'head';
+
+/* ---------- status ---------- */
+function barCur(o = {}) {
+  return `<div class="a sb" style="left:0;right:0;top:0;height:24px">${o.noplay ? '' : `<span class="a" style="left:56px;top:7px">${PLAYG}</span>`}
+    <span class="a" style="left:0;right:0;top:4px;text-align:center;line-height:16px">14:32</span>
+    <span class="a sbr" style="right:56px;top:5px;height:14px">${o.sync ? SYNC : ''}${WIFI}<span>58%</span>${BATT}</span></div>`;
+}
+/* the crown: the time on the centre line, the rest grouped against it */
+function crown(o = {}) {
+  return `<div class="a sb" style="left:0;right:0;top:0;height:24px">
+    <span class="a sbr" style="right:213px;top:4px;height:16px">${o.sync ? SYNC : ''}${o.noplay ? '' : PLAYG}</span>
+    <span class="a" style="left:0;right:0;top:4px;text-align:center;line-height:16px">14:32</span>
+    <span class="a sbr" style="left:213px;top:4px;height:16px">${WIFI}<span>58%</span>${BATT}</span></div>`;
+}
+
+/* ---------- lists ---------- */
+function rowHtml(r, sel, gl, y, h, peek) {
+  const k = r.kind, inset = gl ? 10 : 6, rad = k === 'hero' ? (gl ? 16 : 14) : gl ? 16 : 10;
+  const cls = `a rw k-${k}${sel ? ' sel' : ''}${r.cls ? ' ' + r.cls : ''}`, pk = peek ? ' data-peek="1"' : '';
+  if (k === 'sec') return `<div class="${cls}" style="left:${inset}px;right:${inset}px;top:${y}px;height:${h}px"${pk}>${esc(r.t)}</div>`;
+  const st = `left:${inset}px;right:${inset}px;top:${y + 2}px;height:${h - 4}px;border-radius:${rad}px`;
+  if (k === 'head' || k === 'hero') return `<div class="${cls}" style="${st}"${pk}>${r.html}</div>`;
+  let lead = '';
+  if (k === 'icon') lead = `<span class="tl" style="background:${r.tint}">${ICON[r.icon]}</span>`;
+  else if (r.cover) lead = `<span class="cv">${r.cover}</span>`;
+  else if (r.av) lead = `<span class="av">${r.av}</span>`;
+  else if (k === 'track') lead = `<span class="num">${r.now ? EQ : r.no}</span>`;
+  else if (k === 'ep') lead = `<span class="dt ${r.dot || ''}"></span>`;
+  const text = `<span class="tx"><span class="t">${esc(r.t)}</span>${r.s ? `<span class="s">${esc(r.s)}</span>` : ''}</span>`;
+  const tags = (r.tags || []).map(([t, c]) => `<span class="tag ${c}">${esc(t)}</span>`).join('');
+  const tail = (r.w ? `<span class="w">${esc(r.w)}</span>` : '') + tags + (r.sw != null ? '<span class="swt"></span>' : '') + (r.chev ? CHEV : '');
+  const mini = r.p2 != null ? `<span class="mini"><b style="width:${Math.round(r.p2 * 100)}%"></b></span>` : '';
+  return `<div class="${cls}" style="${st}"${pk}>${lead}${text}${tail}${mini}</div>`;
+}
+/* o: {title, back, rows, sel, off}. Current: rows run on under the glass, the selection stops by y 284.
+   Glass-native: whole rows inside y 60..284, the chin names the next one, the scroll bar on the straight edge. */
+function list(v, o) {
+  const gl = v === 'gl', rows = o.rows, off = o.off || 0, top = 60;
+  let y = 0; const ys = rows.map(r => { const a = y; y += rowH(r); return a; }); const total = y;
+  const picks = rows.filter(pickable).length, selNo = rows.slice(0, o.sel + 1).filter(pickable).length;
+  const head = `<div class="a hd" style="left:0;right:0;top:24px;height:36px"><span class="el" style="display:block">${esc(o.title)}</span></div>
+    ${o.back !== false ? `<svg class="a bk" viewBox="0 0 8 14" style="left:22px;top:35px"><path d="M7 1 1 7l6 6"/></svg>` : ''}
+    ${picks > 5 ? `<span class="a pos" style="right:22px;top:35px">${selNo}/${picks}</span>` : ''}`;
+  let body = '', next = null;
+  rows.forEach((r, i) => {
+    const ry = ys[i] - off, h = rowH(r);
+    if (ry + h <= 0) return;
+    if (gl) { if (ry + h > 224) { if (!next) next = r; return; } body += rowHtml(r, i === o.sel, gl, ry, h); }
+    else if (ry < 260) body += rowHtml(r, i === o.sel, gl, ry, h, ry + h > 224);
+  });
+  const vpH = gl ? 224 : 260;
+  let bar = '';
+  if (total > 224) {
+    if (gl) bar = A(366, Math.round(84 + off / total * 152), 3, Math.max(18, Math.round(224 / total * 152)), '', '', 'sbar');
+    else bar = A(370 - 3, Math.round(60 + off / total * 196), 3, Math.max(18, Math.round(224 / total * 196)), '', '', 'sbar');
+  }
+  let chin = '';
+  if (gl && next) chin = `<div class="a chin" style="top:288px">${DOWN}<span${next.now ? ' style="color:var(--ac)"' : ''}>${esc(next.t)}</span></div>`;
+  return `${head}<div class="a" style="left:0;right:0;top:${top}px;height:${vpH}px;overflow:hidden">${body}</div>${bar}${chin}`;
+}
+
+/* ---------- home ---------- */
+const HOME = [{l:'NOW PLAYING'}, {l:'LIBRARY', bd:3}, {l:'PODCASTS', bd:1}, {l:'TETHER'}, {l:'COVER FLOW'}, {l:'STREAMING'}, {l:'SETTINGS'}];
+const lab = it => `${it.l}${it.bd ? `<span class="bdg">${it.bd}</span>` : ''}`;
+function mosaic(keys, s, gap) { return `<div class="mos" style="grid-template-columns:${s}px ${s}px;gap:${gap}px">${keys.map(k => cover(k, s)).join('')}</div>`; }
+function homeCur() {
+  const sel = 1;
+  const li = HOME.map((it, i) => A(0, 32 + i * 40, 170, 40, 'padding-left:32px', lab(it), 'hli' + (i === sel ? ' sel' : ''))).join('');
+  const pane = A(170, 30, 197, 282, 'border-radius:14px 32px 72px 14px', mosaic(['late', 'north', 'open', 'salt'], 98, 1) +
+    `<div class="a" style="left:12px;right:34px;bottom:12px"><div class="pv-t el">17 albums</div><div class="pv-s el">181 songs</div><div class="pv-s ac el">3 new since the last sync</div></div>`, 'pane');
+  return barCur() + li + A(16, 32 + sel * 40 + 17, 6, 6, '', '', 'hdot') + pane;
+}
+/* glass-native: rows 38 px centred on the glass's centre line (y 160); each row's dot sits on the curve 18 px inside the glass */
+const HROW = 38, HTOP = 160 - HOME.length * HROW / 2;
+const hDot = i => Math.round(concX(18, HTOP + i * HROW + HROW / 2));
+function dPane(inner, bg) { return A(178, 30, 189, 282, `border-radius:16px 72px 72px 16px;${bg ? `background:${bg};` : ''}`, inner, 'pane'); }
+function paneLib() {
+  return A(23, 35, 142, 142, 'border-radius:10px;overflow:hidden', mosaic(['late', 'north', 'open', 'salt'], 70, 2)) +
+    `<div class="a" style="left:12px;right:12px;top:191px;text-align:center"><div class="pv-t el">17 albums</div><div class="pv-s el">181 songs</div><div class="pv-s ac el">3 new since the last sync</div></div>`;
+}
+function paneNow() {
+  return A(23, 37, 142, 142, 'border-radius:8px;overflow:hidden', cover('salt', 142)) +
+    `<div class="a" style="left:12px;right:12px;top:193px;text-align:center"><div class="pv-t el">Breakwater</div><div class="pv-s el">Glass Harbour</div></div>` +
+    A(34, 244, 121, 3, 'border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden', '<b style="display:block;width:39%;height:100%;background:#fff"></b>');
+}
+function homeGl() {
+  const sel = 1;
+  const li = HOME.map((it, i) => { const x = hDot(i); return A(x + 16, HTOP + i * HROW, 160 - x, HROW, '', lab(it), 'hli' + (i === sel ? ' sel' : '')); }).join('');
+  return crown() + li + A(hDot(sel), HTOP + sel * HROW + 16, 6, 6, '', '', 'hdot') + dPane(paneLib());
+}
+/* alternative: a drum. The menu goes round (it does today); the selection stays on the glass's widest line */
+function homeDrum() {
+  const sel = 0, n = HOME.length, cols = ['#f5f5f7', '#a1a1a6', '#6e6e73', '#4a4a4f'];
+  let li = '';
+  for (let k = -3; k <= 3; k++) {
+    const it = HOME[(sel + k + n) % n], i = k + 3, x = hDot(i);
+    li += A(x + 16, HTOP + i * HROW, 160 - x, HROW, `color:${cols[Math.abs(k)]}`, lab(it), 'hli' + (k === 0 ? ' sel' : ''));
+  }
+  const seam = A(hDot(3) - 1, HTOP + 3 * HROW - 1, 8, 2, 'border-radius:1px;background:#6e6e73');
+  return crown() + li + seam + A(hDot(3), HTOP + 3 * HROW + 16, 6, 6, '', '', 'hdot') + dPane(paneNow(), shade(PAL[0][0], .7));
+}
+
+/* ---------- now playing ---------- */
+const NPG = shade(PAL[0][0], .5);
+function npMeta(right) {
+  return `<div class="a" style="left:214px;right:${right}px;top:38px"><div class="cnl"><span>3 of 10</span><span class="fmt">ALAC 24/48</span></div>
+    <div class="npt">Breakwater</div><div class="npa el">Glass Harbour</div><div class="npal el">Salt Lines</div></div>
+    <div class="a ics" style="left:214px;top:186px">${ICON.heart}${ICON.shuffle}${ICON.repeat}</div>`;
+}
+const npArt = () => A(16, 34, 184, 184, 'border-radius:10px;overflow:hidden', cover('salt', 184));
+function npCur(vol) {
+  const prog = vol ? A(14, 226, 347, 36, '', `${ICON.vol}<span class="vb"><b style="width:36%"></b></span><span>36</span>`, 'vol')
+    : A(14, 232, 347, 4, '', '<b style="width:39%"></b>', 'bar') + A(14, 242, 347, 15, '', '<span>1:48</span><span>−2:47</span>', 'tm');
+  return A(0, 0, W, H, `background:${NPG}`, '', 'gnd') + barCur() + npArt() + npMeta(18) + prog +
+    A(22, 262, 331, 36, '', `<span class="nk">Up next</span><span class="nv">Lantern (Interlude)</span><span style="flex:1"></span>${CHEV}`, 'nx');
+}
+const upNextPill = y => `<div class="a nx" style="left:50%;transform:translateX(-50%);top:${y}px;max-width:287px"><span class="nk">Up next</span><span class="nv">Lantern (Interlude)</span>${CHEV}</div>`;
+/* a 270° dial: the wheel is a circle, so the value it turns fills one */
+function dial(cx, cy, r, p, sw) {
+  const pt = a => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(2)).join(' ');
+  const a0 = 135, a1 = 405, ap = a0 + 270 * p;
+  const arc = (s, e) => `M ${pt(s)} A ${r} ${r} 0 ${e - s > 180 ? 1 : 0} 1 ${pt(e)}`;
+  const o = r + sw / 2, x = cx - o, y = cy - o;
+  return `<svg class="a" style="left:${x}px;top:${y}px;border-radius:50%" width="${2 * o}" height="${2 * o}" viewBox="${x} ${y} ${2 * o} ${2 * o}"><path d="${arc(a0, a1)}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="${sw}" stroke-linecap="round"/><path d="${arc(a0, ap)}" fill="none" stroke="#ff8a3d" stroke-width="${sw}" stroke-linecap="round"/></svg>`;
+}
+function npGl(vol) {
+  const meta = vol ? dial(283.5, 123, 57, .36, 6) + `<div class="a" style="left:263.5px;top:91px;width:40px;color:rgba(255,255,255,.62)"><svg class="i" viewBox="0 0 24 24" style="margin:auto;width:20px;height:20px"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></div>` +
+    `<div class="a" style="left:233.5px;width:100px;top:113px;text-align:center;font-size:34px;line-height:40px;font-weight:600;font-variant-numeric:tabular-nums">36</div>` : npMeta(22);
+  return A(0, 0, W, H, `background:${NPG}`, '', 'gnd') + crown() + npArt() + meta +
+    A(16, 232, 343, 4, '', '<b style="width:39%"></b>', 'bar') + A(16, 242, 343, 15, '', '<span>1:48</span><span>−2:47</span>', 'tm') + upNextPill(264);
+}
+/* alternative: the progress runs along the chin, concentric with the glass at inset 10 */
+function npU() {
+  const d = 'M10 228 L10 240 A70 70 0 0 0 80 310 L295 310 A70 70 0 0 0 365 240 L365 228';
+  const u = `<svg class="a" data-nocheck="1" style="left:0;top:0" width="375" height="320" viewBox="0 0 375 320"><path d="${d}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4" stroke-linecap="round" pathLength="451"/><path d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" pathLength="451" stroke-dasharray="176 451"/></svg>`;
+  const shape = A(8, 226, 359, 86, 'border:4px solid transparent;border-top:0;border-radius:0 0 72px 72px', '', '', 'data-shape="1"');
+  return A(0, 0, W, H, `background:${NPG}`, '', 'gnd') + crown() + npArt() + npMeta(22) + u + shape +
+    A(88, 284, 60, 15, '', '1:48', 'tm') + A(227, 284, 60, 15, 'justify-content:flex-end', '−2:47', 'tm') + upNextPill(240);
+}
+
+/* ---------- options sheet ---------- */
+const SHEET_OPS = [['Play', 'play2'], ['Shuffle', 'shuffle'], ['Play Next', 'next'], ['Add to Queue', 'queue'], ['TETHER'], ['Remove at Next Sync', 'trash', 'red'], ['Keep a Copy at Home', 'keep', 'tq']];
+const sheetHead = h => `<div class="hh" style="height:${h}px"><span class="cv">${cover('salt', 36)}</span><div><b>Salt Lines</b><span>Glass Harbour</span></div></div>`;
+function opsHtml(maxH) {
+  let y = 0, out = '', more = null;
+  for (let i = 0; i < SHEET_OPS.length; i++) {
+    const [l, icn, c] = SHEET_OPS[i];
+    if (!icn) { // a group label shows only with its first option
+      if (maxH != null && y + 26 + 40 > maxH) { more = 'Tether options'; break; }
+      out += A(12, y, null, 26, '', 'TETHER', 'ol'); y += 26; continue;
+    }
+    if (maxH != null && y + 40 > maxH) { more = more || l; break; }
+    out += A(6, y, null, 40, `right:6px;border-radius:${maxH != null ? 12 : 9}px`, `${ICON[icn]}<span>${l}</span>`, `op${i === 0 ? ' sel' : ''}${c === 'red' ? ' red tq' : c ? ' ' + c : ''}`);
+    y += 40;
+  }
+  return {out, more};
+}
+function sheetCur() {
+  const {out} = opsHtml(null);
+  return list('cur', {title:'Albums', rows:ROWS.albums, sel:5, off:112}).replace(/^/, barCur()) + A(0, 0, W, H, '', '', 'scrim') +
+    A(10, 24, 355, 280, 'border-radius:16px 16px 48px 48px', sheetHead(56) + A(0, 60, 355, 202, 'overflow:hidden', out), 'sheet');
+}
+function sheetGl() {
+  const {out, more} = opsHtml(194);
+  return crown() + list('gl', {title:'Albums', rows:ROWS.albums, sel:5, off:112}) + A(0, 0, W, H, '', '', 'scrim') +
+    A(8, 32, 359, 280, 'border-radius:36px 36px 72px 72px', `<div style="padding-left:2px">${sheetHead(54)}</div>` + A(0, 58, 359, 194, 'overflow:hidden', out) +
+      (more ? `<div class="a chin" style="top:251px;background:#2c2c30">${DOWN}<span>${esc(more)}</span></div>` : ''), 'sheet');
+}
+
+/* ---------- quick settings ---------- */
+const QT = [['Wi-Fi', 'wifi', 'nullnet', 1], ['Sync', 'sync', '5 h ago', 0]];
+const QB = [['Bluetooth', 'bt', 0], ['High Gain', 'gain', 1], ['Stay Online', 'globe', 0], ['Touch Lock', 'lock', 0]];
+const tile = ([l, i, s, on], x, y, w, f) => A(x, y, w, 64, '', `<span class="ci">${ICON[i]}</span><div><b>${l}</b><span>${s}</span></div>`, `qt${on ? ' on' : ''}${f ? ' qf' : ''}`);
+const qbtn = ([l, i, on], cx, y, cw) => A(cx - cw / 2, y, cw, null, '', `<i>${ICON[i]}</i>${l}`, 'qb' + (on ? ' on' : ''));
+function slider(i, v, x, y, w, r) {
+  const fw = Math.round(v / 100 * w);
+  return A(x, y, w, 40, `border-radius:${r}px`, `<b style="width:${fw}px"></b><span class="si">${ICON[i]}</span><span class="sv">${v}</span>`, 'qsl');
+}
+function qsCur() {
+  return barCur() + tile(QT[0], 14, 34, 166, 1) + tile(QT[1], 195, 34, 166) + QB.map((b, i) => qbtn(b, 56 + i * 88, 108, 84)).join('') +
+    slider('sun', 85, 14, 196, 347, 12) + slider('vol', 36, 14, 244, 347, 12) + A(169.5, 304, 36, 4, 'border-radius:2px;background:#6e6e73');
+}
+function qsGl() {
+  return crown() + QB.map((b, i) => qbtn(b, 67.5 + i * 80, 32, 80)).join('') + tile(QT[0], 14, 112, 169, 1) + tile(QT[1], 192, 112, 169) +
+    slider('sun', 85, 14, 188, 347, 20) + slider('vol', 36, 14, 236, 347, 20) + A(169.5, 296, 36, 4, 'border-radius:2px;background:#6e6e73');
+}
+
+/* ---------- toasts ---------- */
+const LONG = 'Hold Play/Pause on an album, song or episode for its options';
+function toastCur() { return barCur() + list('cur', {title:'Albums', rows:ROWS.albums, sel:5, off:112}) + `<div class="a toast" style="left:50%;transform:translateX(-50%);top:3px;max-width:240px;padding:5px 14px;line-height:1.3;border-radius:14px">${LONG}</div>`; }
+function toastGl() { return list('gl', {title:'Albums', rows:ROWS.albums, sel:5, off:112}) + `<div class="a toast" style="left:50%;transform:translateX(-50%);top:4px;max-width:236px;border-radius:20px;padding:4px 16px">${LONG}</div>`; }
+function toastGl1() { return list('gl', {title:'Albums', rows:ROWS.albums, sel:5, off:112}) + `<div class="a toast" style="left:50%;transform:translateX(-50%);top:4px;max-width:236px;height:24px;border-radius:12px">Leaves at the next sync</div>`; }
+
+/* ---------- anatomy ---------- */
+function anatomy() {
+  const rr = (i, r) => `M${i + r} ${i} H${W - i - r} A${r} ${r} 0 0 1 ${W - i} ${i + r} V${H - i - r} A${r} ${r} 0 0 1 ${W - i - r} ${H - i} H${i + r} A${r} ${r} 0 0 1 ${i} ${H - i - r} V${i + r} A${r} ${r} 0 0 1 ${i + r} ${i}Z`;
+  const t = (x, y, s, c = '#a1a1a6', a = 'start') => `<text x="${x}" y="${y}" fill="${c}" text-anchor="${a}">${s}</text>`;
+  const ticks = [[4, 55], [12, 38], [24, 23], [40, 11]].map(([d, h]) => `<line x1="0" y1="${H - d}" x2="${h}" y2="${H - d}" stroke="#ff6b61" stroke-width="1.5"/>`).join('');
+  return `<div class="scr"><svg class="a" data-nocheck="1" width="375" height="320" viewBox="0 0 375 320">
+    <rect x="0" y="80" width="375" height="160" fill="#ffffff" fill-opacity=".06"/>
+    <rect x="100" y="2" width="175" height="22" rx="11" fill="#ffffff" fill-opacity=".1"/>${t(187.5, 17, 'crown · status', '#f5f5f7', 'middle')}
+    <rect x="90" y="288" width="195" height="26" rx="13" fill="#ffffff" fill-opacity=".1"/>${t(187.5, 305, 'chin · what comes next', '#f5f5f7', 'middle')}
+    <path d="${rr(8, 72)}" fill="none" stroke="#ff8a3d" stroke-width="1.5"/>
+    <path d="${rr(4, 76)}" fill="none" stroke="#3ccf7c" stroke-width="1" stroke-dasharray="3 3"/>
+    ${t(187.5, 52, 'shoulders · y 24–80 · narrowing', '#a1a1a6', 'middle')}
+    ${t(187.5, 156, 'band · y 80–240', '#f5f5f7', 'middle')}${t(187.5, 170, 'full width: rows, tiles, sliders', '#a1a1a6', 'middle')}
+    ${t(187.5, 268, 'chin · y 240–320', '#a1a1a6', 'middle')}
+    ${ticks}${t(187.5, 208, 'hidden at the side, d px from the edge:', '#ff6b61', 'middle')}${t(187.5, 222, '55 at 4 · 38 at 12 · 23 at 24 · 11 at 40', '#ff6b61', 'middle')}
+  </svg></div>`;
+}
+
+/* ---------- sections ---------- */
+const S = [
+  {id:'status', h:'Status bar', cur:() => barCur({sync:1}) + list('cur', {title:'Library', back:false, rows:ROWS.lib, sel:3}), gl:() => crown({sync:1}) + list('gl', {title:'Library', back:false, rows:ROWS.lib, sel:3}),
+   fights:'Three groups spread to x 56 and x 319, across the top edge where the glass is narrowest (about 280 px at y 5). The play glyph and the battery are 0.8 and 2 px inside the 4 px line. While a sync runs, the right group grows to x 196 and runs into the centred time.',
+   change:'A centred crown. The time stays on the centre line, play state and sync % end at x 162, Wi-Fi, % and battery start at x 213. Same 24 px, same items, at least 30 px clear of the glass. The shoulders stay free, and the crown reads as one object.',
+   nums:[['Height', '24, unchanged'], ['Time', 'centred, 13/600, top 4'], ['Left group', 'right edge 162, top 4, 16 high: [sync 13 + %] play 10, gap 6'], ['Right group', 'from x 213: Wi-Fi 16, “58%” 12/500, battery 24 × 13, gap 6'], ['Clearance', '≥ 30 px from the glass at y 4–20']]},
+  {id:'toasts', h:'Toasts', cur:toastCur, gl:toastGl, gl2:toastGl1, gl2cap:'Glass-native, one line',
+   fights:'The pill starts at y 3, 1 px over the 4 px line. At 240 wide, a long message wraps to three lines with a 14 px radius, so it reads as a box hanging from the corners’ edge.',
+   change:'A toast replaces the crown while it shows: top 4, a 24 px capsule (r 12) for one line, r 20 when it wraps, at most 236 wide, so its round ends stay clear of the corners whatever its height.',
+   nums:[['Top', '4'], ['One line', 'h 24, r 12, padding 0 14'], ['Two or three lines', 'r 20, padding 4 16, line 16'], ['Width', 'content, max 236'], ['Text', '13/500 t1 on #2c2c30, 1 px #3a3a3f ring']]},
+  {id:'home', h:'Home', cur:homeCur, gl:homeGl, alt:homeDrum, altcap:'Alternative: drum menu',
+   fights:'The pane’s top-right uses r 32 with insets 30 and 8, so the gap to the glass is uneven. Its text stops 34 px from the right to avoid the 72 px foot, and full-bleed covers are cut by the corners. The menu sits at x 32 from y 32 to y 312. With Now Playing in the menu, SETTINGS starts inside the 4 px line, and its dot, once selected (x 16, y 289), would be under the glass.',
+   change:'The pane becomes a D: top-right and bottom-right r 72, the glass’s own corner at inset 8, so its right side runs along the glass. Its content is centred (a 142 px mosaic and three centred lines), so nothing sits in a round corner. The menu is centred on the glass’s centre line (y 160) and each dot sits on the curve 18 px inside the glass, so the first and last rows step in by 10 px (x 28, 18 … 18, 28). Rows, badges and preview contents are unchanged.',
+   altnote:'The alternative keeps the selection fixed on the glass’s widest line and turns the menu like a drum. Home already wraps round at its ends; a short mark shows where the list starts again. It gives up the fixed position of each item, which is why it is not the recommendation.',
+   nums:[['Menu rows', '38 high, y 27–293 (centred on 160)'], ['Dot x', 'on the inset-18 curve: 28, 18, 18, 18, 18, 18, 28; label x = dot + 16'], ['Pane', 'x 178, y 30, 189 × 282, s1'], ['Pane radii', 'TL 16 · TR 72 · BR 72 · BL 16'], ['Mosaic', '2 × 70 + 2 gap at pane 23, 35, r 10'], ['Text', 'centred, 12 in, from pane y 191: 15/600, 13 t2, 13 accent'], ['Now Playing pane', 'cover 142 r 8, title, artist, 3 px bar 121 wide']]},
+  {id:'library', h:'Library', cur:() => barCur() + list('cur', {title:'Library', back:false, rows:ROWS.lib, sel:3}), gl:() => crown() + list('gl', {title:'Library', back:false, rows:ROWS.lib, sel:3}),
+   fights:'Rows run on under the bottom corners, and the Podcasts row’s icon tile is cut by them. The scroll track (y 60–256) starts and ends where the glass already curves (2.5 px clear at y 60).',
+   change:'This is the list rule for every list: the selection capsule moves to inset 10 with r 16, which fits every slot down to y 282. The list draws whole rows only (y 60–284), and the chin pill names the next row. The scroll bar runs on the straight edge only (y 84–236). The header stays as it is.',
+   nums:[['Viewport', 'y 60–284, whole rows; a drag clips at 284 and snaps back to a row'], ['Row box', 'inset 10 left/right, 2 top/bottom, r 16; padding 10 / 14'], ['Lead', 'x 20 (tile 32, cover 40)'], ['Chin pill', 'centred, top 288, h 26, r 13, max 220; ⌄ 9 × 6 t3 + 13 px t2 on s1'], ['Scroll bar', 'x 366, 3 wide, track y 84–236, min 18'], ['Header', 'unchanged: back x 22, title 16/600 centred, count right 22']]},
+  {id:'albums', h:'Albums', cur:() => barCur() + list('cur', {title:'Albums', rows:ROWS.albums, sel:5, off:112}), gl:() => crown() + list('gl', {title:'Albums', rows:ROWS.albums, sel:5, off:112}),
+   fights:'With the selection in the lowest slot (box bottom 282), its inset-6, r-10 corners cross the glass by about 1.5 px. Northern Static’s row and cover run under both bottom corners.',
+   change:'The same slot with the r-16 capsule at inset 10 clears the 4 px line. Covers start at x 20. “⌄ Northern Static” in the chin replaces the half-hidden row.',
+   nums:[['Row', 'art 56: cover 40 r 5 at x 20, title 16, line 13 t2'], ['Lowest slot', 'box y 230–282, corner centre (26, 266): 75.9 px from the corner centre, under the 76 limit'], ['Count', '6/17 at right 22, top 35']]},
+  {id:'songs', h:'Songs', cur:() => barCur() + list('cur', {title:'Songs', rows:ROWS.songs, sel:0}), gl:() => crown() + list('gl', {title:'Songs', rows:ROWS.songs, sel:0}),
+   fights:'The list starts fine at the top. At the bottom, the fifth row (Ferry) runs under the corners and its cover is cut.',
+   change:'Four whole rows, then “⌄ Ferry”. Songs with their album covers and lengths use the art row unchanged.',
+   nums:[['Row', 'art 56, value 13 t2 “4:35”; playing title in accent'], ['Count', '1/181']]},
+  {id:'artists', h:'Artists', cur:() => barCur() + list('cur', {title:'Artists', rows:ROWS.artists, sel:1}), gl:() => crown() + list('gl', {title:'Artists', rows:ROWS.artists, sel:1}),
+   fights:'Like Songs: the round avatars in the fifth row sit in the bottom-left corner.',
+   change:'Whole rows and the chin. Artists get a round 40 px initials tile (s3, 14/600 t2), which the prototype didn’t draw yet.',
+   nums:[['Row', 'art 56: avatar ø 40 s3, name 16, “1 album · 10 songs” 13 t2, chevron'], ['Count', '2/14']]},
+  {id:'podcasts', h:'Podcasts', cur:() => barCur() + list('cur', {title:'Podcasts', rows:ROWS.pods, sel:0}), gl:() => crown() + list('gl', {title:'Podcasts', rows:ROWS.pods, sel:0}),
+   fights:'Nothing. A short list stays in the band.',
+   change:'Only the capsule changes. With nothing below, the chin stays empty, and that is intended: no element there pretends the corner exists.',
+   nums:[['Row', 'art 56: show cover 40 r 5, “3 episodes”, “2 NEW” accent tag, chevron']]},
+  {id:'episodes', h:'A show’s episodes', cur:() => barCur() + list('cur', {title:'The Long Middle', rows:ROWS.eps, sel:1}), gl:() => crown() + list('gl', {title:'The Long Middle', rows:ROWS.eps, sel:1}),
+   fights:'The third episode (PLAYED) runs under both bottom corners, with its second line and tag where the glass curves.',
+   change:'The head card and two episodes as whole rows; “⌄ Harbour and arcade” in the chin. The started episode keeps its 2 px progress line inside the capsule.',
+   nums:[['Head', '96: cover 72 r 7 at x 18, name 17/600, publisher 14 t2, meta 12 t3'], ['Episode', '56: dot 8 lead, title 16, “#213 · 18 min left” 13 t2, mini bar left 32 right 14, bottom 5']]},
+  {id:'album', h:'Album page', cur:() => barCur() + list('cur', {title:'Salt Lines', rows:ROWS.album, sel:1}), gl:() => crown() + list('gl', {title:'Salt Lines', rows:ROWS.album, sel:1}),
+   fights:'The playing track (3, Breakwater) and track 4 peek under the corners. The EQ glyph at x 16 is cut by the glass.',
+   change:'Head and two tracks as whole rows. The chin names the next one, here the playing track “⌄ Breakwater” in accent. The cost of whole rows shows here: 36 px of band stays empty above the chin. Track numbers and lengths are unchanged.',
+   nums:[['Track', '46: number column 22 (13 t3, EQ 14 × 12 when playing), title 16, length 13 t2'], ['Chin', '⌄ + next track title']]},
+  {id:'queue', h:'Up next', cur:() => barCur() + list('cur', {title:'Up Next', rows:ROWS.queue, sel:1}), gl:() => crown() + list('gl', {title:'Up Next', rows:ROWS.queue, sel:1}),
+   fights:'Section labels and tracks continue under the bottom corners.',
+   change:'Whole rows; the chin names the next track (“⌄ Paper Moon”). Section labels are rows like any other and can be the chin’s text too.',
+   nums:[['Section label', '30 high, 12/600 caps t3, 12 in from the capsule edge'], ['Rows', 'track 46']]},
+  {id:'np', h:'Now Playing', cur:() => npCur(), gl:() => npGl(), alt:npU, altcap:'Alternative: progress along the chin',
+   fights:'It fits, but only just. The format chip ends at x 357 at y 38, 1 px from the 4 px line; the cover’s top-left corner is 1 px from it. Up next is a full-width pill reaching into both bottom corners.',
+   change:'The crown, a meta column ending at x 353, and Up next as a content-width pill centred in the chin. It is the same object as the lists’ chin pill: on every screen the bottom centre says what comes next. Cover, bar, times and meta are unchanged.',
+   altnote:'The alternative draws progress as a U concentric with the glass at inset 10 (r 70): 451 px of track against the bar’s 343, with both times inside the U. It is drawn with two arcs and three lines. It is harder to read at a glance and to scrub by touch, so it is not the recommendation.',
+   nums:[['Ground', 'the cover’s colour, flat (the prototype’s gradient is not drawable)'], ['Cover', '16, 34, 184 × 184, r 10'], ['Meta', 'x 214–353, top 38'], ['Progress', 'x 16–359, y 232, 4 high, r 2; times y 242, 12 px'], ['Up next', 'centred, top 264, h 36, r 18, content width, max 287'], ['U track (alt)', 'centre line inset 10, r 70, from y 228, stroke 4']]},
+  {id:'volume', h:'Now Playing, volume', cur:() => npCur(1), gl:() => npGl(1),
+   fights:'Volume replaces the progress bar and times with a straight 347 px bar along the band. Turning the circular wheel moves a line.',
+   change:'Volume is a 270° dial in the meta column. Turning the wheel clockwise fills it clockwise, so the movement matches the hand. The progress bar and times stay visible.',
+   nums:[['Dial', 'centre 283.5, 123; r 57; stroke 6, round caps; 135° → 405°'], ['Value', '34/600 centred, speaker icon 20 above (62% white)'], ['Shown', 'while the wheel turns + 1.5 s, in place of the meta and icons']]},
+  {id:'sheet', h:'Options sheet', cur:sheetCur, gl:sheetGl,
+   fights:'Insets 10/10/16 with r 48 at the bottom are not concentric, so the gap widens toward the corners. At full height the top r-16 corners at y 24 cross the glass by about 3 px. The sixth option is cut at its middle.',
+   change:'A concentric sheet: inset 8 at the left, right and bottom, bottom radii 72, so the gap is 8 px all the way round. The top radii are 36 when the sheet reaches y 32. Options use r 12 and stop by y 284. A group label shows only with its first option; otherwise the sheet’s chin says “⌄ Tether options”.',
+   nums:[['Sheet', 'x 8–367, bottom 312, top ≥ 32; #1c1c1f, 1 px #2c2c30 ring'], ['Radii', 'TL 36 · TR 36 · BR 72 · BL 72'], ['Head', '54: cover 36 r 5 at 16 in, title 15/600, line 12 t2, 1 px ln'], ['Options', '40 high, inset 6, r 12, viewport ≤ y 284'], ['Chin', 'pill top 283, h 26, on #2c2c30']]},
+  {id:'quick', h:'Quick Settings', cur:qsCur, gl:qsGl,
+   fights:'Tiles sit in the top shoulders with their outer corners about 2 px from the 4 px line. The volume slider’s bottom corners are about 1 px from it. The round buttons sit in the band, where the wide things should be.',
+   change:'Round buttons go up into the shoulders, where circles fit the curve. Tiles and sliders go into the band. Sliders become pills (r 20), and the grab handle is the chin. The same eight controls. The wheel now steps top to bottom (buttons, tiles, sliders), and the panel still opens with Wi-Fi focused.',
+   nums:[['Buttons', 'ø 52 at y 32, centres 67.5 / 147.5 / 227.5 / 307.5; labels 12 t2 6 below'], ['Tiles', 'y 112, 169 × 64 at x 14 and 192, r 16'], ['Sliders', 'x 14–361, h 40, r 20, at y 188 and 236'], ['Handle', '36 × 4 at y 296, t3'], ['Focus', '2 px accent ring']]},
+  {id:'tether', h:'Tether', cur:() => barCur() + list('cur', {title:'Tether', rows:ROWS.tether, sel:0}), gl:() => crown() + list('gl', {title:'Tether', rows:ROWS.tether, sel:0}),
+   fights:'Waiting at Home runs under the bottom corners, with its second line cut by the glass. Stay Online is hidden below it.',
+   change:'The hero card takes r 16 at inset 10 like any row. Three rows fit, and the chin says “⌄ Waiting at Home”. The hero’s ring, Sync button and storage bar are unchanged.',
+   nums:[['Hero', '112: ring 52 at 12, 12; h1 16/600, h2 13 t2; Sync pill 28 high r 14; storage bar 6 high, 11 from the foot'], ['Rows', 'item 52, toggle 52']]},
+];
+
+/* ---------- the glass check ---------- */
+function sdf(px, py) { const qx = Math.abs(px - W / 2) - (W / 2 - G), qy = Math.abs(py - H / 2) - (H / 2 - G); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - G; }
+function radii(cs, w, h) {
+  const p = (v, s) => { const t = v.split(' ')[0]; return t.endsWith('%') ? parseFloat(t) / 100 * s : parseFloat(t) || 0; };
+  let r = [p(cs.borderTopLeftRadius, w), p(cs.borderTopRightRadius, w), p(cs.borderBottomRightRadius, w), p(cs.borderBottomLeftRadius, w)];
+  const f = Math.min(1, w / (r[0] + r[1] || 1), w / (r[3] + r[2] || 1), h / (r[0] + r[3] || 1), h / (r[1] + r[2] || 1));
+  return r.map(v => v * f);
+}
+function rrIn(b, x, y, e = .6) {
+  if (x < b.x - e || x > b.x + b.w + e || y < b.y - e || y > b.y + b.h + e) return false;
+  const [tl, tr, br, bl] = b.r, c = (cx, cy, r) => Math.hypot(x - cx, y - cy) <= r + e;
+  if (x < b.x + tl && y < b.y + tl) return c(b.x + tl, b.y + tl, tl);
+  if (x > b.x + b.w - tr && y < b.y + tr) return c(b.x + b.w - tr, b.y + tr, tr);
+  if (x > b.x + b.w - br && y > b.y + b.h - br) return c(b.x + b.w - br, b.y + b.h - br, br);
+  if (x < b.x + bl && y > b.y + b.h - bl) return c(b.x + bl, b.y + b.h - bl, bl);
+  return true;
+}
+function rrPts(b, step = 2) {
+  const pts = [], {x, y, w, h} = b, [tl, tr, br, bl] = b.r;
+  const line = (x0, y0, x1, y1) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step)); for (let i = 0; i <= n; i++) pts.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]); };
+  const arc = (cx, cy, r, a0) => { if (r <= 0) { pts.push([cx, cy]); return; } const n = Math.max(2, Math.ceil(r * Math.PI / 2 / step)); for (let i = 0; i <= n; i++) { const a = a0 + Math.PI / 2 * i / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
+  line(x + tl, y, x + w - tr, y); arc(x + w - tr, y + tr, tr, -Math.PI / 2); line(x + w, y + tr, x + w, y + h - br); arc(x + w - br, y + h - br, br, 0);
+  line(x + w - br, y + h, x + bl, y + h); arc(x + bl, y + h - bl, bl, Math.PI / 2); line(x, y + h - bl, x, y + tl); arc(x + tl, y + tl, tl, Math.PI);
+  return pts;
+}
+function check(scr) {
+  const R = scr.getBoundingClientRect(), k = R.width / W;
+  const boxOf = (el, cs) => { const b = el.getBoundingClientRect(), o = {x:(b.left - R.left) / k, y:(b.top - R.top) / k, w:b.width / k, h:b.height / k}; o.r = radii(cs || getComputedStyle(el), o.w, o.h); return o; };
+  const clipCache = new Map();
+  const clips = el => {
+    if (clipCache.has(el)) return clipCache.get(el);
+    const out = []; let p = el.parentElement;
+    while (p && p !== scr) { const cs = getComputedStyle(p); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') out.push(boxOf(p, cs)); p = p.parentElement; }
+    clipCache.set(el, out); return out;
+  };
+  let min = Infinity, bad = [], peek = 0;
+  const test = (el, pts, isPeek) => {
+    const cl = clips(el);
+    for (const [x, y] of pts) {
+      if (x < -.5 || y < -.5 || x > W + .5 || y > H + .5) continue;
+      if (!cl.every(b => rrIn(b, x, y))) continue;
+      const c = -sdf(x, y);
+      if (isPeek) { if (c < SLACK - .05) peek++; continue; }
+      if (c < min) min = c;
+      if (c < SLACK - .05) bad.push([x, y, c, el]);
+    }
+  };
+  const skip = el => el.closest('[data-nocheck],.gnd,.scrim') || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg');
+  for (const el of scr.querySelectorAll('*')) {
+    if (skip(el)) continue;
+    const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue;
+    const bg = cs.backgroundColor, paints = el.tagName.toLowerCase() === 'svg' || el.hasAttribute('data-shape') || (bg && !/rgba\(.*,\s*0\)$/.test(bg) && bg !== 'transparent') || cs.boxShadow !== 'none' || parseFloat(cs.borderTopWidth) > 0 && !/rgba\(.*,\s*0\)$/.test(cs.borderTopColor);
+    if (!paints) continue;
+    const b = boxOf(el, cs); if (b.w < .5 || b.h < .5) continue;
+    test(el, rrPts(b), !!el.closest('[data-peek]'));
+  }
+  const tw = document.createTreeWalker(scr, NodeFilter.SHOW_TEXT);
+  for (let n; (n = tw.nextNode());) {
+    if (!n.nodeValue.trim()) continue; const el = n.parentElement; if (skip(el)) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    for (const r of rg.getClientRects()) {
+      const x = (r.left - R.left) / k, y = (r.top - R.top) / k, w = r.width / k, h = r.height / k;
+      test(el, [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y], [x + w / 2, y + h], [x, y + h / 2], [x + w, y + h / 2]], !!el.closest('[data-peek]'));
+    }
+  }
+  return {min, bad, peek};
+}
+function glassSvg() {
+  const rr = (i, r) => `M${i + r} ${i} H${W - i - r} A${r} ${r} 0 0 1 ${W - i} ${i + r} V${H - i - r} A${r} ${r} 0 0 1 ${W - i - r} ${H - i} H${i + r} A${r} ${r} 0 0 1 ${i} ${H - i - r} V${i + r} A${r} ${r} 0 0 1 ${i + r} ${i}Z`;
+  return `<svg class="ov" viewBox="0 0 375 320" aria-hidden="true"><path class="mask" fill-rule="evenodd" d="M0 0H375V320H0Z ${rr(0, G)}"/>
+    <rect x=".5" y=".5" width="374" height="319" fill="none" stroke="var(--bez-line)" stroke-dasharray="3 3"/>
+    <path class="slack" d="${rr(4, 76)}" fill="none" stroke="#3ccf7c" stroke-width="1" stroke-dasharray="3 3"/><g class="mk"></g></svg>`;
+}
+function artboard(kind, cap, html, id) {
+  return `<figure><figcaption class="${kind === 'cur' ? '' : 'gl'}">${esc(cap)}</figcaption><div class="fr"><div class="scw"><div class="scr" data-ab="${id}">${html}</div>${glassSvg()}</div></div><div class="chk" data-for="${id}">Checking…</div></figure>`;
+}
+
+/* ---------- render ---------- */
+document.getElementById('anatomy').innerHTML = anatomy() + glassSvg().replace('class="mask"', 'class="mask" fill-opacity=".6"');
+const toc = document.getElementById('toc');
+toc.insertAdjacentHTML('afterbegin', S.map(s => `<a href="#${s.id}">${esc(s.h)}</a>`).join(''));
+document.getElementById('secs').innerHTML = S.map(s => `<section id="${s.id}" aria-labelledby="${s.id}-h">
+  <h2 id="${s.id}-h">${esc(s.h)}</h2>
+  <div class="notes"><p><b>Fights</b><span>${esc(s.fights)}</span></p><p class="ch"><b>Glass-native</b><span>${esc(s.change)}</span></p>${s.altnote ? `<p><b>Alternative</b><span>${esc(s.altnote)}</span></p>` : ''}</div>
+  <div class="pairs">${artboard('cur', 'Current (fitted)', s.cur(), s.id + '-cur')}${artboard('gl', 'Glass-native', s.gl(), s.id + '-gl')}${s.gl2 ? artboard('gl', s.gl2cap, s.gl2(), s.id + '-gl2') : ''}${s.alt ? artboard('alt', s.altcap, s.alt(), s.id + '-alt') : ''}</div>
+  <div class="nums"><table><thead><tr><th>Glass-native</th><th>Q2 px</th></tr></thead><tbody>${s.nums.map(([a, b]) => `<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+</section>`).join('');
+
+const REPORT = {};
+function runChecks() {
+  /* measure at 1:1 so sub-pixel scaling can't move a box */
+  document.querySelectorAll('.fr').forEach(fr => fr.style.setProperty('--k', '1'));
+  document.querySelectorAll('.scr[data-ab]').forEach(scr => {
+    const id = scr.dataset.ab, r = check(scr), chip = document.querySelector(`.chk[data-for="${id}"]`);
+    const mk = scr.parentElement.querySelector('.mk');
+    mk.innerHTML = r.bad.slice(0, 300).map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="#ff3b30" stroke="#fff" stroke-width=".6"/>`).join('');
+    const els = new Set(r.bad.map(b => b[3]));
+    const worst = r.bad.reduce((m, b) => Math.min(m, b[2]), Infinity);
+    const pk = r.peek ? ` Rows left under the glass on purpose: ${r.peek} points, not counted.` : '';
+    if (!r.bad.length) { chip.className = 'chk pass'; chip.textContent = `Everything is at least 4 px inside the glass (closest ${r.min.toFixed(1)} px).${pk}`; }
+    else { chip.className = 'chk fail'; chip.textContent = `${els.size} element${els.size > 1 ? 's' : ''} inside the 4 px line; worst ${worst < 0 ? `${(-worst).toFixed(1)} px under the glass` : `${worst.toFixed(1)} px from it`}.${pk}`; }
+    REPORT[id] = {min:+r.min.toFixed(2), bad:els.size, worst:isFinite(worst) ? +worst.toFixed(2) : null, peek:r.peek,
+      who:[...els].map(e => (e.className && e.className.baseVal == null ? e.className : e.tagName) + ':' + (e.textContent || '').trim().slice(0, 24))};
+  });
+  window.GLASS_REPORT = REPORT;
+  fitAll();
+}
+
+/* ---------- view controls ---------- */
+let want = 'fit';
+function fitAll() {
+  document.querySelectorAll('.fr').forEach(fr => {
+    const avail = Math.max(200, document.querySelector('.wrap').clientWidth);
+    const k = Math.min(want === '2x' ? 2 : 1, avail / 403);
+    fr.style.setProperty('--k', k.toFixed(4));
+  });
+}
+const tog = (id, cls) => { const b = document.getElementById(id); b.addEventListener('click', () => { const on = document.body.classList.toggle(cls); b.setAttribute('aria-pressed', on); }); };
+tog('t-xray', 'xray'); tog('t-slack', 'slack'); tog('t-marks', 'marks');
+document.body.classList.add('marks');
+['sc-fit', 'sc-2'].forEach(id => document.getElementById(id).addEventListener('click', () => {
+  want = id === 'sc-2' ? '2x' : 'fit';
+  document.getElementById('sc-fit').setAttribute('aria-pressed', want === 'fit'); document.getElementById('sc-2').setAttribute('aria-pressed', want === '2x');
+  fitAll();
+}));
+addEventListener('resize', fitAll);
+fitAll();
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(runChecks));
+</script>

@@ -1,4 +1,4 @@
-//! A fake Q2: the Q2 side of the Tether link protocol (`docs/protocol.md`), in process, over a folder that stands in
+//! A fake Q2: the Q2 side of the Tether link protocol (`protocol.md`), in process, over a folder that stands in
 //! for the card.
 //!
 //! It is written from the protocol document alone and shares no code with `tether-core`, so the desktop's client is

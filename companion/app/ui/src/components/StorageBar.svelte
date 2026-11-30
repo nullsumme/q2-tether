@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card's storage as coloured segments over the whole card (docs/mocks/Device.html).
+  // The card's storage as coloured segments over the whole card (design/companion/Device.html).
   import type { Segment } from "../lib/storage";
 
   let { segments, total, height = 6, gap = 0, label }: {

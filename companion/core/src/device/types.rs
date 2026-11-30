@@ -1,4 +1,4 @@
-//! The JSON the Q2 and the desktop exchange, as in `docs/protocol.md`. Fields the desktop doesn't need to be
+//! The JSON the Q2 and the desktop exchange, as in `protocol.md`. Fields the desktop doesn't need to be
 //! present default, so a Q2 that adds fields (allowed within version 1) still parses.
 
 use serde::{Deserialize, Serialize};

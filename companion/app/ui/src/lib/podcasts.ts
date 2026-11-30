@@ -1,4 +1,4 @@
-// The podcast rules' choices (docs/mocks/Podcasts.html) and the little derived facts the list shows.
+// The podcast rules' choices (design/companion/Podcasts.html) and the little derived facts the list shows.
 
 import type { EpisodeView, Rules } from "./types";
 

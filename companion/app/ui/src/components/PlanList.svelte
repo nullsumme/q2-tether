@@ -1,6 +1,6 @@
 <script lang="ts">
   // The next sync's plan: + what goes over, − what leaves, one row per album, show or the playlists
-  // (docs/mocks/Device.html).
+  // (design/companion/Device.html).
   import { app } from "../lib/app.svelte";
   import { bytes } from "../lib/format";
   import { planRows } from "../lib/plan";

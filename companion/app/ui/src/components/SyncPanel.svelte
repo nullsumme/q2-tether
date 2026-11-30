@@ -1,6 +1,6 @@
 <script lang="ts">
   // A running (or paused, or interrupted) sync: overall progress, pause/cancel, the USB hint, the Wi-Fi-dropped
-  // banner, and "This sync" with each item's state (docs/mocks/Syncing.html).
+  // banner, and "This sync" with each item's state (design/companion/Syncing.html).
   import { app } from "../lib/app.svelte";
   import { bytes, left, plural } from "../lib/format";
   import { groupTitle } from "../lib/plan";

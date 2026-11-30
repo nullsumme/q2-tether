@@ -1,4 +1,4 @@
-//! Installing a firmware on the Q2 (`docs/protocol.md`, Firmware): checking an `update.tar` ([`check`]), the
+//! Installing a firmware on the Q2 (`protocol.md`, Firmware): checking an `update.tar` ([`check`]), the
 //! install over the link ([`install`]) and putting it on a card mounted over USB ([`copy_to_card`]).
 
 mod card;

@@ -1,5 +1,5 @@
 //! The Tauri shell: opens the core in the app data folder, exposes it to the web UI as commands and events
-//! (`docs/app-api.md`), runs the desktop player (emitting `player:state`), and runs the background loop that watches
+//! runs the desktop player (emitting `player:state`), and runs the background loop that watches
 //! paired Q2s.
 
 mod commands;

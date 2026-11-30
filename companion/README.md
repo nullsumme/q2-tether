@@ -16,10 +16,10 @@ A desktop music manager and player for a Shanling Q2 running the Tether firmware
   resumable uploads), `library` (folders, scanning, SQLite, selections, M3U), `podcasts` (feeds, downloads, rules),
   `sync` (card paths, planner, Wi-Fi and USB targets, executor, journal import), `player` (symphonia decoding,
   queue, resampling, cpal output on its own thread).
-- `fake-q2/`: a fake Q2 written from `docs/protocol.md` alone, over a folder as its card. The core's integration
+- `fake-q2/`: a fake Q2 written from `protocol.md` alone, over a folder as its card. The core's integration
   tests run against it; run it standalone to work on the app without a device.
 - `app/`: the Tauri 2 app: `app/src-tauri` (Rust shell around `core`) and `app/ui` (Vite + Svelte 5 + TypeScript).
-- `docs/protocol.md`: how the app and the Q2 talk. The Q2 side lives in the firmware repo.
+- `protocol.md`: how the app and the Q2 talk. The Q2 side lives in the firmware repo.
 - `docs/app-api.md`: the Tauri commands and events the UI builds on.
 
 ## Building

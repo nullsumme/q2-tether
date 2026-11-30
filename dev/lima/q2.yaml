@@ -1,0 +1,13 @@
+# Lima VM for the Q2 Emulator:  limactl create --name q2 dev/lima/q2.yaml && limactl start q2
+# The emulator needs Linux (qemu-mipsel user mode, chroot, binfmt_misc, namespaces), so it runs here.
+base: template:ubuntu-24.04
+vmType: vz
+cpus: 6
+memory: 8GiB
+disk: 40GiB
+mounts:
+  - location: "~"
+    writable: false
+  # the tether repo and its data folders (sdcard, builds, stock): same path as on the Mac, writable
+  - location: "~/projects/q2"
+    writable: true

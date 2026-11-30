@@ -1,4 +1,4 @@
-//! The link to a Q2 (`docs/protocol.md`): discovery, pairing, signed calls, resumable uploads, the journal.
+//! The link to a Q2 (`protocol.md`): discovery, pairing, signed calls, resumable uploads, the journal.
 //!
 //! Open calls are free functions ([`hello`], [`pair_start`], [`pair_finish`]); everything after pairing goes through
 //! a [`DeviceClient`], which takes its token and seq from the [`DeviceStore`].

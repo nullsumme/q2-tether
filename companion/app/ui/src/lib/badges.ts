@@ -1,4 +1,4 @@
-// The badges on album covers and list rows, from the selections and what is on the active Q2 (docs/mocks/Main.html).
+// The badges on album covers and list rows, from the selections and what is on the active Q2 (design/companion/Main.html).
 
 import type { AlbumView, DeviceState, EpisodeView, Playlist } from "./types";
 
@@ -42,7 +42,7 @@ export function playlistBadge(p: Playlist): BadgeInfo | null {
   return p.on_device ? { text: "ON Q2", variant: "outline-strong", title: "On the Q2" } : null;
 }
 
-/** NEW · ARRIVING, ON POCKET, PLAYED · LEAVING, PLAYED, NEW (docs/mocks/Podcasts.html). */
+/** NEW · ARRIVING, ON POCKET, PLAYED · LEAVING, PLAYED, NEW (design/companion/Podcasts.html). */
 export function episodeTag(e: EpisodeView, isNew: boolean, name: string): BadgeInfo | null {
   const pocket = name.toUpperCase();
   const prefix = isNew ? "NEW · " : "";

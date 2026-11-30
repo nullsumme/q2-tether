@@ -6,8 +6,10 @@ name: Unit tests
 
 on:
   pull_request:
+    paths: ['firmware/**', '.github/workflows/tests.yml']
   push:
     branches: [main]
+    paths: ['firmware/**', '.github/workflows/tests.yml']
   workflow_dispatch:
 
 permissions:

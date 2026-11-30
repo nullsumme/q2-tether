@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The music folders with how far reading them got (docs/mocks/Welcome.html).
+  // The music folders with how far reading them got (design/companion/Welcome.html).
   import { app } from "../lib/app.svelte";
   import { plural, tilde } from "../lib/format";
   import Badge from "./Badge.svelte";

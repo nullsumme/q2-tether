@@ -1,0 +1,437 @@
+<title>Tether Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column with wide figures (the switchable diagram, the calculator, tables) that break out to full width. Same tokens as the Tether mock. */
+:root{
+  --bg:#eceff2; --panel:#ffffff; --raise:#f5f7f9; --ink:#14171b; --muted:#59626d; --faint:#8b939d; --line:#d7dce2; --soft:#e6eaee;
+  --accent:#d6520b; --accent-ink:#ffffff; --ok:#1d8656; --bad:#b4372f; --info:#2d64c8;
+  --display:"Archivo",system-ui,sans-serif; --sans:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --accent-ink:#1b0e05; --ok:#4cc38a; --bad:#ef7b72; --info:#7aa7ff; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --accent-ink:#1b0e05; --ok:#4cc38a; --bad:#ef7b72; --info:#7aa7ff; color-scheme:dark}
+html,body{background:var(--bg);color:var(--ink)}
+body{font:16px/1.6 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 80px}
+.wrap{max-width:1080px;margin:0 auto}
+.col{max-width:720px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.12}
+h1{font-size:clamp(40px,6.5vw,68px);font-weight:800;letter-spacing:-.025em}
+h2{font-size:28px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:17px;font-weight:700}
+p{margin:0}
+code{font-family:var(--mono);font-size:.86em;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-block:44px 28px;display:grid;gap:16px}
+.lede{font-size:20px;line-height:1.5;max-width:40ch}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px 18px;flex-wrap:wrap;padding-block:10px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+nav.toc a{color:var(--muted);text-decoration:none;font:500 13px var(--sans)}
+nav.toc a:hover{color:var(--accent)}
+section{padding-block:40px;border-top:1px solid var(--line);display:grid;gap:18px}
+section:first-of-type{border-top:0}
+.intro{color:var(--muted);max-width:68ch}
+.answer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;display:grid;gap:12px;max-width:760px}
+.answer ul{margin:0;padding-left:20px;display:grid;gap:8px}
+.answer b{color:var(--accent);font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+.card p{font-size:14.5px;color:var(--muted)}
+.card .eyebrow{color:var(--accent)}
+
+/* switchable diagram */
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.modes{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--line);overflow-x:auto;background:var(--raise)}
+.modes button{font:600 14px var(--sans);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:9px 12px;cursor:pointer;white-space:nowrap}
+.modes button small{font:500 11px var(--mono);color:var(--faint);margin-left:6px}
+.modes button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.modes button.rec small{color:var(--accent)}
+.figbody{display:grid;grid-template-columns:minmax(0,1fr) 290px}
+@media (max-width:900px){.figbody{grid-template-columns:minmax(0,1fr)}}
+.svgwrap{overflow-x:auto;padding:12px;border-right:1px solid var(--line)}
+@media (max-width:900px){.svgwrap{border-right:0;border-bottom:1px solid var(--line)}}
+.svgwrap svg{display:block;width:100%;min-width:760px;height:auto}
+.n rect{fill:var(--raise);stroke:var(--line);stroke-width:1.2;transition:opacity .2s}
+.n text{fill:var(--ink);font:600 13px var(--sans);transition:opacity .2s}
+.n text.s{font:400 11px var(--mono);fill:var(--muted)}
+.n.store rect{stroke-dasharray:0}
+.n.hl rect{fill:color-mix(in srgb,var(--accent) 11%,var(--raise));stroke:var(--accent)}
+.n.off rect,.n.off text{opacity:.22}
+.grp{fill:none;stroke:var(--faint);stroke-dasharray:4 4}
+.gt{font:700 11px var(--mono);fill:var(--muted);letter-spacing:.08em}
+.e path{fill:none;stroke:var(--accent);stroke-width:2.2;transition:opacity .2s}
+.e.ctl path{stroke:var(--info);stroke-dasharray:6 4}
+.e.alt path{stroke-dasharray:3 4;stroke-width:1.8}
+.e text{font:500 11px var(--mono);fill:var(--accent);transition:opacity .2s}
+.e.ctl text{fill:var(--info)}
+.e.off path{opacity:.08}
+.e.off text{opacity:0}
+.disk{fill:var(--accent)}
+.n.off .disk{opacity:.22}
+.side{padding:16px 18px;display:grid;gap:12px;align-content:start}
+.side h3{font-size:16px}
+.side dl{margin:0;display:grid;gap:9px}
+.side dt{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.side dd{margin:2px 0 0;font-size:14px;line-height:1.45}
+.side .weak{border-top:1px solid var(--line);padding-top:10px;font-size:14px}
+.side .weak b{color:var(--bad)}
+.legend{display:flex;gap:6px 18px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);font:500 12px var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:22px;height:0;border-top:2.2px solid var(--accent);vertical-align:middle;margin-right:6px}
+.legend i.c{border-top:2.2px dashed var(--info)}
+.legend i.a{border-top:2px dotted var(--accent)}
+.legend i.d{width:10px;height:10px;border:0;border-radius:2px;background:var(--accent);vertical-align:-1px}
+
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--soft)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+.rec{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.y{color:var(--ok);font-weight:600}.n0{color:var(--bad);font-weight:600}
+
+.comp{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.comp .card h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.comp .card h3 small{font:500 11px var(--mono);color:var(--faint);font-weight:500}
+.comp .card ul{margin:0;padding-left:18px;font-size:14px;display:grid;gap:4px;color:var(--ink)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;margin:0;font:13px/1.55 var(--mono);color:var(--ink)}
+pre .c{color:var(--faint)}
+pre .k{color:var(--accent)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.two>div{min-width:0;display:grid;gap:10px;align-content:start}
+ul.plain{margin:0;padding-left:18px;display:grid;gap:7px;font-size:15px}
+
+/* calculator */
+.calc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:18px}
+.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.knob{display:grid;gap:6px}
+.knob label{font:500 12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between;gap:8px}
+.knob label b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.knob input{width:100%;accent-color:var(--accent)}
+.knob small{font-size:12.5px;color:var(--faint)}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.o{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--raise)}
+.o .v{font:700 24px var(--display);font-variant-numeric:tabular-nums}
+.o .l{font-size:13px;color:var(--muted)}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 70px;gap:10px;align-items:center;font-size:13px}
+.bar .t{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.bar .t b{display:block;height:100%;background:var(--accent);border-radius:6px}
+.bar .t b.d{background:var(--info)}
+.bar span:last-child{font:500 12px var(--mono);text-align:right;color:var(--muted)}
+@media (max-width:520px){.bar{grid-template-columns:100px minmax(0,1fr) 60px}}
+ol.steps{margin:0;padding-left:22px;display:grid;gap:12px;max-width:74ch}
+ol.steps li p{color:var(--muted);font-size:14.5px;margin-top:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">Tether · architecture from scratch · draft 3 · 27 Nov 2026</div>
+  <h1>Where the bytes go</h1>
+  <p class="lede">The hub doesn't need a music library. It needs to know what you want, and to hold each file only until the Q2 has it.</p>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#answer">Short answer</a><a href="#fixed">What can't move</a><a href="#options">Four ways</a><a href="#design">The design</a><a href="#protocol">Sync protocol</a><a href="#window">Sync window</a><a href="#away">Away from home</a><a href="#measure">Measure first</a><a href="#order">Build order</a>
+</nav>
+
+<section id="answer">
+  <div class="answer">
+    <h3>Short answer</h3>
+    <ul>
+      <li><b>Podcasts never need to touch the hub.</b> The Q2 downloads episodes straight from the publisher, anywhere it has Wi-Fi. The hub only decides which episodes, and steps in as a fallback.</li>
+      <li><b>Apple Music has to pass through the homelab</b>, because only wrapper-lite on an x86 server can decrypt it. It doesn't have to stay there: the hub prepares each file once, keeps it until the Q2 confirms it has it, then deletes it.</li>
+      <li><b>So the hub stores intent, not audio:</b> what you want on each Q2, the podcast rules, and what the Q2 reported back. That's a few megabytes of SQLite plus a small outbox, not a second copy of the card.</li>
+    </ul>
+    <p class="intro" style="font-size:14.5px">The price is that a lost card, or an album Apple removes from its catalog, means fetching again. A per-item “Keep a copy” switch covers what you can't afford to lose and is also how something reaches Jellyfin.</p>
+  </div>
+</section>
+
+<section id="fixed">
+  <h2>What can't move</h2>
+  <p class="intro">Everything else is a choice. These four facts decide the shape.</p>
+  <div class="grid3">
+    <div class="card"><span class="eyebrow">Decryption</span><h3>FairPlay stays on the server</h3><p>Apple Music streams are FairPlay-encrypted, and only Apple's own client code holds the keys. wrapper-lite runs that code from x86_64 Android libraries. The Q2 is a MIPS chip with 128 MB of RAM, so every Apple Music byte passes through a homelab box once.</p></div>
+    <div class="card"><span class="eyebrow">Reachability</span><h3>The Q2 is asleep and pulls</h3><p>Its Wi-Fi is off most of the day and it's often behind someone else's router. The hub can never push. The Q2 calls in when it charges, on a schedule, or when you ask, and everything has to work in those windows.</p></div>
+    <div class="card"><span class="eyebrow">Bottleneck</span><h3>Q2 Wi-Fi is the slowest link</h3><p>Apple's CDN and the homelab move tens of megabytes a second; a one-antenna player probably manages a few. Whatever the design, the sync window is spent on the last hop, so nothing slow may happen inside it.</p></div>
+    <div class="card"><span class="eyebrow">Where you listen</span><h3>The card is the copy that matters</h3><p>You listen offline from the microSD. Any other copy is a cache or an archive, and should exist only when it buys something: speed, resilience, or sharing with Jellyfin.</p></div>
+  </div>
+</section>
+
+<section id="options">
+  <h2>Four ways to move the bytes</h2>
+  <p class="intro">Switch between them to see which path the files take and what each one stores. The blue line is the control path that every option shares: the Q2 fetches a plan and uploads what it played.</p>
+  <div class="fig">
+    <div class="modes" role="tablist" id="modes">
+      <button role="tab" data-m="lib" aria-selected="false">Library<small>draft 2</small></button>
+      <button role="tab" data-m="relay" aria-selected="false">Pure relay</button>
+      <button role="tab" data-m="direct" aria-selected="false">Q2 fetches all</button>
+      <button role="tab" data-m="outbox" aria-selected="true" class="rec">Intent + outbox<small>suggested</small></button>
+    </div>
+    <div class="figbody">
+      <div class="svgwrap">
+      <svg viewBox="0 0 960 470" role="img" aria-labelledby="dgt" id="dg">
+        <title id="dgt">Data paths between Apple's CDN, podcast publishers, the homelab and the Q2, for the chosen option.</title>
+        <defs>
+          <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+          <marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--info)"/></marker>
+        </defs>
+        <text class="gt" x="20" y="16">INTERNET</text>
+        <rect class="grp" x="250" y="6" width="450" height="420" rx="14"/>
+        <text class="gt" x="266" y="26">HOMELAB</text>
+        <text class="gt" x="740" y="16">WITH YOU</text>
+
+        <!-- edges first so nodes sit on top -->
+        <g class="e ctl" data-m="lib relay direct outbox"><path d="M200 50 C 330 50 340 62 468 62" marker-end="url(#mb)"/><text x="292" y="42">links, rules</text></g>
+        <g class="e ctl" data-m="lib relay direct outbox"><path d="M670 50 H 840 V 106" marker-end="url(#mb)" marker-start="url(#mb)"/><text x="704" y="42">plan ↓ journal ↑</text></g>
+        <g class="e" data-m="lib relay outbox"><path d="M200 182 H 268" marker-end="url(#ma)"/><text x="206" y="174">encrypted</text></g>
+        <g class="e" data-m="lib"><path d="M440 200 H 460 V 272 H 498" marker-end="url(#ma)"/><text x="400" y="246">store</text></g>
+        <g class="e" data-m="lib"><path d="M670 272 H 690 V 236 H 738" marker-end="url(#ma)"/><text x="676" y="228">copy</text></g>
+        <g class="e" data-m="relay"><path d="M440 168 H 455 V 122 H 715 V 150 H 738" marker-end="url(#ma)"/><text x="470" y="114">decrypted while sending</text></g>
+        <g class="e" data-m="outbox"><path d="M440 182 H 498" marker-end="url(#ma)"/><text x="444" y="174">ahead</text></g>
+        <g class="e" data-m="outbox"><path d="M670 182 H 738" marker-end="url(#ma)"/><text x="674" y="174">resumable</text></g>
+        <g class="e" data-m="lib relay"><path d="M200 332 H 268" marker-end="url(#ma)"/></g>
+        <g class="e alt" data-m="outbox"><path d="M200 332 H 268" marker-end="url(#ma)"/></g>
+        <g class="e" data-m="lib"><path d="M440 324 H 480 V 292 H 498" marker-end="url(#ma)"/></g>
+        <g class="e" data-m="relay"><path d="M440 344 H 712 V 232 H 738" marker-end="url(#ma)"/><text x="560" y="336">proxied</text></g>
+        <g class="e alt" data-m="outbox"><path d="M440 316 H 488 V 232 H 585 V 216" marker-end="url(#ma)"/><text x="494" y="246">fallback</text></g>
+        <g class="e" data-m="outbox direct"><path d="M110 364 V 448 H 920 V 262" marker-end="url(#ma)"/><text x="300" y="442">straight from the publisher, any Wi-Fi</text></g>
+        <g class="e alt" data-m="outbox"><path d="M670 204 H 700 V 330 H 738" marker-end="url(#ma)"/><text x="704" y="322">USB</text></g>
+        <g class="e alt" data-m="outbox"><path d="M815 310 V 264" marker-end="url(#ma)"/></g>
+        <g class="e" data-m="direct"><path d="M200 196 H 230 V 110 H 715 V 140 H 738" stroke-dasharray="2 5" marker-end="url(#ma)"/><text x="300" y="104">can't decrypt on the Q2</text></g>
+
+        <g class="n" data-m="lib relay direct outbox"><rect x="20" y="22" width="180" height="56" rx="10"/><text x="34" y="46">You</text><text class="s" x="34" y="64">browser or phone</text></g>
+        <g class="n" data-m="lib relay direct outbox"><rect x="20" y="150" width="180" height="64" rx="10"/><text x="34" y="176">Apple Music CDN</text><text class="s" x="34" y="196">FairPlay-encrypted</text></g>
+        <g class="n" data-m="lib relay direct outbox"><rect x="20" y="300" width="180" height="64" rx="10"/><text x="34" y="326">Podcast publishers</text><text class="s" x="34" y="346">plain MP3, AAC, Opus</text></g>
+        <g class="n hl" data-m="lib relay direct outbox"><rect x="470" y="28" width="200" height="66" rx="10"/><text x="484" y="54">Hub</text><text class="s" x="484" y="74">intent, plan, journal</text></g>
+        <g class="n" data-m="lib relay outbox"><rect x="270" y="150" width="170" height="64" rx="10"/><text x="284" y="176">Apple gateway</text><text class="s" x="284" y="196">wrapper-lite, decrypt</text></g>
+        <g class="n" data-m="outbox"><rect x="500" y="150" width="170" height="64" rx="10"/><text x="514" y="176">Outbox</text><text class="s" x="514" y="196">until the Q2 has it</text><rect class="disk" x="650" y="156" width="12" height="12" rx="2"/></g>
+        <g class="n" data-m="lib"><rect x="500" y="250" width="170" height="60" rx="10"/><text x="514" y="276">Library</text><text class="s" x="514" y="296">everything, forever</text><rect class="disk" x="650" y="256" width="12" height="12" rx="2"/></g>
+        <g class="n" data-m="lib relay outbox"><rect x="270" y="300" width="170" height="64" rx="10"/><text x="284" y="326">Podcast fetcher</text><text class="s" x="284" y="346">RSS, Opus transcode</text></g>
+        <g class="n hl" data-m="lib relay direct outbox"><rect x="740" y="108" width="200" height="154" rx="12"/><text x="756" y="134">Q2 · tetherd</text><text class="s" x="756" y="156">plan diff, downloads,</text><text class="s" x="756" y="172">checksums, safe writes,</text><text class="s" x="756" y="188">journal, podcast rules</text><text class="s" x="756" y="222">microSD: the only copy</text><text class="s" x="756" y="238">you listen to</text></g>
+        <g class="n" data-m="outbox"><rect x="740" y="310" width="150" height="50" rx="10"/><text x="754" y="332">Dock</text><text class="s" x="754" y="350">optional, USB fill</text></g>
+      </svg>
+      </div>
+      <div class="side" id="side" aria-live="polite"></div>
+    </div>
+    <div class="legend"><span><i></i>audio</span><span><i class="a"></i>fallback or optional</span><span><i class="c"></i>plan and journal</span><span><i class="d"></i>keeps audio on disk</span></div>
+  </div>
+
+  <div class="tw"><table>
+    <thead><tr><th></th><th>Library</th><th>Pure relay</th><th>Q2 fetches all</th><th class="rec">Intent + outbox</th></tr></thead>
+    <tbody>
+      <tr><td>Audio kept in the homelab</td><td>Everything you ever added</td><td>Nothing</td><td>Nothing</td><td class="rec">Only what's on its way, a few GB; plus anything you mark “Keep a copy”</td></tr>
+      <tr><td>Inside the sync window</td><td>Transfer only</td><td>Fetch, decrypt and transfer</td><td>Transfer only</td><td class="rec">Transfer only, prepared ahead</td></tr>
+      <tr><td>Resume after a drop</td><td class="y">Yes</td><td class="n0">Hard: the file is made while sending</td><td class="y">Yes, for podcasts</td><td class="rec y">Yes: files named by checksum</td></tr>
+      <tr><td>Podcasts away from home</td><td class="n0">Hub must be reachable</td><td class="n0">Hub must be reachable</td><td class="y">Any Wi-Fi</td><td class="rec y">Any Wi-Fi</td></tr>
+      <tr><td>Music away from home</td><td colspan="2">Only if the hub is reachable from outside</td><td class="n0">Impossible</td><td class="rec">Only if the hub is reachable from outside</td></tr>
+      <tr><td>Card lost or broken</td><td class="y">Copy again from the NAS</td><td>Fetch again from Apple</td><td>Music impossible anyway</td><td class="rec">Fetch again from Apple, or from your kept copies</td></tr>
+      <tr><td>Album leaves Apple's catalog</td><td class="y">Still in the library</td><td class="n0">Gone once off the card</td><td>—</td><td class="rec">Safe if you kept a copy</td></tr>
+      <tr><td>Jellyfin sees it</td><td class="y">Always</td><td class="n0">Never</td><td class="n0">Never</td><td class="rec">If you keep a copy</td></tr>
+      <tr><td>Verdict</td><td>Works, but stores a second card's worth, and podcasts depend on the homelab</td><td>Least storage, most fragile</td><td>Doesn't work for Apple Music</td><td class="rec"><b>Suggested.</b> Each kind of content takes its cheapest safe path</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="design">
+  <h2>The design</h2>
+  <p class="intro">Five parts. The hub owns intent, the gateway and outbox only produce and hold bytes in transit, and tetherd owns the card.</p>
+  <div class="comp">
+    <div class="card"><h3>Hub <small>control</small></h3><p>A Go service with SQLite. It turns links into items, keeps what each Q2 should hold and why, runs podcast rules, builds a numbered plan per device, and reads the journal the Q2 sends back. It never stores audio itself.</p>
+      <ul><li>devices, items, wants (you, a rule, or the Q2 asked)</li><li>shows: feed, ETag, rule</li><li>plans and journal, per device</li></ul></div>
+    <div class="card"><h3>Apple gateway <small>bytes in</small></h3><p>wrapper-lite plus a small worker in the same pod: fetch the encrypted stream, decrypt through wrapper-lite, write a tagged file with its cover. Stays inside the cluster; nothing outside ever talks to it.</p>
+      <ul><li>passes Apple's ALAC files through as they are: the Q2 plays ALAC</li><li>rate-limited, one job at a time, as amdl today</li></ul></div>
+    <div class="card"><h3>Outbox <small>bytes in transit</small></h3><p>A size-capped volume of files named by their SHA-256. A file stays while some Q2 still needs it and leaves when every one has confirmed it, or after 14 days unclaimed. Kept copies move to the share instead.</p>
+      <ul><li>same file for two Q2s is stored once</li><li>ranged GETs, so a drop resumes</li></ul></div>
+    <div class="card"><h3>tetherd <small>on the Q2</small></h3><p>One static Go binary (mipsle). It asks for the plan, downloads each file from the first source that works, checks size and checksum, writes to <code>.part</code> and renames, then tells q2-pod to update its library. It removes only files it wrote.</p>
+      <ul><li>keeps the journal of plays, positions, requests</li><li>runs podcast rules itself when the hub is out of reach</li></ul></div>
+    <div class="card"><h3>Dock <small>optional</small></h3><p>A small board at the charger, such as a Raspberry Pi, that sees the Q2 as a USB drive and writes the same layout at USB speed. Worth it for the first 30 GB, or if Wi-Fi turns out slow. Only if a measurement says so.</p>
+      <ul><li>same plan, same checksums, other cable</li></ul></div>
+  </div>
+</section>
+
+<section id="protocol">
+  <h2>Sync protocol</h2>
+  <div class="col"><p class="intro">Two logs, one in each direction. The hub sends a numbered plan: what should be on the card. The Q2 sends a numbered journal: what happened on it. Each side only says what changed since the other's last number, so a sync that breaks halfway just repeats.</p></div>
+  <div class="two">
+    <div>
+      <h3>One sync, start to end</h3>
+<pre><span class="c"># 1. the Q2 calls in (charger, schedule or Sync Now)</span>
+<span class="k">POST</span> /v1/sync
+{ "device": "q2-7f3a", "have_plan": 41,
+  "journal": [
+    {"seq": 812, "type": "played",   "item": "ep:long-middle:213"},
+    {"seq": 813, "type": "position", "item": "ep:long-middle:214", "s": 1260},
+    {"seq": 814, "type": "remove",   "item": "al:1550000001"} ],
+  "card": {"free": 31846211584, "inventory": "b3f1…"},
+  "caps": {"codecs": ["alac","flac","aac","opus","mp3"], "max_rate": 768000} }
+
+<span class="c"># 2. the hub answers with the changes</span>
+{ "plan": 43, "acked": 814,
+  "remove": ["ep:long-middle:213", "al:1550000001"],
+  "add": [
+    {"item": "al:1718033402", "dir": "Music/Glass Harbour/Tidewater",
+     "files": [{"name": "01 Breakwater.m4a", "size": 98234112,
+                "sha256": "9c1e…", "from": ["hub:/v1/blob/9c1e…"]}, …]},
+    {"item": "ep:long-middle:216",
+     "file": "Podcasts/The Long Middle/216 Glass and ferry.mp3",
+     "size": 50331648,
+     "from": ["https://cdn.publisher.example/ep216.mp3",
+              "hub:/v1/fetch/ep:long-middle:216"]} ],
+  "rules": [{"show": "long-middle", "feed": "https://…/rss",
+             "keep": 3, "after": "remove"}] }
+
+<span class="c"># 3. the Q2 downloads, then confirms in its next journal lines</span>
+{"seq": 815, "type": "have", "item": "al:1718033402"}</pre>
+    </div>
+    <div>
+      <h3>What this buys</h3>
+      <ul class="plain">
+        <li><b>Every item lists its sources in order.</b> A podcast tries the publisher first and the hub second, so a feed behind a picky CDN or a TLS problem on the Q2 still arrives.</li>
+        <li><b>The Q2 says what it can play.</b> It lists ALAC, so the gateway sends Apple's lossless files unchanged. A player that couldn't would get FLAC, and nothing else would change.</li>
+        <li><b>The inventory fingerprint heals drift.</b> If the hub's idea of the card and the card's own list disagree, the Q2 sends its full list once.</li>
+        <li><b>“have” lines empty the outbox.</b> The hub deletes a file once every Q2 that wanted it has said so.</li>
+        <li><b>Rules travel with the plan,</b> so the Q2 can follow its podcasts on any Wi-Fi without the hub.</li>
+      </ul>
+      <h3 style="margin-top:8px">The card</h3>
+<pre>Tether/
+  Music/Glass Harbour/Tidewater/01 Breakwater.m4a
+  Podcasts/The Long Middle/216 Glass and ferry.mp3
+  .tether/
+    inventory   <span class="c"># item → files, sha256; only these are removed</span>
+    journal     <span class="c"># plays, positions, requests, numbered</span>
+    plan        <span class="c"># last plan, with podcast rules</span></pre>
+      <p class="intro" style="font-size:14px">Plain folders and tags, so q2-pod's library and Folder view work, and the card still makes sense in a computer.</p>
+    </div>
+  </div>
+</section>
+
+<section id="window">
+  <h2>Sync window</h2>
+  <div class="col"><p class="intro">How much fits through one charge depends on a number nobody has measured yet: the Q2's real Wi-Fi throughput. Move the sliders to see what changes. The defaults are guesses, not measurements.</p></div>
+  <div class="calc">
+    <div class="knobs">
+      <div class="knob"><label for="wifi">Q2 Wi-Fi throughput <b id="wifiv"></b></label><input type="range" id="wifi" min="1" max="20" step="0.5" value="4"><small>Guess for a one-antenna player; measure with q2remote</small></div>
+      <div class="knob"><label for="hours">Time on the charger <b id="hoursv"></b></label><input type="range" id="hours" min="0.5" max="8" step="0.5" value="2"><small>Per night or per sync</small></div>
+      <div class="knob"><label for="usb">Dock over USB <b id="usbv"></b></label><input type="range" id="usb" min="5" max="60" step="1" value="25"><small>Card write speed limits this</small></div>
+    </div>
+    <div class="out" id="out"></div>
+    <div class="bars" id="bars"></div>
+  </div>
+</section>
+
+<section id="away">
+  <h2>Away from home</h2>
+  <div class="two">
+    <div>
+      <h3>Podcasts: free</h3>
+      <p class="intro">The Q2 carries the rules and feed URLs from its last plan. On any Wi-Fi it knows, with enough battery, it reads the feeds itself, downloads what the rules want straight from the publishers, and writes it all to the journal. The hub catches up at the next home sync. The rule engine is one Go package, built into both the hub and tetherd, so they can't disagree.</p>
+    </div>
+    <div>
+      <h3>Music: only if the hub is reachable</h3>
+      <ul class="plain">
+        <li><b>Home only</b> (the default): music arrives on the charger at home; podcasts still work away.</li>
+        <li><b>Public HTTPS</b> for the hub's device API only, behind Traefik, with device tokens and signed requests. The web app stays behind Authelia.</li>
+        <li><b>Tailscale on the Q2</b>, in userspace mode. Probably too heavy next to the player in 128 MB; measure before trying.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="measure">
+  <h2>Measure first</h2>
+  <div class="col"><p class="intro">Each of these changes a decision above, and each takes an evening on a real Q2 with a <code>--dev</code> build of q2-pod and q2remote. The emulator can't answer them: its Wi-Fi and storage aren't the Q2's.</p></div>
+  <div class="tw"><table>
+    <thead><tr><th>Question</th><th>Decides</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>Wi-Fi throughput</td><td>Sync window, whether a Dock is worth building</td><td><code>q2remote push</code> of a 500 MB file, timed; once near the router, once two rooms away</td></tr>
+      <tr><td>Go HTTPS on the X2000</td><td>Direct podcast downloads</td><td>A mipsle Go test binary that downloads 200 MB over HTTPS, run with <code>q2remote sh</code>; watch speed and CPU</td></tr>
+      <tr><td>Memory headroom</td><td>Whether tetherd and a rule engine fit beside the player</td><td><code>free</code> and the process's RSS during playback and a large download</td></tr>
+      <tr><td>Download while playing</td><td>Whether to sync while you listen</td><td>Play a 24/96 ALAC file while pushing a large file; listen for dropouts</td></tr>
+      <tr><td>USB storage write speed</td><td>Dock</td><td>Copy 5 GB over USB-C from a computer and time it</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="order">
+  <h2>Build order</h2>
+  <ol class="steps">
+    <li><b>Measure.</b><p>The five questions above. Two days, and they may delete a component.</p></li>
+    <li><b>Hub control plane, tetherd and podcasts.</b><p>Plan, journal, rules and direct downloads from publishers. This tests the whole protocol without touching Apple, and it replaces the Home Sync card app.</p></li>
+    <li><b>Apple gateway and outbox.</b><p>wrapper-lite moves in from the amdl pod; the worker writes to the outbox instead of the share. “Keep a copy” writes to <code>music/</code> on the share, where Jellyfin finds it.</p></li>
+    <li><b>Away mode.</b><p>Rules on the Q2, then, if you want music away from home, the public device API.</p></li>
+    <li><b>Dock and more than one Q2.</b><p>Only if the measurements and the household ask for them.</p></li>
+  </ol>
+  <div class="col"><p class="intro">What happens to what runs today: wrapper-lite is the one piece carried over, because it's the hard part. amdl's web UI and q2-sync are replaced by the hub, and the Home Sync card app by tetherd. Jellyfin keeps working on <code>music/</code> as before.</p></div>
+</section>
+</div>
+
+<script>
+(() => {
+const MODES = {
+  lib: {h:'Library (draft 2)', rows:[
+    ['Kept in the homelab', 'Every album and episode you ever added, as a full library on the NAS.'],
+    ['Paste to Q2', 'Downloaded at once, copied at the next sync.'],
+    ['Podcasts', 'Through the hub, so only when the hub is reachable.'],
+    ['Card lost', 'Copied again from the NAS, no Apple needed.']],
+    weak:'A second copy of everything, and the hub sits in the path of podcasts that don’t need it.'},
+  relay: {h:'Pure relay', rows:[
+    ['Kept in the homelab', 'Nothing. Files are fetched and decrypted while the Q2 downloads them.'],
+    ['Paste to Q2', 'At the next sync, but the fetch and decrypt happen inside the charge window.'],
+    ['Resume', 'Hard: the file doesn’t exist until it’s being sent.'],
+    ['Card lost', 'Fetch everything again from Apple.']],
+    weak:'Any hiccup at Apple or in wrapper-lite during a short charge means nothing arrives.'},
+  direct: {h:'The Q2 fetches everything', rows:[
+    ['Kept in the homelab', 'Nothing.'],
+    ['Podcasts', 'Straight from publishers, anywhere with Wi-Fi.'],
+    ['Apple Music', 'Not possible: decryption needs wrapper-lite on an x86 server.']],
+    weak:'Works for podcasts only, so it can’t be the whole design. It becomes the podcast half of the suggested one.'},
+  outbox: {h:'Intent + outbox', rows:[
+    ['Kept in the homelab', 'Only files on their way, a few GB, each deleted when the Q2 confirms it. Anything marked “Keep a copy” moves to the share.'],
+    ['Paste to Q2', 'Prepared at once; the next sync only transfers.'],
+    ['Podcasts', 'Straight from publishers on any Wi-Fi, with the hub as fallback.'],
+    ['Card lost', 'Fetch again from Apple, or copy from what you kept.']],
+    weak:'An album that leaves Apple’s catalog is gone once it’s off the card, unless you kept a copy.'},
+};
+const side = document.getElementById('side');
+function setMode(m) {
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.m === m)));
+  document.querySelectorAll('#dg [data-m]').forEach(g => g.classList.toggle('off', !g.dataset.m.split(' ').includes(m)));
+  const d = MODES[m];
+  side.innerHTML = `<h3>${d.h}</h3><dl>${d.rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="weak"><b>Weak spot.</b> ${d.weak}</p>`;
+}
+document.getElementById('modes').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
+document.getElementById('modes').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const bs = [...document.querySelectorAll('#modes button')], i = bs.findIndex(b => b.getAttribute('aria-selected') === 'true');
+  const n = bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length]; n.focus(); setMode(n.dataset.m);
+});
+setMode('outbox');
+
+const $ = id => document.getElementById(id);
+const fmtT = s => s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+function calc() {
+  const w = +$('wifi').value, h = +$('hours').value, u = +$('usb').value;
+  $('wifiv').textContent = w + ' MB/s'; $('hoursv').textContent = h + ' h'; $('usbv').textContent = u + ' MB/s';
+  const perNight = w * h * 3600 / 1000;
+  const items = [['Lossless album, 24/96', 1400], ['Album, AAC 256', 140], ['Five podcast episodes', 250], ['First fill, 30 GB', 30000]];
+  $('out').innerHTML = `<div class="o"><div class="v">${perNight >= 10 ? perNight.toFixed(0) : perNight.toFixed(1)} GB</div><div class="l">fit through one charge over Wi-Fi</div></div>
+    <div class="o"><div class="v">${Math.floor(perNight / 1.4)}</div><div class="l">lossless albums per charge</div></div>
+    <div class="o"><div class="v">${fmtT(30000 / w)}</div><div class="l">to fill 30 GB over Wi-Fi</div></div>
+    <div class="o"><div class="v">${fmtT(30000 / u)}</div><div class="l">to fill 30 GB in a dock</div></div>`;
+  const max = 30000 / Math.min(w, u);
+  const scale = s => Math.max(1.2, Math.sqrt(s / max) * 100);
+  $('bars').innerHTML = items.map(([n, mb]) => `<div class="bar"><span>${n}</span><span class="t"><b style="width:${scale(mb / w).toFixed(1)}%"></b></span><span>${fmtT(mb / w)}</span></div>`).join('') +
+    `<div class="bar"><span>First fill, dock</span><span class="t"><b class="d" style="width:${scale(30000 / u).toFixed(1)}%"></b></span><span>${fmtT(30000 / u)}</span></div>
+     <p style="font-size:12.5px;color:var(--faint)">Bar lengths use a square-root scale so a single album and a 30 GB fill fit on one chart.</p>`;
+}
+['wifi', 'hours', 'usb'].forEach(id => $(id).addEventListener('input', calc));
+calc();
+})();
+</script>

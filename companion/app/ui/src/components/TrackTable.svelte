@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A table of songs with their ON POCKET state (docs/mocks/Album.html, Playlists.html). Enter or a double click
+  // A table of songs with their ON POCKET state (design/companion/Album.html, Playlists.html). Enter or a double click
   // plays from that song; the state cell switches the song on or off for the Q2; the ••• menu adds it to a playlist.
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";

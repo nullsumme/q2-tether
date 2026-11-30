@@ -1,4 +1,4 @@
-// The payloads of the Tauri commands and events, as docs/app-api.md describes them (snake_case throughout).
+// The payloads of the Tauri commands and events, as app/src-tauri/src/commands.rs defines them (snake_case throughout).
 
 export type Settings = {
   sync_while_charging: boolean;

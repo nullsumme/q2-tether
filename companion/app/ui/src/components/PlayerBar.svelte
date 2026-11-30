@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The bottom player bar (docs/mocks/Main.html; Podcasts.html for episodes: −15 / +30).
+  // The bottom player bar (design/companion/Main.html; Podcasts.html for episodes: −15 / +30).
   import { now } from "../lib/nowplaying.svelte";
   import { nav } from "../lib/nav.svelte";
   import { clock, formatBadge } from "../lib/format";

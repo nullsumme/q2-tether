@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Device page's Firmware card (docs/mocks/Firmware.html): the installed firmware, "Install firmware…" with its
+  // The Device page's Firmware card (design/companion/Firmware.html): the installed firmware, "Install firmware…" with its
   // confirmation sheet (the file's version against the installed one, the warnings), then the install's progress:
   // Uploading N% → Confirm on your Q2 → Installing on the Q2… → how it ended. Over USB the file goes on the card.
   import { api, errorText } from "../lib/api";

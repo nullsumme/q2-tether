@@ -1,0 +1,1900 @@
+<title>Tether for Q2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: the hub app is the page's centre; the Q2 sits docked beside it like a device preview. Spec sections follow. */
+:root{
+  --bg:#eceff2; --panel:#ffffff; --raise:#f5f7f9; --ink:#14171b; --muted:#59626d; --faint:#8b939d; --line:#d7dce2; --soft:#e6eaee;
+  --accent:#d6520b; --accent-ink:#ffffff; --ok:#1d8656; --warn:#9e6410; --bad:#b4372f;
+  --display:"Archivo",system-ui,sans-serif; --sans:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --shadow:0 1px 2px rgba(20,23,27,.06),0 8px 28px -12px rgba(20,23,27,.18);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --accent-ink:#1b0e05; --ok:#4cc38a; --warn:#e3ab4f; --bad:#ef7b72; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -12px rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --accent-ink:#1b0e05; --ok:#4cc38a; --warn:#e3ab4f; --bad:#ef7b72; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -12px rgba(0,0,0,.6); color-scheme:dark}
+html,body{background:var(--bg);color:var(--ink)}
+body{font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 72px}
+.wrap{max-width:1280px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.1}
+h1{font-size:clamp(44px,7vw,76px);font-weight:800;letter-spacing:-.025em}
+h2{font-size:28px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:17px;font-weight:700}
+p{margin:0}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-block:44px 24px;display:grid;gap:16px}
+.lede{font-size:19px;max-width:64ch}
+.lede b{color:var(--accent);font-weight:600}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px 18px;flex-wrap:wrap;padding-block:10px;margin-bottom:24px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+nav.toc a{color:var(--muted);text-decoration:none;font:500 13px var(--sans)}
+nav.toc a:hover{color:var(--accent)}
+section{padding-block:36px;border-top:1px solid var(--line);display:grid;gap:20px}
+section>.intro{max-width:72ch;color:var(--muted)}
+.btn{font:600 13px var(--sans);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 13px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.ghost{background:transparent}
+.btn.on{border-color:var(--ok);color:var(--ok)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:5px 9px;font-size:12px}
+
+/* ---------- playground ---------- */
+.play{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start}
+@media (max-width:1060px){.play{grid-template-columns:minmax(0,1fr)}.dock{position:static!important}}
+.dock{position:sticky;top:58px;display:grid;gap:12px;justify-items:center;min-width:0}
+.devbox{width:100%;display:flex;justify-content:center}
+.tour{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px}
+.tour ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tour li{display:flex;gap:10px;align-items:baseline;font-size:13.5px;color:var(--muted);line-height:1.4}
+.tour li .ck{flex:none;width:18px;height:18px;border:1.5px solid var(--line);border-radius:50%;display:inline-grid;place-items:center;font:600 10px var(--mono);transform:translateY(3px)}
+.tour li.done{color:var(--ink)}
+.tour li.done .ck{background:var(--ok);border-color:var(--ok);color:#fff}
+.bench{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.devcap{font:500 12px var(--mono);color:var(--muted);margin-top:-4px}
+.legend{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:3px}
+.legend .row{display:grid;grid-template-columns:110px 1fr;gap:10px;font-size:13px}
+.legend .row span:first-child{font:500 12px var(--mono);color:var(--muted)}
+
+/* the Q2: a physical object, fixed colours */
+.device{--z:.66;zoom:var(--z);position:relative;width:420px;height:712px;border-radius:34px;background:#45484c;box-shadow:inset 0 0 0 2px #5b5f64,inset 0 0 0 9px #3b3e42,0 18px 40px -18px rgba(0,0,0,.5);user-select:none;-webkit-user-select:none;touch-action:none;outline:none}
+.device:focus-visible{box-shadow:inset 0 0 0 2px #5b5f64,inset 0 0 0 9px #3b3e42,0 0 0 5px var(--accent)}
+.glass{position:absolute;left:14px;top:16px;width:392px;height:338px;border-radius:14px;background:#050505}
+.screen{position:absolute;left:8px;top:9px;width:375px;height:320px;overflow:hidden;background:#000;color:#fff;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;--dacc:#ff7a1a;border-radius:80px}
+/* the real glass hides each corner of the panel outside an 80 px radius (firmware GLASS_R); "Panel" shows the whole 375 x 320 */
+.device.panel .screen{border-radius:0}
+.wheel{position:absolute;left:50%;top:382px;transform:translateX(-50%);width:300px;height:300px;border-radius:50%;background:#2f3235;box-shadow:inset 0 0 0 1px #55595e;cursor:grab;touch-action:none}
+.centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:112px;height:112px;border-radius:50%;border:0;background:#4a4e53;box-shadow:inset 0 0 0 1px #64686d;cursor:pointer}
+.centre.down{background:#5a5e63}
+.wheel .tick{position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(from var(--a,0deg),rgba(255,255,255,.16) 0 6deg,transparent 6deg 360deg);mask:radial-gradient(circle,transparent 63%,#000 64% 98%,transparent 99%);-webkit-mask:radial-gradient(circle,transparent 63%,#000 64% 98%,transparent 99%)}
+.side{position:absolute;width:9px;border:0;border-radius:3px;background:#5a5e63;cursor:pointer;padding:0}
+.side:hover,.side.down{background:var(--accent)}
+.side.l{left:-7px}.side.r{right:-7px}
+.sidelab{position:absolute;font:600 13px var(--mono);color:var(--muted);white-space:nowrap;pointer-events:none}
+.sidelab.l{right:calc(100% + 12px)}.sidelab.r{left:calc(100% + 12px)}
+
+/* device UI: a modern take on q2-pod's Minimal theme, drawn for the Q2's own panel: 375 x 320 px,
+   2.09 in, about 236 ppi, so 1 px is 0.11 mm and the screen is 40 x 34 mm. The X2000 has no GPU:
+   flat fills, colours worked out once per cover, no live blur, no animation the CPU has to redraw. */
+.screen{--s1:#161618;--s2:#26262a;--s3:#36363b;--ln:#2c2c30;--t1:#f5f5f7;--t2:#a1a1a6;--t3:#6e6e73;--ac:#ff8a3d;--ack:#1f0e00;--red:#ff6b61;--ok:#3ccf7c;line-height:1.25;-webkit-font-smoothing:antialiased}
+.screen *{box-sizing:border-box}
+.screen svg.i{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.scrbg{position:absolute;inset:0}
+.sb{position:absolute;left:0;right:0;top:0;height:24px;z-index:3;color:var(--t1);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sb .l{position:absolute;left:56px;top:7px}
+.sb .l svg{display:block;width:10px;height:10px;fill:var(--t1)}
+.sb .c{position:absolute;left:0;right:0;top:4px;text-align:center}
+.sb .r{position:absolute;right:56px;top:5px;display:flex;gap:6px;align-items:center;font-size:12px;font-weight:500}
+.sb .r svg{display:block}
+.sb .sy{display:flex;gap:3px;align-items:center;color:var(--ac);font-weight:600}
+.sb .sy svg.i{width:13px;height:13px;stroke-width:2.2}
+.sbody{position:absolute;top:24px;left:0;right:0;bottom:0;overflow:hidden}
+
+/* Home: q2-pod's split, the pane previews the selected row */
+.hm ul{margin:0;padding:0}
+.hm li{position:absolute;left:0;width:170px;height:40px;padding-left:32px;display:flex;align-items:center;font-size:14px;font-weight:500;letter-spacing:.12em;color:var(--t2);white-space:nowrap;list-style:none;cursor:pointer}
+.hm li.sel{color:var(--t1);font-weight:600}
+.hm li.sel::before{content:"";position:absolute;left:16px;top:17px;width:6px;height:6px;border-radius:50%;background:var(--ac)}
+.hm .bdg{margin-left:8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ac);color:var(--ack);font-size:11px;font-weight:700;letter-spacing:0;line-height:18px;text-align:center}
+.hm .bsy{margin-left:7px;color:var(--ac)}
+.hm .bsy svg.i{width:14px;height:14px;stroke-width:2.2}
+.hm .pane{position:absolute;left:170px;top:6px;right:8px;bottom:8px;border-radius:14px 32px 72px 14px;background:var(--s1);overflow:hidden;cursor:pointer}
+.pane svg{display:block}
+.pv-mos{display:grid;grid-template-columns:98px 98px;gap:1px;background:#000}
+.pv-tx{position:absolute;left:12px;right:34px;bottom:12px}
+.pv-t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-s{margin-top:3px;font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-s.ac{color:var(--ac)}
+.pv-bar{height:3px;margin-top:10px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
+.pv-bar b{display:block;height:100%;background:#fff}
+.pv-mid{position:absolute;left:12px;right:12px;top:34px;display:grid;justify-items:center;text-align:center}
+.pv-ic{display:grid;place-items:center;width:60px;height:60px;margin-bottom:14px;border-radius:17px;background:var(--s3)}
+.pv-ic svg.i{width:30px;height:30px}
+.pv-mid .rg{position:relative;width:96px;height:96px;margin-bottom:14px}
+.pv-mid .rg svg.i{width:34px;height:34px}
+
+/* lists */
+.hd{position:absolute;left:0;right:0;top:0;height:36px;display:flex;align-items:center;justify-content:center;padding:0 56px;font-size:16px;font-weight:600}
+.hd .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .bk{position:absolute;left:22px;top:11px;width:8px;height:14px;fill:none;stroke:var(--t2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hd .pos{position:absolute;right:22px;top:11px;font-size:12px;font-weight:500;color:var(--t3);font-variant-numeric:tabular-nums}
+.qseg{display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--s1)}
+.qseg span{height:26px;line-height:26px;padding:0 14px;border-radius:7px;font-size:13px;font-weight:600;color:var(--t2);white-space:nowrap;cursor:pointer}
+.qseg span.on{background:var(--s3);color:var(--t1)}
+.vp{position:absolute;left:0;right:0;bottom:0;overflow:hidden}
+.rws{position:absolute;left:0;right:0;top:0}
+.rw{position:absolute;left:6px;right:6px;display:flex;align-items:center;gap:12px;padding:0 14px 0 10px;border-radius:10px;color:var(--t1);cursor:pointer}
+.rw.sel{background:var(--s2)}
+.rw .tl{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:#fff}
+.rw .tl svg.i{width:19px;height:19px}
+.rw .cv{flex:none;width:40px;height:40px;border-radius:5px;overflow:hidden}
+.rw .cv svg{display:block}
+.rw .num{flex:none;width:22px;text-align:center;font-size:13px;color:var(--t3);font-variant-numeric:tabular-nums}
+.rw .num svg{display:block;margin:auto}
+.rw .dt{flex:none;width:8px;height:8px;margin:0 2px;border-radius:50%}
+.rw .dt.new{background:var(--ac)}
+.rw .dt.part{box-shadow:inset 0 0 0 1.6px var(--ac)}
+.rw .tx{flex:1;min-width:0}
+.rw .t{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .s{display:block;margin-top:3px;font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .w{flex:none;font-size:13px;color:var(--t2);font-variant-numeric:tabular-nums}
+.rw.now .t{color:var(--ac)}
+.rw.red .t{color:var(--red)}
+.rw.muted .t{color:var(--t2)}
+.tag{flex:none;height:18px;line-height:18px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:700;letter-spacing:.05em}
+.tag.new{background:var(--ac);color:var(--ack)}
+.tag.out{color:var(--t2);box-shadow:inset 0 0 0 1.2px var(--t3)}
+.tag.red{color:var(--red);box-shadow:inset 0 0 0 1.2px var(--red)}
+.rw .ch{flex:none;width:7px;height:12px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rw .mini{position:absolute;left:32px;right:14px;bottom:5px;height:2px;border-radius:1px;background:var(--s3);overflow:hidden}
+.rw .mini b{display:block;height:100%;background:var(--ac)}
+.swt{flex:none;position:relative;width:38px;height:22px;border-radius:11px;background:var(--s3)}
+.swt::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff}
+.swt.on{background:var(--ac)}
+.swt.on::after{left:18px}
+.rw .pl{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.rw .pl span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .pl span:last-child{flex:none;font-size:13px;color:var(--t2)}
+.rw .pbar{display:block;height:4px;margin-top:8px;border-radius:2px;background:var(--s3);overflow:hidden}
+.rw .pbar b{display:block;height:100%;background:var(--ac)}
+.rw.k-sec{cursor:default;align-items:flex-end;padding:0 0 5px 12px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3)}
+.rw.k-head{cursor:default;gap:14px;padding-left:8px}
+.rw.k-head .cv{width:72px;height:72px;border-radius:7px}
+.rw .hx{flex:1;min-width:0;display:grid;gap:3px}
+.rw .hx b{font-size:17px;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rw .hx span,.rw .hx em{font-size:14px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .hx em{font-style:normal;font-size:12px;color:var(--t3)}
+.rw.k-hero{display:block;background:var(--s1);border-radius:14px}
+.rw.k-hero.sel{background:var(--s2)}
+.rw.k-hero .rg{position:absolute;left:12px;top:12px;width:52px;height:52px}
+.rg svg.ring{display:block}
+.rg .ri{position:absolute;inset:0;display:grid;place-items:center}
+.rw.k-hero .hx{position:absolute;left:78px;right:84px;top:17px}
+.rw.k-hero .hx b{font-size:16px;-webkit-line-clamp:1}
+.rw.k-hero .hx span{font-size:13px}
+.rw.k-hero .go{position:absolute;right:12px;top:22px;height:28px;line-height:28px;padding:0 14px;border-radius:14px;background:var(--ac);color:var(--ack);font-size:13px;font-weight:700}
+.rw.k-hero .hs{position:absolute;left:12px;right:12px;bottom:11px}
+.stb{display:flex;gap:1px;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.stb b{display:block;height:100%}
+.stl{display:flex;justify-content:space-between;margin-top:5px;font-size:12px;color:var(--t2)}
+.sbar{position:absolute;right:5px;width:3px;border-radius:2px;background:var(--t3)}
+.empty{position:absolute;left:0;right:0;top:100px;text-align:center;font-size:15px;color:var(--t2)}
+.fast{position:absolute;left:50%;top:50%;z-index:4;display:grid;place-items:center;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:20px;background:var(--s3);font-size:42px;font-weight:600}
+
+/* Now Playing: the cover's own colour behind it, worked out once at the library scan */
+.np{position:absolute;inset:0}
+.np .art{position:absolute;left:16px;top:10px;width:184px;height:184px;border-radius:10px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.np .art svg{display:block;width:100%;height:100%}
+.np .meta{position:absolute;left:214px;right:18px;top:14px}
+.np .cn{display:flex;gap:6px;align-items:center;font-size:12px;color:rgba(255,255,255,.62);white-space:nowrap}
+.np .fmt{height:17px;line-height:17px;padding:0 5px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--t1)}
+.np .t{margin-top:12px;font-size:18px;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.np .a{margin-top:6px;font-size:15px;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np .al{margin-top:5px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.58);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np .ics{position:absolute;left:214px;top:162px;display:flex;gap:14px;align-items:center;color:rgba(255,255,255,.62)}
+.np .ics svg.i{width:22px;height:22px}
+.np .ics .on{color:var(--ac)}
+.np .ics .on svg.i{fill:currentColor}
+.np .spd{font-size:14px;font-weight:700;color:var(--t1)}
+.np .sk{height:22px;line-height:22px;padding:0 6px;border-radius:6px;box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.3);font-size:12px;font-weight:600;color:var(--t1)}
+.np .bar{position:absolute;left:14px;right:14px;top:208px;height:4px;border-radius:2px;background:rgba(255,255,255,.2)}
+.np .bar.big{top:207px;height:6px;border-radius:3px}
+.np .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:#fff}
+.np .bar i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff}
+.np .tm{position:absolute;left:14px;right:14px;top:218px;display:flex;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.62);font-variant-numeric:tabular-nums}
+.np .tm .m{color:var(--t1);font-weight:600}
+.np .vol{position:absolute;left:14px;right:14px;top:202px;height:36px;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.np .vol .vb{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
+.np .vol .vb b{display:block;height:100%;background:var(--ac)}
+.np .nx{position:absolute;left:22px;right:22px;top:238px;height:36px;display:flex;align-items:center;gap:8px;padding:0 16px;border-radius:18px;background:rgba(255,255,255,.08);font-size:13px;cursor:pointer}
+.np .nx .nk{flex:none;color:rgba(255,255,255,.58)}
+.np .nx .nv{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np .nx .ch{flex:none;width:7px;height:12px;fill:none;stroke:rgba(255,255,255,.5);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Options: a sheet from the bottom, the item on top, Tether's options in their own group */
+.scrim{position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.6)}
+.sheet{position:absolute;left:10px;right:10px;bottom:16px;z-index:5;padding-bottom:18px;border-radius:16px 16px 48px 48px;background:#1c1c1f;box-shadow:0 0 0 1px #2c2c30;overflow:hidden}
+.sheet .hh{display:flex;gap:10px;align-items:center;height:56px;padding:0 14px;border-bottom:1px solid var(--ln)}
+.sheet .hh .cv{flex:none;width:36px;height:36px;border-radius:5px;overflow:hidden}
+.sheet .hh .cv svg{display:block}
+.sheet .hh div{min-width:0}
+.sheet .hh b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .hh span{display:block;margin-top:2px;font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .ops{position:relative;margin-top:4px;overflow:hidden}
+.sheet .op{position:absolute;left:6px;right:6px;height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:9px;font-size:15px;cursor:pointer}
+.sheet .op.sel{background:var(--s3)}
+.sheet .op svg.i{flex:none;width:18px;height:18px;color:var(--t2)}
+.sheet .op.tq svg.i{color:var(--ac)}
+.sheet .op.red,.sheet .op.red svg.i{color:var(--red)}
+.sheet .op.muted{color:var(--t2)}
+.sheet .op em{margin-left:auto;font-style:normal;font-size:13px;color:var(--t2)}
+.sheet .ol{position:absolute;left:18px;height:26px;line-height:32px;font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--t3)}
+
+/* Quick Settings: two wide tiles, four round buttons, two big sliders */
+.qset{position:absolute;inset:0;background:#000}
+.qset .qt{position:absolute;top:10px;width:166px;height:64px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:16px;background:var(--s1);cursor:pointer}
+.qset .qt .ci{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--s3)}
+.qset .qt.on .ci{background:var(--ac);color:var(--ack)}
+.qset .qt>div{min-width:0}
+.qset .qt b{display:block;font-size:15px;font-weight:600}
+.qset .qt span{display:block;margin-top:2px;font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qset .qb{position:absolute;top:84px;width:84px;margin-left:-42px;text-align:center;font-size:12px;color:var(--t2);cursor:pointer}
+.qset .qb i{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 6px;border-radius:50%;background:var(--s2);color:var(--t1)}
+.qset .qb.on i{background:var(--t1);color:#000}
+.qset .qsl{position:absolute;left:14px;right:14px;height:40px;border-radius:12px;background:var(--s2);overflow:hidden;cursor:pointer}
+.qset .qsl b{position:absolute;left:0;top:0;bottom:0;background:#e5e5ea}
+.qset .qsl.grab b{background:var(--ac)}
+.qset .qsl .si{position:absolute;left:12px;top:10px;color:var(--t1)}
+.qset .qsl .si.ink{color:#000}
+.qset .qsl .sv.ink{color:#3a3a3c}
+.qset .qsl.grab .si.ink,.qset .qsl.grab .sv.ink{color:var(--ack)}
+.qset .qsl .sv{position:absolute;right:12px;top:11px;font-size:13px;font-weight:600;color:var(--t2);font-variant-numeric:tabular-nums}
+.qset .qf{box-shadow:0 0 0 2px var(--ac)}
+.qset .qb.qf{box-shadow:none}
+.qset .qb.qf i{box-shadow:0 0 0 2px #000,0 0 0 4px var(--ac)}
+.qset .grab-h{position:absolute;left:50%;top:280px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--t3)}
+.toast2{position:absolute;left:50%;top:3px;z-index:7;transform:translateX(-50%);width:max-content;max-width:240px;padding:5px 14px;border-radius:14px;background:#2c2c30;box-shadow:0 0 0 1px #3a3a3f;color:var(--t1);font-size:13px;font-weight:500;line-height:1.3;text-align:center}
+.rw.k-art .mini{left:62px}
+
+/* ---------- hub app ---------- */
+.app{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);min-width:0;overflow:hidden}
+.abar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font:800 16px var(--display);letter-spacing:.01em}
+.logo i{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--accent);position:relative}
+.logo i::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--accent)}
+.devchip{display:flex;align-items:center;gap:10px;padding:4px 5px 4px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:var(--raise)}
+.devchip .nm{font-weight:600}
+.devchip .st{font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.dotst{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dotst.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dotst.busy{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.abody{padding:20px 18px 22px;display:grid;gap:22px}
+.omni .box{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:14px;padding:0 10px 0 16px;background:var(--raise);transition:border-color .15s}
+.omni .box:focus-within{border-color:var(--accent);background:var(--panel)}
+.omni .plus{font:600 22px var(--display);color:var(--accent);flex:none;line-height:1}
+.omni input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:500 17px var(--sans);padding:15px 0;outline:none}
+.omni input::placeholder{color:var(--faint)}
+.omni .kbd{font:500 11px var(--mono);color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:2px 6px;flex:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chips span.l{font:500 11px var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+.chip{font:500 12px var(--sans);border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 10px;cursor:pointer}
+.chip:hover{color:var(--ink);border-color:var(--muted)}
+.pv{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:128px minmax(0,1fr);gap:18px;background:var(--panel);animation:pvin .18s ease-out}
+@keyframes pvin{from{transform:translateY(-4px);opacity:.5}}
+@media (max-width:560px){.pv{grid-template-columns:minmax(0,1fr)}.pv .pa{width:96px;height:96px}}
+.pv .pa{width:128px;height:128px;border-radius:8px;overflow:hidden;box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
+.pv .pa svg{width:100%;height:100%}
+.pv .kind{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.pv .pt{font:800 22px/1.15 var(--display);margin-top:4px}
+.pv .ps{color:var(--muted);font-size:14px;margin-top:3px}
+.pv .pi{display:grid;gap:12px;min-width:0;align-content:start}
+.pv .note{font-size:12.5px;color:var(--muted)}
+.pv.err{grid-template-columns:minmax(0,1fr);color:var(--bad);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;background:var(--raise);flex-wrap:wrap;justify-self:start}
+.seg button{font:500 12.5px var(--sans);border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:7px;cursor:pointer;text-align:left}
+.seg button small{display:block;font:500 11px var(--mono);color:var(--faint)}
+.seg button.cur{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg button:disabled{opacity:.5;cursor:not-allowed}
+.fits{font:500 12px var(--mono);color:var(--ok)}
+.fits.no{color:var(--bad)}
+.rowact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sentence{font-size:15px;line-height:2.1;color:var(--ink)}
+.sentence select{font:600 14px var(--sans);color:var(--accent);background:transparent;border:0;border-bottom:1.5px dashed var(--accent);padding:0 2px;cursor:pointer;border-radius:0}
+.sentence select option{color:var(--ink);background:var(--panel)}
+.sresults{display:grid;gap:4px}
+.sres{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 8px;border-radius:10px;cursor:pointer;border:1px solid transparent;background:transparent;text-align:left;color:var(--ink);font:inherit;width:100%}
+.sres:hover,.sres:focus-visible{background:var(--raise);border-color:var(--line)}
+.sres .ra{width:44px;height:44px;border-radius:5px;overflow:hidden}
+.sres .rt{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.sres .rs{font-size:12.5px;color:var(--muted)}
+.badge{font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 6px;white-space:nowrap}
+
+/* shelf: the card as a row of spines */
+.shead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.shead h3{font-size:15px}
+.shead .cap{font:500 12px var(--mono);color:var(--muted)}
+.shelf{display:flex;align-items:flex-end;gap:2px;height:88px;padding:10px 8px 0;border-radius:12px 12px 3px 3px;background:var(--raise);border:1px solid var(--line);border-bottom:5px solid var(--muted);margin-top:10px;overflow:hidden}
+.sp{flex-shrink:1;flex-basis:0;min-width:3px;height:100%;border:0;padding:0;border-radius:3px 3px 0 0;background:linear-gradient(to bottom,var(--c) 0 18%,var(--b) 18% 40%,var(--c) 40% 86%,var(--b) 86% 89%,var(--c) 89%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);cursor:pointer;position:relative;transition:transform .15s,opacity .15s;overflow:hidden}
+.sp:hover,.sp:focus-visible,.sp.hot{transform:translateY(-6px)}
+.sp.pod{height:60%;background:var(--c);border-radius:2px 2px 0 0}
+.sp.ghost{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 40%,transparent) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1.5px var(--c)}
+.sp.ghost i{position:absolute;left:0;right:0;bottom:0;background:var(--c)}
+.sp.rm{opacity:.3}
+.sp.rm::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1px),var(--ink) 50%,transparent calc(50% + 1px))}
+.sp.grp{margin-left:12px}
+.free{flex-shrink:1;flex-basis:0;min-width:0;height:100%;border:1.5px dashed var(--line);border-bottom:0;border-radius:6px 6px 0 0;display:grid;place-items:center;font:500 12px var(--mono);color:var(--faint);overflow:hidden;white-space:nowrap;margin-left:6px}
+.free.over{border-color:var(--bad);color:var(--bad)}
+.scap{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px;font:500 12px var(--mono);color:var(--muted);min-height:20px;align-items:center}
+.scap .sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+.scap .hov{color:var(--ink)}
+
+/* delivery tray */
+.tray{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tray .th{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;background:var(--raise);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tray .th h3{font-size:15px}
+.tray .th .sum{font:500 12px var(--mono);color:var(--muted)}
+.tray .th .sum b{color:var(--ok);font-weight:600}
+.tray .th .sum s{text-decoration:none;color:var(--bad)}
+.ti{display:grid;grid-template-columns:20px 36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+.ti .sg{font:700 15px var(--mono);text-align:center}
+.ti .sg.add{color:var(--ok)}.ti .sg.rm{color:var(--bad)}
+.ti .ta{width:36px;height:36px;border-radius:4px;overflow:hidden}
+.ti .tt{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ti .ts{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ti .tz{font:500 12px var(--mono);color:var(--muted);text-align:right}
+.mbar{display:inline-block;width:90px;height:4px;border-radius:2px;background:var(--soft);overflow:hidden;vertical-align:middle}
+.mbar b{display:block;height:100%;background:var(--accent)}
+.tf{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:var(--raise);font-size:13px;color:var(--muted);flex-wrap:wrap}
+
+/* tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{font:600 14px var(--sans);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:9px 12px;cursor:pointer;white-space:nowrap}
+.tabs button .n{font:500 11px var(--mono);color:var(--faint);margin-left:5px}
+.tabs button.cur{color:var(--ink);border-bottom-color:var(--accent)}
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.tbar .note{font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:18px 14px}
+.tile{display:grid;gap:7px;min-width:0;align-content:start}
+.tile .ta{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;max-width:100%}
+.tile .ta svg{width:100%;height:100%;display:block}
+.tile.off .ta{opacity:.45;filter:grayscale(.5)}
+.tile .bd{position:absolute;left:6px;top:6px;font:600 10px var(--mono);letter-spacing:.04em;text-transform:uppercase;background:rgba(0,0,0,.72);color:#fff;padding:2px 6px;border-radius:4px}
+.tile .bd.go{background:var(--accent);color:var(--accent-ink)}
+.tile .tt{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .ts{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.flash .ta{box-shadow:0 0 0 3px var(--accent)}
+.tog{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer;border:0;background:none;padding:0;font-family:inherit;justify-self:start}
+.tog .k{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.tog .k::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.tog.on .k{background:var(--accent)}
+.tog.on .k::after{transform:translateX(12px)}
+.tog.on{color:var(--ink)}
+.show{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px}
+.show + .show{margin-top:14px}
+.show .sh{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center}
+.show .sa{width:64px;height:64px;border-radius:8px;overflow:hidden}
+.show .sn{font:800 17px var(--display)}
+.show .sp2{font-size:13px;color:var(--muted)}
+.show.flash{box-shadow:0 0 0 2px var(--accent)}
+.ep{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.ep .et{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep .et small{color:var(--faint);font:500 11.5px var(--mono);margin-right:8px}
+.ep.gone .et{color:var(--faint)}
+.st{font:600 11px var(--mono);letter-spacing:.03em;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.st.on{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.st.go{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.st.rm{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.st.off{color:var(--faint);background:var(--soft)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:14px}
+.pcard{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;align-content:start}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13.5px;margin:0}
+.facts dt{font:500 12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.facts dd{margin:0;min-width:0}
+.chk{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;line-height:1.4}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin-top:1px;flex:none}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13px;max-height:240px;overflow:auto}
+.log li{display:grid;grid-template-columns:44px 1fr;gap:8px}
+.log li span:first-child{font:500 11.5px var(--mono);color:var(--faint)}
+.pnote{font-size:12.5px;color:var(--muted)}
+
+/* ---------- spec sections ---------- */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+.card p{font-size:14px;color:var(--muted)}
+.card .eyebrow{color:var(--accent)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:680px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--soft)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.two>div{min-width:0;display:grid;gap:10px;align-content:start}
+pre.mermaid{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-x:auto;margin:0}
+.arch{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.arch svg{display:block;min-width:820px;width:100%;height:auto}
+.arch .bx{fill:var(--raise);stroke:var(--line)}
+.arch .hl{fill:color-mix(in srgb,var(--accent) 10%,var(--raise));stroke:var(--accent)}
+.arch .grp{fill:none;stroke:var(--faint);stroke-dasharray:4 4}
+.arch text{fill:var(--ink);font:600 13px var(--sans)}
+.arch .sm{font:400 11px var(--mono);fill:var(--muted)}
+.arch .gt{font:700 11px var(--mono);fill:var(--muted);letter-spacing:.08em}
+.arch .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
+.arch .la{stroke:var(--accent);stroke-width:2;fill:none}
+.arch .lt{font:500 11px var(--mono);fill:var(--accent)}
+ul.plain{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+ol.qs{margin:0;padding-left:22px;display:grid;gap:12px;max-width:80ch}
+ol.qs li b{font-weight:600}
+ol.qs li p{color:var(--muted);font-size:14px;margin-top:3px}
+</style>
+<style>
+.tile .bd.rt{left:auto;right:6px}
+.obox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.obox .ob{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.obox .ob b{display:block;height:100%;background:var(--accent);transition:width .2s}
+.obox .k{font:600 11.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--ink)}
+.obox .v{font:500 12px var(--mono)}
+.st.away{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.pcard .log li{grid-template-columns:62px 1fr}
+.arch .dash{stroke-dasharray:5 4}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">Shanling Q2 · alternative firmware · concept draft 5 · 28 Nov 2026</div>
+  <h1>Tether</h1>
+  <p class="lede">Tell the hub what belongs on your Q2. Paste an Apple Music link or a podcast. <b>The hub keeps the list, not the files:</b> Apple Music waits in a small outbox until the Q2 collects it on the charger, and podcasts come straight from the publisher, even when you're away from home.</p>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#try">Try it</a><a href="#ideas">Ideas in this design</a><a href="#screen5">The screen</a><a href="#flow">How content gets there</a><a href="#podcasts">Podcast rules</a><a href="#controls">Controls</a><a href="#backend">Backend changes</a><a href="#questions">Open questions</a>
+</nav>
+
+<section id="try" style="border-top:0;padding-top:0">
+  <div class="play">
+    <div class="app" id="app">
+      <div class="abar">
+        <span class="logo"><i></i>Tether</span>
+        <span class="devchip" id="devchip"></span>
+      </div>
+      <div class="abody">
+        <div class="omni">
+          <label class="box" for="omni"><span class="plus" aria-hidden="true">+</span><input id="omni" type="text" autocomplete="off" spellcheck="false" placeholder="Paste an Apple Music or podcast link, or search"><span class="kbd">Enter</span></label>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div id="pv" hidden></div>
+        <div id="shelfbox"></div>
+        <div id="traybox"></div>
+        <div>
+          <div class="tabs" role="tablist" id="tabs"></div>
+          <div id="tab"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="dock" aria-label="The Q2">
+      <div class="tour" id="tour"></div>
+      <div class="devbox" id="devbox">
+        <div class="device" id="device" tabindex="0" aria-label="Q2 mock. Arrow keys turn the wheel, Enter is Centre, Escape is Return, Space is Play/Pause, left and right are Previous and Next.">
+          <button class="side l" data-k="ret" style="top:150px;height:46px" aria-label="Return"></button>
+          <span class="sidelab l" style="top:163px">Return</span>
+          <button class="side l" data-k="prev" style="top:222px;height:40px" aria-label="Previous"></button>
+          <span class="sidelab l" style="top:233px">Prev</span>
+          <button class="side l" data-k="play" style="top:288px;height:46px" aria-label="Play/Pause"></button>
+          <span class="sidelab l" style="top:301px">Play</span>
+          <button class="side r" data-k="next" style="top:222px;height:40px" aria-label="Next"></button>
+          <span class="sidelab r" style="top:233px">Next</span>
+          <div class="glass"><div class="screen" id="screen"></div></div>
+          <div class="wheel" id="wheel"><div class="tick" id="tick"></div><button class="centre" data-k="centre" aria-label="Centre"></button></div>
+        </div>
+      </div>
+      <div class="devcap">375 × 320 px · 2.09″ · 236 ppi · 40 × 34 mm</div>
+      <div class="bench">
+        <button class="btn" id="chg">Plug in USB-C</button>
+        <button class="btn" id="net">Take it to a café</button>
+        <button class="btn" id="feeds">Publish new episodes</button>
+        <button class="btn ghost" id="px" title="One Q2 pixel per screen pixel">Actual pixels</button>
+        <button class="btn ghost" id="glassbtn" title="The glass hides the panel's corners outside an 80 px radius">Show the whole panel</button>
+        <button class="btn ghost" id="reset">Start over</button>
+      </div>
+      <div class="legend" id="legend" aria-live="polite"></div>
+    </aside>
+  </div>
+</section>
+
+<section id="ideas">
+  <h2>Ideas in this design</h2>
+  <p class="intro">The hub is where you decide what's on the card, and the Q2 is where you listen. The hub keeps intent, files pass through it only on their way to the card, and the Q2 does its own downloading. Draft 5 redraws the Q2: q2-pod's layout, made modern and sized for its 375 × 320 screen, with Tether built in.</p>
+  <div class="cards">
+    <div class="card"><span class="eyebrow">Hub</span><h3>One box for everything</h3><p>Paste an album, playlist or song link, an Apple Podcasts link or an RSS feed, or type to search. The box works out which it is and shows a preview with size, quality and whether it fits.</p></div>
+    <div class="card"><span class="eyebrow">Hub</span><h3>Nothing kept twice</h3><p>Apple Music waits in a small outbox until Pocket has it, then the outbox copy is deleted. Switch on Keep a copy for anything you also want at home, in <code>music/</code>, where Jellyfin sees it.</p></div>
+    <div class="card"><span class="eyebrow">Hub</span><h3>The card as a shelf</h3><p>Every album and episode on the card is a spine, as wide as its size, in its cover's colours. Striped spines are on the way and fill as they're prepared. Crossed-out ones are leaving, and the gap at the end is the free space.</p></div>
+    <div class="card"><span class="eyebrow">Hub</span><h3>Every item says where it comes from</h3><p>The next delivery lists what arrives and what leaves, and where each file will come from: the outbox, your kept copy, or the publisher's own server.</p></div>
+    <div class="card"><span class="eyebrow">Hub and Q2</span><h3>Rules travel with Pocket</h3><p>Each podcast has one sentence instead of a settings page. Pocket carries the sentences, so on any Wi-Fi it knows, it fetches new episodes and removes played ones itself. The hub catches up from Pocket's journal.</p></div>
+    <div class="card"><span class="eyebrow">Q2</span><h3>q2-pod, made modern</h3><p>Home keeps q2-pod's split, but the pane previews the selected row: what plays, what's new in the Library, Tether's state. Lists get coloured icons, counts, NEW tags and a position count, and options open as a sheet with the item on top.</p></div>
+    <div class="card"><span class="eyebrow">Q2</span><h3>Tether built in</h3><p>Tether is a Home item, not a card app, so its state shows in the status bar and Quick Settings. Delivered files go straight into the Library: Tether knows which files arrived, so there's no Library update to wait for.</p></div>
+    <div class="card"><span class="eyebrow">Q2</span><h3>The Q2 talks back</h3><p>Hold Play/Pause on any album for Remove at Next Sync or Keep a Copy at Home, or on an episode for Mark Played. They sit in the same sheet as Play Next, in their own group. On home Wi-Fi the hub hears at once, otherwise at the next home sync.</p></div>
+  </div>
+</section>
+
+<section id="screen5">
+  <h2>The screen</h2>
+  <p class="intro">The Q2's panel is 375 × 320 pixels on 2.09 inches, about 236 ppi: one pixel is 0.11 mm and the whole screen is 40 × 34 mm. Every size in the mock is in those pixels. <b>Actual pixels</b> under the Q2 shows one Q2 pixel per screen pixel, which on a Retina Mac is close to the real size.</p>
+  <div class="two">
+    <div>
+      <h3>Sizes</h3>
+      <ul class="plain">
+        <li><b>Text:</b> 12 px (1.3 mm) is the smallest, for times and labels. Second lines are 13 px, row titles 16 px, and Now Playing's title 18 px on up to two lines.</li>
+        <li><b>Rows:</b> 52 px (5.6 mm), five to a page under a 36 px header, or 56 px with a cover or a progress line. The wheel does the precise work, and a finger only has to land on a row as wide as the screen.</li>
+        <li><b>Status bar:</b> 24 px instead of 28, with the battery's percentage and, while syncing, Tether's progress.</li>
+        <li><b>Lines:</b> nothing thinner than one pixel, and grey text no darker than #6e6e73 on black.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Drawing</h3>
+      <ul class="plain">
+        <li><b>No GPU:</b> the X2000 draws with its CPU, so the design uses flat fills and no blur. Rows and sheets appear without animation.</li>
+        <li><b>Cover colours:</b> Now Playing's background is the cover's own colour, worked out once at the scan and stored, not computed while it draws.</li>
+        <li><b>Dark:</b> the panel is an LCD, so black saves no power. Dark is for contrast and for listening at night.</li>
+        <li><b>One accent:</b> orange marks what's new, what's playing and what's in progress. Red is only for removing.</li>
+      </ul>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">What changes from q2-pod</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Where</th><th>q2-pod</th><th>Draft 5</th></tr></thead>
+    <tbody>
+      <tr><td>Home</td><td>Menu beside the cover of what plays</td><td>The pane previews the selected row: what plays, the newest covers with what's new, podcasts started, Tether's sync ring and free space. Library and Podcasts carry a count of new items.</td></tr>
+      <tr><td>Lists</td><td>Grey round icons, 72 px rows, four to a page</td><td>Coloured icon tiles and 52 px rows, five to a page; counts on the right, NEW, PLAYED and LEAVING tags, an n/m position in the header, a progress line under a started episode</td></tr>
+      <tr><td>Album</td><td>Song list</td><td>Cover, artist, length and format above the songs; the playing song in orange</td></tr>
+      <tr><td>Now Playing</td><td>166 px cover, title on one line, page dots</td><td>184 px cover on its own colour, a two-line title, a format tag (ALAC 24/96), the next song underneath; swipe left for Up Next. Turning the wheel swaps the progress bar for the volume.</td></tr>
+      <tr><td>Podcasts</td><td>Previous and Next change file</td><td>Tap for 15 s back or 30 s on, hold for the episode before or after; speed shown on Now Playing</td></tr>
+      <tr><td>Options</td><td>A flat card of words</td><td>A sheet from the bottom with the item's cover and name, icons on every row, and Tether's options in their own group</td></tr>
+      <tr><td>Quick Settings</td><td>Eight equal round buttons and a brightness bar</td><td>Wi-Fi and Sync as wide tiles that show the network and the sync's progress, four buttons, big brightness and volume sliders. The wheel moves between them; Centre on a slider lets the wheel adjust it.</td></tr>
+      <tr><td>Messages</td><td>At the bottom, over the controls</td><td>A pill over the status bar, so the progress bar and rows stay visible</td></tr>
+      <tr><td>After a sync</td><td>Updating Library, while nothing plays</td><td>Nothing to wait for: Tether adds the files it delivered</td></tr>
+      <tr><td>Touch</td><td>Tap rows, pull down Quick Settings</td><td>Also drag to scroll, press and hold for options, swipe Now Playing, push Quick Settings up to close it</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="flow">
+  <h2>How content gets there</h2>
+  <p class="intro">Apple Music has to pass through the homelab, because only wrapper-lite on an x86 server can decrypt it. It goes into the outbox as the ALAC file Apple sends, because the Q2 plays ALAC. Podcasts don't pass through at all: the hub reads the feeds and Pocket downloads the episodes. The <a href="https://claude.ai/artifact/WogmvTvSdb2maccVHrZkXG">architecture page</a> compares this with the alternatives.</p>
+  <div class="arch">
+  <svg viewBox="0 0 900 350" role="img" aria-label="You use the hub web app. The hub keeps intent and rules. Apple Music goes through the Apple gateway into the outbox, and into kept copies on the NAS only when asked. The feed reader reads podcast feeds. The hub's sync endpoint sends Pocket its plan and receives its journal; files come from the outbox. Podcast episodes go straight from the publishers to the Q2.">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+    </defs>
+    <text class="gt" x="20" y="30">YOU</text>
+    <rect class="bx" x="20" y="40" width="140" height="64" rx="10"/><text x="34" y="66">Hub web app</text><text class="sm" x="34" y="86">paste, search, rules</text>
+    <text class="gt" x="20" y="124">OUTSIDE</text>
+    <rect class="bx" x="20" y="130" width="140" height="56" rx="10"/><text x="34" y="154">Apple Music</text><text class="sm" x="34" y="172">FairPlay streams</text>
+
+    <rect class="grp" x="190" y="10" width="440" height="330" rx="14"/>
+    <text class="gt" x="206" y="30">TETHER HUB · HOMELAB</text>
+    <rect class="hl" x="206" y="40" width="190" height="64" rx="10"/><text x="220" y="66">Hub API + SQLite</text><text class="sm" x="220" y="86">intent, rules, journal</text>
+    <rect class="hl" x="424" y="40" width="190" height="64" rx="10"/><text x="438" y="66">Sync endpoint</text><text class="sm" x="438" y="86">plan down, journal up</text>
+    <rect class="bx" x="206" y="130" width="190" height="56" rx="10"/><text x="220" y="154">Apple gateway</text><text class="sm" x="220" y="172">wrapper-lite, ALAC as is</text>
+    <rect class="hl" x="424" y="130" width="190" height="56" rx="10"/><text x="438" y="154">Outbox · 20 GB</text><text class="sm" x="438" y="172">deleted once Pocket has it</text>
+    <rect class="bx" x="206" y="206" width="190" height="56" rx="10"/><text x="220" y="230">Kept copies</text><text class="sm" x="220" y="248">music/ · Jellyfin reads it</text>
+    <rect class="bx" x="424" y="206" width="190" height="56" rx="10"/><text x="438" y="230">Opus encoder</text><text class="sm" x="438" y="248">only if a rule asks</text>
+    <rect class="bx" x="206" y="282" width="190" height="44" rx="10"/><text x="220" y="300">Feed reader</text><text class="sm" x="220" y="316">RSS hourly, no downloads</text>
+
+    <text class="gt" x="664" y="30">Q2 · TETHER FIRMWARE</text>
+    <rect class="hl" x="664" y="40" width="216" height="64" rx="10"/><text x="678" y="66">tetherd</text><text class="sm" x="678" y="86">plan, downloads, checksums</text>
+    <rect class="bx" x="664" y="130" width="216" height="56" rx="10"/><text x="678" y="154">Card</text><text class="sm" x="678" y="172">Tether/Music, Tether/Podcasts</text>
+    <rect class="bx" x="664" y="206" width="216" height="56" rx="10"/><text x="678" y="230">Player</text><text class="sm" x="678" y="248">positions, played, requests</text>
+    <rect class="bx" x="664" y="282" width="216" height="44" rx="10"/><text x="678" y="300">Podcast publishers</text><text class="sm" x="678" y="316">feeds and audio files</text>
+
+    <path class="la" d="M160 72H204" marker-end="url(#ar)"/>
+    <path class="ln" d="M160 158H204" marker-end="url(#ag)"/>
+    <path class="ln" d="M396 72H422" marker-end="url(#ag)"/>
+    <path class="ln" d="M300 104V128" marker-end="url(#ag)"/>
+    <path class="la" d="M396 158H422" marker-end="url(#ar)"/>
+    <path class="la" d="M519 130V106" marker-end="url(#ar)"/>
+    <path class="ln dash" d="M300 186V204" marker-end="url(#ag)"/>
+    <path class="ln" d="M519 206V188" marker-end="url(#ag)"/>
+    <path class="ln" d="M210 104V118H198V304H204" marker-end="url(#ag)"/>
+    <path class="ln" d="M396 304H662" marker-end="url(#ag)"/>
+    <text class="sm" x="560" y="298">reads feeds</text>
+    <path class="la" d="M614 64H662" marker-end="url(#ar)"/>
+    <text class="lt" x="622" y="58">plan</text>
+    <path class="la dash" d="M662 88H616" marker-end="url(#ar)"/>
+    <text class="lt" x="616" y="120">journal</text>
+    <path class="ln" d="M772 104V128" marker-end="url(#ag)"/>
+    <path class="ln" d="M772 186V204" marker-end="url(#ag)"/>
+    <path class="la" d="M880 304H890V80H882" marker-end="url(#ar)"/>
+    <text class="lt" x="676" y="276">episodes go straight to the Q2</text>
+  </svg>
+  </div>
+  <div class="two">
+    <div>
+      <h3>One sync, step by step</h3>
+      <ol class="qs">
+        <li><b>Pocket calls in.</b><p>On the charger, on schedule or with Sync Now, it sends its journal: what it played, positions, requests, and the files it now has.</p></li>
+        <li><b>The hub answers with the plan.</b><p>The plan is what belongs on the card. Each file lists its sources in order: the outbox or a kept copy at home, or the publisher's URL.</p></li>
+        <li><b>Pocket downloads.</b><p>It removes what the plan dropped, then fetches the rest, resuming partial files and checking each checksum.</p></li>
+        <li><b>The outbox empties.</b><p>A file Pocket confirms goes in its next journal entry, and the hub deletes the outbox copy once every Q2 that wanted it has it.</p></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Away from home</h3>
+      <ol class="qs">
+        <li><b>On another Wi-Fi it knows,</b><p>Pocket reads the feeds itself, using the rules it carries, and downloads new episodes from the publishers.</p></li>
+        <li><b>Music waits.</b><p>Apple Music only comes from the outbox at home, so new albums wait for the next home sync.</p></li>
+        <li><b>Opus becomes the original.</b><p>An episode whose rule asks for Opus needs the hub. Away, Pocket takes the publisher's original instead.</p></li>
+        <li><b>The hub catches up.</b><p>Back home, the journal tells the hub what happened, and the hub drops anything in the outbox Pocket no longer needs.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="podcasts">
+  <h2>Podcast rules</h2>
+  <div class="two">
+    <div>
+      <h3>What the hub does</h3>
+      <ul class="plain">
+        <li>Accepts an Apple Podcasts link (resolved to its RSS feed with the iTunes lookup API), a feed URL, or a search.</li>
+        <li>Reads each feed hourly with ETag and If-Modified-Since, and turns the rule into plan entries with the publisher's URL. It doesn't download episodes.</li>
+        <li>Encodes Opus 64k only when a rule asks for it. Those files wait in the outbox like music.</li>
+        <li>Keeps the latest N episodes you haven't played. An episode you're in the middle of always stays, even when newer ones push it out of the N.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What the Q2 does</h3>
+      <ul class="plain">
+        <li>Downloads episodes from the publisher, at home or on any Wi-Fi it knows.</li>
+        <li>Away from home, runs the same rules itself, and writes what it did in the journal for the hub.</li>
+        <li>Writes each episode into the card's <code>Podcasts/&lt;show&gt;/</code> folder and adds it to the Library straight away. Now Playing keeps its place and speed, and skips 15 s back or 30 s on.</li>
+        <li>Counts an episode as played once it reaches its last 30 seconds, where q2-pod stops keeping its place, or when you hold Play/Pause on it and choose Mark Played.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="controls">
+  <h2>Controls</h2>
+  <p class="intro">The buttons do what they do on q2-pod. Two things change: on a podcast, Previous and Next skip time instead of changing file, and touch can scroll a list by dragging.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Control</th><th>Home</th><th>Lists and Tether</th><th>Now Playing</th></tr></thead>
+    <tbody>
+      <tr><td>Wheel</td><td>Move; the list goes round at its ends, and the pane follows</td><td>Move; a fast spin shows the letter you're at</td><td>Volume</td></tr>
+      <tr><td>Centre</td><td>Open</td><td>Open or play; on Tether's top card, sync now</td><td>Screen off; the music plays on</td></tr>
+      <tr><td>Return</td><td>Select Now Playing, then open it</td><td colspan="2">Back</td></tr>
+      <tr><td>Hold Return</td><td colspan="3">Now Playing, and back again</td></tr>
+      <tr><td>Play/Pause</td><td colspan="3">Play or pause, everywhere</td></tr>
+      <tr><td>Hold Play/Pause</td><td>Options for what plays</td><td>Options for the selected album, song or episode, with Tether's in their own group</td><td>Options for what plays</td></tr>
+      <tr><td>Previous / Next</td><td colspan="3">Song before or after; on a podcast, 15 s back or 30 s on</td></tr>
+      <tr><td>Hold Previous / Next</td><td colspan="3">Scrub a song; on a podcast, the episode before or after</td></tr>
+      <tr><td>Hold Centre</td><td colspan="3">Standby, Restart or Shut Down</td></tr>
+      <tr><td>Touch</td><td colspan="3">Tap a row; press and hold it for options; drag a list; swipe Now Playing left for Up Next; pull down from the status bar for Quick Settings and push up to close it</td></tr>
+      <tr><td>Quick Settings</td><td colspan="3">The wheel moves between the controls; Centre switches one, or on a slider lets the wheel adjust it; Return closes</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="backend">
+  <h2>Backend changes</h2>
+  <p class="intro">What runs in the homelab today, and what each piece becomes.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Piece</th><th>Today</th><th>For Tether</th></tr></thead>
+    <tbody>
+      <tr><td>Hub</td><td>None</td><td>New. SQLite holds what each Q2 should have and why, the podcast rules, and each Q2's plan and journal. It sits behind Authelia like amdl, and the Q2 signs in with its device token on the internal-only host.</td></tr>
+      <tr><td>amdl web UI</td><td>Queues a pasted link (<code>POST /api/jobs</code>), shows Track n of m</td><td>Replaced by the hub's box. The hub hands links to the gateway itself.</td></tr>
+      <tr><td>amdl + wrapper-lite</td><td>Download and decrypt into <code>music/Lossless</code>, <code>AAC</code>, <code>Atmos</code></td><td>Becomes the Apple gateway on the same x86 node. It writes into the outbox, and into <code>music/</code> only for Keep a copy. Apple's ALAC files stay as they are, because the Q2 plays them.</td></tr>
+      <tr><td>q2-sync server</td><td>One file list of all of <code>Lossless/</code> and <code>AAC/</code></td><td>Replaced by the hub's sync endpoint: a plan per Q2, a journal back, and outbox files with ranged downloads.</td></tr>
+      <tr><td>Home Sync card app</td><td>Mirrors everything into <code>HomeSync/</code></td><td>Replaced by Tether, built into the firmware: <code>tetherd</code> runs the plan and the journal, writes <code>Tether/</code> and <code>Podcasts/</code>, adds what arrived to the Library index itself, removes only its own files, and stops before removing more than half of them.</td></tr>
+      <tr><td>Feed reader</td><td>None. q2-pod's Podcasts card app subscribes on the Q2</td><td>New, and it only reads feeds. Following moves to the hub, downloading moves to tetherd, and playback stays with the player.</td></tr>
+      <tr><td>Converter</td><td>None</td><td>Not needed for music. An Opus encoder for podcast rules that ask for it is the only conversion.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="questions">
+  <h2>Open questions</h2>
+  <ol class="qs">
+    <li><b>How big should the outbox be?</b><p>20 GB holds about ten hi-res albums waiting at once. When it's full, the gateway waits and the hub says so in the preview.</p></li>
+    <li><b>Should Keep a copy be on by default?</b><p>An album you don't keep a copy of is gone once it leaves the card. If Apple drops it from the catalog, you can't get it back.</p></li>
+    <li><b>Which networks count away from home?</b><p>Only Wi-Fi Pocket already knows. A café network with a sign-in page doesn't work, because the Q2 can't get past it.</p></li>
+    <li><b>Podcast positions on the phone too?</b><p>If the hub also speaks the gpodder sync API, a phone app such as AntennaPod could share follows and positions with the Q2.</p></li>
+    <li><b>One Q2 or several?</b><p>Outbox files are named by their checksum, so two Q2s share one copy, and it's deleted once both have it.</p></li>
+    <li><b>Built in, or a card app?</b><p>Built in, Tether can use Home's pane, the status bar, Quick Settings and the options sheet, but it needs its own firmware build. As a card app in q2-pod's App Store it installs on any q2-pod, and loses all four.</p></li>
+  </ol>
+</section>
+</div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const mmss = s => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+const clock = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const gbs = g => g >= 1 ? g.toFixed(g >= 10 ? 1 : 2) + ' GB' : Math.round(g * 1000) + ' MB';
+const ago = t => { if (!t) return 'never'; const s = Math.round((Date.now() - t) / 1000); return s < 10 ? 'just now' : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+const title = s => s.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+const setHTML = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+
+/* ---------- content (all invented) ---------- */
+const PAL = [['#1d3557','#e76f51','#f1faee'],['#22223b','#c9ada7','#f2e9e4'],['#0b3d2e','#f4d35e','#ee964b'],['#3d405b','#81b29a','#f2cc8f'],['#2b2d42','#ef233c','#edf2f4'],
+  ['#5f0f40','#fb8b24','#e36414'],['#0f4c5c','#e9c46a','#9a031e'],['#283618','#dda15e','#fefae0'],['#1b263b','#778da9','#e0e1dd'],['#432818','#bb9457','#ffe6a7'],
+  ['#14213d','#fca311','#e5e5e5'],['#3a0ca3','#f72585','#ffd60a'],['#264653','#2a9d8f','#e9c46a'],['#3c096c','#ff9e00','#ffd8a8'],['#003049','#f77f00','#eae2b7'],['#6b705c','#cb997e','#ffe8d6']];
+const ADJ = ['Quiet','Paper','Copper','Silver','Low','Northern','Pale','Distant','Hollow','Bright','Slow','Late','Velvet','Open','Second','Small'];
+const NOUN = ['Rooms','Weather','Machines','Season','Arcade','Hours','Coast','Signals','Gardens','Rivers','Lanterns','Engines','Letters','Fields','Islands','Static'];
+const ARTISTS = ['The Vales','Ines Duarte','Pixel Choir','Teo Marsh','Ottilie Brandt','Harbour Union','Kaito Sora','Mareike Lund','North Atlas','Frida Sol','Ondine','Cobalt Youth','Ravi Anand','Juno Reyes'];
+const WORDS = ['Morning','Glass','Undertow','Drift','Ferry','Lantern','Tidewater','Arcade','Satellite','Slow Return','Breakwater','Neon','Harbour','Signal','Paper Moon','Weekday','Cold Open','Static','Long Way','Small Hours'];
+const CAP = 59.6, OBCAP = 20;
+const MB_ORIG = .96, MB_OPUS = .48;
+
+/* Album fields: card (on the Q2), want (should be), dl (preparing from Apple, <1 while running),
+   ob (file waiting in the outbox), arch (kept copy in music/), keepReq (copy asked for, not made yet). */
+let A, SH, CAT;
+function makeContent() {
+  seed = 11;
+  A = [
+    {id:'a1', t:'Salt Lines', a:'Glass Harbour', gb:1.42, q:'ALAC 24/48', c:PAL[0], n:10, card:true, want:true, arch:true},
+    {id:'a2', t:'Night Freight', a:'Kessel Lights', gb:0.61, q:'ALAC 16/44.1', c:PAL[1], n:9, card:true, want:true},
+    {id:'a3', t:'Orbit Small', a:'Mira Okafor', gb:0.14, q:'AAC 256', c:PAL[2], n:11, card:true, want:true},
+    {id:'a4', t:'Ground Hum', a:'Atlas Quiet', gb:2.31, q:'ALAC 24/96', c:PAL[3], n:8, card:true, want:true, arch:true},
+    {id:'a5', t:'Weather Inside', a:'Lumen Coast', gb:1.73, q:'ALAC 24/48', c:PAL[4], n:12, card:false, want:false, arch:true},
+    {id:'a6', t:'Harbour Lights (Live)', a:'Glass Harbour', gb:2.9, q:'ALAC 24/96', c:PAL[5], n:14, card:false, want:false, arch:true},
+  ];
+  for (let i = 0; i < 16; i++) {
+    const t = ADJ[Math.floor(rnd() * ADJ.length)] + ' ' + NOUN[Math.floor(rnd() * NOUN.length)];
+    const lossless = rnd() > .2, gb = lossless ? .6 + rnd() * 1.6 : .08 + rnd() * .08;
+    const on = i < 13;
+    A.push({id:'g' + i, t, a:ARTISTS[i % ARTISTS.length], gb:+gb.toFixed(2), q:lossless ? (rnd() > .5 ? 'ALAC 24/48' : 'ALAC 16/44.1') : 'AAC 256', c:PAL[(i + 6) % PAL.length], n:8 + Math.floor(rnd() * 6), card:on, want:on, arch:!on || rnd() > .7});
+  }
+  A.forEach(x => { x.kind = 'album'; x.dl = 1; x.ob = false; x.arch = !!x.arch; x.keepReq = false; });
+  SH = [
+    mkShow('p1', 'The Long Middle', 'Halde Media', 'feeds.halde.media', PAL[12], {keep:3, after:'remove', fmt:'orig'}, 214, 52, [{played:true}, {pos:35}]),
+    mkShow('p2', 'Signal Path', 'Two Engineers', 'cdn.signalpath.fm', PAL[13], {keep:2, after:'remove', fmt:'opus'}, 88, 41, []),
+  ];
+  CAT = {
+    'tidewater': {kind:'album', t:'Tidewater', a:'Glass Harbour', n:12, yr:2026, gb:1.86, q:'ALAC 24/96', c:PAL[6]},
+    'night-freight-deluxe': {kind:'album', t:'Night Freight (Deluxe)', a:'Kessel Lights', n:15, yr:2025, gb:1.12, q:'ALAC 16/44.1', c:PAL[7]},
+    'sunday-slow': {kind:'playlist', t:'Sunday Slow', a:'Playlist by you · 18 songs', n:18, yr:0, gb:1.94, q:'ALAC, mixed', c:PAL[8]},
+    'undertow': {kind:'song', t:'Undertow', a:'Glass Harbour · from Tidewater', n:1, yr:2026, gb:.12, q:'ALAC 24/96', c:PAL[6]},
+    'small-rooms': {kind:'podcast', t:'Small Rooms', a:'Studio Kanal', host:'audio.studiokanal.example', min:45, freq:'Weekly', c:PAL[9], last:61},
+    'field-notes-fm': {kind:'podcast', t:'Field Notes FM', a:'Field Notes', host:'feeds.example.org', min:28, freq:'Twice a week', c:PAL[10], last:132},
+    'night-bus-stories': {kind:'podcast', t:'Night Bus Stories', a:'Late Line Audio', host:'media.lateline.example', min:22, freq:'Daily', c:PAL[11], last:410},
+  };
+}
+const epMb = (min, fmt) => Math.round(min * (fmt === 'opus' ? MB_OPUS : MB_ORIG));
+function mkShow(id, name, pub, host, c, rule, last, min, recent) {
+  const s = {id, name, pub, host, c, rule, eps:[]};
+  for (let i = 0; i < 6; i++) {
+    const no = last - i, r = recent[i] || {}, len = Math.round(min + (rnd() - .5) * 20);
+    s.eps.push({id:id + 'e' + no, no, t:epTitle(no), min:len, mb:epMb(len, rule.fmt), dl:null, card:false, want:false, played:!!r.played, pos:(r.pos || 0) * 60});
+  }
+  applyRule(s);
+  s.eps.forEach(e => { if (e.want) { e.card = true; e.dl = 1; } else e.dl = null; });
+  return s;
+}
+function epTitle(no) { const a = WORDS[no % WORDS.length], b = WORDS[(no * 7 + 3) % WORDS.length]; return a === b ? a : `${a} and ${b.toLowerCase()}`; }
+/* The same rule runs in the hub and, away from home, on the Q2. dl on an episode: null = nothing at
+   the hub, <1 = the hub is encoding Opus, 1 = ready (in the outbox for Opus, at the publisher otherwise). */
+function applyRule(s) {
+  const r = s.rule; let kept = 0;
+  for (const e of s.eps) {
+    const playedOut = e.played && r.after === 'remove';
+    const inProgress = e.card && !e.played && e.pos > 0;
+    let want = false;
+    if (s.gone) want = false;
+    else if (!playedOut && kept < r.keep) { want = true; kept++; }
+    else if (inProgress) want = true;
+    e.want = want;
+    if (want && !e.card && e.dl == null) e.dl = r.fmt === 'opus' ? 0 : 1;
+    if (!want && !e.card) e.dl = null;
+  }
+}
+const allEps = () => SH.flatMap(s => s.eps.map(e => (e.show = s, e)));
+
+/* ---------- state ---------- */
+let S, D;
+function fresh() {
+  makeContent();
+  const t0 = Date.now() - 5 * 3600e3;
+  S = {tab:'music', mfilter:'pocket', pv:null, log:[], steps:{}, hover:null, hoverLabel:'', flash:null, lastSync:t0, lastSeen:t0, seenBatt:58, find:false, pvQual:'lossless', pvKeep:false, pvRule:{keep:3, after:'remove', fmt:'orig'}};
+  D = {stack:['home'], sel:{}, net:'home', wifi:false, live:false, charging:false, quiet:false, battery:58, playing:false, cur:null, pos:0, vol:36, speed:1, bright:85,
+    overlay:null, toast:null, volShow:0, arrivals:[], homeSel:'LIBRARY', off:{}, onTab:0, item:null, heard:new Set(), fav:new Set(), qsel:0, qgrab:false, gain:true, tlock:false, drag:null, fast:null, scrub:null, requests:[], journal:[], epPos:{}, played:new Set(), seen:new Set(), sync:null, leaving:new Set()};
+  SH.forEach(s => s.eps.forEach((e, i) => { if (e.card) { D.epPos[e.id] = e.pos; if (e.played) D.played.add(e.id); if (e.pos || e.played || i > 0) D.seen.add(e.id); } }));
+}
+function hlog(t) { S.log.unshift({t:clock(), text:t}); S.log.length = Math.min(S.log.length, 40); }
+function step(k) { if (!S.steps[k]) { S.steps[k] = true; renderTour(); } }
+const home = () => D.net === 'home';
+const online = () => D.wifi && (D.charging || D.live);
+const reach = () => online() && home();
+
+/* ---------- art ---------- */
+function art(x, size, kind) {
+  const [a, b, c] = x.c;
+  if (kind === 'podcast' || x.kind === 'podcast' || x.eps) {
+    const ini = (x.t || x.name).split(/\s+/).filter(w => /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join('');
+    return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><circle cx="50" cy="50" r="34" fill="none" stroke="${b}" stroke-width="7"/><circle cx="50" cy="50" r="19" fill="none" stroke="${b}" stroke-width="4" opacity=".6"/><text x="50" y="60" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-weight="800" font-size="28" fill="${c}">${esc(ini)}</text></svg>`;
+  }
+  if (x.kind === 'playlist') return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><rect width="50" height="50" fill="${b}"/><rect x="50" y="50" width="50" height="50" fill="${c}" opacity=".8"/><circle cx="75" cy="25" r="14" fill="${c}"/></svg>`;
+  if (x.kind === 'song') return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><circle cx="50" cy="50" r="30" fill="${b}"/><circle cx="50" cy="50" r="6" fill="${a}"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${a}"/><circle cx="62" cy="40" r="24" fill="${b}"/><rect y="70" width="100" height="8" fill="${c}"/><rect x="14" y="84" width="46" height="4" fill="${c}" opacity=".6"/></svg>`;
+}
+
+/* ---------- omnibox ---------- */
+const SAMPLES = [
+  ['Album link', 'https://music.apple.com/de/album/tidewater/1718033402'],
+  ['Playlist', 'https://music.apple.com/de/playlist/sunday-slow/pl.u-8aAVZ9qtWqLx'],
+  ['Podcast', 'https://podcasts.apple.com/de/podcast/small-rooms/id1590221044'],
+  ['RSS feed', 'https://feeds.example.org/field-notes-fm.xml'],
+  ['Search “night”', 'night'],
+];
+$('#chips').innerHTML = `<span class="l">Try</span>` + SAMPLES.map(([l], i) => `<button class="chip" data-sample="${i}">${esc(l)}</button>`).join('');
+$('#chips').addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (!b) return; const v = SAMPLES[+b.dataset.sample][1]; $('#omni').value = v; parse(v); });
+$('#omni').addEventListener('input', e => parse(e.target.value));
+$('#omni').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const b = $('#pv [data-pa="add"]') || $('#pv .sres'); if (b) b.click(); }
+  if (e.key === 'Escape') clearOmni();
+});
+function clearOmni() { $('#omni').value = ''; S.pv = null; renderPv(); }
+function host(v) { try { return new URL(v.startsWith('http') ? v : 'https://' + v).hostname; } catch { return 'the publisher'; } }
+
+function parse(raw) {
+  const v = raw.trim();
+  S.pvQual = 'lossless'; S.pvKeep = false;
+  if (!v) { S.pv = null; renderPv(); return; }
+  let m;
+  if (/^(https?:\/\/)?music\.apple\.com\//i.test(v)) {
+    if (/\/artist\//.test(v)) S.pv = {err:'Artist links can’t be downloaded as one item. Paste an album, a playlist or a song.'};
+    else if ((m = v.match(/\/(album|playlist|song)\/([^/?#]+)/))) {
+      const kind = /[?&]i=\d+/.test(v) ? 'song' : m[1], slug = m[2].toLowerCase(), known = CAT[slug];
+      const item = known && known.kind !== 'podcast' ? {...known} : {kind, t:title(slug), a:kind === 'playlist' ? 'Apple Music playlist' : 'Apple Music', n:kind === 'song' ? 1 : 12, yr:0, gb:kind === 'song' ? .1 : 1.2, q:'ALAC', c:PAL[slug.length % PAL.length]};
+      item.slug = slug; S.pv = {item};
+    } else S.pv = {err:'That Apple Music link doesn’t point to an album, playlist or song.'};
+  } else if (/podcasts\.apple\.com\//i.test(v) || /(\.xml|\.rss|\/feed|\/rss)\/?$/i.test(v)) {
+    const slug = ((m = v.match(/\/podcast\/([^/?#]+)/)) ? m[1] : (v.match(/\/([^/]+?)(\.xml|\.rss)?\/?$/) || [])[1] || 'podcast').toLowerCase();
+    const known = CAT[slug], apple = /apple/.test(v);
+    const item = known && known.kind === 'podcast' ? {...known} : {kind:'podcast', t:title(slug), a:apple ? 'Apple Podcasts' : host(v), host:apple ? 'media.' + slug.replace(/-/g, '') + '.example' : host(v), min:40, freq:'Weekly', c:PAL[slug.length % PAL.length], last:30};
+    item.slug = slug; item.apple = apple; S.pv = {item}; S.pvRule = {keep:3, after:'remove', fmt:'orig'};
+  } else if (/^https?:\/\//i.test(v) || /^[\w-]+(\.[\w-]+)+\//i.test(v)) {
+    S.pv = {err:'This isn’t an Apple Music link or a podcast feed. Paste an album, playlist, song, Apple Podcasts or RSS link, or type to search.'};
+  } else if (v.length >= 2) {
+    const q = v.toLowerCase(), hits = [];
+    A.filter(x => (x.t + ' ' + x.a).toLowerCase().includes(q)).slice(0, 3).forEach(x => hits.push({lib:x}));
+    Object.entries(CAT).filter(([, x]) => (x.t + ' ' + x.a).toLowerCase().includes(q) && !SH.some(s => s.name === x.t && !s.gone) && !A.some(y => y.t === x.t)).forEach(([slug, x]) => hits.push({cat:{...x, slug}}));
+    SH.filter(s => !s.gone && s.name.toLowerCase().includes(q)).forEach(s => hits.push({show:s}));
+    S.pv = {search:v, hits:hits.slice(0, 6)};
+  } else S.pv = null;
+  renderPv();
+}
+
+function renderPv() {
+  const el = $('#pv'), p = S.pv;
+  if (!p) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  if (p.err) { el.innerHTML = `<div class="pv err">${esc(p.err)}</div>`; return; }
+  if (p.search) {
+    el.innerHTML = `<div class="pv" style="grid-template-columns:minmax(0,1fr)"><div class="pi"><span class="kind">Results for “${esc(p.search)}” · Apple Music, podcasts and Pocket</span>${p.hits.length ? `<div class="sresults">${p.hits.map((h, i) => {
+      if (h.lib) return `<button class="sres" data-hit="${i}"><span class="ra">${art(h.lib, 44)}</span><span style="min-width:0"><span class="rt">${esc(h.lib.t)}</span><span class="rs">${esc(h.lib.a)} · ${h.lib.want || h.lib.card ? 'on Pocket' : 'kept copy at home'}</span></span><span class="badge">${h.lib.want ? 'On Pocket' : 'Kept copy'}</span></button>`;
+      if (h.show) return `<button class="sres" data-hit="${i}"><span class="ra">${art(h.show, 44, 'podcast')}</span><span style="min-width:0"><span class="rt">${esc(h.show.name)}</span><span class="rs">${esc(h.show.pub)} · following</span></span><span class="badge">Podcast</span></button>`;
+      const x = h.cat; return `<button class="sres" data-hit="${i}"><span class="ra">${art(x, 44)}</span><span style="min-width:0"><span class="rt">${esc(x.t)}</span><span class="rs">${esc(x.a)}</span></span><span class="badge">${x.kind}</span></button>`;
+    }).join('')}</div>` : `<p class="note">Nothing in this demo catalog. Try “harbour”, “night” or “rooms”.</p>`}</div></div>`;
+    return;
+  }
+  const it = p.item;
+  if (it.kind === 'podcast') {
+    const r = S.pvRule, sub = SH.find(s => s.name === it.t && !s.gone);
+    const mb = epMb(it.min, r.fmt) * r.keep;
+    el.innerHTML = `<div class="pv"><div class="pa">${art(it, 128, 'podcast')}</div><div class="pi">
+      <div><div class="kind">Podcast · ${it.apple ? 'Apple Podcasts → RSS feed' : 'RSS feed'}</div><div class="pt">${esc(it.t)}</div><div class="ps">${esc(it.a)} · ${esc(it.freq)} · about ${it.min} min · newest is episode ${it.last}</div></div>
+      ${sub ? `<p class="note">You already follow this show.</p>` : `<div class="sentence">Keep the latest ${sel('pv-keep', r.keep, [1, 2, 3, 5, 10].map(n => [n, String(n)]))} episodes on Pocket, and ${sel('pv-after', r.after, [['remove', 'remove them'], ['keep', 'keep them']])} once played. Download ${sel('pv-fmt', r.fmt, [['orig', 'the original file, straight from the publisher'], ['opus', 'Opus 64k made by the hub, about half the size']])}.</div>
+      <div class="rowact"><button class="btn pri" data-pa="add">Follow on Pocket</button><span class="fits">About ${mb} MB on the card</span></div>
+      <p class="note">${r.fmt === 'opus' ? 'The hub fetches each episode, encodes it and keeps it in the outbox until Pocket has it. Away from home, Pocket takes the original instead.' : `The hub only reads the feed. Pocket downloads the episodes from ${esc(it.host)} itself, at home or on any Wi-Fi it knows.`}</p>`}
+    </div></div>`;
+    return;
+  }
+  const existing = A.find(x => x.slug === it.slug || (x.t === it.t && x.a === it.a));
+  const gbL = it.gb, gbA = +(it.gb * .1).toFixed(2), gb = S.pvQual === 'aac' ? gbA : gbL, free = CAP - usedAfter(), obFree = OBCAP - obUsed();
+  const kindName = {album:'Album', playlist:'Playlist', song:'Song'}[it.kind];
+  const fitTxt = free - gb < 0 ? `Doesn’t fit: ${gbs(gb - free)} too much` : `Fits · ${gbs(free - gb)} free after`;
+  el.innerHTML = `<div class="pv"><div class="pa">${art(it, 128)}</div><div class="pi">
+    <div><div class="kind">${kindName} · Apple Music</div><div class="pt">${esc(it.t)}</div><div class="ps">${esc(it.a)}${it.n > 1 && it.kind !== 'playlist' ? ` · ${it.n} songs` : ''}${it.yr ? ' · ' + it.yr : ''}</div></div>
+    ${existing ? `<p class="note">${existing.want || existing.card ? 'Already on Pocket.' : 'You keep a copy of this at home. Pocket can have it straight from that copy.'}</p>` : `<div class="seg" role="radiogroup" aria-label="Quality">
+      <button class="${S.pvQual === 'lossless' ? 'cur' : ''}" data-q="lossless" role="radio" aria-checked="${S.pvQual === 'lossless'}">Lossless<small>${esc(it.q.replace(', mixed', ''))} as is · ${gbs(gbL)}</small></button>
+      <button class="${S.pvQual === 'aac' ? 'cur' : ''}" data-q="aac" role="radio" aria-checked="${S.pvQual === 'aac'}">AAC 256<small>${gbs(gbA)}</small></button>
+      <button disabled title="The Q2 can’t play Dolby Atmos">Dolby Atmos<small>not on the Q2</small></button></div>
+      <label class="chk"><input type="checkbox" id="pv-copy" ${S.pvKeep ? 'checked' : ''}> Also keep a copy at home, in <code>music/</code> where Jellyfin sees it</label>`}
+    <div class="rowact">${existing && existing.want ? `<button class="btn" data-pa="show">Show it</button>` : `<button class="btn pri" data-pa="add">Put on Pocket</button>`}${existing ? '' : `<button class="btn ghost" data-pa="keep">Keep a copy only</button>`}
+    ${existing && existing.want ? '' : `<span class="fits ${free - gb < 0 ? 'no' : ''}">${fitTxt}</span>`}</div>
+    ${existing ? '' : `<p class="note">The Apple gateway decrypts it now and puts it in the outbox (${gbs(Math.max(0, obFree))} free there). Pocket collects it on the charger, and then the outbox copy is deleted.</p>`}
+  </div></div>`;
+}
+function sel(id, v, opts) { return `<select id="${id}" aria-label="${id.replace('pv-', '')}">${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+
+$('#pv').addEventListener('click', e => {
+  const q = e.target.closest('[data-q]'); if (q) { S.pvQual = q.dataset.q; renderPv(); return; }
+  const h = e.target.closest('[data-hit]');
+  if (h) {
+    const hit = S.pv.hits[+h.dataset.hit];
+    if (hit.lib) { if (!hit.lib.want) { setWant(hit.lib, true); step('album'); } flash('music', hit.lib.id); clearOmni(); renderHub(); return; }
+    if (hit.show) { flash('podcasts', hit.show.id); clearOmni(); renderHub(); return; }
+    S.pv = {item:hit.cat}; S.pvQual = 'lossless'; if (hit.cat.kind === 'podcast') S.pvRule = {keep:3, after:'remove', fmt:'orig'}; renderPv(); return;
+  }
+  const a = e.target.closest('[data-pa]'); if (!a) return;
+  const it = S.pv.item;
+  if (it.kind === 'podcast') { follow(it); clearOmni(); return; }
+  const existing = A.find(x => x.slug === it.slug || (x.t === it.t && x.a === it.a));
+  if (a.dataset.pa === 'show') { if (existing) flash('music', existing.id); clearOmni(); renderHub(); return; }
+  const onPocket = a.dataset.pa === 'add';
+  if (existing) { if (onPocket && !existing.want) { setWant(existing, true); step('album'); } flash('music', existing.id); }
+  else {
+    const aac = S.pvQual === 'aac', keep = !onPocket || S.pvKeep;
+    const x = {id:'n' + Date.now(), slug:it.slug, kind:it.kind, t:it.t, a:it.kind === 'playlist' ? 'Playlist' : it.a.replace(/ · from .*/, ''), gb:aac ? +(it.gb * .1).toFixed(2) : it.gb, q:aac ? 'AAC 256' : it.q.replace(', mixed', ''), c:it.c, n:it.n, card:false, want:onPocket, dl:0, ob:false, arch:false, keepReq:keep};
+    A.unshift(x); hlog(`Apple gateway: preparing “${x.t}” as ${aac ? 'AAC 256' : 'ALAC'}${keep ? ', and keeping a copy' : ''}`);
+    if (onPocket) step('album');
+    flash('music', x.id);
+  }
+  clearOmni(); renderHub();
+});
+$('#pv').addEventListener('change', e => {
+  const t = e.target; if (!t.id) return;
+  if (t.id === 'pv-copy') { S.pvKeep = t.checked; return; }
+  if (t.id === 'pv-keep') S.pvRule.keep = +t.value;
+  if (t.id === 'pv-after') S.pvRule.after = t.value;
+  if (t.id === 'pv-fmt') S.pvRule.fmt = t.value;
+  const id = t.id; renderPv(); const f = document.getElementById(id); if (f) f.focus();
+});
+function follow(it) {
+  if (SH.find(s => s.name === it.t && !s.gone)) return;
+  const s = {id:'s' + Date.now(), name:it.t, pub:it.a, host:it.host, c:it.c, rule:{...S.pvRule}, eps:[]};
+  for (let i = 0; i < 6; i++) { const no = it.last - i, len = Math.round(it.min + (rnd() - .5) * 14); s.eps.push({id:s.id + 'e' + no, no, t:epTitle(no), min:len, mb:epMb(len, s.rule.fmt), dl:null, card:false, want:false, played:false, pos:0}); }
+  applyRule(s); SH.unshift(s); hlog(`Following “${s.name}”: latest ${s.rule.keep} episodes${s.rule.fmt === 'opus' ? ', as Opus' : ', from ' + s.host}`); step('podcast'); flash('podcasts', s.id); renderHub();
+}
+function flash(tab, id) { S.tab = tab; if (tab === 'music') { const x = A.find(y => y.id === id); if (x) S.mfilter = x.want || x.card ? 'pocket' : 'kept'; } S.flash = {id, until:Date.now() + 2400}; setTimeout(() => { const el = document.querySelector(`[data-fl="${id}"]`); if (el) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }, 80); }
+
+/* ---------- intent changes ---------- */
+function setWant(x, v, byQ2) {
+  x.want = v; x.byQ2 = !!byQ2;
+  hlog(byQ2 ? `Pocket asked to remove “${x.t}”` : `${v ? 'Put' : 'Took'} “${x.t}” ${v ? 'on' : 'off'} Pocket`);
+  if (v || x.card) return;
+  if (x.ob) { x.ob = false; hlog(`Outbox: deleted “${x.t}”`); }
+  if (!x.arch && !x.keepReq) { A.splice(A.indexOf(x), 1); if (x.dl < 1) hlog(`Apple gateway: stopped “${x.t}”`); }
+}
+function setKeep(x, v, byQ2) {
+  if (v) {
+    if (x.arch || x.keepReq) return;
+    if (x.ob) { x.arch = true; hlog(`Kept a copy of “${x.t}” from the outbox`); }
+    else if (x.dl < 1) { x.keepReq = true; hlog(`Will keep a copy of “${x.t}” when it’s ready`); }
+    else { x.keepReq = true; x.dl = 0; hlog(`${byQ2 ? 'Pocket asked for a copy of' : 'Fetching a copy of'} “${x.t}” from Apple`); }
+    return;
+  }
+  x.arch = false; x.keepReq = false;
+  if (x.card && x.dl < 1) x.dl = 1;
+  hlog(`Deleted the kept copy of “${x.t}”`);
+  if (!x.want && !x.card) { x.ob = false; A.splice(A.indexOf(x), 1); }
+}
+
+/* ---------- derived ---------- */
+const epGb = e => e.mb / 1000;
+const used = () => A.filter(x => x.card).reduce((s, x) => s + x.gb, 0) + allEps().filter(e => e.card).reduce((s, e) => s + epGb(e), 0);
+const usedAfter = () => A.filter(x => x.want).reduce((s, x) => s + x.gb, 0) + allEps().filter(e => e.want).reduce((s, e) => s + epGb(e), 0);
+const epSrc = e => e.show.rule.fmt === 'opus' && home() ? 'outbox' : 'feed';
+function outbox() {
+  const al = A.filter(x => x.ob || (x.dl < 1 && x.want && !x.card)).map(x => ({x, name:x.t, gb:x.gb, prep:x.dl < 1}));
+  const ep = allEps().filter(e => e.obStale || (e.want && !e.card && e.show.rule.fmt === 'opus' && e.dl != null)).map(e => ({x:e, name:`${e.show.name} #${e.no}`, gb:e.min * MB_OPUS / 1000, prep:e.dl < 1, stale:e.obStale}));
+  return al.concat(ep);
+}
+const obUsed = () => outbox().reduce((s, o) => s + o.gb, 0);
+function pending() {
+  const add = [], rm = [];
+  A.forEach(x => { if (x.want && !x.card) add.push({x, type:'album'}); if (!x.want && x.card) rm.push({x, type:'album'}); });
+  allEps().forEach(e => { if (e.want && !e.card) add.push({x:e, type:'ep'}); if (!e.want && e.card) rm.push({x:e, type:'ep'}); });
+  if (!home()) return {add:add.filter(p => p.type === 'ep'), rm:rm.filter(p => p.type === 'ep'), held:add.filter(p => p.type === 'album').length + rm.filter(p => p.type === 'album').length};
+  return {add, rm, held:0};
+}
+const sizeOf = p => p.type === 'album' ? p.x.gb : epGb(p.x);
+function ready(p) {
+  const x = p.x;
+  if (p.type === 'album') return home() && x.dl >= 1 && (x.ob || x.arch);
+  return epSrc(x) === 'feed' || x.dl >= 1;
+}
+function srcOf(p) { return p.type === 'album' ? (p.x.ob ? 'outbox' : 'copy') : epSrc(p.x); }
+function srcName(p) { return p.src === 'feed' ? p.x.show.host : p.src === 'copy' ? 'your kept copy' : 'the outbox'; }
+
+/* ---------- hub render ---------- */
+function renderHub() { renderChip(); renderShelf(); renderTray(); renderTabs(); renderTab(); }
+function renderChip() {
+  const r = reach(), busy = D.sync && !D.sync.away;
+  setHTML($('#devchip'), `<span class="dotst ${busy ? 'busy' : r ? 'on' : ''}"></span><span class="nm">Pocket</span><span class="st">${busy ? 'syncing' : r ? (D.charging ? 'charging · online' : 'online') : 'last seen ' + ago(S.lastSeen)} · ${r ? D.battery : S.seenBatt}%</span><button class="btn sm ghost" data-h="tab:pocket">Details</button>`);
+}
+function renderShelf() {
+  const al = [], ep = [];
+  A.forEach(x => { if (x.card || x.want) al.push({k:'a', x, gb:x.gb, c:x.c[0], b:x.c[1], ghost:!x.card, rm:x.card && !x.want, label:`${x.t} · ${x.a} · ${gbs(x.gb)} · ${x.q}`}); });
+  SH.forEach(s => s.eps.forEach(e => { if (e.card || e.want) ep.push({k:'e', x:e, gb:epGb(e), c:s.c[1], b:s.c[1], ghost:!e.card, rm:e.card && !e.want, label:`${s.name} · #${e.no} ${e.t} · ${e.mb} MB`}); }));
+  const u = used(), ua = usedAfter(), free = CAP - Math.max(u, ua);
+  const music = A.filter(x => x.card).reduce((s, x) => s + x.gb, 0), pods = u - music;
+  const spine = (it, grp) => {
+    const copying = D.sync && D.sync.cur === it.x, prep = it.ghost && it.x.dl < 1, fill = copying ? D.sync.p : prep ? it.x.dl : it.ghost ? 1 : 0;
+    const pre = it.ghost ? (copying ? 'Copying · ' : prep ? (it.k === 'a' ? 'Preparing · ' : 'Encoding · ') : 'Ready, arriving · ') : it.rm ? 'Leaving · ' : '';
+    return `<button class="sp ${it.k === 'e' ? 'pod' : ''} ${it.ghost ? 'ghost' : ''} ${it.rm ? 'rm' : ''} ${grp ? 'grp' : ''} ${S.hover === it.x.id ? 'hot' : ''}" style="flex-grow:${Math.max(it.gb, .05).toFixed(3)};--c:${it.c};--b:${it.b}" data-sp="${it.x.id}" data-label="${esc(pre + it.label)}" aria-label="${esc(pre + it.label)}">${it.ghost ? `<i style="height:${Math.round(fill * 100)}%;opacity:${copying ? 1 : .35}"></i>` : ''}</button>`;
+  };
+  setHTML($('#shelfbox'), `<div class="shead"><h3>Pocket’s card</h3><span class="cap">64 GB card · ${gbs(CAP)} usable · ${gbs(Math.max(0, CAP - u))} free now</span></div>
+    <div class="shelf">${al.map(i => spine(i)).join('')}${ep.map((i, n) => spine(i, n === 0)).join('')}<div class="free ${free < 0 ? 'over' : ''}" style="flex-grow:${Math.max(free, .3).toFixed(2)}">${free < 0 ? 'over by ' + gbs(-free) : gbs(free) + ' free'}</div></div>
+    <div class="scap" id="scap">${capHTML(music, pods, ua)}</div>`);
+}
+function capHTML(music, pods, ua) {
+  if (S.hover) return `<span class="hov">${esc(S.hoverLabel)}</span>`;
+  return `<span><i class="sw" style="background:var(--muted)"></i>Music ${gbs(music)}</span><span><i class="sw" style="background:var(--faint)"></i>Podcasts ${gbs(pods)}</span><span><i class="sw" style="background:repeating-linear-gradient(135deg,var(--accent) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--accent)"></i>Arriving</span><span>After the next delivery: ${gbs(Math.max(0, CAP - ua))} free</span>`;
+}
+function hoverSpine(b) { S.hover = b ? b.dataset.sp : null; S.hoverLabel = b ? b.dataset.label : ''; renderShelf(); }
+$('#shelfbox').addEventListener('mouseover', e => { const b = e.target.closest('[data-sp]'); if (b && S.hover !== b.dataset.sp) hoverSpine(b); });
+$('#shelfbox').addEventListener('mouseleave', () => hoverSpine(null));
+$('#shelfbox').addEventListener('focusin', e => { const b = e.target.closest('[data-sp]'); if (b && S.hover !== b.dataset.sp) { S.hover = b.dataset.sp; S.hoverLabel = b.dataset.label; const c = $('#scap'); if (c) c.innerHTML = `<span class="hov">${esc(S.hoverLabel)}</span>`; } });
+$('#shelfbox').addEventListener('click', e => {
+  const b = e.target.closest('[data-sp]'); if (!b) return; const id = b.dataset.sp;
+  if (A.find(x => x.id === id)) { S.mfilter = 'pocket'; flash('music', id); }
+  else { const ep = allEps().find(x => x.id === id); if (ep) flash('podcasts', ep.show.id); }
+  renderTabs(); renderTab();
+});
+
+const bar = f => `<span class="mbar"><b style="width:${Math.round(f * 100)}%"></b></span>`;
+function stateText(p) {
+  const x = p.x;
+  if (D.sync && D.sync.cur === x) { const sp = D.sync.adds[D.sync.i]; return `<span>Copying from ${esc(srcName(sp))}</span>${bar(D.sync.p)}`; }
+  if (p.type === 'album') {
+    if (x.dl < 1) return `<span>Apple gateway · track ${Math.min(x.n, Math.floor(x.dl * x.n) + 1)} of ${x.n}</span>${bar(x.dl)}`;
+    return x.ob ? `<span>Ready in the outbox</span>` : `<span>Ready from your kept copy</span>`;
+  }
+  if (epSrc(x) === 'feed') return `<span>Pocket downloads it from ${esc(x.show.host)}</span>`;
+  if (x.dl < 1) return `<span>The hub is encoding Opus 64k</span>${bar(x.dl)}`;
+  return `<span>Opus file ready in the outbox</span>`;
+}
+function renderTray() {
+  const {add, rm} = pending0();
+  const addGb = add.reduce((s, p) => s + sizeOf(p), 0), rmGb = rm.reduce((s, p) => s + sizeOf(p), 0);
+  const rows = [...add.map(p => ({p, sg:'+'})), ...rm.map(p => ({p, sg:'−'}))];
+  let foot;
+  if (D.sync && !D.sync.away) foot = `<span>Delivering to Pocket · ${gbs(D.sync.done)} of ${gbs(D.sync.total)}</span>`;
+  else if (!rows.length) foot = `<span>Pocket has everything you picked. Last sync ${ago(S.lastSync)}.</span>`;
+  else if (reach()) foot = `<span>Pocket is online. It takes each item as soon as it’s ready.</span>`;
+  else foot = `<span>Music arrives the next time Pocket charges on home Wi-Fi. Podcasts it can fetch on any Wi-Fi it knows. Last seen ${ago(S.lastSeen)}.</span>`;
+  const ob = outbox(), obGb = ob.reduce((s, o) => s + o.gb, 0);
+  setHTML($('#traybox'), `<div class="tray"><div class="th"><h3>Next delivery</h3><span class="sum">${rows.length ? `<b>+${gbs(addGb)}</b> · <s>−${gbs(rmGb)}</s> · ${plural(rows.length, 'item')}` : 'nothing waiting'}</span></div>
+    ${rows.map(({p, sg}) => {
+      const x = p.x, isEp = p.type === 'ep';
+      const why = sg === '+' ? stateText(p) : `<span>${isEp ? (x.played ? 'Played, leaves the card' : x.show.gone ? 'You unfollowed the show' : 'Older than the latest ' + x.show.rule.keep) : x.byQ2 ? 'Pocket asked to remove it' : 'You took it off Pocket'}${!isEp && !x.arch && !x.keepReq ? '. No copy is kept.' : ''}</span>`;
+      return `<div class="ti"><span class="sg ${sg === '+' ? 'add' : 'rm'}">${sg}</span><span class="ta">${isEp ? art(x.show, 36, 'podcast') : art(x, 36)}</span><div style="min-width:0"><div class="tt">${esc(isEp ? `${x.show.name} · #${x.no} ${x.t}` : x.t)}</div><div class="ts">${why}</div></div><span class="tz">${gbs(sizeOf(p))}</span></div>`;
+    }).join('')}
+    <div class="tf" style="${rows.length ? '' : 'border-top:0'}">${foot}</div>
+    <div class="obox" title="Apple Music files, and Opus files a rule asks for, wait here until Pocket confirms it has them."><span class="k">Outbox</span><span class="ob"><b style="width:${Math.min(100, obGb / OBCAP * 100).toFixed(1)}%"></b></span><span class="v">${ob.length ? `${gbs(obGb)} of ${OBCAP} GB · ${plural(ob.length, 'item')}` : `empty · ${OBCAP} GB`}</span></div></div>`);
+}
+/* The hub's own view of what's waiting: everything, wherever Pocket is. */
+function pending0() {
+  const add = [], rm = [];
+  A.forEach(x => { if (x.want && !x.card) add.push({x, type:'album'}); if (!x.want && x.card) rm.push({x, type:'album'}); });
+  allEps().forEach(e => { if (e.want && !e.card) add.push({x:e, type:'ep'}); if (!e.want && e.card) rm.push({x:e, type:'ep'}); });
+  return {add, rm};
+}
+function renderTabs() {
+  setHTML($('#tabs'), [['music', 'Music', `${A.filter(x => x.card).length} on Pocket`], ['podcasts', 'Podcasts', SH.filter(s => !s.gone).length], ['pocket', 'Pocket', '']].map(([k, l, n]) => `<button role="tab" aria-selected="${S.tab === k}" class="${S.tab === k ? 'cur' : ''}" data-h="tab:${k}">${l}${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join(''));
+}
+const rank = x => x.dl < 1 && !x.card ? 0 : x.want && !x.card ? 1 : !x.want && x.card ? 2 : x.card ? 3 : 4;
+function badge(x) {
+  const pct = Math.round(x.dl * 100) + '%';
+  if (x.dl < 1) return `<span class="bd go">${x.card ? 'Saving copy ' + pct : 'Preparing ' + pct}</span>`;
+  if (D.sync && D.sync.cur === x) return `<span class="bd go">Copying</span>`;
+  if (x.want && !x.card) return `<span class="bd go">${x.ob ? 'In the outbox' : 'Ready'}</span>`;
+  if (!x.want && x.card) return `<span class="bd">Leaving</span>`;
+  if (x.card) return `<span class="bd">On Pocket</span>`;
+  return `<span class="bd">At home only</span>`;
+}
+function renderTab() {
+  const el = $('#tab'), fl = S.flash && Date.now() < S.flash.until ? S.flash.id : null;
+  if (S.tab === 'music') {
+    const kept = S.mfilter === 'kept';
+    const list = A.filter(x => kept ? x.arch || x.keepReq : x.want || x.card).slice().sort((a, b) => rank(a) - rank(b));
+    setHTML(el, `<div class="tbar"><div class="seg"><button class="${!kept ? 'cur' : ''}" data-h="mf:pocket">On Pocket · ${A.filter(x => x.want || x.card).length}</button><button class="${kept ? 'cur' : ''}" data-h="mf:kept">Kept copies · ${A.filter(x => x.arch || x.keepReq).length}</button></div><span class="note">${kept ? 'Kept copies live in music/ on the NAS, where Jellyfin sees them.' : 'An album without a kept copy is gone once it leaves the card.'}</span></div>
+    ${list.length ? `<div class="grid">${list.map(x => {
+      const copy = x.arch || x.keepReq;
+      return `<div class="tile ${x.want || x.card ? '' : 'off'} ${fl === x.id ? 'flash' : ''}" data-fl="${x.id}"><div class="ta">${art(x, 128)}${badge(x)}${x.arch ? '<span class="bd rt">Copy</span>' : ''}</div><div style="min-width:0"><div class="tt">${esc(x.t)}</div><div class="ts">${esc(x.a)}</div><div class="ts">${esc(x.q)} · ${gbs(x.gb)}</div></div>
+      <button class="tog ${x.want ? 'on' : ''}" data-h="want:${x.id}" role="switch" aria-checked="${x.want}" aria-label="${esc(x.t)} on Pocket"><span class="k"></span>On Pocket</button>
+      <button class="tog ${copy ? 'on' : ''}" data-h="keep:${x.id}" role="switch" aria-checked="${copy}" aria-label="Keep a copy of ${esc(x.t)}"><span class="k"></span>Keep a copy</button></div>`;
+    }).join('')}</div>` : `<p class="pnote">${kept ? 'No kept copies. Switch on Keep a copy on anything you also want at home.' : 'Nothing on Pocket yet. Paste an Apple Music link above.'}</p>`}`);
+    return;
+  }
+  if (S.tab === 'podcasts') {
+    const shows = SH.filter(s => !s.gone);
+    setHTML(el, `<div class="tbar"><span class="note">The hub reads the feeds every hour. Pocket downloads the episodes itself.</span><button class="btn sm" data-h="feeds">Check feeds now</button></div>` + (shows.length ? shows.map(s => {
+      const r = s.rule;
+      return `<div class="show ${fl === s.id ? 'flash' : ''}" data-fl="${s.id}"><div class="sh"><span class="sa">${art(s, 64, 'podcast')}</span><div style="min-width:0"><div class="sn">${esc(s.name)}</div><div class="sp2">${esc(s.pub)} · ${esc(s.host)} · ${s.eps.filter(e => e.card).length} on Pocket</div></div><button class="btn sm ghost" data-h="unf:${s.id}">Unfollow</button></div>
+      <div class="sentence">Keep the latest ${rsel(s, 'keep', r.keep, [1, 2, 3, 5, 10].map(n => [n, String(n)]))} episodes on Pocket, and ${rsel(s, 'after', r.after, [['remove', 'remove them'], ['keep', 'keep them']])} once played. Download ${rsel(s, 'fmt', r.fmt, [['orig', 'the original file, straight from the publisher'], ['opus', 'Opus 64k made by the hub']])}.</div>
+      <div>${s.eps.map(e => `<div class="ep ${!e.want && !e.card ? 'gone' : ''}"><div class="et"><small>#${e.no}</small>${esc(e.t)}<small style="margin-left:8px">${e.min} min</small></div>${epState(e)}</div>`).join('')}</div></div>`;
+    }).join('') : `<p class="pnote">No shows yet. Paste an Apple Podcasts link or an RSS feed above.</p>`));
+    return;
+  }
+  const r = reach(), c = D.cur ? curInfo() : null, ob = outbox(), obGb = ob.reduce((s, o) => s + o.gb, 0);
+  setHTML(el, `<div class="pgrid">
+    <div class="pcard"><h3>Pocket</h3><dl class="facts"><dt>State</dt><dd>${D.sync && !D.sync.away ? 'Syncing' : r ? (D.charging ? 'Charging, on home Wi-Fi' : 'Online, on home Wi-Fi') : 'Out of reach · last seen ' + ago(S.lastSeen)}</dd><dt>Battery</dt><dd>${r ? D.battery + ' %' + (D.charging ? ' · charging' : '') : S.seenBatt + ' % when last seen'}</dd><dt>Card</dt><dd>${gbs(used())} of 64 GB</dd><dt>Last sync</dt><dd>${ago(S.lastSync)}</dd><dt>Playing</dt><dd>${r && c ? esc(c.t) : r ? 'Nothing' : '—'}</dd><dt>Firmware</dt><dd>Tether 0.4.0 on q2-pod</dd></dl>
+      <div class="rowact"><button class="btn sm" data-h="syncnow" ${r && !D.sync ? '' : 'disabled'}>Sync now</button></div>${r ? '' : '<p class="pnote">The hub only reaches Pocket on home Wi-Fi. Sync Now waits until then.</p>'}</div>
+    <div class="pcard"><h3>When to sync</h3>
+      <label class="chk"><input type="checkbox" checked> While charging on Wi-Fi</label>
+      <label class="chk"><input type="checkbox" checked> Every night at 03:00, if charging</label>
+      <label class="chk"><input type="checkbox"> Every hour on battery (about 4 % a day)</label>
+      <h3 style="margin-top:6px">Away from home</h3>
+      <label class="chk"><input type="checkbox" checked> Follow podcasts on other Wi-Fi Pocket knows, straight from the publishers</label>
+      <p class="pnote">Music only comes from home: Apple Music files exist only in the outbox and your kept copies.</p></div>
+    <div class="pcard"><h3>Outbox</h3>
+      <p class="pnote">Apple Music files, and Opus files a rule asks for, wait here until Pocket confirms it has them, then they're deleted. A file nobody collects in 14 days is deleted too, and prepared again if it's still wanted.</p>
+      <div class="obox" style="padding:0;border:0"><span class="k">${gbs(obGb)}</span><span class="ob"><b style="width:${Math.min(100, obGb / OBCAP * 100).toFixed(1)}%"></b></span><span class="v">of ${OBCAP} GB</span></div>
+      <ul class="log">${ob.length ? ob.map(o => `<li><span>${gbs(o.gb)}</span><span>${esc(o.name)}${o.prep ? ' · preparing' : o.stale ? ' · Pocket got the original elsewhere' : ''}</span></li>`).join('') : '<li><span></span><span class="pnote">Empty. Everything Pocket wanted has arrived.</span></li>'}</ul></div>
+    <div class="pcard"><h3>Activity</h3><ul class="log">${S.log.length ? S.log.map(l => `<li><span>${l.t}</span><span>${esc(l.text)}</span></li>`).join('') : '<li><span></span><span class="pnote">Nothing yet.</span></li>'}</ul></div></div>`);
+}
+function rsel(s, key, v, opts) { return `<select data-rule="${s.id}:${key}" aria-label="${key}">${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+function epState(e) {
+  if (D.sync && D.sync.cur === e) return `<span class="st go">Copying ${Math.round(D.sync.p * 100)}%</span>`;
+  if (e.away) return e.card ? `<span class="st away">Fetched away · the hub hears at home</span>` : `<span class="st away">Removed away · the hub hears at home</span>`;
+  if (e.want && !e.card) {
+    if (e.show.rule.fmt === 'opus') return e.dl < 1 ? `<span class="st go">Encoding Opus ${Math.round((e.dl || 0) * 100)}%</span>` : `<span class="st go">In the outbox</span>`;
+    return `<span class="st go">Next sync, from the publisher</span>`;
+  }
+  if (!e.want && e.card) return `<span class="st rm">${e.played ? 'Played · leaving' : 'Leaving'}</span>`;
+  if (e.card) return e.played ? `<span class="st on">On Pocket · played</span>` : e.pos > 0 ? `<span class="st on">On Pocket · ${Math.max(1, Math.round(e.min - e.pos / 60))} min left</span>` : `<span class="st on">On Pocket · new</span>`;
+  return e.played ? `<span class="st off">Played</span>` : `<span class="st off">Not kept</span>`;
+}
+
+$('#app').addEventListener('click', e => {
+  const b = e.target.closest('[data-h]'); if (!b || b.disabled) return;
+  const [a, x] = b.dataset.h.split(':');
+  if (a === 'tab') { S.tab = x; renderTabs(); renderTab(); return; }
+  if (a === 'mf') { S.mfilter = x; renderTab(); return; }
+  if (a === 'want') { const al = A.find(y => y.id === x); setWant(al, !al.want); if (al.want) step('album'); renderHub(); return; }
+  if (a === 'keep') { const al = A.find(y => y.id === x); setKeep(al, !(al.arch || al.keepReq)); renderHub(); return; }
+  if (a === 'unf') { const s = SH.find(y => y.id === x); s.gone = true; applyRule(s); hlog(`Unfollowed “${s.name}”`); renderHub(); return; }
+  if (a === 'feeds') { publish(); return; }
+  if (a === 'syncnow') { startSync('Sync Now from the hub'); return; }
+});
+$('#app').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.rule) return;
+  const [id, key] = t.dataset.rule.split(':'), s = SH.find(y => y.id === id);
+  s.rule[key] = key === 'keep' ? +t.value : t.value;
+  if (key === 'fmt') s.eps.forEach(ep => { if (!ep.card) { ep.mb = epMb(ep.min, t.value); ep.dl = ep.want ? (t.value === 'opus' ? 0 : 1) : null; } });
+  applyRule(s); hlog(`${s.name}: rule changed`); renderHub();
+});
+let ptrDown = false;
+$('#app').addEventListener('pointerdown', () => { ptrDown = true; });
+document.addEventListener('pointerup', () => { ptrDown = false; });
+function publish() {
+  const live = SH.filter(s => !s.gone); if (!live.length) return;
+  live.forEach(s => {
+    const no = s.eps[0].no + 1, min = Math.round(30 + rnd() * 30);
+    s.eps.unshift({id:s.id + 'e' + no, no, t:epTitle(no), min, mb:epMb(min, s.rule.fmt), dl:null, card:false, want:false, played:false, pos:0});
+    if (s.eps.length > 7) { const old = s.eps[s.eps.length - 1]; if (!old.card && !old.want) s.eps.pop(); }
+    applyRule(s);
+  });
+  hlog(`Feeds: ${plural(live.length, 'new episode')}`);
+  if (!home() && online()) toast(`Pocket read the feeds itself: ${plural(live.length, 'new episode')}`);
+  renderHub();
+}
+
+/* ---------- pipeline and sync simulation ---------- */
+function removeFromCard(p, away) {
+  const x = p.x; x.card = false;
+  if (D.cur && D.cur.id === x.id) { D.cur = null; D.playing = false; }
+  D.arrivals = D.arrivals.filter(a => a !== x);
+  if (p.type === 'ep') { delete D.epPos[x.id]; if (away) { x.away = true; D.journal.push(`removed “${x.show.name} #${x.no}”`); } return; }
+  if (!x.arch && !x.keepReq) { A.splice(A.indexOf(x), 1); hlog(`“${x.t}” left Pocket. No copy kept.`); }
+}
+function startSync(reason) {
+  if (D.sync || !D.wifi) return;
+  const away = !home();
+  report(away);
+  const {add, rm} = pending(), adds = add.filter(ready);
+  rm.forEach(p => removeFromCard(p, away));
+  adds.forEach(p => {
+    p.src = srcOf(p);
+    if (away && p.type === 'ep' && p.x.show.rule.fmt === 'opus') { p.x.mb = epMb(p.x.min, 'orig'); p.x.orig = true; if (p.x.dl >= 1) p.x.obStale = true; }
+  });
+  if (!away) S.lastSync = Date.now();
+  if (!adds.length) {
+    if (reason !== 'auto') toast(rm.length ? `Synced. ${rm.length} removed.` : away ? 'Nothing new on the feeds' : 'Synced. Nothing new.');
+    if (!away) { hlog(`Sync (${reason})${rm.length ? `: ${rm.length} removed` : ': nothing new'}`); }
+    renderHub(); draw(); return;
+  }
+  D.sync = {reason, away, adds, i:0, p:0, total:adds.reduce((s, p) => s + sizeOf(p), 0), done:0, cur:adds[0].x, got:[], ob:0};
+  if (!away) hlog(`Sync (${reason}): delivering ${adds.length}, ${gbs(D.sync.total)}${rm.length ? `, removed ${rm.length}` : ''}`);
+  renderHub(); draw();
+}
+/* Pocket's journal: played episodes and positions apply to the rules wherever Pocket is; requests and
+   what happened away reach the hub only at home. */
+function report(away) {
+  if (!away) {
+    if (D.journal.length) { D.journal.forEach(t => hlog('Pocket, away: ' + t)); hlog(`Pocket is home and reported ${plural(D.journal.length, 'change')} from away`); D.journal = []; step('home'); }
+    allEps().forEach(e => { if (e.obStale) { e.obStale = false; hlog(`Outbox: dropped the Opus file of “${e.show.name} #${e.no}”; Pocket has the original`); } e.away = false; });
+    D.requests.forEach(r => {
+      const al = A.find(x => x.id === r.id); if (!al) return;
+      if (r.k === 'rm' && al.want) setWant(al, false, true);
+      if (r.k === 'copy') setKeep(al, true, true);
+    });
+    D.requests = []; D.leaving.clear();
+  }
+  const changed = new Set();
+  allEps().forEach(e => {
+    if (!e.card) return;
+    const pl = D.played.has(e.id);
+    if (pl && !e.played) { e.played = true; changed.add(e.show); if (away) D.journal.push(`played “${e.show.name} #${e.no}”`); else hlog(`Pocket played “${e.show.name} #${e.no}”`); step('played'); }
+    if (!pl && e.played) { e.played = false; changed.add(e.show); }
+    e.pos = D.epPos[e.id] || 0;
+  });
+  changed.forEach(s => applyRule(s));
+}
+
+let last = Date.now(), secAcc = 0, autoT = 0, tabT = 0;
+function tick() {
+  const now = Date.now(), dt = Math.min(.5, (now - last) / 1000); last = now;
+  let dirty = false;
+  A.slice().forEach(x => {
+    if (x.dl >= 1) return;
+    dirty = true;
+    x.dl = Math.min(1, x.dl + dt / (x.kind === 'song' ? 1.5 : x.q.startsWith('AAC') ? 3 : 6));
+    if (x.dl < 1) return;
+    if (x.keepReq) { x.arch = true; x.keepReq = false; }
+    if (x.want && !x.card) { x.ob = true; hlog(`Ready in the outbox: “${x.t}”${x.arch ? ', and a copy kept in music/' : ''}`); }
+    else if (x.arch) hlog(`Kept a copy of “${x.t}” in music/`);
+  });
+  allEps().forEach(e => { if (e.want && !e.card && e.show.rule.fmt === 'opus' && e.dl != null && e.dl < 1) { e.dl = Math.min(1, e.dl + dt / 1.8); dirty = true; if (e.dl >= 1) hlog(`Outbox: Opus file of “${e.show.name} #${e.no}” ready`); } });
+  if (D.sync) {
+    const sy = D.sync, cur = sy.adds[sy.i], sz = sizeOf(cur);
+    sy.p = Math.min(1, sy.p + dt * 1.1 / Math.max(sz, .08));
+    sy.done = sy.adds.slice(0, sy.i).reduce((s, p) => s + sizeOf(p), 0) + sz * sy.p;
+    if (sy.p >= 1) {
+      const x = cur.x; x.card = true; x.at = Date.now(); sy.got.push(cur);
+      if (cur.src === 'outbox') { sy.ob++; x.ob = false; }
+      if (cur.type === 'ep') { D.epPos[x.id] = 0; if (sy.away) { x.away = true; D.journal.push(`downloaded “${x.show.name} #${x.no}” from ${x.show.host}`); } }
+      sy.i++; sy.p = 0;
+      if (sy.i >= sy.adds.length) {
+        D.arrivals = sy.got.map(p => p.x).concat(D.arrivals.filter(a => a.card)).slice(0, 12);
+        const nA = sy.got.filter(p => p.type === 'album').length, nE = sy.got.length - nA;
+        toast(`Arrived: ${[nA ? plural(nA, 'album') : '', nE ? plural(nE, 'episode') : ''].filter(Boolean).join(' and ')}${sy.away ? ', from the publisher' : ''}`);
+        if (sy.away) step('away');
+        else {
+          hlog(`Delivered ${sy.got.length} to Pocket`);
+          if (sy.ob) hlog(`Outbox: deleted ${plural(sy.ob, 'file')} Pocket confirmed`);
+          step('deliver'); S.lastSync = Date.now();
+        }
+        D.sync = null;
+      } else sy.cur = sy.adds[sy.i].x;
+    }
+    dirty = true;
+  }
+  if (online() && !D.sync && !D.quiet) {
+    const {add, rm} = pending();
+    const want = add.some(ready) || rm.length || (home() && (D.requests.length || D.journal.length || allEps().some(e => e.obStale))) || allEps().some(e => e.card && D.played.has(e.id) !== e.played);
+    if (want) { autoT += dt; if (autoT > 1.2) { autoT = 0; startSync('auto'); } } else autoT = 0;
+  }
+  if (reach()) { if (S.lastSeen < now - 1000 || S.seenBatt !== D.battery) { S.lastSeen = now; S.seenBatt = D.battery; } }
+  secAcc += dt;
+  if (secAcc >= 1) {
+    secAcc -= 1;
+    if (D.playing && D.cur) {
+      if (D.cur.type === 'ep') {
+        const e = curEp(); D.epPos[e.id] = Math.min(e.min * 60, (D.epPos[e.id] || 0) + D.speed);
+        if (D.epPos[e.id] >= e.min * 60 * .95 && !D.played.has(e.id)) { D.played.add(e.id); toast('Episode played'); }
+        if (D.epPos[e.id] >= e.min * 60) D.playing = false;
+      } else { D.pos++; const al = curAlbum(); if (D.pos >= trackLen(al, D.cur.i)) { D.cur.i = (D.cur.i + 1) % al.n; D.pos = 0; } }
+    }
+    if (D.charging && D.battery < 100 && rnd() < .3) { D.battery++; dirty = true; }
+    if (!reach()) dirty = true;
+  }
+  tabT += dt;
+  if (dirty && !ptrDown) {
+    renderChip(); renderShelf(); renderTray();
+    const ae = document.activeElement;
+    if (tabT > .9 && !(ae && $('#tab').contains(ae) && ae.tagName === 'SELECT')) { tabT = 0; renderTabs(); renderTab(); }
+  }
+  draw();
+}
+
+/* ---------- Q2: model helpers ---------- */
+const curAlbum = () => A.find(x => x.id === D.cur.id);
+const curEp = () => allEps().find(e => e.id === D.cur.id);
+function trackName(al, i) { return al.n === 1 ? al.t : WORDS[(al.t.length * 3 + i * 5) % WORDS.length] + (i % 4 === 3 ? ' (Interlude)' : ''); }
+function trackLen(al, i) { return 150 + ((al.t.length * 31 + i * 47) % 160); }
+const albumMin = al => Math.round(Array.from({length:al.n}, (_, i) => trackLen(al, i)).reduce((s, v) => s + v, 0) / 60);
+const showFiles = s => s.eps.filter(e => e.card).slice().sort((a, b) => a.no - b.no);
+const epFmt = e => e.show.rule.fmt === 'opus' && !e.orig ? 'OPUS 64' : 'MP3';
+function curInfo() {
+  if (!D.cur) return null;
+  if (D.cur.type === 'ep') { const e = curEp(); if (!e) return null; return {t:e.t, a:e.show.name, al:e.show.pub, len:e.min * 60, pos:D.epPos[e.id] || 0, x:e.show, ep:e, cnt:`Episode ${e.no}`, fmt:epFmt(e)}; }
+  const al = curAlbum(); if (!al) return null;
+  return {t:trackName(al, D.cur.i), a:al.a, al:al.t, len:trackLen(al, D.cur.i), pos:D.pos, x:al, cnt:`${D.cur.i + 1} of ${al.n}`, fmt:al.q.toUpperCase()};
+}
+function playAlbum(al, i = 0) { D.cur = {type:'album', id:al.id, i}; D.pos = 0; D.playing = true; D.heard.add(al.id); }
+function playEp(e) { D.cur = {type:'ep', id:e.id}; D.playing = true; D.seen.add(e.id); if ((D.epPos[e.id] || 0) >= e.min * 60 - 30) D.epPos[e.id] = 0; }
+function toast(text, ms = 2200) { D.toast = {text, until:Date.now() + ms}; }
+const soon = name => () => toast(`${name} isn’t part of this mock`, 1400);
+/* Tether reports to the hub as soon as it can; on home Wi-Fi that is right away. */
+function sent() { if (reach()) report(false); renderHub(); }
+const inLib = x => x.card;
+const newAlbums = () => D.arrivals.filter(x => x.card && !x.show && !D.heard.has(x.id));
+const newEps = () => allEps().filter(e => e.card && !D.seen.has(e.id) && !D.played.has(e.id));
+const isNewAlbum = x => D.arrivals.includes(x) && !D.heard.has(x.id);
+const syncPct = () => D.sync ? Math.round(D.sync.done / D.sync.total * 100) : 0;
+const pc = p => Math.round(clamp(p, 0, 1) * 100);
+/* The cover's colour behind Now Playing: the library scan stores one colour per cover, the screen mixes it with black. */
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[16, 8, 0].map(s => Math.round((n >> s & 255) * k)).join(',')})`; };
+function syncNow() { if (D.sync) { toast('Already syncing', 1000); return; } D.wifi = true; toast(home() ? 'Syncing with Home Hub' : 'Checking the podcast feeds'); startSync('Sync Now on the Q2'); renderHub(); }
+function toggleLive() { D.live = !D.live; if (D.live) D.wifi = true; else if (!D.charging) D.wifi = false; toast(D.live ? 'Online until the screen goes off' : 'Wi-Fi sleeps until the next charge', 1600); renderHub(); }
+
+/* ---------- Q2: icons ---------- */
+const ic = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  shuffle: ic('<path d="M4 7h3c4 0 6 10 10 10h3M4 17h3c1.6 0 2.8-1.6 3.8-3.4M13.2 10.4C14.2 8.6 15.4 7 17 7h3M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>'),
+  repeat: ic('<path d="M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>'),
+  artist: ic('<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'),
+  albums: ic('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/>'),
+  songs: ic('<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+  podcasts: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>'),
+  recent: ic('<circle cx="11" cy="12" r="7.5"/><path d="M11 8v4l2.5 2M18 16v6M15 19h6"/>'),
+  playlist: ic('<path d="M4 6h11M4 11h11M4 16h6M18 8v9"/><circle cx="16" cy="17" r="2"/>'),
+  folder: ic('<path d="M3.5 7V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5A1.5 1.5 0 0 0 3.5 6.5z"/>'),
+  coverflow: ic('<rect x="8" y="5" width="8" height="14" rx="1.5"/><path d="M5 7v10M2.5 8.5v7M19 7v10M21.5 8.5v7"/>'),
+  stream: ic('<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>'),
+  wifi: ic('<path d="M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/>'),
+  bt: ic('<path d="m7 7 10 10-5 4V3l5 4L7 17"/>'),
+  lock: ic('<rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M9 11V8a3 3 0 0 1 6 0"/>'),
+  gain: ic('<path d="M5 19v-3M10 19v-7M15 19V9M20 19V5"/>'),
+  globe: ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.5 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.5-3.5-8.5s1.1-6 3.5-8.5z"/>'),
+  gear: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.6 2.3 2.7-.6.6 2.7 2.3 1.6-1.4 2.5 1.4 2.5-2.3 1.6-.6 2.7-2.7-.6L12 20.5l-1.6-2.3-2.7.6-.6-2.7-2.3-1.6L6.2 12 4.8 9.5l2.3-1.6.6-2.7 2.7.6z"/>'),
+  sun: ic('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  vol: ic('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  heart: ic('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  sync: ic('<path d="M19.5 10A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5M4.5 14a8 8 0 0 0 14.2 2.8L20 15M20 19.5V15h-4.5"/>'),
+  check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  away: ic('<path d="M12 21s-6-5.5-6-10.5a6 6 0 0 1 12 0C18 15.5 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>'),
+  play2: ic('<path d="M7 5v14l12-7z"/>'),
+  next: ic('<path d="M4 6h10M4 11h10M4 16h6M15 14v6l5-3z"/>'),
+  queue: ic('<path d="M4 6h14M4 11h14M4 16h8M17 14v6M14 17h6"/>'),
+  album: ic('<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="3.5"/>'),
+  trash: ic('<path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/>'),
+  keep: ic('<rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v10h14V9M10 13h4"/>'),
+  speed: ic('<path d="M4.5 17a8 8 0 1 1 15 0"/><path d="M12 14l4-4.5"/>'),
+  timer: ic('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>'),
+  undo: ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  play: '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>',
+  pause: '<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>',
+};
+const EQ = '<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><rect x="0" y="4" width="3" height="8" rx="1" fill="#ff8a3d"/><rect x="5.5" y="0" width="3" height="12" rx="1" fill="#ff8a3d"/><rect x="11" y="6" width="3" height="6" rx="1" fill="#ff8a3d"/></svg>';
+const CHEV = '<svg class="ch" viewBox="0 0 7 12"><path d="M1 1l5 5-5 5"/></svg>';
+const BACK = '<svg class="bk" viewBox="0 0 8 14"><path d="M7 1 1 7l6 6"/></svg>';
+function ring(size, p, col) {
+  const c = size / 2, r = c - 3, C = 2 * Math.PI * r;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#36363b" stroke-width="4"/>${p > 0 ? `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(C * Math.min(p, .999)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>` : ''}</svg>`;
+}
+function statusIcons() {
+  const w = D.wifi ? '<svg viewBox="0 0 18 14" width="16"><path d="M1 5a11.5 11.5 0 0 1 16 0M3.8 8a7.5 7.5 0 0 1 10.4 0M6.6 11a3.5 3.5 0 0 1 4.8 0" fill="none" stroke="#f5f5f7" stroke-width="1.8" stroke-linecap="round"/></svg>' : '';
+  const f = Math.max(1, Math.round(D.battery / 100 * 15));
+  const b = `<svg viewBox="0 0 25 13" width="24"><rect x=".8" y=".8" width="20.4" height="11.4" rx="3" fill="none" stroke="#f5f5f7" stroke-width="1.3" opacity=".55"/><rect x="22.4" y="4.2" width="1.8" height="4.6" rx=".9" fill="#f5f5f7" opacity=".55"/><rect x="3" y="3" width="${f}" height="7" rx="1.4" fill="${D.charging ? '#3ccf7c' : D.battery <= 15 ? '#ff6b61' : '#f5f5f7'}"/></svg>`;
+  return `${w}<span>${D.battery}%</span>${b}`;
+}
+function storeBar(short) {
+  const m = A.filter(x => x.card).reduce((s, x) => s + x.gb, 0), p = allEps().filter(e => e.card).reduce((s, e) => s + epGb(e), 0), f = Math.max(0, CAP - m - p);
+  return `<div class="stb"><b style="width:${(m / CAP * 100).toFixed(1)}%;background:#a1a1a6"></b><b style="width:${Math.max(.6, p / CAP * 100).toFixed(1)}%;background:var(--ac)"></b></div>
+    <div class="stl"><span>${gbs(f)} free</span>${short ? '' : `<span>Music ${gbs(m)} · Podcasts ${gbs(p)}</span>`}</div>`;
+}
+
+/* ---------- Q2: lists ---------- */
+const cur = () => D.stack[D.stack.length - 1];
+const push = id => { D.stack.push(id); D.sel[id] = 0; D.off[id] = 0; D.fast = null; };
+const pop = () => { if (D.stack.length > 1) D.stack.pop(); D.fast = null; };
+const LIST_HINTS = [['Wheel', 'Move'], ['Centre', 'Open or play'], ['Return', 'Back'], ['Hold Play', 'Options'], ['Drag', 'Scroll'], ['Pull down', 'Quick Settings']];
+/* Row heights in Q2 pixels. 52 px is 5.6 mm: five rows a page, and still a fingertip. */
+const ROW_H = {icon:52, art:56, track:46, ep:56, item:52, toggle:52, prog:56, sec:30, hero:112, head:96};
+const rowH = r => r.kind === 'item' && !r.s ? 44 : ROW_H[r.kind];
+const pickable = r => r && r.kind !== 'sec' && r.kind !== 'head';
+function fixSel(rows, s) {
+  if (!rows.length) return -1;
+  s = clamp(s || 0, 0, rows.length - 1);
+  for (let i = s; i < rows.length; i++) if (pickable(rows[i])) return i;
+  for (let i = s; i >= 0; i--) if (pickable(rows[i])) return i;
+  return -1;
+}
+function fastLetter(r) {
+  const now = Date.now(), w = D.wv || {t:0, n:0};
+  w.n = now - w.t < 180 ? w.n + 1 : 1; w.t = now; D.wv = w;
+  if (w.n >= 4 && r) D.fast = {l:(r.t || '?').replace(/^the\s+/i, '')[0].toUpperCase(), until:now + 700};
+}
+function rowHtml(r, i, sel, y, h) {
+  const k = r.kind, cls = `rw k-${k}${i === sel ? ' sel' : ''}${r.cls ? ' ' + r.cls : ''}`, st = `top:${y + 2}px;height:${h - 4}px`;
+  if (k === 'sec') return `<div class="${cls}" style="top:${y}px;height:${h}px">${esc(r.t)}</div>`;
+  if (k === 'head' || k === 'hero') return `<div class="${cls}" style="${st}" data-tap="row:${i}">${r.html}</div>`;
+  let lead = '';
+  if (k === 'icon') lead = `<span class="tl" style="background:${r.tint}">${ICON[r.icon]}</span>`;
+  else if (r.cover) lead = `<span class="cv">${r.cover}</span>`;
+  else if (k === 'track') lead = `<span class="num">${r.now ? EQ : r.no}</span>`;
+  else if (k === 'ep') lead = `<span class="dt ${r.dot || ''}"></span>`;
+  const text = k === 'prog'
+    ? `<span class="tx"><span class="pl"><span>${esc(r.t)}</span><span>${esc(r.right || '')}</span></span><span class="pbar"><b style="width:${pc(r.p)}%"></b></span></span>`
+    : `<span class="tx"><span class="t">${esc(r.t)}</span>${r.s ? `<span class="s">${esc(r.s)}</span>` : ''}</span>`;
+  const tags = (r.tags || []).map(([t, c]) => `<span class="tag ${c}">${esc(t)}</span>`).join('');
+  const tail = (r.w ? `<span class="w">${esc(r.w)}</span>` : '') + tags + (r.sw != null ? `<span class="swt ${r.sw ? 'on' : ''}"></span>` : '') + (r.chev ? CHEV : '');
+  const mini = r.p2 != null ? `<span class="mini"><b style="width:${pc(r.p2)}%"></b></span>` : '';
+  return `<div class="${cls}" style="${st}" data-tap="row:${i}">${lead}${text}${tail}${mini}</div>`;
+}
+/* One list page: a 36 px header (back mark, title or a segmented control, position), then rows. The
+   wheel steps over section labels; a fast spin shows the letter; dragging scrolls and the selection follows. */
+function listView(id, o) {
+  const top = 36, H = 296 - top, HS = 224, TRACK = 196, rows = o.rows, n = rows.length;
+  let sel = fixSel(rows, D.sel[id]);
+  let y = 0; const ys = rows.map(r => { const h = rowH(r), a = y; y += h; return [a, h]; });
+  const total = y, maxOff = Math.max(0, total - HS);
+  let off = D.off[id] || 0;
+  if (D.drag && D.drag.id === id) {
+    off = clamp(D.drag.off, 0, maxOff);
+    if (sel >= 0 && (ys[sel][0] < off || ys[sel][0] + ys[sel][1] > off + HS)) { const j = rows.findIndex((r, i) => pickable(r) && ys[i][0] >= off - 1 && ys[i][0] + ys[i][1] <= off + HS + 1); if (j >= 0) sel = j; }
+  } else if (sel >= 0) {
+    const [sy, sh] = ys[sel], first = rows.findIndex(pickable), want = sel === first ? 0 : sy;
+    if (want < off) off = want; if (sy + sh > off + HS) off = sy + sh - HS;
+  }
+  off = clamp(off, 0, maxOff); D.off[id] = off; D.sel[id] = sel;
+  const picks = rows.filter(pickable).length;
+  const pos = picks > 5 && sel >= 0 ? `<span class="pos">${rows.slice(0, sel + 1).filter(pickable).length}/${picks}</span>` : '';
+  const mid = o.seg ? `<span class="qseg">${o.seg.names.map((t, i) => `<span class="${i === o.seg.cur ? 'on' : ''}" data-tap="seg:${i}">${esc(t)}</span>`).join('')}</span>` : `<span class="ttl">${esc(o.title || '')}</span>`;
+  const head = `<div class="hd">${D.stack.length > 1 ? BACK : ''}${mid}${pos}</div>`;
+  const body = rows.map((r, i) => rowHtml(r, i, sel, ys[i][0], ys[i][1])).join('');
+  const bar = total > HS ? `<div class="sbar" style="top:${Math.round(off / total * TRACK)}px;height:${Math.max(18, Math.round(HS / total * TRACK))}px"></div>` : '';
+  const html = `${head}<div class="vp" style="top:${top}px">${n ? `<div class="rws" style="transform:translateY(${-off}px)">${body}</div>${bar}` : `<div class="empty">${esc(o.empty || 'Nothing here')}</div>`}</div>`;
+  const go = i => { const r = rows[i]; if (r && r.act) r.act(); };
+  return {html, list:id, hints:o.hints || LIST_HINTS, keys:{
+    wheel: d => { if (sel < 0) return; let i = sel + d; while (i >= 0 && i < n && !pickable(rows[i])) i += d; if (i >= 0 && i < n) D.sel[id] = i; if (o.alpha) fastLetter(rows[D.sel[id]]); },
+    centre: () => go(sel),
+    tap: i => { if (!pickable(rows[i])) return; D.sel[id] = i; go(i); },
+    tab: i => o.seg && o.seg.set(i),
+    swipe: d => o.seg ? o.seg.set(clamp(o.seg.cur + d, 0, o.seg.names.length - 1)) : o.swipe && o.swipe(d),
+    holdPlay: () => { const r = rows[sel]; if (r && r.hold) r.hold(); else if (D.cur) npSheet(); else toast('No options here', 1000); },
+    ret: pop}};
+}
+
+/* ---------- Q2: the options sheet ---------- */
+const OPT = (l, icon, f, o = {}) => ({l, icon, f, ...o});
+const stock = l => () => toast(`${l} isn’t part of this mock`, 1400);
+function openSheet(head, opts) { D.overlay = {kind:'sheet', head, sel:0, opts}; }
+function leaveToggle(al) {
+  if (D.leaving.has(al.id)) { D.leaving.delete(al.id); D.requests = D.requests.filter(r => !(r.k === 'rm' && r.id === al.id)); toast('It stays on the Q2'); }
+  else { D.leaving.add(al.id); D.requests.push({k:'rm', id:al.id}); toast(reach() ? 'Leaves at the next sync' : 'Leaves at the next home sync'); }
+  sent();
+}
+const copyAsked = x => x.keepReq || D.requests.some(r => r.k === 'copy' && r.id === x.id);
+function keepCopy(x) {
+  if (x.arch || copyAsked(x)) { toast(x.arch ? 'The hub already keeps a copy' : 'Asked already', 1200); return; }
+  D.requests.push({k:'copy', id:x.id}); toast(reach() ? 'The hub keeps a copy in music/' : 'Asks the hub at the next home sync'); sent();
+}
+function markPlayed(e) {
+  const pl = D.played.has(e.id); pl ? D.played.delete(e.id) : D.played.add(e.id);
+  toast(pl ? 'Marked unplayed' : e.show.rule.after === 'remove' ? 'Played · leaves at the next sync' : 'Marked played'); sent();
+}
+function cycleSpeed() { const S5 = [1, 1.2, 1.5, 2, .8], i = S5.indexOf(D.speed); D.speed = S5[(i + 1) % S5.length]; }
+function tetherOpts(al) {
+  const leaving = D.leaving.has(al.id), asked = copyAsked(al);
+  return [OPT(leaving ? 'Keep After All' : 'Remove at Next Sync', leaving ? 'undo' : 'trash', () => leaveToggle(al), {tq:true, red:!leaving}),
+    OPT(al.arch ? 'Kept at Home' : asked ? 'Copy Requested' : 'Keep a Copy at Home', 'keep', () => keepCopy(al), {tq:true, muted:al.arch || asked})];
+}
+function albumSheet(al) { return () => openSheet({t:al.t, s:al.a, cover:art(al, 36)}, [
+  OPT('Play', 'play2', () => { playAlbum(al, 0); D.stack = ['home', 'np']; }),
+  OPT('Shuffle', 'shuffle', () => { playAlbum(al, Math.floor(rnd() * al.n)); D.stack = ['home', 'np']; }),
+  OPT('Play Next', 'next', stock('Play Next')), OPT('Add to Queue', 'queue', stock('Add to Queue')), ...tetherOpts(al)]); }
+function trackSheet(al, i) { const key = `${al.id}:${i}`; return () => openSheet({t:trackName(al, i), s:`${al.a} · ${al.t}`, cover:art(al, 36)}, [
+  OPT('Play Next', 'next', stock('Play Next')), OPT('Add to Queue', 'queue', stock('Add to Queue')),
+  OPT(D.fav.has(key) ? 'Remove from Favourites' : 'Add to Favourites', 'heart', () => favToggle(key)), ...tetherOpts(al)]); }
+function epSheet(e) { return () => { const p = D.epPos[e.id] || 0, pl = D.played.has(e.id); openSheet({t:e.t, s:`${e.show.name} · #${e.no}`, cover:art(e.show, 36, 'podcast')}, [
+  OPT(p > 0 && !pl ? `Resume from ${mmss(p)}` : 'Play', 'play2', () => { playEp(e); D.stack = ['home', 'np']; }),
+  OPT('Playback Speed', 'speed', cycleSpeed, {stay:true, val:() => `${D.speed}×`}),
+  OPT(pl ? 'Mark Unplayed' : 'Mark Played', pl ? 'undo' : 'check', () => markPlayed(e), {tq:true})]); }; }
+function favToggle(key) { D.fav.has(key) ? D.fav.delete(key) : D.fav.add(key); toast(D.fav.has(key) ? 'Added to Favourites' : 'Removed from Favourites', 1100); }
+function npSheet() {
+  const c = curInfo(); if (!c) return;
+  if (c.ep) { epSheet(c.ep)(); D.overlay.opts.splice(0, 1, OPT('Go to Show', 'podcasts', () => { D.openShow = c.ep.show.id; D.stack = ['home', 'pods', 'eps']; }), OPT('Sleep Timer', 'timer', stock('Sleep Timer'))); return; }
+  const al = c.x, key = `${al.id}:${D.cur.i}`;
+  openSheet({t:c.t, s:`${al.a} · ${al.t}`, cover:art(al, 36)}, [
+    OPT(D.fav.has(key) ? 'Remove from Favourites' : 'Add to Favourites', 'heart', () => favToggle(key)),
+    OPT('Go to Album', 'album', () => { D.openAlbum = al.id; D.stack = ['home', 'lib', 'albums', 'album']; }),
+    OPT('Repeat', 'repeat', stock('Repeat')), OPT('Sleep Timer', 'timer', stock('Sleep Timer')), ...tetherOpts(al)]);
+}
+function sheetHtml(ov) {
+  const H = 222, firstTq = ov.opts.findIndex(o => o.tq); let y = 0, sy = 0;
+  const parts = ov.opts.map((o, i) => {
+    let lab = ''; if (i === firstTq) { lab = `<div class="ol" style="top:${y}px">TETHER</div>`; y += 26; }
+    const top = y; y += 40; if (i === ov.sel) sy = top;
+    const val = typeof o.val === 'function' ? o.val() : o.val;
+    return lab + `<div class="op${i === ov.sel ? ' sel' : ''}${o.red ? ' red' : ''}${o.tq ? ' tq' : ''}${o.muted ? ' muted' : ''}" style="top:${top}px" data-tap="opt:${i}">${ICON[o.icon] || ''}<span>${esc(o.l)}</span>${val ? `<em>${esc(val)}</em>` : ''}</div>`;
+  }).join('');
+  const total = y + 2, h = Math.min(total, H); let off = ov.off || 0;
+  if (sy < off) off = sy; if (sy + 40 > off + h) off = sy + 40 - h; ov.off = off = clamp(off, 0, total - h);
+  return `<div class="scrim" data-tap="scrim:0"></div><div class="sheet"><div class="hh"><span class="cv">${ov.head.cover || ''}</span><div><b>${esc(ov.head.t)}</b><span>${esc(ov.head.s || '')}</span></div></div><div class="ops" style="height:${h}px"><div style="position:absolute;left:0;right:0;top:0;transform:translateY(${-off}px)">${parts}</div></div></div>`;
+}
+
+/* ---------- Q2: Home ---------- */
+function homeItems() {
+  const it = [];
+  if (D.cur) it.push({l:'NOW PLAYING', go:() => push('np'), pane:paneNow});
+  it.push({l:'LIBRARY', go:() => push('lib'), pane:paneLib, bd:newAlbums().length},
+    {l:'PODCASTS', go:() => push('pods'), pane:panePods, bd:newEps().length},
+    {l:'TETHER', go:() => push('tether'), pane:paneTether, sy:!!D.sync},
+    {l:'COVER FLOW', go:soon('Cover Flow'), pane:() => paneInfo('coverflow', 'Cover Flow', `${A.filter(inLib).length} albums, cover by cover`)},
+    {l:'STREAMING', go:soon('Streaming'), pane:() => paneInfo('stream', 'Streaming', D.wifi ? 'Tidal, Qobuz and radio' : 'Needs Wi-Fi')},
+    {l:'SETTINGS', go:soon('Settings'), pane:() => paneInfo('gear', 'Settings', `Sound, display, Wi-Fi`)});
+  return it;
+}
+function paneNow() {
+  const c = curInfo();
+  return `<div style="position:absolute;inset:0;background:${shade(c.x.c[0], .7)}">${art(c.x, 197, c.ep ? 'podcast' : '')}<div class="pv-tx"><div class="pv-t">${esc(c.t)}</div><div class="pv-s">${esc(c.a)}</div><div class="pv-bar"><b style="width:${pc(c.pos / c.len)}%"></b></div></div></div>`;
+}
+function mosaic(list, kind) { const four = list.slice(0, 4); while (four.length < 4) four.push(null); return `<div class="pv-mos">${four.map(x => x ? art(x, 98, kind) : '<span style="width:98px;height:98px;background:#1d1d20"></span>').join('')}</div>`; }
+function paneLib() {
+  const l = A.filter(inLib).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), nA = newAlbums().length, songs = l.reduce((s, x) => s + x.n, 0);
+  return `${mosaic(l)}<div class="pv-tx"><div class="pv-t">${plural(l.length, 'album')}</div><div class="pv-s">${songs} songs</div><div class="pv-s ${nA ? 'ac' : ''}">${nA ? `${nA} new since the last sync` : 'Nothing new'}</div></div>`;
+}
+function panePods() {
+  const shows = SH.filter(s => s.eps.some(inLib)), nE = newEps().length, part = allEps().filter(e => e.card && !D.played.has(e.id) && (D.epPos[e.id] || 0) > 0);
+  const cover = shows.length === 1 ? art(shows[0], 197, 'podcast') : shows.length === 2 ? `<div class="pv-mos">${shows.map(s => art(s, 98, 'podcast')).join('')}</div>` : mosaic(shows, 'podcast');
+  return `${cover}<div class="pv-tx"><div class="pv-t">${plural(shows.length, 'show')}</div><div class="pv-s ${nE ? 'ac' : ''}">${nE ? plural(nE, 'new episode') : 'No new episodes'}</div><div class="pv-s">${part.length ? `${part.length} started · ${Math.max(1, Math.round(part[0].min - D.epPos[part[0].id] / 60))} min left` : 'Nothing started'}</div></div>`;
+}
+function tetherState() {
+  if (D.sync) { const x = D.sync.cur; return {icon:'sync', p:D.sync.done / D.sync.total, col:'var(--ac)', h1:`${D.sync.away ? 'Downloading' : 'Syncing'} · ${syncPct()}%`, h2:`${x.show ? x.show.name + ' #' + x.no : x.t} · ${gbs(D.sync.total - D.sync.done)} left`}; }
+  if (!home()) return {icon:'away', p:0, col:'', h1:'Away from home', h2:D.wifi ? 'Podcasts update on this Wi-Fi' : 'Podcasts update when online'};
+  return {icon:'check', p:1, col:'#3ccf7c', h1:`Synced ${ago(S.lastSync)}`, h2:!D.wifi ? 'Wi-Fi sleeps until you charge' : `Home Hub · ${online() ? 'online' : 'on this Wi-Fi'}`};
+}
+function paneTether() {
+  const st = tetherState(), {add} = pending0();
+  return `<div class="pv-mid"><span class="rg">${ring(96, st.p, st.col)}<span class="ri" style="color:${st.col || 'var(--t2)'}">${ICON[st.icon]}</span></span><div class="pv-t" style="max-width:100%">${esc(st.h1)}</div><div class="pv-s" style="max-width:100%">${add.length ? `${plural(add.length, 'item')} waiting at home` : esc(st.h2)}</div></div><div class="pv-tx">${storeBar(true)}</div>`;
+}
+function paneInfo(icon, t, s) { return `<div class="pv-mid" style="top:70px"><span class="pv-ic">${ICON[icon]}</span><div class="pv-t">${esc(t)}</div><div class="pv-s">${esc(s)}</div></div>`; }
+
+/* ---------- Q2: screens ---------- */
+function albumRow(x) { const nw = isNewAlbum(x); return {kind:'art', cover:art(x, 40), t:x.t, s:x.a, tags:[...(nw ? [['NEW', 'new']] : []), ...(D.leaving.has(x.id) ? [['LEAVING', 'red']] : [])], chev:true, act:() => { D.openAlbum = x.id; push('album'); }, hold:albumSheet(x)}; }
+function epRow(e, withShow) {
+  const p = D.epPos[e.id] || 0, pl = D.played.has(e.id), nw = !D.seen.has(e.id) && !pl, part = p > 0 && !pl;
+  return {kind:'ep', t:e.t, s:`${withShow ? e.show.name + ' · ' : ''}#${e.no} · ${part ? `${Math.max(1, Math.round(e.min - p / 60))} min left` : `${e.min} min`}`, dot:nw ? 'new' : part ? 'part' : '', tags:nw ? [['NEW', 'new']] : pl ? [['PLAYED', 'out']] : [], p2:part ? p / (e.min * 60) : null, cls:pl ? 'muted' : '', act:() => { playEp(e); push('np'); }, hold:epSheet(e)};
+}
+function headRow(cover, t, s, m) { return {kind:'head', html:`<span class="cv">${cover}</span><span class="hx"><b>${esc(t)}</b><span>${esc(s)}</span><em>${esc(m)}</em></span>`}; }
+function upNext() {
+  if (!D.cur) return [];
+  if (D.cur.type === 'ep') { const e = curEp(), f = showFiles(e.show); return f.slice(f.indexOf(e) + 1).map(x => ({t:x.t, ep:x})); }
+  const al = curAlbum(); return Array.from({length:al.n - D.cur.i - 1}, (_, k) => ({t:trackName(al, D.cur.i + 1 + k), i:D.cur.i + 1 + k}));
+}
+/* Prev/Next: songs change song; on a podcast a tap skips 15 s back or 30 s on, holding changes episode. */
+function scrub(s) {
+  if (!D.cur) return;
+  if (D.cur.type === 'ep') { const e = curEp(); D.epPos[e.id] = clamp((D.epPos[e.id] || 0) + s, 0, e.min * 60); }
+  else D.pos = clamp(D.pos + s, 0, trackLen(curAlbum(), D.cur.i));
+  D.scrub = {s, until:Date.now() + 900};
+}
+function skip(d) {
+  if (!D.cur) return;
+  if (D.cur.type === 'ep') { scrub(d > 0 ? 30 : -15); return; }
+  const al = curAlbum(); if (d < 0 && D.pos > 10) D.pos = 0; else { D.cur.i = (D.cur.i + d + al.n) % al.n; D.pos = 0; }
+}
+function hold(d) {
+  if (!D.cur) return;
+  if (D.cur.type === 'album') { scrub(d * 15); return; }
+  const e = curEp(), f = showFiles(e.show), i = f.indexOf(e) + d;
+  if (i >= 0 && i < f.length) { playEp(f[i]); toast(`Episode ${f[i].no}`, 900); } else toast(d > 0 ? 'No newer episode on the Q2' : 'No older episode on the Q2', 1200);
+}
+
+const SCREENS = {
+  home: () => {
+    const items = homeItems(); let sel = items.findIndex(it => it.l === D.homeSel); if (sel < 0) { sel = items.findIndex(it => it.l === 'LIBRARY'); D.homeSel = items[sel].l; }
+    const li = items.map((it, i) => `<li class="${i === sel ? 'sel' : ''}" style="top:${8 + i * 40}px" data-tap="home:${i}">${it.l}${it.bd ? `<span class="bdg">${it.bd}</span>` : ''}${it.sy ? `<span class="bsy">${ICON.sync}</span>` : ''}</li>`).join('');
+    return {html:`<div class="hm"><ul>${li}</ul><div class="pane" data-tap="home:${sel}">${items[sel].pane()}</div></div>`,
+      hints:[['Wheel', 'Move; the pane shows what is there'], ['Centre', 'Open'], ['Return', 'Select Now Playing'], ['Hold Return', 'Now Playing'], ['Pull down', 'Quick Settings']],
+      keys:{wheel: d => { D.homeSel = items[(sel + d + items.length) % items.length].l; }, centre: () => items[sel].go(), tap: i => { D.homeSel = items[i].l; items[i].go(); },
+        ret: () => { if (D.cur) { if (D.homeSel === 'NOW PLAYING') push('np'); else D.homeSel = 'NOW PLAYING'; } }}};
+  },
+  lib: () => { const l = A.filter(inLib), nA = newAlbums().length, nE = newEps().length;
+    return listView('lib', {title:'Library', rows:[
+      {kind:'icon', icon:'shuffle', tint:'#3d63c9', t:'Shuffle All', act:() => { if (l.length) { const x = l[Math.floor(rnd() * l.length)]; playAlbum(x, Math.floor(rnd() * x.n)); push('np'); } }},
+      {kind:'icon', icon:'artist', tint:'#c0455b', t:'Artists', w:String(new Set(l.map(x => x.a)).size), chev:true, act:soon('Artists')},
+      {kind:'icon', icon:'albums', tint:'#c9762a', t:'Albums', w:String(l.length), tags:nA ? [[`${nA} NEW`, 'new']] : [], chev:true, act:() => push('albums')},
+      {kind:'icon', icon:'songs', tint:'#bf4a85', t:'Songs', w:String(l.reduce((s, x) => s + x.n, 0)), chev:true, act:soon('Songs')},
+      {kind:'icon', icon:'podcasts', tint:'#8a4fc4', t:'Podcasts', tags:nE ? [[`${nE} NEW`, 'new']] : [], chev:true, act:() => push('pods')},
+      {kind:'icon', icon:'recent', tint:'#2e9467', t:'Recently Added', chev:true, act:() => push('recent')},
+      {kind:'icon', icon:'playlist', tint:'#2f86ad', t:'Playlists', chev:true, act:soon('Playlists')},
+      {kind:'icon', icon:'folder', tint:'#5d6470', t:'Folders', chev:true, act:soon('Folders')},
+    ]}); },
+  albums: () => listView('albums', {title:'Albums', alpha:true, rows:A.filter(inLib).slice().sort((a, b) => a.t.localeCompare(b.t)).map(albumRow), empty:'No albums'}),
+  recent: () => {
+    const l = A.filter(inLib).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), fresh5 = l.filter(x => x.at), rest = l.filter(x => !x.at);
+    const rows = fresh5.length ? [{kind:'sec', t:'From the last sync'}, ...fresh5.map(albumRow), {kind:'sec', t:'Earlier'}, ...rest.map(albumRow)] : l.map(albumRow);
+    return listView('recent', {title:'Recently Added', rows});
+  },
+  album: () => { const al = A.find(x => x.id === D.openAlbum); if (!al || !al.card) { pop(); return screen(); }
+    const playing = D.cur && D.cur.type === 'album' && D.cur.id === al.id;
+    return listView('album', {title:al.t, rows:[headRow(art(al, 72), al.t, al.a, `${al.n} songs · ${albumMin(al)} min · ${al.q}`),
+      ...Array.from({length:al.n}, (_, i) => ({kind:'track', no:i + 1, now:playing && D.cur.i === i, cls:playing && D.cur.i === i ? 'now' : '', t:trackName(al, i), w:mmss(trackLen(al, i)), act:() => { playAlbum(al, i); push('np'); }, hold:trackSheet(al, i)}))]}); },
+  pods: () => listView('pods', {title:'Podcasts', empty:'No podcasts', rows:SH.map(s => ({s, f:s.eps.filter(inLib)})).filter(o => o.f.length).map(({s, f}) => {
+    const nw = f.filter(e => !D.seen.has(e.id) && !D.played.has(e.id)).length;
+    return {kind:'art', cover:art(s, 40, 'podcast'), t:s.name, s:`${plural(f.length, 'episode')} · keeps ${s.rule.keep}`, tags:nw ? [[`${nw} NEW`, 'new']] : [], chev:true, act:() => { D.openShow = s.id; push('eps'); }};
+  })}),
+  eps: () => { const s = SH.find(x => x.id === D.openShow), f = s ? s.eps.filter(inLib).sort((a, b) => b.no - a.no) : []; if (!f.length) { pop(); return screen(); }
+    return listView('eps', {title:s.name, rows:[headRow(art(s, 72, 'podcast'), s.name, s.pub, `Keeps the latest ${s.rule.keep} · ${s.rule.after === 'remove' ? 'played ones leave' : 'played ones stay'}`), ...f.map(e => epRow(e))]}); },
+
+  /* Tether, built in: the hub's state on top, then what is on the card and what waits at home. */
+  tether: () => {
+    const {add} = pending0(), nw = D.arrivals.filter(x => x.card), rep = D.requests.length + D.journal.length, st = tetherState();
+    const rows = [{kind:'hero', act:syncNow, html:`<span class="rg">${ring(52, st.p, st.col)}<span class="ri" style="color:${st.col || 'var(--t2)'}">${ICON[st.icon]}</span></span><span class="hx"><b>${esc(st.h1)}</b><span>${esc(st.h2)}</span></span>${D.sync ? '' : '<span class="go">Sync</span>'}<span class="hs">${storeBar()}</span>`}];
+    if (nw.length) { const nA = nw.filter(x => !x.show).length, nE = nw.length - nA; rows.push({kind:'item', t:'New on This Q2', s:[nA ? plural(nA, 'album') : '', nE ? plural(nE, 'episode') : ''].filter(Boolean).join(' · '), tags:[[String(nw.length), 'new']], chev:true, act:() => push('t-new')}); }
+    rows.push({kind:'item', t:'On This Q2', s:`${plural(A.filter(x => x.card).length, 'album')} · ${plural(allEps().filter(e => e.card).length, 'episode')}`, chev:true, act:() => push('t-on')});
+    rows.push({kind:'item', t:'Waiting at Home', s:add.length ? `${plural(add.length, 'item')} · ${gbs(add.reduce((s, p) => s + sizeOf(p), 0))}` : 'Nothing waiting', chev:true, act:() => push('t-wait')});
+    if (rep) rows.push({kind:'item', t:'To Report', s:`${plural(rep, 'change')} · ${reach() ? 'sending now' : 'at the next home sync'}`});
+    rows.push({kind:'toggle', t:'Stay Online', s:D.live ? 'Until the screen goes off' : 'Wi-Fi only while charging', sw:D.live, act:toggleLive});
+    return listView('tether', {title:'Tether', rows, hints:[['Wheel', 'Move'], ['Centre on the top card', 'Sync now'], ['Centre', 'Open'], ['Return', 'Back']]});
+  },
+  't-new': () => listView('t-new', {title:'New on This Q2', rows:D.arrivals.filter(x => x.card).map(x => x.show ? {...epRow(x, true), kind:'art', cover:art(x.show, 40, 'podcast')} : albumRow(x))}),
+  't-on': () => {
+    const t = D.onTab || 0, set = i => { D.onTab = i; D.sel['t-on'] = 0; D.off['t-on'] = 0; };
+    const al = A.filter(x => x.card).slice().sort((a, b) => a.t.localeCompare(b.t)), ep = allEps().filter(e => e.card).sort((a, b) => a.show.name.localeCompare(b.show.name) || b.no - a.no);
+    const rows = t === 0
+      ? al.map(x => ({kind:'art', cover:art(x, 40), t:x.t, s:`${x.a} · ${gbs(x.gb)}`, tags:D.leaving.has(x.id) ? [['LEAVING', 'red']] : x.arch ? [['KEPT', 'out']] : [], act:() => { D.item = {type:'album', id:x.id}; push('t-item'); }, hold:albumSheet(x)}))
+      : ep.map(e => ({...epRow(e, true), act:() => { D.item = {type:'ep', id:e.id}; push('t-item'); }}));
+    return listView('t-on', {seg:{names:[`Music ${al.length}`, `Podcasts ${ep.length}`], cur:t, set}, alpha:t === 0, rows, empty:t ? 'No episodes' : 'No albums',
+      hints:[['Wheel', 'Move'], ['Centre', 'Open'], ['Tap or swipe', 'Music or Podcasts'], ['Hold Play', 'Options'], ['Return', 'Back']]});
+  },
+  't-item': () => {
+    const it = D.item;
+    if (it.type === 'album') {
+      const x = A.find(y => y.id === it.id); if (!x || !x.card) { pop(); return screen(); }
+      const leaving = D.leaving.has(x.id), asked = copyAsked(x);
+      return listView('t-item', {title:'On This Q2', rows:[headRow(art(x, 72), x.t, x.a, `${x.q} · ${gbs(x.gb)} · ${plural(x.n, 'song')}`),
+        {kind:'item', t:'Play', act:() => { playAlbum(x, 0); push('np'); }},
+        {kind:'item', t:leaving ? 'Keep After All' : 'Remove at Next Sync', s:leaving ? 'Leaves at the next home sync' : `Frees ${gbs(x.gb)}`, cls:leaving ? '' : 'red', act:() => leaveToggle(x)},
+        {kind:'item', t:x.arch ? 'Kept at Home' : asked ? 'Copy Requested' : 'Keep a Copy at Home', s:x.arch ? 'In music/ on the NAS' : asked ? 'The hub saves one in music/' : 'Also in music/, where Jellyfin sees it', cls:x.arch || asked ? 'muted' : '', act:() => keepCopy(x)},
+      ]});
+    }
+    const e = allEps().find(y => y.id === it.id); if (!e || !e.card) { pop(); return screen(); }
+    const pl = D.played.has(e.id), p = D.epPos[e.id] || 0;
+    return listView('t-item', {title:'On This Q2', rows:[headRow(art(e.show, 72, 'podcast'), e.t, `${e.show.name} · #${e.no}`, `${e.min} min · ${e.mb} MB · ${epFmt(e) === 'MP3' ? `from ${e.show.host}` : 'Opus, from the hub'}`),
+      {kind:'item', t:p > 0 && !pl ? `Resume from ${mmss(p)}` : 'Play', act:() => { playEp(e); push('np'); }},
+      {kind:'item', t:pl ? 'Mark Unplayed' : 'Mark Played', s:pl ? '' : e.show.rule.after === 'remove' ? 'Then it leaves at the next sync' : 'It stays on the Q2', act:() => markPlayed(e)},
+    ]});
+  },
+  't-wait': () => {
+    const {add} = pending0();
+    return listView('t-wait', {title:'Waiting at Home', empty:'Nothing waiting', rows:add.map(p => {
+      const x = p.x;
+      if (p.type === 'album') return x.dl < 1 ? {kind:'prog', t:x.t, right:'Preparing', p:x.dl} : {kind:'art', cover:art(x, 40), t:x.t, s:home() ? (x.ob ? 'Ready in the outbox' : 'Ready from your kept copy') : 'Waits for home Wi-Fi'};
+      return {kind:'art', cover:art(x.show, 40, 'podcast'), t:x.t, s:`${x.show.name} · ${epSrc(x) === 'feed' ? `from ${x.show.host}` : x.dl < 1 ? 'the hub is making Opus' : 'Opus, in the outbox'}`};
+    })});
+  },
+  np: () => {
+    const c = curInfo(); if (!c) { pop(); return screen(); }
+    const isEp = !!c.ep, now = Date.now(), vol = now < D.volShow, sc = D.scrub && now < D.scrub.until, f = clamp(c.pos / c.len, 0, 1);
+    const key = isEp ? '' : `${c.x.id}:${D.cur.i}`, nx = upNext()[0];
+    const ics = isEp ? `<span class="spd">${D.speed}×</span><span class="sk">−15 s</span><span class="sk">+30 s</span>` : `<span class="${D.fav.has(key) ? 'on' : ''}" data-tap="fav:0">${ICON.heart}</span>${ICON.shuffle}${ICON.repeat}`;
+    const mid = sc ? `<span class="m">${D.scrub.s > 0 ? '+' : '−'}${Math.abs(D.scrub.s)} s</span>` : !D.playing ? '<span class="m">Paused</span>' : '';
+    const prog = vol ? `<div class="vol">${ICON.vol}<span class="vb"><b style="width:${D.vol}%"></b></span><span>${D.vol}</span></div>`
+      : `<div class="bar ${sc ? 'big' : ''}"><b style="width:${(f * 100).toFixed(1)}%"></b>${sc ? `<i style="left:${(f * 100).toFixed(1)}%"></i>` : ''}</div><div class="tm"><span>${mmss(c.pos)}</span>${mid}<span>−${mmss(Math.max(0, c.len - c.pos))}</span></div>`;
+    return {bg:`linear-gradient(180deg,${shade(c.x.c[0], .95)} 0%,${shade(c.x.c[0], .42)} 58%,#000 100%)`,
+      html:`<div class="np"><div class="art">${art(c.x, 184, isEp ? 'podcast' : '')}</div>
+      <div class="meta"><div class="cn"><span>${esc(c.cnt)}</span><span class="fmt">${esc(c.fmt)}</span></div><div class="t">${esc(c.t)}</div><div class="a">${esc(c.a)}</div><div class="al">${esc(c.al)}</div></div>
+      <div class="ics">${ics}</div>${prog}
+      <div class="nx" data-tap="nx:0"><span class="nk">${isEp ? 'Next episode' : 'Up next'}</span><span class="nv">${nx ? esc(nx.t) : isEp ? 'None on the Q2' : 'End of the album'}</span>${CHEV}</div></div>`,
+      hints:[['Wheel', 'Volume'], isEp ? ['Prev / Next', 'Back 15 s / on 30 s'] : ['Prev / Next', 'Song before or after'], isEp ? ['Hold Prev / Next', 'Episode before or after'] : ['Hold Prev / Next', 'Scrub'], ['Hold Play', 'Options'], ['Swipe left', 'Up Next'], ['Return', 'Back']],
+      keys:{wheel: d => { D.vol = clamp(D.vol + d, 0, 100); D.volShow = Date.now() + 1500; }, centre: () => toast('Screen off · the music plays on', 1400), ret: pop,
+        next: () => skip(1), prev: () => skip(-1), holdNext: () => hold(1), holdPrev: () => hold(-1), holdPlay: npSheet,
+        swipe: d => { if (d > 0) push('queue'); }, tap: () => {}}};
+  },
+  queue: () => {
+    const c = curInfo(); if (!c) { pop(); return screen(); }
+    const nxt = upNext(), isEp = !!c.ep;
+    const rows = [{kind:'sec', t:'Now playing'}, isEp ? {...epRow(c.ep), cls:'now', act:pop} : {kind:'track', no:D.cur.i + 1, now:true, cls:'now', t:c.t, w:mmss(c.len), act:pop},
+      {kind:'sec', t:isEp ? 'Next on the Q2' : `Next from ${c.al}`},
+      ...nxt.map(q => q.ep ? epRow(q.ep) : {kind:'track', no:q.i + 1, t:q.t, w:mmss(trackLen(curAlbum(), q.i)), act:() => { D.cur.i = q.i; D.pos = 0; D.playing = true; pop(); }, hold:trackSheet(curAlbum(), q.i)})];
+    return listView('queue', {title:'Up Next', rows, swipe:d => { if (d < 0) pop(); }, hints:[['Wheel', 'Move'], ['Centre', 'Play from here'], ['Swipe right / Return', 'Now Playing']]});
+  },
+};
+function screen() { return (SCREENS[cur()] || SCREENS.home)(); }
+
+/* ---------- Q2: input ---------- */
+function input(k, d) {
+  const ov = D.overlay;
+  if (ov && ov.kind === 'sheet') {
+    if (k === 'wheel') ov.sel = clamp(ov.sel + d, 0, ov.opts.length - 1);
+    else if (k === 'centre') { const o = ov.opts[ov.sel]; if (!o.stay) D.overlay = null; o.f(); }
+    else if (k === 'ret' || k === 'holdPlay') D.overlay = null;
+    else globalKey(k);
+    draw(); return;
+  }
+  if (ov && ov.kind === 'quick') { qsKey(k, d); draw(); return; }
+  const sc = screen(), h = sc.keys && sc.keys[k];
+  if (h) h(d); else globalKey(k);
+  draw();
+}
+function globalKey(k) {
+  switch (k) {
+    case 'play': if (!D.cur) { toast('Nothing to play yet', 1200); break; } D.playing = !D.playing; break;
+    case 'next': skip(1); break;
+    case 'prev': skip(-1); break;
+    case 'holdNext': hold(1); break;
+    case 'holdPrev': hold(-1); break;
+    case 'holdRet': if (cur() === 'np') pop(); else if (D.cur) push('np'); break;
+    case 'holdCentre': toast('Power menu: Standby, Restart, Shut Down'); break;
+    case 'holdPlay': if (D.cur) npSheet(); else toast('Hold Play/Pause on an album, song or episode for its options', 1800); break;
+  }
+}
+const QS = [
+  {k:'tile', l:'Wi-Fi', i:'wifi', s:() => !D.wifi ? 'Off' : home() ? 'nullnet' : 'Café Lumen', on:() => D.wifi, f:() => { D.wifi = !D.wifi; if (!D.wifi) D.live = false; toast(D.wifi ? 'Wi-Fi on' : 'Wi-Fi off', 900); renderHub(); }},
+  {k:'tile', l:'Sync', i:'sync', s:() => D.sync ? `${syncPct()}% · ${gbs(D.sync.total - D.sync.done)} left` : home() ? ago(S.lastSync) : 'Podcasts only', on:() => !!D.sync, f:syncNow},
+  {k:'btn', l:'Bluetooth', i:'bt', on:() => false, f:stock('Bluetooth')},
+  {k:'btn', l:'High Gain', i:'gain', on:() => D.gain, f:() => { D.gain = !D.gain; toast(D.gain ? 'High gain' : 'Low gain', 900); }},
+  {k:'btn', l:'Stay Online', i:'globe', on:() => D.live, f:toggleLive},
+  {k:'btn', l:'Touch Lock', i:'lock', on:() => D.tlock, f:() => { D.tlock = !D.tlock; toast(D.tlock ? 'Touch locked · the buttons still work' : 'Touch unlocked', 1400); }},
+  {k:'sl', l:'Brightness', i:'sun', get:() => D.bright, set:v => { D.bright = clamp(Math.round(v), 5, 100); }, step:5},
+  {k:'sl', l:'Volume', i:'vol', get:() => D.vol, set:v => { D.vol = clamp(Math.round(v), 0, 100); }, step:2},
+];
+function qsKey(k, d) {
+  const q = QS[D.qsel];
+  if (k === 'wheel') { if (D.qgrab && q.k === 'sl') q.set(q.get() + d * q.step); else { D.qsel = clamp(D.qsel + d, 0, QS.length - 1); D.qgrab = false; } }
+  else if (k === 'centre') { if (q.k === 'sl') D.qgrab = !D.qgrab; else q.f(); }
+  else if (k === 'ret') { if (D.qgrab) D.qgrab = false; else D.overlay = null; }
+  else globalKey(k);
+}
+function quickHtml() {
+  return `<div class="qset">${QS.map((q, i) => {
+    const f = i === D.qsel ? ' qf' : '';
+    if (q.k === 'tile') return `<div class="qt${q.on() ? ' on' : ''}${f}" style="left:${i ? 195 : 14}px" data-tap="q:${i}"><span class="ci">${ICON[q.i]}</span><div><b>${q.l}</b><span>${esc(q.s())}</span></div></div>`;
+    if (q.k === 'btn') return `<div class="qb${q.on() ? ' on' : ''}${f}" style="left:${56 + (i - 2) * 88}px" data-tap="q:${i}"><i>${ICON[q.i]}</i>${q.l}</div>`;
+    const v = q.get(), w = v / 100 * 347;
+    return `<div class="qsl${f}${D.qgrab && i === D.qsel ? ' grab' : ''}" style="top:${i === 6 ? 172 : 220}px" data-drag="q:${i}" data-tap="q:${i}"><b style="width:${w.toFixed(0)}px"></b><span class="si${w > 34 ? ' ink' : ''}">${ICON[q.i]}</span><span class="sv${w > 316 ? ' ink' : ''}">${v}</span></div>`;
+  }).join('')}<div class="grab-h"></div></div>`;
+}
+
+/* ---------- Q2: draw ---------- */
+function statusBar() {
+  const left = D.cur ? `<span class="l">${D.playing ? ICON.play : ICON.pause}</span>` : '';
+  const sy = D.sync ? `<span class="sy">${ICON.sync}${syncPct()}%</span>` : '';
+  return `<div class="sb">${left}<span class="c">${clock()}</span><span class="r">${sy}${statusIcons()}</span></div>`;
+}
+function draw() {
+  const scr = $('#screen');
+  scr.style.filter = `brightness(${(.45 + .55 * D.bright / 100).toFixed(2)})`;
+  const ov = D.overlay; let html, hints;
+  if (ov && ov.kind === 'quick') {
+    html = statusBar() + `<div class="sbody">${quickHtml()}</div>`;
+    hints = [['Wheel', D.qgrab ? 'Adjust' : 'Move'], ['Centre', QS[D.qsel].k === 'sl' ? (D.qgrab ? 'Done' : 'Adjust this slider') : 'Switch'], ['Tap or drag', 'Any control'], ['Return or push up', 'Close']];
+  } else {
+    const sc = screen();
+    html = (sc.bg ? `<div class="scrbg" style="background:${sc.bg}"></div>` : '') + statusBar() + `<div class="sbody">${sc.html}</div>`;
+    hints = sc.hints || LIST_HINTS;
+    if (D.fast && Date.now() < D.fast.until && sc.list) html += `<div class="fast">${esc(D.fast.l)}</div>`;
+    if (ov && ov.kind === 'sheet') { html += sheetHtml(ov); hints = [['Wheel', 'Choose'], ['Centre', 'Select'], ['Return', 'Close'], ['Tap', 'An option, or outside to close']]; }
+  }
+  if (D.toast && Date.now() < D.toast.until) html += `<div class="toast2">${esc(D.toast.text)}</div>`;
+  setHTML(scr, html);
+  setHTML($('#legend'), `<div class="eyebrow" style="margin-bottom:4px">Controls on this screen</div>` + hints.map(([a, b]) => `<div class="row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join(''));
+}
+
+/* ---------- tour ---------- */
+const TOUR = [
+  ['album', 'Put an album on Pocket: click “Album link” under the box, then Put on Pocket. Watch it get prepared into the outbox.'],
+  ['podcast', 'Follow a podcast: click “Podcast”, then Follow on Pocket. Nothing downloads at home.'],
+  ['deliver', 'Plug in USB-C. The album comes from the outbox and the episodes from the publisher; each is in the Library as soon as it lands. Home shows the new ones.'],
+  ['played', 'On the Q2, choose PODCASTS on Home, open the show, hold Play/Pause on an episode (or press and hold it) and choose Mark Played.'],
+  ['away', 'Click “Take it to a café”, then “Publish new episodes”. Still charging, Pocket downloads them from the publishers itself.'],
+  ['home', 'Click “Bring it home”. Pocket reports what it did, and the hub catches up.'],
+];
+function renderTour() { $('#tour').innerHTML = `<div class="eyebrow">Try this</div><ol>${TOUR.map(([k, t], i) => `<li class="${S.steps[k] ? 'done' : ''}"><span class="ck">${S.steps[k] ? '✓' : i + 1}</span><span>${esc(t)}</span></li>`).join('')}</ol>`; }
+
+/* ---------- Q2: wiring ---------- */
+const dev = $('#device');
+const HOLD = {centre:'holdCentre', ret:'holdRet', play:'holdPlay', next:'holdNext', prev:'holdPrev'};
+document.querySelectorAll('[data-k]').forEach(el => {
+  const k = el.dataset.k; let tm = null, held = false;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); dev.focus({preventScroll:true}); held = false; el.classList.add('down'); tm = setTimeout(() => { held = true; input(HOLD[k]); }, 550); });
+  el.addEventListener('pointerup', () => { if (!tm) return; clearTimeout(tm); tm = null; el.classList.remove('down'); if (!held) input(k); });
+  el.addEventListener('pointerleave', () => { if (tm) { clearTimeout(tm); tm = null; el.classList.remove('down'); } });
+});
+const KEYS = {ArrowUp:['wheel', -1], ArrowDown:['wheel', 1], Enter:['centre'], Escape:['ret'], Backspace:['ret'], ' ':['play'], ArrowLeft:['prev'], ArrowRight:['next']};
+const kdown = {};
+document.addEventListener('keydown', e => {
+  if (document.activeElement !== dev && !dev.contains(document.activeElement)) return;
+  const m = KEYS[e.key]; if (!m) return; e.preventDefault();
+  if (m[0] === 'wheel') { input('wheel', m[1]); spin(m[1]); return; }
+  if (e.repeat) return;
+  kdown[e.key] = {held:false, tm:setTimeout(() => { kdown[e.key].held = true; input(HOLD[m[0]]); }, 550)};
+});
+document.addEventListener('keyup', e => { const m = KEYS[e.key], k = kdown[e.key]; if (!m || !k) return; clearTimeout(k.tm); delete kdown[e.key]; if (!k.held) input(m[0]); });
+let acc = 0, ang = 0;
+function spin(d) { ang += d * 12; $('#tick').style.setProperty('--a', ang + 'deg'); }
+dev.addEventListener('wheel', e => { e.preventDefault(); acc += e.deltaY; while (Math.abs(acc) >= 40) { const d = Math.sign(acc); acc -= d * 40; input('wheel', d); spin(d); } }, {passive:false});
+const wheel = $('#wheel'); let wd = null;
+wheel.addEventListener('pointerdown', e => { if (e.target.closest('.centre')) return; dev.focus({preventScroll:true}); const r = wheel.getBoundingClientRect(); wd = {cx:r.left + r.width / 2, cy:r.top + r.height / 2, last:null, acc:0}; try { wheel.setPointerCapture(e.pointerId); } catch {} });
+wheel.addEventListener('pointermove', e => { if (!wd) return; const a = Math.atan2(e.clientY - wd.cy, e.clientX - wd.cx) * 180 / Math.PI; if (wd.last != null) { let da = a - wd.last; if (da > 180) da -= 360; if (da < -180) da += 360; wd.acc += da; while (Math.abs(wd.acc) >= 22) { const d = Math.sign(wd.acc); wd.acc -= d * 22; input('wheel', d); spin(d); } } wd.last = a; });
+wheel.addEventListener('pointerup', () => { wd = null; });
+/* Touch on the screen: tap, press and hold for options, drag to scroll a list, swipe sideways,
+   pull down from the status bar for Quick Settings and push up to close it. */
+const scrEl = $('#screen'); let pd = null;
+scrEl.addEventListener('pointerdown', e => {
+  dev.focus({preventScroll:true});
+  const r = scrEl.getBoundingClientRect(), z = r.height / 320, y = (e.clientY - r.top) / z;
+  const target = e.target.closest('[data-tap]');
+  pd = {x0:e.clientX, y0:e.clientY, top:y < 26, z, moved:false, held:false, target};
+  const sl = e.target.closest('[data-drag]'); if (sl) { pd.slider = sl; D.qsel = +sl.dataset.drag.split(':')[1]; setSlider(e); }
+  pd.tm = setTimeout(() => { if (!pd || pd.moved || pd.slider || !target || D.overlay || D.tlock) return; const [a, b] = target.dataset.tap.split(':'); if (a === 'row') { pd.held = true; D.sel[cur()] = +b; input('holdPlay'); } }, 600);
+  try { scrEl.setPointerCapture(e.pointerId); } catch {}
+});
+function setSlider(e) { const r = pd.slider.getBoundingClientRect(), q = QS[D.qsel]; q.set((e.clientX - r.left) / r.width * 100); draw(); }
+scrEl.addEventListener('pointermove', e => {
+  if (!pd) return; if (pd.slider) { setSlider(e); return; }
+  const dx = (e.clientX - pd.x0) / pd.z, dy = (e.clientY - pd.y0) / pd.z;
+  if (Math.abs(dx) > 6 || Math.abs(dy) > 6) clearTimeout(pd.tm);
+  if (pd.scroll) { D.drag = {id:pd.scroll.id, off:pd.scroll.off0 - dy}; draw(); return; }
+  if (pd.moved) return;
+  const ov = D.overlay;
+  if (pd.top && dy > 30 && !ov) { pd.moved = true; D.overlay = {kind:'quick'}; D.qgrab = false; draw(); return; }
+  if (ov && ov.kind === 'quick' && dy < -30) { pd.moved = true; D.overlay = null; draw(); return; }
+  if (pd.top || (D.tlock && !ov)) return;
+  if (!ov && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { const sc = screen(); if (sc.list) { pd.moved = true; pd.scroll = {id:sc.list, off0:D.off[sc.list] || 0}; return; } }
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { pd.moved = true; const sc = screen(); if (sc.keys && sc.keys.swipe && !ov) { sc.keys.swipe(dx < 0 ? 1 : -1); draw(); } }
+});
+scrEl.addEventListener('pointerup', () => {
+  const was = pd; pd = null; if (!was) return; clearTimeout(was.tm);
+  if (D.drag) { D.drag = null; draw(); }
+  if (was.moved || was.slider || was.held) return;
+  const el = was.target;
+  if (D.tlock && !D.overlay) { toast('Touch is locked · pull down to unlock', 1200); draw(); return; }
+  if (!el) { if (was.top && !D.overlay) { D.overlay = {kind:'quick'}; D.qgrab = false; draw(); } return; }
+  const [a, b] = el.dataset.tap.split(':');
+  if (a === 'scrim') { D.overlay = null; draw(); return; }
+  if (a === 'opt') { D.overlay.sel = +b; input('centre'); return; }
+  if (a === 'q') { D.qsel = +b; if (QS[+b].k !== 'sl') QS[+b].f(); draw(); return; }
+  if (D.overlay) return;
+  const sc = screen();
+  if (a === 'nx') { push('queue'); draw(); return; }
+  if (a === 'fav') { favToggle(`${D.cur.id}:${D.cur.i}`); draw(); return; }
+  if ((a === 'row' || a === 'home') && sc.keys.tap) { sc.keys.tap(+b); draw(); return; }
+  if (a === 'seg' && sc.keys.tab) { sc.keys.tab(+b); draw(); }
+});
+
+function benchLabels() {
+  const b = $('#chg'); b.textContent = D.charging ? 'Unplug USB-C' : 'Plug in USB-C'; b.classList.toggle('on', D.charging);
+  const n = $('#net'); n.textContent = home() ? 'Take it to a café' : 'Bring it home'; n.classList.toggle('on', !home());
+}
+$('#chg').addEventListener('click', () => {
+  D.charging = !D.charging;
+  if (D.charging) { D.wifi = true; toast(`Charging · Wi-Fi on (${home() ? 'nullnet' : 'Café Lumen'})`); setTimeout(() => { if (D.charging && !D.sync) startSync('charger'); }, 700); }
+  else { if (!D.live) D.wifi = false; toast('Unplugged · Wi-Fi off until the next charge'); }
+  benchLabels(); renderHub(); draw();
+});
+$('#net').addEventListener('click', () => {
+  D.net = home() ? 'away' : 'home';
+  if (D.sync) D.sync = null;
+  toast(home() ? 'Home again · nullnet' : 'At Café Lumen · a Wi-Fi Pocket knows');
+  benchLabels(); renderHub(); draw();
+});
+$('#feeds').addEventListener('click', publish);
+$('#reset').addEventListener('click', () => { fresh(); benchLabels(); clearOmni(); renderTour(); renderHub(); draw(); });
+
+/* Actual pixels: one Q2 pixel per screen pixel. On a Retina Mac (about 220 to 254 ppi) that is close
+   to the Q2's real 236 ppi, so the screen shows at about its real size. */
+let pxMode = false;
+function fit() { const w = $('#devbox').clientWidth, z = pxMode ? 1 / (window.devicePixelRatio || 1) : Math.min(.72, (w - 110) / 420); dev.style.setProperty('--z', z.toFixed(3)); }
+$('#px').addEventListener('click', () => { pxMode = !pxMode; const b = $('#px'); b.classList.toggle('on', pxMode); b.textContent = pxMode ? 'Fit to the page' : 'Actual pixels'; fit(); });
+new ResizeObserver(fit).observe($('#devbox')); fit();
+
+fresh(); benchLabels(); renderTour(); renderHub(); draw();
+setInterval(tick, 200);
+})();
+</script>
+<script>
+document.getElementById('glassbtn').addEventListener('click', e => {
+  const on = document.getElementById('device').classList.toggle('panel');
+  e.currentTarget.textContent = on ? 'Show the glass' : 'Show the whole panel';
+});
+</script>

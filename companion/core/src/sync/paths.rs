@@ -1,4 +1,4 @@
-//! Card paths, built exactly as `docs/protocol.md` "Paths" says: `Music/<album artist or artist>/<album>/<NN title>.<ext>`
+//! Card paths, built exactly as `protocol.md` "Paths" says: `Music/<album artist or artist>/<album>/<NN title>.<ext>`
 //! (`D-NN` on multi-disc albums), `Podcasts/<show>/<NNN title>.<ext>` (the episode number, else the publication date),
 //! `_explaylist_data/<name>.m3u`; NFC, FAT-refused characters and trailing dots or spaces replaced with `_`, segments
 //! at most 255 bytes, paths at most 1024. [`PathSet`] adds ` (2)`, ` (3)` when two items meet at one path, comparing

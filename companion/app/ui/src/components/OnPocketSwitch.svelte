@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The "On Pocket" pill switch with what switching costs or brings (docs/mocks/Album.html).
+  // The "On Pocket" pill switch with what switching costs or brings (design/companion/Album.html).
   let { on, title, sub, disabled = false, onchange }: {
     on: boolean;
     title: string;

@@ -1,4 +1,4 @@
-/* The design's tokens (docs/mocks) and the few shared element styles. Inter is bundled: the app works offline. */
+/* The design's tokens (design/companion) and the few shared element styles. Inter is bundled: the app works offline. */
 @import "@fontsource-variable/inter/wght.css";
 
 :root {

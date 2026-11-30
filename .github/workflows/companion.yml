@@ -1,9 +1,11 @@
-name: CI
+name: Companion
 
 on:
   push:
     branches: [main]
+    paths: ['companion/**', 'protocol.md', '.github/workflows/companion.yml']
   pull_request:
+    paths: ['companion/**', 'protocol.md', '.github/workflows/companion.yml']
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,6 +18,9 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: companion
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -28,6 +33,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             libasound2-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companion
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -37,14 +44,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: app
+        working-directory: companion/app
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: companion/app/package-lock.json
       - run: npm ci
       - run: npm run check
       - run: npm run build

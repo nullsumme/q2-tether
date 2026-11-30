@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Between Claude Code (on the Mac) and agent_mcp.py (in the q2 Lima VM): passes the MCP messages through
 unchanged, and before each tool call makes sure the emulator's window is running and shown in Screen
-Sharing (../q2.sh), so whatever the agent does, the person sees it.
+Sharing (dev/q2.sh), so whatever the agent does, the person sees it.
 
 Not at the session's start: Claude Code starts its MCP servers with every session, and a window should
 only appear when the agent actually uses the player.
@@ -27,7 +27,7 @@ def shown():
 
 
 def show(q2sh):
-    """Start the window if it isn't running, and open it in Screen Sharing (q2.sh does both)."""
+    """Start the window if it isn't running, and open it in Screen Sharing (dev/q2.sh does both)."""
     if shown():
         return
     try:

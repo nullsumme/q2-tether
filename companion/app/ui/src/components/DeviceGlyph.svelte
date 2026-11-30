@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The little Q2 drawing: a screen over the wheel (docs/mocks/Device.html). size: the width.
+  // The little Q2 drawing: a screen over the wheel (design/companion/Device.html). size: the width.
   let { size = 32, empty = false }: { size?: number; empty?: boolean } = $props();
   const k = $derived(size / 32);
 </script>

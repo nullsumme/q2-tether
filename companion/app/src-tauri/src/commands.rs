@@ -1,4 +1,4 @@
-//! The Tauri commands the UI calls. `docs/app-api.md` lists them with their types; keep the two in step.
+//! The Tauri commands the UI calls. ui/src/lib/api.ts wraps them; keep the two in step.
 
 use std::collections::HashSet;
 use std::path::Path;

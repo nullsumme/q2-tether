@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Pairing a Q2 (docs/mocks/Pair.html): pick the Q2 discovery found (or type its address), have it show a
+  // Pairing a Q2 (design/companion/Pair.html): pick the Q2 discovery found (or type its address), have it show a
   // six-digit code, type the code. Wrong codes, the lock after five, and the two-minute expiry each have their state.
   import { onDestroy, onMount, tick } from "svelte";
   import { api, errorText } from "../lib/api";

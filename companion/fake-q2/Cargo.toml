@@ -1,6 +1,6 @@
 [package]
 name = "fake-q2"
-description = "An in-process stand-in for a Q2's tether-link, per docs/protocol.md, over a folder as the card"
+description = "An in-process stand-in for a Q2's tether-link, per protocol.md, over a folder as the card"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

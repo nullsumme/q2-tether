@@ -1,4 +1,4 @@
-// Typed wrappers around the Tauri commands in docs/app-api.md. A failing command rejects with a string.
+// Typed wrappers around the Tauri commands in app/src-tauri/src/commands.rs. A failing command rejects with a string.
 
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
