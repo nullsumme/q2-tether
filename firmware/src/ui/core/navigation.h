@@ -326,6 +326,7 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_config_write_trampoline(const char *, const char *, const char *, const char *),
     stock_usbmode_trampoline(void *, void *, void *, void *),
     stock_hscroll_start_trampoline(widget_t *), stock_wifi_page_trampoline(widget_t *, void *),
+    stock_wifirows_trampoline(widget_t *, void *),
     stock_stream_row_trampoline(widget_t *, event_t *),
     stock_standby_row_trampoline(widget_t *, event_t *),
     stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
@@ -709,6 +710,10 @@ void journal_poll(void);
  * the next sync, else 0; that asked for (remove) or taken back */
 int journal_managed(const char *path);
 void journal_request(const char *path, int remove);
+
+/* hotspot_ui.c: Wi-Fi setup from a phone, q2hotspot running; power_poll's */
+int hotspot_running(void);
+void hotspot_poll(void);
 
 /* smart_wifi.c */
 void smart_wake(void); /* Smart Wi-Fi's radio back now, if it had it off */

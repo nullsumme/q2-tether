@@ -167,6 +167,8 @@ HOOKS = {
     'playset_playset_page_init': (0x4bd4d0, 'ringnav_audioset', 'audioset'),
     # Bluetooth's list, rebuilt on every search and link change, gains Resume on connect
     'btmenu_rows': (0x4c3ef8, 'ringnav_btrows', 'btrows'),
+    # The Wi-Fi page's list, rebuilt on every scan and switch, gains Set Up from Phone (hotspot_ui.c)
+    'wifimenu_rows_build': (0x4d5950, 'ringnav_wifirows', 'wifirows'),
     # Spotify (src/ui/streaming/spotify.c): Streaming's row, and local music letting librespot go first
     'stream_page_init': (0x5410cc, 'ringnav_stream', 'stream'),
     'mclStartPlayer': (0x5c0118, 'ringnav_start_player', 'start_player'),
@@ -258,6 +260,9 @@ HELPER_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libasound.
 BOOT = 'usr/bin/q2boot'
 # The Tether link (src/helpers/link.c, docs/internals.md#tether-link): demo starts it from the Sync tile.
 LINK = 'usr/bin/q2link'
+# Wi-Fi setup from a phone (src/helpers/hotspot.c, docs/internals.md#wi-fi-setup-from-a-phone): hostapd and the
+# helper the Wi-Fi page's row starts, static musl binaries tools/hotspot.sh builds (stock's wpa_supplicant has no AP mode)
+HOSTAPD, HOTSPOT = 'usr/sbin/hostapd', 'usr/bin/q2hotspot'
 REMOTE = 'usr/bin/q2remote'
 S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
@@ -1249,7 +1254,7 @@ def source_sha256():
     h = hashlib.sha256()
     manual = [ROOT/'docs/manual'/f for f in ('build.py', 'guide.html')]
     for path in sorted([*(p for p in ROOT.glob('assets/**/*') if p.is_file()), *(p for d in ('src', 'stock') for p in (ROOT/d).rglob('*') if p.is_file()),
-                        *ROOT.glob('tools/*.py'), *manual]):
+                        *ROOT.glob('tools/*.py'), *ROOT.glob('tools/hotspot.sh'), *manual]):
         h.update(str(path.relative_to(ROOT)).encode() + b'\0')
         h.update(path.read_bytes())
     return h.hexdigest()
@@ -1776,6 +1781,7 @@ PRIVATE_FUNCTIONS = {
     "mcl_preload": HOOKS['mcl_preload'][0],
     "mcl_open_preload": HOOKS['mcl_open_preload'][0],
     "btmenu_rows": HOOKS['btmenu_rows'][0],  # systemset_bluetooth_page's list: rows, paired, found
+    "wifimenu_rows_build": HOOKS['wifimenu_rows_build'][0],  # the Wi-Fi page's list: switch, scan results, add
     "mcl_shuffle_pick": 0x5ba7d0,
     "album_row": 0x506e94,  # getAllAlbum's sqlite3_exec callback: id, album, songer, fileurl to a record
     "db_song_row_callback": 0x506428,  # select * rows' sqlite3_exec callback: a song record from each songtable row
@@ -1893,7 +1899,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'window_split.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c']
+NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'window_split.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
 
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
@@ -1935,6 +1941,12 @@ def check_rootfs_size(size, stock_size):
     free = stock_size - size
     check(free >= ROOTFS_FREE_MIN, f'Repacked rootfs leaves {free:,} bytes of stock size free, '
                                    f'{ROOTFS_FREE_MIN - free:,} short of ROOTFS_FREE_MIN ({ROOTFS_FREE_MIN:,})')
+
+def hotspot_binaries(out):  # pragma: no mutate block
+    """tools/hotspot.sh's hostapd and q2hotspot, as the rootfs takes them."""
+    subprocess.run(['bash', str(ROOT/'tools/hotspot.sh'), str(out/'hotspot')], check=True)
+    return {HOSTAPD: (HELPER_LIKE, (out/'hotspot/hostapd').read_bytes()),
+            HOTSPOT: (HELPER_LIKE, (out/'hotspot/q2hotspot').read_bytes())}
 
 def compile_helper(out, cat, src, name, rels, extra=()):
     """Link src/helpers/{src}.c, the extra sources' (src/**/{extra}.c) and start.c as name against the stock rootfs's libraries rels."""
@@ -2499,6 +2511,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
                                LINK: (HELPER_LIKE, compile_helper(out, cat, 'link', 'q2link', HELPER_LIBS[:1], ('link_core', 'sha256'))),
+                               **hotspot_binaries(out),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),
                                CLASSIC_LIGHT_TTF: (FONT, classic_light),

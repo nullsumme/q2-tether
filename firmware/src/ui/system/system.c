@@ -626,4 +626,5 @@ void power_poll(void) {
     smart_poll();
     netupdate_poll();
     link_poll();
+    hotspot_poll();
 }

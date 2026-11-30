@@ -555,6 +555,10 @@ void library_count_paint(widget_t *w, canvas_t *canvas); /* home.c: a Library ro
  * addon_network_open (ctx: its place by name). */
 int addon_network(void), addon_network_open(void *ctx, event_t *event);
 const char *addon_network_name(int k), *addon_network_icon(int k);
+/* addon.c: the QR code page over state (its qr, addr, pin, note; say and sub without a code),
+ * titled title, the address and PIN captioned via and pin; done is called when it closes */
+void qr_open(const char *state, const char *title, const char *via, const char *pin,
+             void (*done)(void));
 /* addon.c: the wifi=1 apps, for addon_wifi.c's link follower: each started (but those the user
  * stopped), each stopped, and the user's stops forgotten. */
 void addon_wifi_start(void), addon_wifi_stop(void), addon_wifi_release(void);

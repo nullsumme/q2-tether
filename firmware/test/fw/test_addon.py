@@ -85,7 +85,7 @@ class Pg(C.Structure):
 class Qp(C.Structure):
     _fields_ = [*((n, C.c_void_p) for n in ('page', 'qr', 'col', 'msg', 'addr', 'pin', 'note', 'say', 'sub')),
                 *((n, C.c_uint) for n in ('timer', 'leave', 'seen')), ('state', C.c_void_p), ('size', C.c_int), ('hex', C.c_void_p),
-                ('pinl', C.c_void_p)]
+                ('pinl', C.c_void_p), ('done', C.c_void_p)]
 
 
 class Taken(C.Structure):
@@ -5552,8 +5552,17 @@ def test_a_qr_app_shows_its_code_at_the_first_answer(fw):
     assert qp.page and p.pg.code == 0
 
 
+DONE = C.CFUNCTYPE(None)
+
+
+def qr_open(fw, done=None, via=b'or open', pin=b'PIN'):
+    """The QR page over /tmp/q2-a.state, as an app's row opens it, or with the hotspot's captions and done"""
+    fw.fn('qr_open', None, C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p, DONE)(
+        b'/tmp/q2-a.state', b'Title', via, pin, done or DONE())  # DONE(): a NULL function
+
+
 class Qr:
-    def __init__(self, fw, raw):
+    def __init__(self, fw, raw, **opened):
         self.fw, self.texts, self.shown, self.widths = fw, [], {}, {}
         self.world = World(fw, {} if raw is None else {b'/tmp/q2-a.state': raw})
         self.ids = [100]
@@ -5570,7 +5579,7 @@ class Qr:
         fw.mock('widget_set_text_utf8', lambda w, s, *_: self.texts.append(C.string_at(s)))
         fw.mock('widget_set_visible', lambda w, on, *_: self.shown.__setitem__(w, on))
         self.qp = fw.var('addon__qp', Qp)
-        fw.fn('addon__qr_open', None, C.c_char_p, C.c_char_p)(b'/tmp/q2-a.state', b'Title')
+        qr_open(fw, **opened)
 
     def again(self, raw):
         self.world.files[b'/tmp/q2-a.state'] = raw
@@ -5604,6 +5613,37 @@ def test_no_pin_hides_its_caption(fw):
 
 def test_a_pin_of_another_length_shows_as_it_is(fw):
     assert b'12345' in Qr(fw, qr_state(pin=b'12345')).texts
+
+
+def test_an_eight_digit_pin_shows_in_halves(fw):
+    # Wi-Fi setup's hotspot password
+    assert b'2231 6561' in Qr(fw, qr_state(pin=b'22316561')).texts
+
+
+def test_the_captions_are_the_openers(fw):
+    q = Qr(fw, qr_state(), via=b'or join', pin=b'Password')
+    assert b'or join' in q.texts and b'Password' in q.texts and b'or open' not in q.texts
+
+
+@pytest.mark.parametrize('raw,say,sub', [
+    (b'phase=starting\nsay=Starting\nsub=Wait\n', b'Starting', b'Wait'),
+    (b'say=Failed\n', b'Failed', b'Then come back here'),  # its own line, the other as the file has none
+    (qr_state() + b'say=Starting\n', None, None),           # a code wins over its lines
+])
+def test_a_state_files_own_lines_without_a_code(fw, raw, say, sub):
+    q = Qr(fw, raw)
+    if say is None:
+        assert q.code == 1 and b'Starting' not in q.texts
+    else:
+        assert not q.code and say in q.texts and sub in q.texts
+
+
+def test_closing_the_page_calls_its_opener_once(fw):
+    told = []
+    done = DONE(lambda: told.append(1))
+    q = Qr(fw, qr_state(), done=done)
+    fw.fn('addon__qr_closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert told == [1] and not q.qp.page and not q.qp.done
 
 
 @pytest.mark.parametrize('raw,say', [
@@ -5707,7 +5747,7 @@ def test_return_on_the_code_goes_back(fw):
 def test_a_code_page_that_cant_open_keeps_nothing(fw):
     World(fw)
     fw.mock('window_create', lambda *_: 0)
-    fw.fn('addon__qr_open', None, C.c_char_p, C.c_char_p)(b'/tmp/q2-a.state', b'Title')
+    qr_open(fw)
     qp = fw.var('addon__qp', Qp)
     assert not qp.page and not qp.hex and not qp.timer
 

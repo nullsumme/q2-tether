@@ -1708,7 +1708,6 @@ static struct {
     int up;             /* the app has answered this page since its last start (got, revive) */
 } pg __attribute__((section(".scratch")));
 
-static void qr_open(const char *state, const char *title);
 static app_t *app(void) { return &ap.a[pg.a]; }
 static lv_t *top(void) { return &pg.lv[pg.depth - 1]; }
 static const char *cell(int i, int k) { return pg.f[4 + 6 * i + k]; }
@@ -2402,7 +2401,7 @@ static void got(void) {
              * apps page live lists. */
             keep_sel(), show();
         if (pg.code) /* turned on by its row: its address at once, the menu behind it */
-            pg.code = 0, qr_open(app()->state, app()->name);
+            pg.code = 0, qr_open(app()->state, app()->name, tr("or open"), tr("PIN"), 0);
     }
     free(reply);
 }
@@ -2604,7 +2603,7 @@ static int go(const void *unused) {
                  !pg.act) /* one in flight: this press does nothing */
             action(i, uri, ctx);
         else if (!strcmp(kind, "remote"))
-            qr_open(app()->state, app()->name);
+            qr_open(app()->state, app()->name, tr("or open"), tr("PIN"), 0);
         else if (!strcmp(kind, "screen")) /* its binary over the whole screen, as a game's row */
             game_start(app(), uri, ctx);
         else if (!strcmp(kind, "local")) { /* a song, or a folder of them, on the card alone */
@@ -2984,7 +2983,10 @@ int addon_hold(widget_t *w) {
 
 /* The QR code page (qrcode_page): an app's status file's qr (qrsize rows of hex, the leftmost
  * module the high bit), drawn on a white plate, beside its address (addr), PIN (pin) and note,
- * read again every second. Without an address (no Wi-Fi) or a file (not running), it says so. */
+ * read again every second. Without an address (no Wi-Fi) or a file (not running), it says so, in
+ * the file's own say and sub lines when it has them. A six- or eight-digit PIN shows in two halves.
+ * Wi-Fi setup's hotspot (hotspot_ui.c) shows its join code here too, with its own captions for
+ * the address and PIN and a call when the page closes. */
 #define QR_HEX 640
 static struct {
     widget_t *page, *qr, *col, *msg, *addr, *pin, *note, *say, *sub;
@@ -2993,6 +2995,7 @@ static struct {
     int size;
     char *hex;  /* the code's rows, QR_HEX bytes calloc'd with the page */
     void *pinl; /* the PIN's caption, hidden with no PIN: a sign-in approved elsewhere has none */
+    void (*done)(void); /* told when the page closes */
 } qp __attribute__((section(".scratch")));
 
 static void set(widget_t *w, const char *s) {
@@ -3012,7 +3015,7 @@ static widget_t *qr_face(widget_t *l, int px) {
 }
 
 static void qr_refresh(void) {
-    char raw[QR_RAW], addr[64], pin[16], note[128], spaced[16];
+    char raw[QR_RAW], addr[64], pin[16], note[128], spaced[16], say[96], sub[96];
     int n = (int)state_read(qp.state, raw, sizeof raw);
     unsigned h = hash_bytes(FNV_SEED, (const unsigned char *)raw, (unsigned)n + 1);
     if (h == qp.seen) return;
@@ -3020,6 +3023,8 @@ static void qr_refresh(void) {
     field(raw, "addr", addr, sizeof addr);
     field(raw, "pin", pin, sizeof pin);
     field(raw, "note", note, sizeof note);
+    field(raw, "say", say, sizeof say);
+    field(raw, "sub", sub, sizeof sub);
     field(raw, "qr", qp.hex, QR_HEX);
     qp.size = (int)number(raw, "qrsize");
     int w = (qp.size + 3) / 4,
@@ -3028,22 +3033,25 @@ static void qr_refresh(void) {
     widget_set_visible(qp.col, code, 0);
     widget_set_visible(qp.msg, !code, 0);
     if (!code) {
-        set(qp.say, !n        ? tr("Not running")
+        set(qp.say, say[0]    ? say
+                    : !n      ? tr("Not running")
                     : addr[0] ? tr("No code yet")
                               : tr("Connect the Q2 to Wi-Fi"));
-        set(qp.sub, !n        ? tr("Open it again")
+        set(qp.sub, sub[0]    ? sub
+                    : !n      ? tr("Open it again")
                     : addr[0] ? tr("Wait a moment")
                               : tr("Then come back here"));
         return;
     }
-    if (strlen(pin) == 6) /* 548 001 */
-        memcpy(spaced, pin, 3), spaced[3] = ' ', memcpy(spaced + 4, pin + 3, 4);
+    unsigned half = strlen(pin) == 6 || strlen(pin) == 8 ? (unsigned)strlen(pin) / 2 : 0;
+    if (half) /* 548 001, 2231 6561 */
+        tk_snprintf(spaced, sizeof spaced, "%.*s %s", (int)half, pin, pin + half);
     widget_set_prop_int(qp.addr, "style:normal:font_size",
                         qr_light()          ? 19
                         : strlen(addr) > 17 ? 14
                                             : 16); /* 192.168.100.200:8080 */
     set(qp.addr, addr);
-    set(qp.pin, strlen(pin) == 6 ? spaced : pin);
+    set(qp.pin, half ? spaced : pin);
     widget_set_visible(qp.pinl, pin[0] != 0, 0);
     set(qp.note, note);
     qr_face(qp.note, qr_light() ? 16 : 14);
@@ -3064,10 +3072,12 @@ static int qr_leave(const void *unused) {
 static int qr_keyup(void *ctx, event_t *event) { return return_key(event, &qp.leave, qr_leave); }
 
 static int qr_closed(void *ctx, event_t *event) {
+    void (*done)(void) = qp.done;
     stop_timer(&qp.timer);
     stop_timer(&qp.leave);
     free(qp.hex);
     memset(&qp, 0, sizeof qp);
+    if (done) done();
     return 0;
 }
 
@@ -3076,7 +3086,9 @@ static widget_t *qr_label(widget_t *parent, int x, int y, int w, int h, const ch
     return qr_face(label(parent, x, y, w, h, style, px, color), px);
 }
 
-static void qr_open(const char *state, const char *title) {
+/* via and pin: the captions of the address and the PIN ("or open", "PIN" for an app) */
+void qr_open(const char *state, const char *title, const char *via, const char *pin,
+             void (*done)(void)) {
     if (qp.page || !(qp.hex = calloc(QR_HEX, 1))) return;
     if (!(qp.page = page_open("qrcode_page", qr_closed, qr_keyup))) {
         free(qp.hex), qp.hex = 0;
@@ -3107,6 +3119,7 @@ static void qr_open(const char *state, const char *title) {
      */
     int x = cl ? 200 : 0, w = cl ? 163 : 375 - QR_COL - 12, short_w = cl ? 163 : 140;
     qp.state = state;
+    qp.done = done;
     widget_t *name = qr_label(page, 16, 12, 240, 16, "s_scrlabel_white20l", 16, SPOT_GREY);
     widget_set_text_utf8(name, title);
     qr_face(name, 16);
@@ -3126,11 +3139,11 @@ static void qr_open(const char *state, const char *title) {
         cl ? tr("camera") : tr("phone's camera"));
     widget_set_text_utf8(
         qr_label(qp.col, x, r[2][0], short_w, r[2][1], "s_scrlabel_white20l", r[2][2], SPOT_GREY),
-        tr("or open"));
+        via);
     qp.addr = qr_label(qp.col, x, r[3][0], w, r[3][1], "s_scrlabel_white20l", r[3][2], 0xffffffffu);
     qp.pinl =
         qr_label(qp.col, x, r[4][0], short_w, r[4][1], "s_scrlabel_white20l", r[4][2], SPOT_GREY);
-    widget_set_text_utf8(qp.pinl, tr("PIN"));
+    widget_set_text_utf8(qp.pinl, pin);
     qp.pin =
         qr_label(qp.col, x, r[5][0], short_w, r[5][1], "s_scrlabel_white20l", r[5][2], 0xffffffffu);
     qp.note = qr_label(qp.col, cl ? 24 : 0, r[6][0], cl ? 330 : w, r[6][1], "s_scrlabel_white20l",
