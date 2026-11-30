@@ -181,8 +181,6 @@ PANE_ICONS = {
     'note': 'M254 82.5 317 71.5V156A16 12.5 -12 1 1 308.5 145.5V101L262 109.5V165A17 12.5 -12 1 1 254 153.5Z',
     'folder': 'M230 92q0-6 6-6h24l8 9h43q6 0 6 6v60q0 6-6 6h-75q-6 0-6-6Z',
     'stack': 'M246 94h60v60h-60ZM228 104l14-4v48l-14-4ZM324 104l-14-4v48l14-4Z',
-    'game': 'M251 96h44c16 0 25 15 27 35 2 17-3 28-11 28-7 0-11-6-16-13-3-4-6-6-11-6h-22c-5 0-8 2-11 6-5 7-9 13-16 13-8 0-13-11-11-28 2-20 11-35 27-35Z'
-            'M243 109v9h-9v8h9v9h8v-9h9v-8h-9v-9ZM296 108a6 6 0 1 0 .01 0ZM284 120a6 6 0 1 0 .01 0Z',
     'gear': 'M313.7 140.8L309.6 148.4L296.3 147.3L291.3 151.4L289.8 164.7L281.6 167.2L273.0 157.0L266.6 156.4L256.2 164.7L248.6 160.6L249.7 147.3'
             'L245.6 142.3L232.3 140.8L229.8 132.6L240.0 124.0L240.6 117.6L232.3 107.2L236.4 99.6L249.7 100.7L254.7 96.6L256.2 83.3L264.4 80.8L273.0 91.0'
             'L279.4 91.6L289.8 83.3L297.4 87.4L296.3 100.7L300.4 105.7L313.7 107.2L316.2 115.4L306.0 124.0L305.4 130.4ZM273 108a16 16 0 1 0 .01 0Z'}
@@ -357,7 +355,6 @@ CARD_ICONS = {
     'coverflow': (rounded_path(8, 5, 8, 14, 1.5), 'M5 7v10M2.5 8.5v7M19 7v10M21.5 8.5v7'),
     'gear': (circle(12, 12, 3), 'M12 3.5l1.6 2.3 2.7-.6.6 2.7 2.3 1.6-1.4 2.5 1.4 2.5-2.3 1.6-.6 2.7-2.7-.6L12 20.5l-1.6-2.3-2.7.6'
                                 '-.6-2.7-2.3-1.6L6.2 12 4.8 9.5l2.3-1.6.6-2.7 2.7.6z'),
-    'games': (rounded_path(3, 7, 18, 11, 5.5), 'M8 10.5v4M6 12.5h4', circle(15.5, 11.5, .4), circle(17.5, 13.5, .4)),
     'apps': tuple(rounded_path(x, y, 7, 7, 1.5) for y in (4, 13) for x in (4, 13)),
 }
 def line_icon(ds, size, at=0):
@@ -405,19 +402,16 @@ TILE_DRAWINGS = {
     'gain': ('M5 19v-3M10 19v-7M15 19V9M20 19V5',),
     'hires': ('M3 12h2M7 8v8M11 4.5v15M15 8v8M19 10.5v3',),
     'long': ('M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',),
-    'photo': (rounded_path(3.5, 5, 17, 14, 2), circle(9, 10, 1.8), 'M4 17l5-5 4 4 2.5-2.5L20 17'),
     'store': ('M5 8h14l-1.2 12H6.2z', 'M9 8V6.5a3 3 0 0 1 6 0V8'),
     'sync': ('M19.5 10A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5M4.5 14a8 8 0 0 0 14.2 2.8L20 15M20 19.5V15h-4.5',),
-    'upload': ('M12 15V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14',),
 }
 TILES = {'shuffle': ('shuffle', 0x3d63c9), 'songer': ('artist', 0xc0455b), 'album': ('albums', 0xc9762a),
          'allmusic': ('songs', 0xbf4a85), 'allsongs': ('songs', 0xbf4a85), 'podcasts': ('podcasts', 0x8a4fc4),
          'recentadd': ('recent', 0x2e9467), 'playlist': ('playlist', 0x2f86ad), 'genre': ('tag', 0xb0503c),
          'era': ('calendar', 0x8c6d2f), 'fav': ('heart', 0xd24d6c), 'frequentplay': ('gain', 0xc38a1e),
          'recentplay': ('clock', 0x2e7f9a), 'hr': ('hires', 0x4a62c0), 'longsongs': ('long', 0x6b55c4),
-         'audiobooks': ('book', 0x9a6b3f), 'photos': ('photo', 0x3a8f87), 'apps': ('apps', 0x4f6bd8),
-         'games': ('games', 0xa04fb0), 'store': ('store', 0xd14b3d), 'upmusic': ('sync', 0x5d6470),
-         'scrobble': ('upload', 0x5d6470)}
+         'audiobooks': ('book', 0x9a6b3f), 'apps': ('apps', 0x4f6bd8), 'store': ('store', 0xd14b3d),
+         'upmusic': ('sync', 0x5d6470)}
 HEAD_BACK, HEAD_BACK_BOX, HEAD_INK = 'M7 1 1 7l6 6', (0, 0, 8, 14), 0xa1a1a6
 # list.chin's pill (glass.c glass_chin): the sheet's `v` (SHEET_DOWN) in t3, either half; the crown's sync mark (glass.c
 # bar_crown_paint): the sync drawing CROWN_ICON px in stock's red, which the image hook turns the accent

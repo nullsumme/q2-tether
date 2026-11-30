@@ -31,7 +31,7 @@ if 'MUTANT_UNDER_TEST' in os.environ:
     threading.stack_size(1 << 20)
 sys.path.insert(0, str(ROOT))
 # layout, then build: the others import them, or each other in this order, while they load.
-for name in ('layout', 'build', 'ipod', 'theme', 'art', 'peq', 'flac', 'q2remote', 'release', 'lastfm_key',
+for name in ('layout', 'build', 'ipod', 'theme', 'art', 'peq', 'flac', 'q2remote', 'release',
              'langpack'):
     sys.modules[name] = importlib.import_module('tools.' + name)
 

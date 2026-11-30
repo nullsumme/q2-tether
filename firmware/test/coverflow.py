@@ -362,7 +362,7 @@ void face_states(void *w, const char *f, int px) {
         if (px) widget_set_prop_int(w, sizes[i], px);
     }
 }
-void home_pane_read(int *games, int *free_tenths) { *games = 4; *free_tenths = 412; }
+void home_pane_read(int *free_tenths) { *free_tenths = 412; }
 extern volatile unsigned library_gen;
 static int count_calls, count_answer = 704;
 static pthread_t count_thread_seen;
@@ -5905,7 +5905,7 @@ static void loader_test(void) {
         int d0 = draws;
         if (f < 20 && !(f & 3)) th_step(1);
         th_pass(0, 17);
-        pool_drop(), coverflow_paint(s, canvas), pool_drop();
+        pool_drop(), coverflow_paint(s, canvas); /* as Light Mode's change did: emptied at each frame's start */
         assert(draws == d0 + 1 && !(cf_fx_letters() & 9)); /* no fx.more, no slot past the pool */
     }
     assert(more_asks <= 1); /* refused once, not asked again every frame */

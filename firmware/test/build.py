@@ -301,10 +301,6 @@ def validate_assets(directory):
         assert changed[xx+name] == dict(original_sha256=sha(old), sha256=sha(new))
         if not isinstance(size, tuple):  # transparent corners, not black, over a selected row
             assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=new) == b'0', name
-    games = read('rootfs.squashfs', xx+'local_games.png')
-    assert games == (ROOT/'assets/icons/local_games.png').read_bytes()
-    assert png_header(games) == (52, 52, 8, 6)
-    assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=games) == b'0'
     # Now Playing's heart: the rating fill (ratings.c) cuts the flat np_heart_on's rows FLAT_HEART_TOP for FAV_HEART_ROWS:
     # its rows at least half covered, but the stroke's antialiased foot
     heart = imagemagick('png:-', '-alpha', 'extract', '-threshold', '50%', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'flat_np_heart_on_d.png'))
@@ -404,8 +400,8 @@ def validate_assets(directory):
     assert new[AAC_44K1] == 0 and manifest['bluealsa_sha256'] == sha(new)
     from bluealsa import check as check_bluetooth_drop
     check_bluetooth_drop(directory)
-    from build import SCROBBLE_CA
-    assert read('rootfs.squashfs', SCROBBLE_CA) == (ROOT/'assets/scrobble-ca.pem').read_bytes()
+    from build import TLS_CA
+    assert read('rootfs.squashfs', TLS_CA) == (ROOT/'assets/tls-ca.pem').read_bytes()
     # The bold ships, cut to what BOLD_RANGES lists, with its licence
     from build import BOLD_TTF, FONT_NOTICES, bold_font
     assert read('rootfs.squashfs', BOLD_TTF) == bold_font()[0]

@@ -112,7 +112,6 @@ jobs:
           - {file: chapters, dir: ui/library, floor: 90}
           - {file: mp3_gapless, dir: player, floor: 79}
           - {file: lockscreen, dir: ui/lockscreen, floor: 77}
-          - {file: photos, dir: ui/media, floor: 86}
           - {file: headset, dir: ui/playback, floor: 92}
           - {file: visualizer, dir: ui/nowplaying, floor: 89}
     env:

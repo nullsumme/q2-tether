@@ -1,6 +1,6 @@
 """The Play/Pause hold (navigation.c's keylong) and what it reaches: queue_menu.c's queue menu (docs/internals.md#queue-menu) and
 playlists.c's playlist editor, Playlists' More page and the playlist page, then the UI loop's polls that keep
-a place, a listen and the state record (resume, library_lists.c's Most Played, scrobbling, and system.c's charge
+a place, a listen and the state record (resume, library_lists.c's Most Played and system.c's charge
 limit, watchdog and q2-state)."""
 import ctypes as C
 import re
@@ -3036,7 +3036,7 @@ def test_the_chapters_page_suppresses_a_jump(player, recs, st):
     assert player.seeks == []
 
 
-# Listens: a play count (Most Played) and a scrobble once half the track (or LISTEN_MAX_S) is heard.
+# Listens: a play count (Most Played) once half the track (or LISTEN_MAX_S) is heard.
 LISTEN_MAX_S, LISTEN_MIN_S = O['LISTEN_MAX_S'], O['LISTEN_MIN_S']
 
 
@@ -3044,7 +3044,7 @@ def plays(data):
     return [p for p in struct.iter_unpack('<II', data) if p[0]]
 
 
-def test_half_a_song_heard_counts_a_play_and_scrobbles_it(player, recs):
+def test_half_a_song_heard_counts_a_play(player, recs):
     r = recs(path='/mnt/mmc/Music/a.flac', title='Help!', artist='The Beatles', album='Help!', track=1)
     player.play([r], total=200)
     for s in range(0, 101):  # heard from the second poll on, a second a poll: 99 s
@@ -3052,24 +3052,6 @@ def test_half_a_song_heard_counts_a_play_and_scrobbles_it(player, recs):
     assert PLAYS_FILE not in player.card.files
     player.poll(101)
     assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 1)]
-    log = player.card.files['/mnt/mmc/.scrobbler.log'].decode()
-    assert log.startswith('#AUDIOSCROBBLER/1.1\n#TZ/UTC\n') and log.count('#AUDIOSCROBBLER') == 1
-    assert log.splitlines()[-1] == f'The Beatles\tHelp!\tHelp!\t1\t200\tL\t{1700000000 - 100}\t'  # started: now less heard
-
-
-@pytest.mark.parametrize('takes', (True, False))
-def test_only_a_listen_the_card_takes_counts_for_an_upload(fw, player, recs, takes):
-    log = '/mnt/mmc/.scrobbler.log'
-
-    def fclose(f, *_):  # a full card: the log's close fails
-        refused = not takes and player.card.open[f][0] == log
-        return player.card.fclose(f) or -refused
-    fw.mock('fw_fclose', fclose)
-    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=200)
-    for s in range(0, 102):
-        player.poll(s)
-    assert PLAYS_FILE in player.card.files and (log in player.card.files) == takes
-    assert fw.var('scrobble_ui__sa', C.c_uint).value == takes  # pending, the struct's first field
 
 
 def test_a_seek_is_not_heard(player, recs):
@@ -3098,7 +3080,7 @@ def test_a_podcast_is_never_counted(player, recs, ui):
     player.play([recs(path='/mnt/mmc/Podcasts/ep.mp3', artist='A')], total=200)
     for s in range(150):
         player.poll(s)
-    assert PLAYS_FILE not in player.card.files and '/mnt/mmc/.scrobbler.log' not in player.card.files
+    assert PLAYS_FILE not in player.card.files
 
 
 def counted(player, path):
@@ -3134,63 +3116,6 @@ def test_a_repeat_counts_again(player, recs):
     for s in list(range(60)) + list(range(60)):
         player.poll(s)
     assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 2)]
-
-
-def test_scrobble_percent_sends_at_its_share(player, recs, fw):
-    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_: C.memmove(out, b'90\0', 3) if cstr(key) == 'PERCENT' else 0)
-    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=202)
-    for s in range(0, 181):
-        player.poll(s)
-    assert '/mnt/mmc/.scrobbler.log' not in player.card.files and PLAYS_FILE in player.card.files
-    player.poll(181)
-    assert '/mnt/mmc/.scrobbler.log' in player.card.files  # 90% of all but its last 2 s
-
-
-def test_an_untagged_song_counts_but_isnt_scrobbled(player, recs):
-    player.play([recs(path='/mnt/mmc/Music/a.flac')], total=100)
-    for s in range(60):
-        player.poll(s)
-    assert PLAYS_FILE in player.card.files and '/mnt/mmc/.scrobbler.log' not in player.card.files
-
-
-def test_a_clock_never_set_isnt_scrobbled(player, recs, fw):
-    fw.mock('fw_time', lambda *_: 1000)
-    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
-    for s in range(60):
-        player.poll(s)
-    assert '/mnt/mmc/.scrobbler.log' not in player.card.files
-
-
-def test_album_artist_scrobbles_in_the_artists_place_when_asked(player, recs, fw):
-    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_: C.memmove(out, b'1\0', 2) if cstr(key) == 'ALBUM_ARTIST' else 0)
-    player.play([recs(path='/mnt/mmc/Music/a.flac', title='T', artist='A feat. B', album_artist='A')], total=100)
-    for s in range(60):
-        player.poll(s)
-    assert player.card.files['/mnt/mmc/.scrobbler.log'].decode().splitlines()[-1].startswith('A\t')
-
-
-CREDIT = '、'.join(['高坂穂乃果(CV.新田恵海)'] * 9).encode()  # 312 bytes: stock keeps 255 of a tag, inside 乃
-
-
-@pytest.mark.parametrize('artist, album, title, logged', [
-    (CREDIT[:255], '', 'Song', [CREDIT[:255].decode('utf-8', 'ignore').encode(), b'', b'Song']),
-    # three long names: the line's room ends the title, inside a character
-    ('a' * 300, 'b' * 300, '音' * 100, [b'a' * 300, b'b' * 300, '音'.encode() * 49]),
-], ids=['a tag stock cut', 'the line full'])
-def test_a_name_cut_inside_a_character_is_logged_without_it(player, recs, artist, album, title, logged):
-    player.play([recs(path='/mnt/mmc/Music/a.flac', title=title, artist=artist, album=album)], total=100)
-    for s in range(60):
-        player.poll(s)
-    line = player.card.files['/mnt/mmc/.scrobbler.log'].splitlines()[-1]
-    assert line.split(b'\t')[:3] == logged
-    line.decode('utf-8')  # the whole line: AudioScrobbler's log is UTF-8, for any uploader
-
-
-def test_a_tab_in_a_tag_stays_one_field(player, recs):
-    player.play([recs(path='/mnt/mmc/Music/a.flac', title='a\tb', artist='x\ny')], total=100)
-    for s in range(60):
-        player.poll(s)
-    assert player.card.files['/mnt/mmc/.scrobbler.log'].decode().splitlines()[-1].split('\t')[:3] == ['x y', '', 'a b']
 
 
 def test_a_counted_song_joins_most_played_kept_tracks_unless_its_page_shows(player, recs, st, fw, lists):

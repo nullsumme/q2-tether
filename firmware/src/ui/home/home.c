@@ -115,9 +115,8 @@ void library_count_paint(widget_t *w, canvas_t *canvas) {
 }
 
 /* The Library: one Shuffle row opening its menu, browsing, the user's own
- * lists, listening history, the card's other media and Games, unless Appearance hides it, then
- * upkeep. The added rows' buttons have no name, so stock's row click (atoi of the name, 0x53510c)
- * never sees them. */
+ * lists, listening history, the card's other media, then upkeep. The added rows' buttons have no
+ * name, so stock's row click (atoi of the name, 0x53510c) never sees them. */
 int ringnav_localmusic(widget_t *win, void *ctx) {
     int result = stock_localmusic_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_localmusic", 1) : (void *)0;
@@ -145,20 +144,14 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     if (pod_value(POD_HIDE_HIRES)) widget_set_visible(stock[L_HIRES], 0, 0); /* kept, as My Fav */
     widget_restack(stock[L_HIRES], n++);
     widget_restack(library_row(view, "local_longsongs", long_songs, 0, tr("Long Songs"), 1), n++);
-    /* Podcasts, Audiobooks and Photos, each only with its folder. */
-    static const char *const icons[] = { "local_podcasts", "local_audiobooks", "local_photos" };
+    /* Podcasts and Audiobooks, each only with its folder. */
+    static const char *const icons[] = { "local_podcasts", "local_audiobooks" };
     char path[sizeof st.media_root];
-    for (int k = 0; k < PHOTOS; k++)
+    for (int k = 0; k < AUDIOBOOKS; k++)
         if (media_find(k + 1, path))
             widget_restack(
                 library_row(view, icons[k], media_click, (void *)(long)(k + 1), tr(MEDIA[k]), 1),
                 n++);
-    if (!pod_value(POD_HIDE_GAMES))
-        widget_restack(library_row(view, "local_games", games_open, 0, tr("Games"), 1), n++);
-    if (scrobble_ready())
-        widget_restack(
-            library_row(view, "local_scrobble", upload_scrobbles, 0, tr("Upload Scrobbles"), 0),
-            n++);
     library_look(view);
     if (theme()->lib_tiles) library_tiles(win, view, stock);
     return result;
@@ -182,11 +175,10 @@ void list_row_show(widget_t *row, int on) {
     if (sel >= 0 && (on ? at <= sel : at < sel)) prop(view, SEL, sel + (on ? 1 : -1));
 }
 
-/* Home pane's Games caption, and the card's free space in tenths of a GB (0: no card mounted, whose
- * dir shares /mnt's device), read with home_counts, never on a wheel move. */
-void home_pane_read(int *games, int *free_tenths) {
+/* The card's free space in tenths of a GB (0: no card mounted, whose dir shares /mnt's device),
+ * read with home_counts, never on a wheel move. */
+void home_pane_read(int *free_tenths) {
     unsigned card[36], mnt[36], fs[32];
-    *games = GAMES_BUILTIN;
     /* statfs on MIPS o32: f_bsize word 1, f_bavail word 7. In binary GB, as About's Remaining:
      * 209715 blocks of 512 B to a tenth, so 32 bits hold a 2 TB card's. */
     *free_tenths = !__xstat(3, "/mnt/mmc", card) && !__xstat(3, "/mnt", mnt) && card[0] != mnt[0] &&

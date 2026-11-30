@@ -6,7 +6,7 @@
  * link's status call. q2link ends by itself 5 minutes after its last request; the tile then says
  * Off again. Auto sync (link_auto): on the charger, once an hour, the link runs for 10 minutes
  * (q2link --auto, which runs only on a network a paired desktop talked to it on), the radio woken
- * as Smart Wi-Fi's automatic uploads wake it; the tile says Auto sync. Not with the user's Wi-Fi
+ * if Smart Wi-Fi has it asleep; the tile says Auto sync. Not with the user's Wi-Fi
  * switch off, and not again on this charge once the user stopped an auto run with the tile. A
  * commit's playlists (in _explaylist_data) are imported, or their playlists deleted, after its
  * songs' scan. A desktop's firmware install (link_install) opens System Update and starts stock's
@@ -163,7 +163,7 @@ static int file_has(const char *path, const char *text) {
  * network, once LINK_AUTO_MS: q2link --auto, which ends 10 minutes after its start or last
  * request, at once (3) on a network no paired desktop talked to it on, and at once (4) on none
  * yet, which is tried again in LINK_AUTO_SOON_MS (a boot on the charger, the radio still joining).
- * Smart Wi-Fi's radio, asleep, is woken first as for an automatic upload, LINK_AUTO_WAIT_MS at
+ * Smart Wi-Fi's radio, asleep, is woken first as for an automatic start, LINK_AUTO_WAIT_MS at
  * most. Not again on this charge once the user stopped one with the tile. */
 static void link_auto(void) {
     unsigned now = time_now_ms();

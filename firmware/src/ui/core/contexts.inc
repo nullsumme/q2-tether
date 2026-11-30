@@ -11,8 +11,6 @@
 { "folder_page", CTX_FOLDER, 0 },
 { "home_page", CTX_DYNAMIC, DRILL },
 { "coverflow_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/coverflow/coverflow.c) */
-{ "photos_page", CTX_DYNAMIC, 0 },    /* runtime window (src/ui/media/photos.c) */
-{ "games_page", CTX_DYNAMIC, 0 }, /* runtime window (src/ui/media/games.c) */
 { "mostplayed_page", CTX_FIXED, 0 }, /* runtime window (src/ui/library/library_lists.c); fixed: the hold menu */
 { "shuffle_page", CTX_DYNAMIC, 0 },   /* runtime window (src/ui/library/library_lists.c) */
 { "playlistedit_page", CTX_DYNAMIC, 0 },

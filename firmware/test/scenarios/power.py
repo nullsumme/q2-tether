@@ -183,8 +183,8 @@ for case,setup,kept in CASES:
     m=SmartMachine(); setup(m); m.pass_(1); m.pass_(SW_IDLE)
     assert (not m.switch())==kept and (kept or m.flag()==0),case
 passed()
-# The payload's own users hold it on while they run: an upload and Download Album Lyrics.
-for name in ('scrobble_busy','album_lyrics_busy'):
+# The payload's own user holds it on while it runs: Download Album Lyrics.
+for name in ('album_lyrics_busy',):
     for busy in (0,1):
         m=SmartBusy(name,busy); m.pass_(1); m.pass_(SW_IDLE); assert (not m.switch())==bool(busy),(name,busy)
 passed()
@@ -196,23 +196,6 @@ m.handlers[int(manifest['patch_symbols']['stock_wifi_page_trampoline'],16)]='sto
 m.calls=[]; assert m.call(address=HOOKS['systemset_wifi_page_init'][0],args=(m.top,0,0,0),gap=0)==0
 names=[c[0] for c in m.calls]; assert names.index('networkStart')<names.index('stock_wifi_page') and 'write_int_config' not in names
 assert m.flag()==1; passed()
-# An automatic scrobble upload due while Smart Wi-Fi has the radio off: [SCROBBLE] AUTO read from the
-# card, the radio woken, and the next check (a minute on) uploads on the link; a wake that brings no
-# link, or AUTO off, waits SA_RETRY_MIN as an upload that failed.
-SA=payload_syms.get('sa') or payload_syms['sa.0']  # the compiler may split the static struct into its fields, in order
-assert all(payload_syms.get(f'sa.{i}',SA+4*i)==SA+4*i for i in range(5))
-def sa_due(m): m.word(SA,1); m.word(SA+4,m.now-4*3600*1000); m.word(SA+8,m.now-120000)  # pending, first_at, check_at
-def auto(m,ms=60000): m.pass_(ms)  # ringnav_sleep's pass runs scrobble_auto
-
-m=SmartScrobble(); m.pass_(1); m.pass_(SW_IDLE); assert m.flag()==0
-sa_due(m); auto(m,0); assert m.flags==1 and m.flag()==1 and not m.starts  # woken, nothing sent yet
-m.link=1; auto(m); assert m.starts==1; passed()
-m=SmartScrobble(); m.pass_(1); m.pass_(SW_IDLE); sa_due(m); auto(m,0); assert m.flag()==1
-auto(m); assert not m.starts and m.get(SA+4)==(m.now-m.call(address=payload_syms['scrobble_auto_ms'],args=(1,0,0,0),gap=0)+30*60000)&0xffffffff
-m.pass_(SW_IDLE); assert m.flag()==0; auto(m); assert m.flag()==0 and m.flags==1; passed()  # not again before the retry
-m=SmartScrobble(on=False); m.pass_(1); m.pass_(SW_IDLE); sa_due(m); auto(m,0); assert m.flags==1 and m.flag()==0 and not m.starts; passed()
-# Without Smart Wi-Fi's radio off, no Wi-Fi reads nothing from the card, as before.
-m=SmartScrobble(); m.config.pop('SMARTWIFI'); m.byte(syms['g_wififlag'],0); m.pass_(1); sa_due(m); auto(m,0); assert not m.flags; passed()
 
 # Actions that check the link once, held while Smart Wi-Fi brings the radio back (smart_hold): Network
 # service's Wi-Fi transfer and Now Playing More's Download Cover &
@@ -281,15 +264,3 @@ for row in '01':
 # A press from a page that is not the one expected (no page in use, say) is stock's at once.
 m,win=held_machine('netservice_page'); m.nodes[m.wm]['children']=[]; held_press(m,'netservice_row',win,'2')
 assert len(held_runs(m,'netservice_row'))==1 and not m.timers; passed()
-# The payload's own presses wait the same way: Upload Scrobbles (Library's row), from its page.
-m=SmartRadio(); m.config['TOKEN']='t'; m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
-m.windows('localmusic_page'); m.calls=[]
-assert m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0)==0
-assert m.toasts[-1][3]==SW_WAIT and m.flag()==1 and not m.threads
-m.advance(500); assert not m.threads
-m.link=1; m.advance(500); assert m.toasts[-1][3]=='Uploading scrobbles' and len(m.threads)==1; passed()
-# A press after the link is up but before the tick joins the wait: one upload, started once (a
-# second run would have answered Already uploading).
-m=SmartRadio(); m.config['TOKEN']='t'; m.poll(1); m.poll(SW_IDLE); m.windows('localmusic_page'); m.calls=[]
-m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0); m.advance(500); m.link=1
-assert m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0)==0 and not m.threads and m.toasts[-1][3]==SW_WAIT

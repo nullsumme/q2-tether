@@ -32,7 +32,7 @@ def pixels(data):
 
 def test_the_pane_icons_fit_their_box_and_keep_their_holes():
     got = art.images(theme.builtin())
-    for name, side in (('pane_icon_folder', 96), ('pane_icon_stack', 96), ('pane_icon_game', 96), ('pane_icon_gear', 96), ('pane_note', 100)):
+    for name, side in (('pane_icon_folder', 96), ('pane_icon_stack', 96), ('pane_icon_gear', 96), ('pane_note', 100)):
         w, h, at = pixels(got[f'flat_{name}'])
         assert w == side
         ink = [(x, y) for x in range(w) for y in range(h) if at(x, y)[3]]

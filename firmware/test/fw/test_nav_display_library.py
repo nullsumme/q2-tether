@@ -11,12 +11,16 @@ import pytest
 import host
 from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, claim, high_halves, libc, pod_value
 from test_coverflow import SONGTABLE  # stock's songtable, as demo's CREATE TABLE text has it
-from test_games import run
 
 W_PARENT, EVT_CLICK, EVENT_TYPE, EVENT_KEY, EVENT_X = O['W_PARENT'], O['EVT_CLICK'], O['EVENT_TYPE'], O['EVENT_KEY'], O['EVENT_X']
 STOP = 11
 THEMES = [host.tools_theme.builtin()]  # the one theme, Tether
 TETHER = 0
+
+
+def run(fn):
+    """A timer's function, run as the next loop pass would."""
+    return C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(None)
 
 
 def tables(library):
@@ -293,7 +297,7 @@ def appearance(fw, ui, **config):
     return page
 
 
-HIDES = ['Hide Folder', 'Hide Games', 'Hide Hi-Res']
+HIDES = ['Hide Folder', 'Hide Hi-Res']
 
 
 def hide_page(fw, ui, **config):
@@ -330,10 +334,10 @@ def test_appearances_hide_row_opens_the_hide_switches_all_off(fw):
     page = hide_page(fw, ui)
     assert len(page.pages) == 3 and page.title() == 'Hide'
     assert titles(page.view()) == HIDES and [row[0] for row in rows(page.view()) if row[1] is not None] == HIDES
-    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 3
+    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 2
 
 
-@pytest.mark.parametrize('title, key', [('Hide Games', 'HIDEGAMES'), ('Hide Hi-Res', 'HIDEHIRES')])
+@pytest.mark.parametrize('title, key', [('Hide Hi-Res', 'HIDEHIRES')])
 def test_a_library_hide_switch_saves_its_key(fw, title, key):
     ui = Ui(fw)
     page = hide_page(fw, ui)
@@ -342,7 +346,7 @@ def test_a_library_hide_switch_saves_its_key(fw, title, key):
 
 
 # The Shortcut row's picker: its targets, the chosen one checked.
-FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'None']
+FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Playlists', 'Artists', 'Albums', 'Podcasts', 'Audiobooks', 'None']
 
 
 def shortcut_page(fw, ui, **config):
@@ -357,9 +361,9 @@ def picks(view):
     return [(item.labels()[0].text, item.children[0].children[0].props['image'].decode()) for item in view.children]
 
 
-# an older build's card app (0, 10) reads as the default, Podcasts
+# an older build's card app (0, 10) and Games (6) read as the default, Podcasts
 @pytest.mark.parametrize('config, chosen', [({}, 'Podcasts'), ({'SHORTCUT': b'11'}, 'None'), ({'SHORTCUT': b'0'}, 'Podcasts'),
-                                            ({'SHORTCUT': b'10'}, 'Podcasts'), ({'SHORTCUT': b'6'}, 'Games'),
+                                            ({'SHORTCUT': b'10'}, 'Podcasts'), ({'SHORTCUT': b'6'}, 'Podcasts'),
                                             ({'SHORTCUT': b'3'}, 'Favourites')])
 def test_the_shortcut_picker_lists_its_targets(fw, config, chosen):
     ui = Ui(fw)
@@ -368,7 +372,7 @@ def test_the_shortcut_picker_lists_its_targets(fw, config, chosen):
     assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in FIXED]
 
 
-@pytest.mark.parametrize('row, saved', [('Albums', 2), ('None', 11), ('Games', 6)])
+@pytest.mark.parametrize('row, saved', [('Albums', 2), ('None', 11), ('Playlists', 7)])
 def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved):
     ui = Ui(fw)
     page = shortcut_page(fw, ui)

@@ -571,7 +571,7 @@ static char *rc_line(const char *kind, int hearts) {
 static void rc_song(const char *path, int hearts, int cue) {
     char *o = rc_line("song", hearts);
     if (!o) return;
-    o = scrobble_tag(o, o + 1100, path);
+    o = tab_field(o, o + 1100, path);
     if (cue) o += tk_snprintf(o, 16, "%d", cue);
     *o++ = '\n';
     rc.len = (unsigned)(o - rc.out);
@@ -579,10 +579,10 @@ static void rc_song(const char *path, int hearts, int cue) {
 static void rc_album(const char *name, const char *artist, const char *path, int hearts) {
     char *o = rc_line("album", hearts);
     if (!o) return;
-    o = scrobble_tag(o, o + 600, name);
-    o = scrobble_tag(o, o + 300, artist);
+    o = tab_field(o, o + 600, name);
+    o = tab_field(o, o + 300, artist);
     unsigned dir = name && *name && artist && *artist ? 0 : path ? album_dir(path, 1) : 0;
-    o = scrobble_tag(o, o + (dir < 1100 ? dir : 1100) + 1, path);
+    o = tab_field(o, o + (dir < 1100 ? dir : 1100) + 1, path);
     o[-1] = '\n';
     rc.len = (unsigned)(o - rc.out);
 }

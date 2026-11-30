@@ -151,15 +151,13 @@ LIBC = {
     # iPod status bar clock (clock.c)
     'time': ('long', 'long *'),
     'localtime_r': ('const int *', 'const long *, int *'), 'tzset': ('void', 'void'),
-    # Scrobble upload (scrobble.c): demo's libcurl and libcrypto
+    # Lyrics and cover search (onlinematch.c): demo's libcurl
     'fseek': ('int', 'void *, long, int'), 'ftell': ('long', 'void *'), 'atoi': ('int', 'const char *'),
     'strtol': ('long', 'const char *, char **, int'),  # xiph.c's track numbers
     'strstr': ('char *', 'const char *, const char *'),
     'curl_easy_init': ('void *', 'void'), 'curl_easy_setopt': ('int', 'void *, int, ...'),
     'curl_easy_perform': ('int', 'void *'), 'curl_easy_getinfo': ('int', 'void *, int, ...'),
-    'curl_easy_cleanup': ('void', 'void *'), 'curl_slist_append': ('void *', 'void *, const char *'),
-    'curl_slist_free_all': ('void', 'void *'), 'MD5_Init': ('int', 'void *'),
-    'MD5_Update': ('int', 'void *, const void *, unsigned'), 'MD5_Final': ('int', 'unsigned char *, void *'),
+    'curl_easy_cleanup': ('void', 'void *'),
     'dup2': ('int', 'int, int'),
     '__udivdi3': ('unsigned long long', 'unsigned long long, unsigned long long'),
     # Helpers started and waited for (coverflow.c's ffmpeg, chapters.c), and sockets
@@ -183,7 +181,7 @@ LIBC = {
 }
 
 # The payload's C beside navigation.c (build.py compile_payload), in link order; test/fw builds the same set.
-UI_SOURCES = ['peq.c', 'peq_ui.c', 'coverflow.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'playlist_art.c', 'library_scope.c', 'scrobble.c', 'photos.c', 'games.c', 'visualizer.c', 'playback.c', 'upnext.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'qr_page.c', 'state_file.c', 'playlist_import.c', 'page_tabs.c']
+UI_SOURCES = ['peq.c', 'peq_ui.c', 'coverflow.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'playlist_art.c', 'library_scope.c', 'visualizer.c', 'playback.c', 'upnext.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'qr_page.c', 'state_file.c', 'playlist_import.c', 'page_tabs.c']
 
 # Stock functions the payload uses as values, not only calls: they keep stock's own address.
 STOCK_BY_ADDRESS = {'btrecvA2dpFunc', 'db_song_row_callback', 'taglib_file_new', 'stock_search',

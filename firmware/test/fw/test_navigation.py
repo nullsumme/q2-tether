@@ -269,7 +269,7 @@ def test_artists_default_to_album_artist(fw):
 @pytest.mark.parametrize('values, name', [
     ({}, b'Podcasts'), (dict(SHORTCUT=b'0'), b'Podcasts'), (dict(SHORTCUT=b'10'), b'Podcasts'),  # an older build's card app
     (dict(SHORTCUT=b'1'), b'Artists'), (dict(SHORTCUT=b'2'), b'Albums'), (dict(SHORTCUT=b'3'), b'Favourites'),
-    (dict(SHORTCUT=b'4'), b'Rated Albums'), (dict(SHORTCUT=b'5'), b'Shuffle'), (dict(SHORTCUT=b'6'), b'Games'),
+    (dict(SHORTCUT=b'4'), b'Rated Albums'), (dict(SHORTCUT=b'5'), b'Shuffle'), (dict(SHORTCUT=b'6'), b'Podcasts'),
     (dict(SHORTCUT=b'7'), b'Playlists'), (dict(SHORTCUT=b'8'), b'Podcasts'), (dict(SHORTCUT=b'9'), b'Audiobooks'),
     (dict(SHORTCUT=b'11'), b'None'),  # read as it is: Home shows no row (ipod_home_shown)
     (dict(SHORTCUT=b'12'), b'Podcasts'), (dict(SHORTCUT=b'1x'), b'Podcasts'),
@@ -487,7 +487,7 @@ def test_utf8_text_any_bytes_as_python_reads_them(fw, heap):
 
 def test_utf8_mend_keeps_what_python_reads_and_drops_the_rest(fw, heap):
     """Every whole character stays and every other byte goes, as Python's decoder with errors='ignore' has it: a
-    tag stock cut inside a character (scrobble.c's names) ends on the one before."""
+    tag stock cut inside a character ends on the one before."""
     mend = fw.fn('utf8_mend', None, C.c_void_p)
     cut = '、'.join(['高坂穂乃果(CV.新田恵海)'] * 9).encode()  # 255 and 256 bytes end inside 乃
     for data in [b'', 'Café 音乐 𝄞'.encode(), cut[:255], cut[:256], *hostile(random.Random(0x3e4d), SEEDS, 3000)]:
@@ -681,8 +681,8 @@ def test_scan_quote_any_text_in_any_room(fw, heap):
         heap.free(sql)
 
 
-def test_scrobble_tag_any_tag(fw, heap):
-    tag = fw.fn('scrobble_tag', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
+def test_tab_field_any_tag(fw, heap):
+    tag = fw.fn('tab_field', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
     rng = random.Random(0x7a9)
     for data in hostile(rng, [b'a\tb', b'plain', b'\n\r\t'], 1500):
         room = rng.randrange(2, 48)
@@ -749,23 +749,23 @@ def test_ple_has_any_text(fw, heap):
         heap.free(a), heap.free(b)
 
 
-def test_scrobble_tag_keeps_a_line_one_line(fw):
+def test_tab_field_keeps_a_line_one_line(fw):
     line = C.create_string_buffer(32)
-    tag = fw.fn('scrobble_tag', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
+    tag = fw.fn('tab_field', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
     end = tag(line, C.addressof(line) + 32, b'a\tb\nc\rd')
     assert line.raw[:8] == b'a b c d\t' and end == C.addressof(line) + 8
 
 
-def test_scrobble_tag_stops_at_end(fw, heap):
-    tag = fw.fn('scrobble_tag', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
+def test_tab_field_stops_at_end(fw, heap):
+    tag = fw.fn('tab_field', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
     line = heap.string(b'', 9)
     assert tag(line, line + 8, b'x' * 40) == line + 8
     assert C.string_at(line, 8) == b'x' * 7 + b'\t'
 
 
-def test_scrobble_tag_of_nothing_is_an_empty_field(fw):
+def test_tab_field_of_nothing_is_an_empty_field(fw):
     line = C.create_string_buffer(8)
-    tag = fw.fn('scrobble_tag', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
+    tag = fw.fn('tab_field', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
     assert tag(line, C.addressof(line) + 8, None) == C.addressof(line) + 1 and line.raw[0:1] == b'\t'
 
 
@@ -2216,90 +2216,6 @@ def test_qm_restore_puts_back_what_a_go_to_overwrote(fw, qm):
 
 
 # Shared duration cache coverage lives in test_durations.py.
-
-
-# Scrobbling.
-class Sa(C.Structure):
-    _fields_ = [('pending', C.c_uint), ('first_at', C.c_uint), ('check_at', C.c_uint), ('running', C.c_int),
-                ('woke', C.c_int), ('misses', C.c_uint), ('missed_at', C.c_uint)]
-
-
-MINUTE = 60000
-
-
-@pytest.mark.parametrize('pending, minutes', [(0, 180), (1, 176), (10, 140), (29, 64), (30, 60), (31, 60), (1000, 60)])
-def test_scrobble_wait_shrinks_with_listens(fw, pending, minutes):
-    assert fw.fn('scrobble_auto_ms', C.c_uint, C.c_uint)(pending) == minutes * MINUTE
-
-
-@pytest.mark.parametrize('now', [0, 1000, 0xffffff00, 40 * MINUTE])
-@pytest.mark.parametrize('pending', [1, 40])
-def test_a_failed_upload_is_due_again_in_30_minutes(fw, now, pending):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    sa.pending = pending
-    fw.fn('scrobble_ui__sa_retry', None, C.c_uint)(now)
-    wait = fw.fn('scrobble_auto_ms', C.c_uint, C.c_uint)(pending)
-    assert ((now + 30 * MINUTE - sa.first_at) & 0xffffffff) == wait
-    assert ((now + 30 * MINUTE - 1 - sa.first_at) & 0xffffffff) < wait
-
-
-def test_a_retry_comes_sooner_with_more_listens(fw):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    sa.pending = 1
-    fw.fn('scrobble_ui__sa_retry', None, C.c_uint)(1000000000)
-    sa.pending = 2
-    assert (1000000000 + 26 * MINUTE - sa.first_at) & 0xffffffff == fw.fn('scrobble_auto_ms', C.c_uint, C.c_uint)(2)
-
-
-def auto(fw, now, wifi=1, flag=b'', page=0):
-    fw.mock('time_now_ms', lambda *_: now)
-    fw.mock('get_wifisignal', lambda *_: wifi)
-    fw.mock('navigator_window_is_exist', lambda *_: page)
-    Config(fw, AUTO=flag)
-    fw.fn('scrobble_auto', None)()
-
-
-def test_no_listens_no_upload(fw):
-    auto(fw, 10 * 3600000)
-    assert not fw.calls('get_wifisignal')
-
-
-def test_a_listen_waits_three_hours(fw):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    fw.mock('time_now_ms', lambda *_: 5000)
-    fw.fn('scrobble_listened', None)()
-    fw.fn('scrobble_listened', None)()
-    assert sa.pending == 2 and sa.first_at == 5000
-    auto(fw, 5000 + 172 * MINUTE - 1)
-    assert not fw.calls('get_wifisignal')
-    auto(fw, 5000 + 172 * MINUTE)
-    assert len(fw.calls('get_wifisignal')) == 1
-
-
-def test_no_wifi_checks_once_a_minute(fw):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    sa.pending, sa.first_at = 1, 0
-    now = 200 * MINUTE
-    auto(fw, now, wifi=0)
-    auto(fw, now + MINUTE - 1, wifi=0)
-    assert len(fw.calls('get_wifisignal')) == 1
-    auto(fw, now + MINUTE, wifi=0)
-    assert len(fw.calls('get_wifisignal')) == 2
-
-
-def test_with_auto_off_it_asks_again_in_30_minutes(fw):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    sa.pending, sa.first_at = 1, 0
-    now = 200 * MINUTE
-    auto(fw, now)
-    assert ((now + 30 * MINUTE - sa.first_at) & 0xffffffff) == 176 * MINUTE
-
-
-def test_not_while_a_computer_has_the_card(fw):
-    sa = fw.var('scrobble_ui__sa', Sa)
-    sa.pending, sa.first_at = 1, 0
-    auto(fw, 200 * MINUTE, page=1)
-    assert sa.first_at == 0 and sa.running == 0
 
 
 @pytest.mark.parametrize('data, value', [(b'\x78\x56\x34\x12', 0x12345678), (b'\xff\xff\xff\xff', 0xffffffff), (b'\0\0\0\x80', 0x80000000), (b'\x01\0\0\0', 1)])

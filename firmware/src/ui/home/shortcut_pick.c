@@ -14,9 +14,8 @@ static int shortcut_pick(void *ctx, event_t *event) {
 }
 
 void shortcut_rows(widget_t *view) {
-    /* Favourites, Shuffle, Rated Albums, Playlists, Artists, Albums, Games, Podcasts, Audiobooks,
-     * None */
-    static const unsigned char fixed[] = { 3, 5, 4, 7, 1, 2, 6, 8, 9, SHORTCUT_NONE };
+    /* Favourites, Shuffle, Rated Albums, Playlists, Artists, Albums, Podcasts, Audiobooks, None */
+    static const unsigned char fixed[] = { 3, 5, 4, 7, 1, 2, 8, 9, SHORTCUT_NONE };
     int s = shortcut();
     for (unsigned k = 0; k < sizeof fixed; ++k)
         widget_set_text_utf8(list_row(view, s == fixed[k] ? "select" : "unselect", shortcut_pick,

@@ -228,7 +228,7 @@ long file_size(const char *path) {
 }
 
 /* Runs that never reached ffmpeg's own exit, from any thread (counted atomically, so none is
- * lost); build_art and photos.c compare before and after. */
+ * lost); build_art compares before and after. */
 volatile unsigned ff_kills __attribute__((section(".scratch")));
 /* Child pid's wait status, -1 when there is none to reap, what it ran taken from *left: the ms its
  * request (one picture, every ffmpeg tried for it) has left. One still running when that is spent
@@ -355,9 +355,8 @@ static int big_picture(const char *path) {
            ((kind == PICTURE_PNG || kind == 0xc2) && (w > 1024 || h > 1024));
 }
 
-/* stock's thumbnailer, under the lock every stock caller holds, else ffmpeg within *left (ff_reap);
- * shared with photos.c (PH_FF_WAIT_MS a photo). A
- * picture stock would decode whole in demo goes to ffmpeg alone, whose child the kernel kills
+/* stock's thumbnailer, under the lock every stock caller holds, else ffmpeg within *left (ff_reap).
+ * A picture stock would decode whole in demo goes to ffmpeg alone, whose child the kernel kills
  * first. */
 int thumb_within(const char *src, const char *dst, int w, int h, unsigned *left) {
     int ok = 0, exited;
@@ -696,8 +695,7 @@ void coverflow_clean_end(void) {
     playlist_art_clean_end();
 }
 
-/* A running worker cancelled and joined, and its poll timer stopped; 1 when one ran. Shared with
- * photos.c. */
+/* A running worker cancelled and joined, and its poll timer stopped; 1 when one ran. */
 int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsigned *timer) {
     int ran = *running;
     if (ran) {
@@ -718,7 +716,7 @@ int card_room(const char *dir, unsigned mb, unsigned pct) {
     return room >= (unsigned long long)mb << 20 &&
            room * 100 >= (unsigned long long)fs[3] * fs[1] * pct;
 }
-/* Whether dir's file system has MIN_FREE_MB free; shared with photos.c. */
+/* Whether dir's file system has MIN_FREE_MB free. */
 int card_space(const char *dir) { return card_room(dir, MIN_FREE_MB, 0); }
 
 /* Cancel stops after the current album; finished thumbnails stay, so the next open resumes. */
@@ -1624,7 +1622,7 @@ void coverflow_by_year(void *albums) {
     deque_destroy(out);
 }
 
-widget_t *text(widget_t *parent, int x, int y, int w, int h) { /* shared with photos.c */
+widget_t *text(widget_t *parent, int x, int y, int w, int h) {
     widget_t *label = hscroll_label_create(parent, x, y, w, h);
     widget_use_style(label, "s_scrlabel_white20c");
     set_hscroll_label_attribute(label);
@@ -1642,8 +1640,7 @@ widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style,
     return l;
 }
 
-/* A black page named name, with its destroy (given the page) and Return handlers; 0 when none.
- * Shared with photos.c. */
+/* A black page named name, with its destroy (given the page) and Return handlers; 0 when none. */
 widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
                     int (*keyup)(void *, event_t *)) {
     widget_t *page = window_create(0, 0, 0, 0, 0);
@@ -1659,7 +1656,7 @@ widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
 #define TITLE_ON_SHOW 0 /* page_title's n when the caller writes the title again */
 
 /* A page's title row, the theme's height (list_head.c draws the header from it). n: its rows, or
- * TITLE_ON_SHOW. Shared with photos.c. */
+ * TITLE_ON_SHOW. */
 widget_t *page_title(widget_t *body, const char *caption, int n) {
     const theme_t *T = theme();
     int x = T->page_x;
@@ -1686,7 +1683,7 @@ static widget_t *rows_view(widget_t *parent, int y, int w, int h, int n, int ite
 /* The peq_ui.c page: a title bar (*title, unless 0: its caller writes it again, so it stays on
  * show) over n item_h rows (page_h) in body, down to the page's bottom (the last row's selection
  * meets the screen's edge) or shrunk so the list's white background never shows below a short list.
- * Shared with photos.c. */
+ */
 widget_t *page_list(widget_t *page, widget_t *body, widget_t **title, const char *caption, int n,
                     int item_h) {
     int h = widget_get_prop_int(page, "h", client_h());
@@ -1727,7 +1724,7 @@ static widget_t *list(const char *title, int n) {
 /* One row of a page_list (48px, the theme's page_h) or, with a detail (library_lists.c's Most
  * Played), a taller one: the caption over the detail in 16px #AAAAAA, stock's s_scrlabel_gray24l
  * grey, in the theme's boxes and fonts. iPod left-aligns them, as every stock list. Returns the
- * row. Shared with photos.c. */
+ * row. */
 widget_t *page_row_detail(widget_t *view, int index, const char *caption, const char *detail,
                           int (*click)(void *, event_t *)) {
     const theme_t *T = theme();
@@ -2518,7 +2515,7 @@ static int floor_div(int a, int b) { /* floor division, b > 0 */ return a / b - 
 
 /* The visual position from the slide_menu's index and live offset (the wheel's animator): album c
  * (of n) at the centre and frac past it. Stock completion commits index - offset / stride. */
-int visual(widget_t *s, int n, int *c, int *frac) { /* shared with photos.c */
+int visual(widget_t *s, int n, int *c, int *frac) {
     int stride = slide_menu_item_width(s) + I(s, SLIDE_SPACER), d = -I(s, SLIDE_OFFSET);
     if (n <= 0 || stride <= 0) return 0;
     int q = floor_div(2 * d + stride, 2 * stride);
@@ -3263,7 +3260,7 @@ static void *in_order(void *tracks, void *album) {
 }
 
 /* A track's tagged title, else its file name without the extension; CUE names stay whole.
- * Shared with library_lists.c's Most Played and navigation.c's scrobbler. */
+ * Shared with library_lists.c's Most Played. */
 const char *track_name(char *buf, unsigned size, void *t) {
     const char *title = P(t, REC_TITLE);
     if (title && *title) return title;
@@ -3794,7 +3791,7 @@ static struct {
     /* the pane's captions, read off the wheel's path (home_counts), 0 unknown; counted: songs and
      * albums answer asked, the library_gen they were asked at; counting: 1 count_worker runs, 2 it
      * has answered in got_*; pane_read: when home_pane_read last ran, | 1, 0 never */
-    int songs, albums, games, free_tenths, counted;
+    int songs, albums, free_tenths, counted;
     volatile int counting;
     int got_songs, got_albums;
     unsigned long count_thread;
@@ -3818,7 +3815,7 @@ static struct {
     int artists, got_artists, want_artists;
 } home __attribute__((section(".scratch")));
 extern int ipod_home_shown(void), home_shortcut_open(void *, event_t *);
-extern void home_pane_read(int *games, int *free_tenths);
+extern void home_pane_read(int *free_tenths);
 extern int library_count(const char *sql), msg_counting(void);
 extern const char *ipod_home_shortcut(void);
 extern int shortcut(void), home_podcast_shows(void),
@@ -3905,13 +3902,12 @@ enum {
     PANE_SHUFFLE,
     PANE_COVERFLOW,
     PANE_FOLDER,
-    PANE_GAMES,
     PANE_SETTINGS,
     PANE_SHORTCUT /* the card's Shortcut row (home_card): what the Shortcut opens */
 };
 /* each kind's but the Shortcut's flat_pane_* image */
-static const char *const pane_icons[] = { "note",        "note",      "note",     "icon_stack",
-                                          "icon_folder", "icon_game", "icon_gear" };
+static const char *const pane_icons[] = { "note",       "note",        "note",
+                                          "icon_stack", "icon_folder", "icon_gear" };
 static int pane_covers(void) {
     return home.kind <= PANE_LIBRARY && !home.pane && !theme()->pane_card;
 }
@@ -4128,8 +4124,6 @@ static int pane_caption(char *t, unsigned size) {
         return pane_count(t, size, (unsigned)home.songs, tr("%u Song"), tr("%u Songs"));
     case PANE_COVERFLOW:
         return pane_count(t, size, (unsigned)home.albums, tr("%u Album"), tr("%u Albums"));
-    case PANE_GAMES:
-        return pane_count(t, size, (unsigned)home.games, tr("%u Game"), tr("%u Games"));
     case PANE_SETTINGS:
         return home.free_tenths ? tk_snprintf(t, size, tr("%u.%u GB Free"), home.free_tenths / 10,
                                               home.free_tenths % 10)
@@ -4499,7 +4493,7 @@ static void card_lib(canvas_t *canvas, const rect_t *card) {
 static const char *card_info(int kind, const char **icon, char *line, unsigned size) {
     /* the Shortcut's values' icons, by its stored value (theme_engine.c shortcut_names) */
     static const char *const shortcuts[] = { "apps",     "artist",  "albums", "heart",
-                                             "heart",    "shuffle", "games",  "playlist",
+                                             "heart",    "shuffle", "apps",   "playlist",
                                              "podcasts", "book",    "apps",   "apps" };
     *line = 0;
     switch (kind) {
@@ -4529,8 +4523,6 @@ static const char *card_info(int kind, const char **icon, char *line, unsigned s
         tk_snprintf(line, size, "%s", tr("No Podcasts folder"));
     else if (s == 8)
         card_count(line, size, home.shows, tr("%u show"), tr("%u shows"));
-    else if (s == 6) /* Games */
-        card_count(line, size, home.games, tr("%u game"), tr("%u games"));
     else if (s == 5) /* Shuffle */
         card_count(line, size, home.songs, tr("%u song"), tr("%u songs"));
     else if (s == 2) /* Albums */
@@ -4627,18 +4619,16 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
     if (list == home.sets)
         kind = PANE_SETTINGS;
     else if (!tk_strcmp(name, "img_shortcut")) {
-        /* the Shortcut row: the Games icon, its count only for Games; the Podcasts and Audiobooks
-         * folders, Folder's icon; the card's, what the Shortcut opens */
+        /* the Shortcut row: the Podcasts and Audiobooks folders, Folder's icon; the card's, what
+         * the Shortcut opens */
         const char *s = ipod_home_shortcut();
         kind = theme()->pane_card                                         ? PANE_SHORTCUT
-               : !tk_strcmp(s, "Games")                                   ? PANE_GAMES
                : !tk_strcmp(s, "Shuffle")                                 ? PANE_SHUFFLE
                : !tk_strcmp(s, "Podcasts") || !tk_strcmp(s, "Audiobooks") ? PANE_FOLDER
                                                                           : PANE_LIBRARY;
     } else {
         static const char *const names[] = { "img_playing",    "img_library", 0,
-                                             "img_cover_flow", "img_folder",  0,
-                                             "img_settings" };
+                                             "img_cover_flow", "img_folder",  "img_settings" };
         _Static_assert(sizeof names / sizeof *names == PANE_SETTINGS + 1, "a name per kind");
         for (unsigned i = 0; i < sizeof names / sizeof *names; ++i)
             if (names[i] && !tk_strcmp(name, names[i])) kind = (int)i;
@@ -4743,7 +4733,7 @@ static int home_counts(const void *unused) {
     unsigned now = time_now_ms();
     if (!home.pane_read || now - home.pane_read >= PANE_READ_MS) {
         home.pane_read = now | 1;
-        home_pane_read(&home.games, &home.free_tenths);
+        home_pane_read(&home.free_tenths);
         if (theme()->pane_card) home.shows = home_podcast_shows();
         unsigned bitmap[64]; /* bitmap_t: decoded once, so no row's first show reads it */
         char name[40];
@@ -4959,7 +4949,7 @@ int page_push(widget_t *view, int dir) {
     if (!theme()->motion[MOTION_INPLACE].ms) return 0;
     widget_t *w = view ? P(view, W_PARENT) : (void *)0;
     if (!w || !dir) return 0;
-    /* A kept level (Photos', a folder's table) still sliding goes to its rest first. */
+    /* A kept level (a folder's table) still sliding goes to its rest first. */
     if (I(w, W_X)) widget_move_resize(w, 0, I(w, W_Y), I(w, W_W), I(w, W_H));
     return push_x(w, dir * I(w, W_W), &theme()->motion[MOTION_INPLACE]);
 }

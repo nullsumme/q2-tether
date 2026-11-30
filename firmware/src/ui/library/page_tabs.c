@@ -3,6 +3,32 @@
  * (page_tabs_paint), and takes the tabs' taps and Previous and Next. */
 #include "ui/core/navigation.h"
 
+/* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from y: from x, centred on
+ * it or ending at it. A theme with capitals on Home (Minimal) takes them here too, SUDO_TRACK
+ * apart. Returns its width.
+ * ponytail: capitals of a to z alone; a translation's other letters stay as written.
+ */
+int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
+            int align) {
+    unsigned wide[41], n = wide_text(wide, 41, s);
+    int cw[40], w = 0, caps = theme()->caps_home, fpx = (int)px;
+    for (unsigned k = 0; caps && k < n; ++k)
+        if (wide[k] >= 'a' && wide[k] <= 'z') wide[k] -= 32;
+    if (!n) return 0;
+    unsigned step = caps ? 1 : n; /* capitals a letter at a time, to space them */
+    int track = caps ? SUDO_TRACK : 0;
+    canvas_set_font(canvas, 0, (unsigned)fpx);
+    for (unsigned k = 0; k < n; k += step)
+        w += cw[k] = (int)(canvas_measure_text(canvas, &wide[k], step) + 0.5f) + track;
+    w -= track;
+    x -= w * align / 2;
+    for (unsigned k = 0; k < n; x += cw[k], k += step) {
+        int r[4] = { x - 1, y, cw[k] - track + 2, h };
+        draw_centred(canvas, &wide[k], step, r, px, color);
+    }
+    return w;
+}
+
 #define SECOND_X 120 /* the second name, the first's from 36, or past a longer first */
 #define NAME_GAP 34  /* from a first name past SECOND_X to the second, its dot and room */
 

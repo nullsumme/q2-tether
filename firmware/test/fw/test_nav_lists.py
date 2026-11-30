@@ -905,14 +905,14 @@ def test_a_virtual_table_recalls_its_logical_row(fw, ui):
     assert again.selected == 40 and scrolled and 0 <= ROW_H * 40 - scrolled[-1] <= VIEW_H - ROW_H
 
 
-# The carousel (Photos' viewer's slide_menu): one animator, retargeted tick by tick.
+# The carousel (Cover Flow's slide_menu): one animator, retargeted tick by tick.
 ANIM_X_TO, ANIM_DURATION, SLIDE_OFFSET, SLIDE_INDEX = O['ANIM_X_TO'], O['ANIM_DURATION'], O['SLIDE_OFFSET'], O['SLIDE_INDEX']
 
 
 class Carousel:
-    """A slide_menu of n cards on photos_page, a card's width plus the spacer apart; its animator
+    """A slide_menu of n cards on coverflow_page, a card's width plus the spacer apart; its animator
     a block whose goal (ANIM_X_TO) and run (ANIM_DURATION) the C sets. The live offset is the test's."""
-    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True, name='photos_page'):
+    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True, name='coverflow_page'):
         self.fw, self.ui, self.stride = fw, ui, width + spacer
         self.win = ui.widget('window', ui.wm, (0, 30, 375, 290), name=name)
         self.menu = ui.widget('slide_menu', self.win, (0, 0, 375, 200))
@@ -2227,13 +2227,6 @@ def test_a_scrubs_presses_are_doubles_and_the_next_waits_for_nothing(fw, ui):
     assert press(5000, scrubbing=1) == 2 and press.at.value == 5000 and press.timer.value == 0
     assert press(5000 + DOUBLE - 1) == 1 and press.timer.value == 0  # no single: the screen stays on
     assert press(5000 + 2 * DOUBLE) == 1 and press.timer.value  # later: a first press again
-
-
-# Photos' viewer steps a photo a tick.
-def test_photos_viewer_glides_a_photo_a_tick(fw, ui):
-    viewer = Carousel(fw, ui, name='photos_page')
-    key(fw, ui, KEY_NEXT)
-    assert viewer.started == [(-viewer.stride, viewer.duration)]
 
 
 def test_a_glide_that_cannot_hear_its_end_lands_at_once(fw, ui):

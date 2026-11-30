@@ -1918,9 +1918,9 @@ def test_returns_in_a_real_turn_stop_nothing(fw, wheel, case):
     assert fw.var('wheel_mute', C.c_int).value == 0 and len(wheel.ticks()) == ticks + 1
 
 
-# wheel_raw's values, playback.h's enum { WHEEL_TICKS, WHEEL_RAW, WHEEL_THUMB }: Cover Flow's thumb, a game's travel
+# wheel_raw's values, playback.h's enum { WHEEL_TICKS, WHEEL_RAW, WHEEL_THUMB }: Cover Flow's thumb, the lyrics' travel
 @pytest.mark.parametrize('raw, stops', [(2, 1), (1, 0)], ids=['WHEEL_THUMB', 'WHEEL_RAW'])
-def test_cover_flows_thumb_counts_towards_the_stop_and_a_games_travel_does_not(fw, wheel, raw, stops):
+def test_cover_flows_thumb_counts_towards_the_stop_and_the_lyrics_travel_does_not(fw, wheel, raw, stops):
     loop = Loop(fw)
     fw.var('wheel_raw', C.c_int).value = raw
     runaway(wheel, loop)

@@ -11,9 +11,9 @@
  * runs; busy_at: the last use; woke_at: its last wake, whose link smart_wifi_wait's callers wait
  * for; up: the link at the last poll; armed: the row was on then; hold_*: the action held for the
  * link (smart_hold), its argument, the page it was pressed on and that page's name, and the timer;
- * held: that action runs now, so it is never held again; lone: 1 from an automatic scrobble
- * upload's own wake (smart_wifi_auto) until anything else uses the radio or it is switched again,
- * 2 once that upload's try is over (smart_wifi_release): the radio goes SMART_RELEASE_MS after its
+ * held: that action runs now, so it is never held again; lone: 1 from the link's automatic
+ * start's own wake (smart_wifi_auto) until anything else uses the radio or it is switched again,
+ * 2 once that try is over (smart_wifi_release): the radio goes SMART_RELEASE_MS after its
  * last use, not SMART_IDLE_MS. */
 static struct {
     unsigned at, busy_at, woke_at, hold_timer;
@@ -93,8 +93,8 @@ static int net_page_open(void) {
  * Wi-Fi or a SyncLink session, Wi-Fi transfer; a stock stream queue (the types
  * on_wm_timer_networkstatus stops once offline, whatever it is doing, as Play must fetch its URL at
  * once), Download Album Lyrics, the Tether link (link_ui.c), the Wi-Fi setup hotspot (hotspot_ui.c)
- * or an action held for the link (smart_hold); or a page above. A scrobble upload and a time sync
- * pending on a link need it too (smart_poll), and are an automatic upload's own. */
+ * or an action held for the link (smart_hold); or a page above. A time sync pending on a link needs
+ * it too (smart_poll). */
 static int smart_needed(void) {
     unsigned type = (unsigned)mclGetPlayType();
     return g_usbdet_value || g_airplayflag || g_dlnaflag || g_synclinkflag == 2 ||
@@ -106,7 +106,7 @@ static int smart_needed(void) {
 /* power_poll, every SMART_POLL_MS. The row off, or the user's Wi-Fi off: stock's, and a radio Smart
  * Wi-Fi had off comes back. Otherwise a use or a new link restarts the count, a use wakes the
  * radio, and SMART_IDLE_MS without one, associated or not, turns it off: SMART_RELEASE_MS once an
- * automatic upload that woke it for itself is over, unless anything else has needed it since. */
+ * automatic start that woke it for itself is over, unless anything else has needed it since. */
 void smart_poll(void) {
     unsigned now = time_now_ms();
     if (sw.at && now - sw.at < SMART_POLL_MS) return;
@@ -126,7 +126,7 @@ void smart_poll(void) {
     sw.armed = 1;
     sw.up = up;
     int other = smart_needed();
-    if (other || scrobble_busy() || (g_syncnettime_flag && up)) {
+    if (other || (g_syncnettime_flag && up)) {
         sw.busy_at = now;
         if (other) sw.lone = 0;
         smart_wake();
@@ -138,14 +138,14 @@ void smart_poll(void) {
 /* Smart Wi-Fi has the radio off (the user's switch is on). */
 int smart_wifi_off(void) { return sw.off; }
 
-/* Something that needs the link starting (a press held for it, an automatic scrobble upload through
+/* Something that needs the link starting (a press held for it, the link's automatic start through
  * smart_wifi_auto): Smart Wi-Fi's radio woken now if
  * it is off, and 1 while that wake's link is not up yet, SMART_CONNECT_MS at most, so the caller
  * waits for it; then, or with the radio as the user left it, 0, and the caller goes on as stock's
  * would. Up is both the status bar's bars, which the payload's own actions check (get_wifisignal),
  * and the monitor thread's connect status, which stock's check (networkGetConnectStatus): each
  * comes from its own poll, about a second apart. Each ask is a use: the radio is no automatic
- * upload's alone (lone) after it. */
+ * start's alone (lone) after it. */
 int smart_wifi_wait(void) {
     sw.lone = 0;
     if (!sw.off && !sw.woke_at) return 0;
@@ -160,8 +160,8 @@ int smart_wifi_wait(void) {
     return 0;
 }
 
-/* The automatic scrobble upload's smart_wifi_wait (scrobble_ui.c scrobble_auto): a radio this wakes
- * is the upload's alone (lone 1) until anything else uses it, and once the upload's try is over
+/* The link's automatic start's smart_wifi_wait (link_ui.c): a radio this wakes
+ * is its alone (lone 1) until anything else uses it, and once its try is over
  * (smart_wifi_release) it goes SMART_RELEASE_MS after its last use, not SMART_IDLE_MS. */
 int smart_wifi_auto(void) {
     int off = sw.off, wait = smart_wifi_wait();
@@ -169,7 +169,7 @@ int smart_wifi_auto(void) {
     return wait;
 }
 
-/* The automatic upload's try is over: sent, failed, or no link after its wake. */
+/* The automatic start's try is over: done, failed, or no link after its wake. */
 void smart_wifi_release(void) {
     if (sw.lone) sw.lone = 2;
 }

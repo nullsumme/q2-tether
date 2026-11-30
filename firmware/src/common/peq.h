@@ -189,8 +189,7 @@ typedef struct {
     int id, fresh, ending;
 } player_state;
 
-/* The payload's shared helpers: coverflow.c's pages, hashes and worker, photos.c's, navigation.c's.
- */
+/* The payload's shared helpers: coverflow.c's pages, hashes and worker, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
 /* the hold menu's card (queue_menu.c): its first column, Cover Flow's axis less half of it, and its
  * width and its rows' */
@@ -223,7 +222,7 @@ void *song_list(void);                              /* coverflow.c: an empty stS
 long file_size(const char *path);                   /* coverflow.c: -1 when it can't be opened */
 int ff_reap(int pid, unsigned *left);               /* coverflow.c: a child reaped within *left */
 int picture_size(const char *path, int *w, int *h); /* coverflow.c */
-void *read_all(const char *path, unsigned max, unsigned *size); /* scrobble.c */
+void *read_all(const char *path, unsigned max, unsigned *size); /* state_file.c */
 int sfnt_whole(const unsigned char *b, unsigned n);             /* script.c */
 int visual(widget_t *s, int n, int *c, int *frac);
 int thumb(const char *src, const char *dst, int w, int h);
@@ -277,11 +276,9 @@ enum {
     POD_HIDE_FOLDER, /* Appearance's Hide Folder (coverflow_home_layout) */
     POD_ALBUM_GRID,  /* Library & Folders' Album View: stock's value and PLAYSET key
                         (album_view_toggle) */
-    POD_HIDE_GAMES,  /* Appearance's Hide Games and Hide Hi-Res: Library's rows (home.c
-                        ringnav_localmusic) */
-    POD_HIDE_HIRES,
-    POD_BT_RECEIVE, /* Bluetooth's Receive Audio (headset_bt_service; the bluealsa2 launcher) */
-    POD_CF_ART_LOG, /* Display's Log Failed Artwork: coverflow.c build_art */
+    POD_HIDE_HIRES,  /* Appearance's Hide Hi-Res: Library's row (home.c ringnav_localmusic) */
+    POD_BT_RECEIVE,  /* Bluetooth's Receive Audio (headset_bt_service; the bluealsa2 launcher) */
+    POD_CF_ART_LOG,  /* Display's Log Failed Artwork: coverflow.c build_art */
     /* Display's Hide Duplicate Albums and Hide Duplicate Songs: coverflow.c music_albums and
      * coverflow_cover_tracks */
     POD_CF_DUP_ALBUMS,
@@ -368,8 +365,7 @@ int directory(void *path);   /* playback.c: toolsLoadDirectory, for staged */
 void loop_wait(unsigned ms); /* playback.c: the UI loop's idle, ended early by an input */
 void loop_wake(
     void); /* playback.c: ends that idle; any thread's, once its input is where a pass finds it */
-#define GAMES_BUILTIN 4                    /* games.c's Sudoku, Bricks, Solitaire and Snake */
-void list_row_show(widget_t *row, int on); /* home.c: Home's Now Playing row */
+void list_row_show(widget_t *row, int on);               /* home.c: Home's Now Playing row */
 void library_count_paint(widget_t *w, canvas_t *canvas); /* home.c: a Library row's count */
 /* qr_page.c: the QR code page over state (its qr, addr, pin, note; say and sub without a code),
  * titled title, the address and PIN captioned via and pin; done is called when it closes */
@@ -377,7 +373,7 @@ void qr_open(const char *state, const char *title, const char *via, const char *
              void (*done)(void));
 void qr_paint(widget_t *w, canvas_t *canvas); /* qr_page.c: the code, in ringnav_paint */
 void ringnav_wdt_long(void); /* system.c: the watchdog's long count for a long pass */
-/* scrobble.c: a libcurl handle for url, verified with the firmware's CA file */
+/* onlinematch.c: a libcurl handle for url, verified with the firmware's CA file */
 void *tls_easy(const char *url, long connect_s, long timeout_s);
 extern unsigned auto_nexts; /* playback.c ringnav_next: tracks that ended by themselves */
 void album_memory(void *r);
@@ -549,8 +545,8 @@ int smart_wifi_wait(void), smart_wifi_off(void);
 int smart_hold(int (*fn)(void *, event_t *), void *ctx, const char *page);
 int need_link(int (*fn)(void *, event_t *),
               void *ctx); /* smart_hold, else "Connect to Wi-Fi first" */
-/* the work smart_wifi.c keeps the radio on for: scrobble.c's and onlinematch.c's */
-int scrobble_busy(void), album_lyrics_busy(void);
+/* the work smart_wifi.c keeps the radio on for: onlinematch.c's */
+int album_lyrics_busy(void);
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_sort_step(void), coverflow_refresh_art(void);
 void coverflow_clean_end(void); /* coverflow.c: a clean end mid-build strikes no album */
@@ -574,8 +570,8 @@ widget_t *page_tabs(widget_t *page, widget_t *view, const char *const *names, vo
 int page_tabs_key(widget_t *top, unsigned key);
 void page_tabs_set(widget_t *strip, int tab);
 void page_tabs_paint(widget_t *w, canvas_t *canvas);
-/* games.c: s in the theme's face at px, h rows from y: align 0 from x, 1 centred on it, 2 ending at
- * it; capitals spaced under caps_home. Its width. */
+/* page_tabs.c: s in the theme's face at px, h rows from y: align 0 from x, 1 centred on it, 2
+ * ending at it; capitals spaced under caps_home. Its width. */
 int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
             int align);
 enum { LEFT, MID, RIGHT };    /* text_at's align */
@@ -593,8 +589,7 @@ static inline long long wall_time(void) {
     long t = time((void *)0);
     return t == -1 ? -1 : (long long)(unsigned long)t;
 }
-/* A wall time before this (2020-09-13) is a clock never set: scrobbling's test, Battery History's.
- */
+/* A wall time before this (2020-09-13) is a clock never set: Battery History's test. */
 #define CLOCK_SET 1600000000u
 /* CURLOPT_SSL_CTX_FUNCTION: sets X509_V_FLAG_NO_CHECK_TIME on the SSL_CTX's X509_VERIFY_PARAM, so
  * chains still verify against the pinned roots after they expire (2035 on) and after the 32-bit

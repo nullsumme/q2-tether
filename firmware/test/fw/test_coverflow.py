@@ -45,7 +45,7 @@ class Home(C.Structure):
                 *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()),
                 ('tex', C.c_void_p), ('frame', C.c_void_p), *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
                 ('row', C.c_void_p),
-                *((k, C.c_int) for k in 'kind songs albums games free_tenths counted counting got_songs got_albums'.split()),
+                *((k, C.c_int) for k in 'kind songs albums free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
                 ('newest', C.c_uint * 4), ('got_newest', C.c_uint * 4), ('have', C.c_uint),
@@ -2686,7 +2686,7 @@ def test_a_tap_in_the_flat_fallback_opens_the_centre_cover_alone(fw):
 
 TETHER = host.tools_theme.builtin()  # the one theme
 EVT_CLICK, EVT_WINDOW_FOREGROUND = O['EVT_CLICK'], O['EVT_WINDOW_FOREGROUND']
-PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_SETTINGS, PANE_SHORTCUT = range(8)
+PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_SETTINGS, PANE_SHORTCUT = range(7)
 SPLIT_W = 187
 
 
@@ -2885,7 +2885,7 @@ class Homes:
                 row = ui.make(view, 'view', 0, 60 * i, 375, 60)
                 b = ui.make(row, 'button', 10, 60 * i, 355, 60)
                 ui.make(b, 'hscroll_label', 80, 10, 200, 40)
-                ui[ui.make(b, 'image', 10, 10, 50, 50)].image = 'local_games'
+                ui[ui.make(b, 'image', 10, 10, 50, 50)].image = 'system_display'
         self.sets = self.lists['homeset']
         ui.top = self.win
 
@@ -2974,10 +2974,10 @@ def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw
     assert home_row(fw, h.view, row) == PANE_SHORTCUT  # the card shows what the Shortcut opens
 
 
-@pytest.mark.parametrize('shortcut, label', (('8', 'Podcasts'), ('6', 'Games'), ('0', 'Podcasts'), ('12', 'Podcasts'),
+@pytest.mark.parametrize('shortcut, label', (('8', 'Podcasts'), ('6', 'Podcasts'), ('0', 'Podcasts'), ('12', 'Podcasts'),
                                              (None, 'Podcasts')))
 def test_the_shortcut_row_names_its_target_and_an_unknown_one_is_podcasts(fw, shortcut, label):
-    """An older build's card app (0), a value past None or no key at all: the default, Podcasts."""
+    """An older build's card app (0), Games (6), a value past None or no key at all: the default, Podcasts."""
     themed(fw, **({} if shortcut is None else {'SHORTCUT': shortcut}))
     ui = Ui(fw)
     h = Homes(ui, shortcut=True)
@@ -3135,10 +3135,10 @@ def test_the_pane_in_home_s_other_lists(fw):
 
 @pytest.mark.parametrize('kind, counts, want', (
     (PANE_SHUFFLE, dict(songs=1), b'1 Song'), (PANE_LIBRARY, dict(songs=12), b'12 Songs'), (PANE_COVERFLOW, dict(albums=1), b'1 Album'),
-    (PANE_COVERFLOW, dict(albums=704), b'704 Albums'), (PANE_GAMES, dict(games=4), b'4 Games'), (PANE_GAMES, dict(games=1), b'1 Game'),
+    (PANE_COVERFLOW, dict(albums=704), b'704 Albums'),
     (PANE_SETTINGS, dict(free_tenths=412), b'41.2 GB Free'), (PANE_SETTINGS, dict(free_tenths=5), b'0.5 GB Free'),
     (PANE_LIBRARY, {}, b''), (PANE_COVERFLOW, dict(songs=3), b''), (PANE_SETTINGS, {}, b''), (PANE_FOLDER, dict(songs=9), b''),
-    (PANE_SHORTCUT, dict(games=9), b'')))
+    (PANE_SHORTCUT, dict(songs=9), b'')))
 def test_the_pane_s_caption_counts_what_its_row_opens(fw, kind, counts, want):
     home = fw.var('coverflow__home', Home)
     home.kind = kind
@@ -3290,7 +3290,7 @@ def test_a_dark_screen_arms_no_pan(fw, mcl):
     assert not ui.timer(address(fw, 'coverflow__home_drift'))
 
 
-# The pages' pieces, shared with photos.c and navigation.c
+# The pages' pieces, shared with navigation.c
 
 def page_title(fw, body, caption, n):
     return fw.fn('page_title', C.c_void_p, C.c_void_p, C.c_char_p, C.c_int)(body, caption, n)
@@ -3314,9 +3314,9 @@ def test_an_empty_page_says_so(fw):
     ui = Ui(fw)
     page = ui.make(0, 'window')
     body = ui.make(page, 'view')
-    page_list_or(fw, page, body, b'Photos', b'No photos', 0)
+    page_list_or(fw, page, body, b'Most Played', b'No plays yet', 0)
     labels = ui.of('hscroll_label', body)
-    assert [ui[w].text for w in labels if ui[w].visible] == ['No photos']
+    assert [ui[w].text for w in labels if ui[w].visible] == ['No plays yet']
     assert ui.at(ui.of('list_view', body)[0])[3] == 0  # no rows
 
 

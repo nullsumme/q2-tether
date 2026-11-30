@@ -16,8 +16,13 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Deques, Dirent, high_halves, libc
-from test_photos import key
+from conftest import FNV_PRIME, NAVIGATION_SOURCE, O, Deques, Dirent, fnv1a, high_halves, libc
+
+
+def key(path):
+    """A path's play-count key: FNV-1a of its path and a separator multiply (coverflow.c fnv)."""
+    return fnv1a(path.encode()) * FNV_PRIME & 0xffffffff
+
 
 FIXED = 0x100022  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE
 STRINGS = 'name path title album artist genre composer album_artist cover'.split()  # REC_NAME on, a word apart

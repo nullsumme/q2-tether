@@ -32,7 +32,7 @@ src/player/mp3_gapless.c)
     cflags='-fPIC -DPEQ_HOST -fsanitize=undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror
         -Wno-unused-function'
     mounts='src stock' ;;
-src/ui/lockscreen/lockscreen.c|src/ui/media/photos.c|src/ui/playback/headset.c|src/ui/nowplaying/visualizer.c)
+src/ui/lockscreen/lockscreen.c|src/ui/playback/headset.c|src/ui/nowplaying/visualizer.c)
     name=${source##*/}
     test=test/fw/test_${name%.c}.py
     fw=1

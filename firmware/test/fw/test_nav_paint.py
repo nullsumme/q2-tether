@@ -1481,7 +1481,7 @@ def test_the_system_bar_s_load_boots_the_theme_s_set_once(fw, world, st, theme_t
 def test_the_first_reachable_list_is_repainted_once(fw, world, st):
     theme(fw)
     bar = system_bar(fw, world)
-    win = world.window('games_page')
+    win = world.window('era_page')
     rows = world.add(win, 'list', 'scroll_view')
     C.c_ubyte.from_buffer(world[rows].block, O['VIEW_VERTICAL']).value = 1
     paint_bg(fw, bar, Canvas(fw))

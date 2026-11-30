@@ -411,7 +411,7 @@ class Card:
     """A card's files as a dict, written through: fopen creates the entry, fwrite appends to it, fclose is a flag.
     fail_write, fail_rename, fail_sync, fail_close and fail_ferror make those calls fail; unlinked lists the paths removed.
     A read open of a missing file fails with ENOENT; fail_open, an errno, fails every read open with it.
-    access=False leaves fw_access to the test (games' listing asks the real one)."""
+    access=False leaves fw_access to the test."""
     def __init__(self, fw, files=None, access=True):
         self.files, self.open, self.unlinked = dict(files or {}), {}, []
         self.fail_write = self.fail_rename = self.fail_sync = self.fail_close = self.fail_ferror = False

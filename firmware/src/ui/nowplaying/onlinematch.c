@@ -270,6 +270,26 @@ void album_note(char *out, unsigned n, const lyr_job *job) {
 }
 
 #ifndef PEQ_HOST
+
+/* supplied by the firmware, no card setup (tools/build.py TLS_CA) */
+#define CA_FILE PEQ_ROOT "/etc/tls-ca.pem"
+
+/* A libcurl handle for url, verified against CA_FILE without date checks (tls_untimed), with no
+ * signals (off the UI thread) and these timeouts in seconds; timeout_s 0 sets none. 0 when curl
+ * can't make one. */
+void *tls_easy(const char *url, long connect_s, long timeout_s) {
+    void *c = curl_easy_init();
+    if (!c) return 0;
+    curl_easy_setopt(c, 10002, url);                   /* CURLOPT_URL */
+    curl_easy_setopt(c, 99, 1L);                       /* NOSIGNAL */
+    curl_easy_setopt(c, 78, connect_s);                /* CONNECTTIMEOUT */
+    if (timeout_s) curl_easy_setopt(c, 13, timeout_s); /* TIMEOUT */
+    curl_easy_setopt(c, 10065, CA_FILE);               /* CAINFO */
+    curl_easy_setopt(c, 64, 1L);                       /* SSL_VERIFYPEER */
+    curl_easy_setopt(c, 81, 2L);                       /* SSL_VERIFYHOST */
+    curl_easy_setopt(c, 20108, tls_untimed);           /* SSL_CTX_FUNCTION: no date checks */
+    return c;
+}
 #include "stock/demo/offsets.inc"
 #include "stock.h"
 

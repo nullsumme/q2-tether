@@ -3310,7 +3310,7 @@ def test_a_second_next_on_the_restart_toast_skips(fw, keys, age, skipped):
     assert not fw.calls('prev_quick_click')
 
 
-def slides_page(ui, name='games_page', n=3, at=1):
+def slides_page(ui, name='slides_page', n=3, at=1):
     top = ui.window(name)
     menu = top.add(W(ui, 'slide_menu', 'menu', h=200))
     for i in range(n):

@@ -34,7 +34,7 @@
  * - Play counts and Chapters
  * - Folders, USB mode and About
  * - Long keys, stale touch and shuffle
- * - Resume, play counts and scrobbling
+ * - Resume and play counts
  * - Volume, Bluetooth and the UI loop
  * - Input gates and key tone
  * - Setting editors
@@ -174,9 +174,7 @@ extern void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin);
 extern int coverflow_home_back(widget_t *top), coverflow_home_owns(widget_t *w);
 extern void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting);
 extern void lockscreen_paint(widget_t *w, canvas_t *canvas);
-extern void coverflow_paint(widget_t *w, canvas_t *canvas),
-    photos_paint(widget_t *w, canvas_t *canvas), photos_open(const char *root);
-extern void games_paint(widget_t *w, canvas_t *canvas);
+extern void coverflow_paint(widget_t *w, canvas_t *canvas);
 extern int un_hold(widget_t *top);
 extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(widget_t *label),
     mono_row(widget_t *label), swap_row(widget_t *label), night_row(widget_t *label),
@@ -186,10 +184,9 @@ extern int xfade_open(void *ctx, event_t *event), xfade_key(widget_t *top, unsig
     resume_min(void);
 extern int eq_key(widget_t *top, unsigned key); /* peq_ui.c */
 extern void visualizer_paint(widget_t *w, canvas_t *canvas), visualizer_attach(widget_t *win);
-extern int visualizer_live(void), games_live(void);
+extern int visualizer_live(void);
 extern unsigned char now_cover(void *r, const char **file);
 extern unsigned now_cover_written(const char *file);
-extern int scrobble_append(const char *line, unsigned n);
 extern int staged_into(void *into, int (*query)(void *), void *arg);
 /* Scope music detail loads too: spoken tracks can share all their tags with music. */
 void *staged_music(int (*query)(void *), void *arg, int *count) {
@@ -358,7 +355,7 @@ void rearm(unsigned *timer, int (*fn)(const void *), unsigned ms) {
     *timer = timer_add(fn, (void *)0, ms);
 }
 
-/* A page's keyup (Photos, Chapters): Return runs its leave from the next loop pass. */
+/* A page's keyup (Chapters, the QR page): Return runs its leave from the next loop pass. */
 int return_key(event_t *event, unsigned *timer, int (*leave)(const void *)) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     rearm(timer, leave, 0);
@@ -412,13 +409,13 @@ void drop_input(void) {
  * Carousels and motion
  **************************************************************************************************/
 
-/* Coverflow and Photos' viewer step their slide_menu with one retargeted animator (home_step):
+/* Coverflow steps its slide_menu with one retargeted animator (home_step):
  * stock scroll_to (0x606290) starts a new animator per call and orphans the running one, so fast
  * ticks leave several fighting over the offset and committing the index twice. Home's stock
  * carousel stays hidden (tools/ipod.py ipod_home). */
 static int carousel_page(widget_t *top) {
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
-    return !tk_strcmp(name, "coverflow_page") || !tk_strcmp(name, "photos_page"); /* its viewer */
+    return !tk_strcmp(name, "coverflow_page");
 }
 
 static int is_home(widget_t *top, widget_t *w) { return w && kind(w) == 3 && carousel_page(top); }
@@ -2354,7 +2351,6 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
         canvas_set_fill_color(canvas, fill);
     }
     edit_paint(w, canvas);
-    photos_paint(w, canvas);
     rate_fill_paint(w, canvas);
     if (theme()->sb_w) {
         int table = 0;
@@ -2366,7 +2362,6 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     peq_paint(w, canvas);
     battery_paint(w, canvas);
     visualizer_paint(w, canvas);
-    games_paint(w, canvas);
     /* Even a page with no navigable pane must end pending input when it is painted. */
     if (st.center_timer || st.home_surface) {
         widget_t *wm = window_manager(), *top = window_manager_get_top_window(wm);
@@ -2433,6 +2428,13 @@ widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_
 static widget_t *list_row_into(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                                void *ctx) {
     return list_row_core(view, icon, click, ctx, 220, 1); /* laid out, to 10 px before its ink */
+}
+
+/* w's text isn't s. AWTK keeps a widget's text as UTF-32, which widget_get_prop_str(w, "text")
+ * never returns, so a compare through it always differs and every set repaints. */
+int text_differs(widget_t *w, const char *s) {
+    char cur[512] = ""; /* stock writes nothing when it doesn't fit */
+    return widget_get_text_utf8(w, cur, sizeof cur) || strcmp(cur, s);
 }
 
 /* Use the same trailing switch images and hit target as Shanling's settings rows: at screen x 302
@@ -2515,9 +2517,9 @@ int ringnav_keylock_rows(widget_t *win) {
 static int bt_vol_link __attribute__((section(".scratch")));
 /* Bluetooth's Receive Audio (BTRECEIVE), on unless the key is 0: headset.c headset_bt_service. */
 static int bt_receive __attribute__((section(".scratch")));
-/* Appearance's Hide Games and Hide Hi-Res (HIDEGAMES, HIDEHIRES): Library's rows, gone at its next
- * open (home.c ringnav_localmusic). */
-static int hide_lib[2] __attribute__((section(".scratch")));
+/* Appearance's Hide Hi-Res (HIDEHIRES): Library's row, gone at its next open (home.c
+ * ringnav_localmusic). */
+static int hide_hires __attribute__((section(".scratch")));
 /* Display's Log Failed Artwork (CFARTLOG): coverflow.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
 /* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS): coverflow.c
@@ -2556,8 +2558,7 @@ static const struct {
              { &st.cf_position, "CFPOSITION" },
              { &st.hide_folder, "HIDEFOLDER" },
              { 0, 0 },
-             { &hide_lib[0], "HIDEGAMES" },
-             { &hide_lib[1], "HIDEHIRES" },
+             { &hide_hires, "HIDEHIRES" },
              { &bt_receive, "BTRECEIVE" },
              { &cf_art_log, "CFARTLOG" },
              { &cf_dups[0], "CFDUPALBUMS" },
@@ -2642,7 +2643,6 @@ static void pod_text(int i) {
         { N_("Position Bar") },
         { N_("Hide Folder") },
         { N_("Album View: List"), N_("Album View: Grid") },
-        { N_("Hide Games") },
         { N_("Hide Hi-Res") },
         { N_("Receive Audio") },
         { N_("Log Failed Artwork") },
@@ -4199,8 +4199,7 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
 }
 
 /* A payload page's caption, 48 px or page_title's: a child of win, or the first in one of its
- * children (Games' list comes after its sheet). The one on show, else the first: a hidden caption
- * still names the page, and Games writes a game's name into its own (games.c show). */
+ * children. The one on show, else the first: a hidden caption still names the page. */
 static widget_t *page_caption(widget_t *win) {
     widget_t *first = 0;
     for (unsigned i = 0, n = widget_count_children(win); i < n; ++i) {
@@ -4755,7 +4754,7 @@ int ringnav_display(widget_t *win, void *ctx) {
     }
     if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's and the Library's hides */
         pod_rows(win, "scroll_view_display", POD_HIDE_FOLDER, 1, home_icons);
-        pod_rows(win, "scroll_view_display", POD_HIDE_GAMES, 2, home_icons);
+        pod_rows(win, "scroll_view_display", POD_HIDE_HIRES, 1, home_icons);
         return result;
     }
     wheel_row(list_row_into(view, "system_display", xfade_open, (void *)1));
@@ -6125,7 +6124,7 @@ void chapters_open(void *r) {
 
 /* 1 + the MEDIA folder s names (up to its end or a '/'), 0 for none. MEDIA is letters only. */
 static int media_kind(const char *s) {
-    for (int k = 0; k < PHOTOS; k++) {
+    for (int k = 0; k < AUDIOBOOKS; k++) {
         unsigned n = strlen(MEDIA[k]);
         if (!strncasecmp(s, MEDIA[k], n) && (!s[n] || s[n] == '/')) return k + 1;
     }
@@ -6137,7 +6136,7 @@ int podcast(const char *path) {
     return path && !strncmp(path, "/mnt/mmc/", 9) && media_kind(path + 9) == PODCASTS;
 }
 
-/* A track in Podcasts or Audiobooks: always resumed, never counted or scrobbled. Shared (peq.h). */
+/* A track in Podcasts or Audiobooks: always resumed, never counted. Shared (peq.h). */
 int spoken(const char *path) {
     const char *ext = path ? strrchr(path, '.') : 0;
     return (ext && !strcasecmp(ext, ".m4b")) ||
@@ -6186,9 +6185,7 @@ int media_click(void *ctx, event_t *event) {
         /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): every caller's kind is a MEDIA's */
         tk_snprintf(t, sizeof t, tr("No %s folder on the card"), MEDIA[kind - 1]);
         toast(t);
-    } else if (kind == PHOTOS)
-        photos_open(root);
-    else if (kind == PODCASTS && theme()->pod_pages)
+    } else if (kind == PODCASTS && theme()->pod_pages)
         podcasts_open(root); /* the theme's own pages (podcasts.c) */
     else {
         memcpy(st.media_root, root, sizeof root);
@@ -6483,7 +6480,7 @@ void ringnav_sort_key(char *s) {
 }
 
 /***************************************************************************************************
- * Resume, play counts and scrobbling
+ * Resume and play counts
  **************************************************************************************************/
 
 /* Moves key's place to the front of the ring at sec, or forgets it near either end. */
@@ -6523,48 +6520,13 @@ static void play_count(void *r, unsigned key) {
     BLOB_IO(PLAYS_FILE, st.plays, 1);
 }
 
-/* Scrobbling (docs/internals.md#scrobbling): a Rockbox-style AudioScrobbler 1.1 log at the card's
- * root, for any .scrobbler.log uploader or Upload Scrobbles (scrobble.c). Artist, album and title
- * are the player's parsed tags when it has parsed this track (now_tag), or with .scrobble.ini's
- * ALBUM_ARTIST the song's album artist when it has one (parsed too: folder queues' records have
- * none); untagged (artist-less) tracks are skipped, as scrobblers reject them. */
-char *scrobble_tag(char *o, char *end, const char *s) {
+/* s as one tab-ended field at o, its tabs and line breaks as spaces, cut to end (ratings.c's
+ * lines). */
+char *tab_field(char *o, char *end, const char *s) {
     for (; s && *s && o < end - 1; s++) *o++ = *s == '\t' || *s == '\n' || *s == '\r' ? ' ' : *s;
     *o++ = '\t';
     return o;
 }
-/* scrobble_tag for a name, made UTF-8 as the log is (utf8_mend): a tag stock cut inside a character
- * (it keeps 255 bytes), or one this line's room cuts, ends on the character before. */
-static char *scrobble_name(char *o, char *end, const char *s) {
-    char *at = o;
-    o = scrobble_tag(o, end, s);
-    o[-1] = 0; /* its tab */
-    utf8_mend(at);
-    o = at + strlen(at);
-    *o++ = '\t';
-    return o;
-}
-
-static void scrobble(void *r, int total, int heard) {
-    const char *artist = now_tag(r, REC_ARTIST), *album_artist = now_tag(r, REC_ALBUM_ARTIST);
-    if (!album_artist || !*album_artist)
-        album_artist = P(r, REC_ALBUM_ARTIST); /* CUE: none parsed */
-    if (album_artist && *album_artist && scrobble_flag("ALBUM_ARTIST")) artist = album_artist;
-    if (!artist || !*artist) return;
-    long long now = wall_time();
-    if (now < CLOCK_SET) return; /* clock never set: Last.fm would reject the time */
-    char line[800], name[512], *end = line + sizeof line - 48, *o = line; /* 48: the numbers */
-    const char *title = now_tag(r, REC_TITLE);
-    if (!title || !*title || !strcmp(title, "(null)")) title = track_name(name, sizeof name, r);
-    o = scrobble_name(o, end, artist);
-    o = scrobble_name(o, end, now_tag(r, REC_ALBUM));
-    o = scrobble_name(o, end, title);
-    if (I(r, REC_TRACK) > 0) o += tk_snprintf(o, 12, "%d", I(r, REC_TRACK));
-    o += tk_snprintf(o, (unsigned)(line + sizeof line - o), "\t%d\tL\t%u\t\n", total,
-                     (unsigned)(now - heard));
-    if (scrobble_append(line, (unsigned)(o - line))) scrobble_listened();
-}
-
 /* The polled track's place at sec, its file's seconds. A CUE track becomes the book's place only
  * past its own first RESUME_EDGE_S; only the last one (no CUE end) knows the file's end, where the
  * book is finished and forgotten. */
@@ -6651,16 +6613,13 @@ static void resume_poll(void) {
     else
         st.ch_key = 0;
     /* A listen: half the track or LISTEN_MAX_S heard, seeks and pauses aside; a repeat starts over.
-     * It scrobbles then too, or with [SCROBBLE] PERCENT once that share of it is heard (of all but
-     * its last 2 s, which a poll a second apart may not see). */
+     */
     if (!st.rs_pending && !st.rs_spoken) {
         unsigned lk = listen_key(r);
         if (lk != st.ls_key || (sec < 2 && st.ls_sec > LISTEN_MIN_S)) {
             st.ls_key = lk;
             st.ls_sec = sec;
-            st.ls_heard = st.ls_done = st.ls_sent = 0;
-            int pct = scrobble_value("PERCENT");
-            st.ls_pct = pct >= 1 && pct <= 100 ? pct : 0;
+            st.ls_heard = st.ls_done = 0;
         }
         int d = sec - st.ls_sec;
         if (d > 0 && d <= 2) st.ls_heard += d;
@@ -6670,11 +6629,6 @@ static void resume_poll(void) {
             st.ls_done = 1;
             play_count(r, lk);
             journal_add("plays", P(r, REC_PATH), ", \"count\": 1"); /* link_journal.c */
-        }
-        if (!st.ls_sent && total > LISTEN_MIN_S &&
-            st.ls_heard >= (st.ls_pct ? (total - 2) * st.ls_pct / 100 : listen)) {
-            st.ls_sent = 1;
-            scrobble(r, total, st.ls_heard);
         }
     }
     journal_track(P(r, REC_PATH), sec, total, st.rs_long); /* link_journal.c: played, a place */
@@ -6717,11 +6671,8 @@ static int now_playing(void) {
 
 /* Now Playing's visualizer repainting or its lyrics gliding: their 40 ms timer and the glide's
  * steps would run late on an idle pass. Its progress and the lyrics'
- * follow tick every 250 ms and keep up. A game's 33 ms frame timer too: Bricks' raw wheel posts no
- * input to stamp. */
-static int np_animating(void) {
-    return games_live() || (now_playing() && (visualizer_live() || st.lyric_glide));
-}
+ * follow tick every 250 ms and keep up. */
+static int np_animating(void) { return now_playing() && (visualizer_live() || st.lyric_glide); }
 
 /* A volume's save waits until the level has been still for VOLUME_SAVE_MS (volume_save_poll, every
  * UI pass): stock saves each step, and a save rewrites config.ini whole on the flash and runs a
@@ -6957,7 +6908,6 @@ int ringnav_sleep(void *loop) {
     volume_save_poll();
     playback_poll();
     resume_poll();
-    scrobble_auto();
     power_poll();
     thumb_poll();
     lyric_poll();
@@ -7593,8 +7543,6 @@ int ringnav(void *ctx, event_t *event) {
     }
     /* The rating picker's keys, before the page's own (its Return would leave it) */
     if (usable() && rate_key(window_manager_get_top_window(window_manager()), key)) return STOP;
-    /* A game's keys, before stock's lock filter, media keys and screen-off double Centre */
-    if (usable() && games_key(window_manager_get_top_window(window_manager()), key)) return STOP;
     /* Return or Centre closes quick settings, as its swipe up does (dialog_quit); stock leaves
      * Return to its Home button and Centre to turning the screen off. A held Return's release
      * goes to the stock filter, which consumes its latch (the hold closed it itself,

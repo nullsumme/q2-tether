@@ -1,6 +1,6 @@
 """The payload's own Library pages, end to end on a fake AWTK: library_lists.c's Shuffle, Most Played, Long Songs and
-Era, ratings.c's Ratings and Now Playing's heart, navigation.c's Chapters, scrobble_ui.c's Upload Scrobbles, the
-Library page (home.c) and the About page stock builds and the payload rearranges, Folder view's hooks, the queue
+Era, ratings.c's Ratings and Now Playing's heart, navigation.c's Chapters, the Library
+page (home.c) and the About page stock builds and the payload rearranges, Folder view's hooks, the queue
 menu's tracks and the playlist editor's records (playlists.c)."""
 import ctypes as C
 import random
@@ -16,7 +16,7 @@ from conftest import Rows as HeldRows  # Rows here is Folder view's list
 from test_coverflow import SONGTABLE
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_nav_painters import i32 as signed
-from test_navigation import Sa, listen_key  # test_navigation.py keeps the mirror
+from test_navigation import listen_key
 
 KEY_RETURN, KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY = (O[k] for k in ('KEY_RETURN', 'KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY'))
 EVT_CLICK, EVT_DESTROY, EVT_KEY_UP, EVT_POINTER_DOWN, EVT_POINTER_ABORT = (
@@ -1047,136 +1047,6 @@ def test_a_file_two_cue_tracks_run_to_the_end_of_is_kept_once(fw, ui, song, cloc
     assert files.files[LENGTHS] == lengths((b'/m/book.flac', 1500))  # one exact-path entry
 
 
-# Upload Scrobbles.
-class Up(C.Structure):
-    _fields_ = [('lock', C.c_uint * 16), ('thread', C.c_ulong), ('running', C.c_int), ('done', C.c_int), ('ok', C.c_int),
-                ('sent', C.c_int), ('cfg', (C.c_char * 256) * 6)]
-
-
-class Scrobbler:
-    """.scrobble.ini (a ListenBrainz token, or none, and [SCROBBLE] AUTO), Wi-Fi, and the upload's thread, which
-    only starts: the test ends it."""
-    def __init__(self, fw, token=b'abc', wifi=1, auto=b''):
-        self.up, self.sa, self.threads = fw.var('scrobble__up', Up), fw.var('scrobble_ui__sa', Sa), []
-        self.values = values = {b'TOKEN': token, b'AUTO': auto}
-        def read(path, section, key, out, default, *_):
-            value = values.get(C.string_at(key), b'')
-            C.memmove(out, value + b'\0', len(value) + 1)
-        fw.mock('toolsReadConfig', read)
-        fw.mock('get_wifisignal', lambda *_: wifi)
-        fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.threads.append(fn) or 0)
-
-    def ends(self, ok, sent):
-        self.up.done, self.up.ok, self.up.sent = 1, ok, sent
-
-
-def test_upload_needs_wifi(fw, ui):
-    scrobbler = Scrobbler(fw, wifi=0)
-    call(fw, 'upload_scrobbles')
-    assert ui.toasts == ['Connect to Wi-Fi first'] and not scrobbler.threads and not ui.timers
-
-
-def test_upload_without_an_account_fails(fw, ui):
-    Scrobbler(fw, token=b'')
-    call(fw, 'upload_scrobbles')
-    assert ui.toasts == ['Upload failed'] and not ui.timers
-
-
-@pytest.mark.parametrize('ok, sent, toast, pending', [(1, 3, 'Scrobbles sent: 3', 0), (1, 0, 'Nothing to upload', 0),
-                                                      (0, 2, 'Upload failed, 2 sent', 5)])
-def test_upload_reports_how_it_went(fw, ui, ok, sent, toast, pending):
-    scrobbler = Scrobbler(fw)
-    scrobbler.sa.pending = 5
-    call(fw, 'upload_scrobbles')
-    assert ui.toasts == ['Uploading scrobbles'] and len(scrobbler.threads) == 1
-    assert [ms for _, ms in ui.pending('upload_wait')] == [500]
-    assert ui.fire('upload_wait') == REPEAT and ui.toasts == ['Uploading scrobbles']  # still going
-    scrobbler.ends(ok, sent)
-    assert ui.fire('upload_wait') == 0 and ui.toasts[1:] == [toast]
-    assert scrobbler.sa.pending == pending  # listens sent no longer count toward the automatic upload
-
-
-@pytest.mark.parametrize('ok, misses', [(1, 0), (0, 3)])
-def test_upload_scrobbles_success_starts_the_automatic_uploads_waits_over(fw, ui, ok, misses):
-    """Three automatic tries in a row sent nothing, so the next wake waits two hours; Upload Scrobbles that
-    succeeds starts the count over, one that fails leaves it."""
-    scrobbler = Scrobbler(fw)
-    scrobbler.sa.misses = 3
-    call(fw, 'upload_scrobbles')
-    scrobbler.ends(ok, 1)
-    ui.fire('upload_wait')
-    assert scrobbler.sa.misses == misses
-
-
-def test_upload_while_one_runs(fw, ui):
-    scrobbler = Scrobbler(fw)
-    call(fw, 'upload_scrobbles')
-    call(fw, 'upload_scrobbles')
-    assert ui.toasts == ['Uploading scrobbles', 'Already uploading'] and len(ui.pending('upload_wait')) == 1
-    assert len(scrobbler.threads) == 1
-
-
-def test_upload_takes_over_the_automatic_one(fw, ui):
-    scrobbler = Scrobbler(fw)
-    scrobbler.up.running, scrobbler.sa.running = 1, 1
-    call(fw, 'upload_scrobbles')
-    assert ui.toasts == ['Uploading scrobbles'] and ui.pending('upload_wait') and not scrobbler.sa.running
-    scrobbler.ends(1, 4)
-    ui.fire('upload_wait')
-    assert ui.toasts[-1] == 'Scrobbles sent: 4'
-
-
-@pytest.mark.parametrize('ok, pending', [(1, 0), (0, 3)])
-def test_the_automatic_upload_ends(fw, ok, pending):
-    scrobbler = Scrobbler(fw)
-    now = 10 ** 9
-    fw.mock('time_now_ms', lambda *_: now)
-    scrobbler.up.running, scrobbler.sa.running, scrobbler.sa.pending = 1, 1, 3
-    auto = fw.fn('scrobble_auto', None)
-    auto()
-    assert scrobbler.sa.running == 1  # still uploading
-    scrobbler.ends(ok, 3)
-    auto()
-    assert scrobbler.sa.running == 0 and scrobbler.sa.pending == pending  # sent listens no longer wait
-
-
-@pytest.mark.parametrize('why', ['failed', 'off'])
-def test_the_automatic_upload_tries_again_30_minutes_on(fw, why):
-    """A failure tries again SA_RETRY_MIN (30) minutes on (docs/internals.md#scrobbling), and a due upload that
-    found AUTO off reads the card again as late (scrobble_auto's comment); not a millisecond sooner."""
-    scrobbler = Scrobbler(fw, auto=b'' if why == 'off' else b'1')
-    clock = [10 ** 9]
-    fw.mock('time_now_ms', lambda *_: clock[0])
-    auto = fw.fn('scrobble_auto', None)
-    scrobbler.sa.pending, scrobbler.sa.first_at = 3, clock[0] - 180 * 60000  # three listens, long due
-    auto()
-    if why == 'failed':
-        assert len(scrobbler.threads) == 1
-        clock[0] += 5 * 60000  # five minutes on, it fails
-        scrobbler.ends(0, 0)
-        auto()
-    else:
-        assert not scrobbler.threads
-        scrobbler.values[b'AUTO'] = b'1'  # turned on since
-    assert scrobbler.sa.running == 0 and scrobbler.sa.pending == 3
-    since, tried = clock[0], len(scrobbler.threads)
-    clock[0] = since + 30 * 60000 - 1
-    auto()
-    assert len(scrobbler.threads) == tried
-    clock[0] = since + 30 * 60000
-    auto()
-    assert len(scrobbler.threads) == tried + 1 and scrobbler.sa.running == 1
-
-
-def test_the_automatic_upload_starts_on_its_own(fw, ui):
-    scrobbler = Scrobbler(fw, auto=b'1')
-    now = 10 ** 9
-    fw.mock('time_now_ms', lambda *_: now)
-    scrobbler.sa.pending, scrobbler.sa.first_at = 1, now - 180 * 60000
-    fw.fn('scrobble_auto', None)()
-    assert scrobbler.sa.running == 1 and len(scrobbler.threads) == 1 and not ui.toasts  # silently
-
-
 # Now Playing's heart and the rating picker.
 class Heart:
     """Now Playing's window with stock's heart (img_fav, its click stock's My Fav toggle) and a playing library
@@ -1811,19 +1681,10 @@ def page_rows(ui, view):
 
 
 def home_pane(fw):
-    """home_pane_read's games and the card's free tenths of a GB."""
-    out = (C.c_int * 2)()
-    fw.fn('home_pane_read', None, C.c_void_p, C.c_void_p)(C.byref(out, 0), C.byref(out, 4))
-    return list(out)
-
-
-def test_home_counts_the_games_page_s_rows(fw, ui):
-    """Home's Games caption is what Games lists."""
-    Disk(fw, {})
-    Config(fw)
-    fw.fn('games_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
-    rows = ui.captions(ui.top())
-    assert home_pane(fw)[0] == len(rows) == 4
+    """home_pane_read's free tenths of a GB of the card."""
+    out = C.c_int()
+    fw.fn('home_pane_read', None, C.c_void_p)(C.byref(out))
+    return out.value
 
 
 def statfs(fw, device=(1, 2), bsize=4096, bavail=0):
@@ -1848,16 +1709,16 @@ def test_home_shows_the_card_s_free_space_in_tenths_of_a_gb(fw, device, bsize, b
     Disk(fw)
     Config(fw)
     statfs(fw, device, bsize, bavail)
-    assert home_pane(fw)[1] == tenths
+    assert home_pane(fw) == tenths
 
 
 LIBRARY_STOCK = ['Update Library', 'All Songs', 'Album', 'Artist', 'Genre', 'Hi-Res', 'My Fav', 'Frequent', 'Recent',
                  'Recently Added', 'Playlist']
 
 
-def library(fw, ui, folders=(), token=b'', extra=0, files=None, **config):
+def library(fw, ui, folders=(), extra=0, files=None, **config):
     Disk(fw, files, folders=folders)
-    Config(fw, TOKEN=token, **config)
+    Config(fw, **config)
     fw.mock('stock_localmusic_trampoline', lambda *_: 9)
     win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
     for i in range(extra):
@@ -1878,22 +1739,14 @@ def test_the_library_s_rows_in_their_order(fw, ui, st):
     # My Fav and Frequent hidden, kept in the page for stock's index: Ratings and Most Played list theirs
     assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent')) for c in [
         'Shuffle', 'Artist', 'Album', 'All Songs', 'Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added', 'Recent',
-        'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Games', 'Update Library']]
+        'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Update Library']]
 
 
-def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
+def test_the_library_adds_the_card_s_media_folders(fw, ui):
     # Books is no media folder: a folder like any other, with no row
-    win, view = library(fw, ui, folders=['/mnt/mmc/podcasts', '/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Books', '/mnt/mmc/Music'],
-                        token=b'x')
+    win, view = library(fw, ui, folders=['/mnt/mmc/podcasts', '/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Books', '/mnt/mmc/Music'])
     rows = [c for c, _ in page_rows(ui, view)]
-    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Podcasts', 'Audiobooks', 'Games', 'Upload Scrobbles',
-                                               'Update Library']
-
-
-def test_hide_games_takes_its_row_off_the_library(fw, ui):
-    win, view = library(fw, ui, HIDEGAMES=b'1')
-    rows = [c for c, shown in page_rows(ui, view) if shown]
-    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Update Library']
+    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Podcasts', 'Audiobooks', 'Update Library']
 
 
 @pytest.mark.parametrize('config, shown', [({}, True), ({'HIDEHIRES': b'1'}, False)])
@@ -2298,13 +2151,6 @@ def test_a_media_row_whose_folder_went_says_so(fw, ui, kind, name):
     Disk(fw, {'/mnt/mmc/Podcasts': b'a file, not a folder'}, folders=['/mnt/mmc/Music'])
     call(fw, 'media_click', kind)
     assert ui.toasts == [f'No {name} folder on the card'] and not ui.went
-
-
-def test_photos_opens_its_own_page(fw, ui):
-    Disk(fw, folders=['/mnt/mmc/photos'])
-    fw.mock('fw_pthread_create', lambda *_: 0)
-    call(fw, 'media_click', 3)
-    assert ui.name[ui.top()] == 'photos_page' and not ui.went
 
 
 class Card(Files):

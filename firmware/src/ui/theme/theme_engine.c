@@ -78,13 +78,14 @@ const theme_t *theme(void) {
     return &tether_theme;
 }
 const scheme_t *scheme(void) { return theme()->scheme; }
-/* Shortcut with no key (or a value this build does not know: an old build's card app, 0 or 10) is
- * Podcasts. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
+/* Shortcut with no key (or a value this build does not know: an old build's card app, 0 or 10, or
+ * Games, 6) is Podcasts. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
  * (ipod_home_shown). */
 int shortcut(void) {
     accent();
-    return st.shortcut > 0 && st.shortcut <= SHORTCUT_NONE && st.shortcut != 10 ? st.shortcut
-                                                                                : SHORTCUT_DEFAULT;
+    return st.shortcut > 0 && st.shortcut <= SHORTCUT_NONE && st.shortcut != 10 && st.shortcut != 6
+               ? st.shortcut
+               : SHORTCUT_DEFAULT;
 }
 /* The picker's choice, saved. */
 void shortcut_set(int v) {
@@ -93,26 +94,23 @@ void shortcut_set(int v) {
 }
 /* 1 when Home shows its Shortcut row (coverflow_home_layout): any target but None. */
 int ipod_home_shown(void) { return shortcut() != SHORTCUT_NONE; }
-/* The Shortcut's values' names, in English; 0 and 10 were an older build's card app. */
+/* The Shortcut's values' names, in English; 0 and 10 were an older build's card app, 6 Games. */
 const char *const shortcut_names[SHORTCUT_NONE + 1] = {
-    [1] = N_("Artists"), N_("Albums"),
-    N_("Favourites"),    N_("Rated Albums"),
-    N_("Shuffle"),       N_("Games"),
-    N_("Playlists"),     N_("Podcasts"),
-    N_("Audiobooks"),    [SHORTCUT_NONE] = N_("None")
+    [1] = N_("Artists"), N_("Albums"),     N_("Favourites"),
+    N_("Rated Albums"),  N_("Shuffle"),    [7] = N_("Playlists"),
+    N_("Podcasts"),      N_("Audiobooks"), [SHORTCUT_NONE] = N_("None")
 };
 /* The Shortcut's name: coverflow.c's pane compares it, and tr() shows it. */
 const char *ipod_home_shortcut(void) { return shortcut_names[shortcut()]; }
 /* Podcasts and Audiobooks (docs/internals.md#podcasts-and-audiobooks): the card's top-level
- * folders of these names, case aside, browsed in folder_page from there; Photos opens photos.c.
+ * folders of these names, case aside, browsed in folder_page from there.
  * The Library's rows (home.c) show them translated. */
-const char *const MEDIA[] = { N_("Podcasts"), N_("Audiobooks"), N_("Photos") };
+const char *const MEDIA[] = { N_("Podcasts"), N_("Audiobooks") };
 int rated_albums(void *, event_t *);
 int home_shortcut_open(void *ctx, event_t *event) {
     int s = shortcut();
     if (s == 4) return rated_albums(ctx, event);
     if (s == 5) return shuffle_menu(ctx, event);
-    if (s == 6) return games_open(ctx, event);
     if (s == 8 || s == 9) return media_click((void *)(long)(s == 8 ? PODCASTS : AUDIOBOOKS), event);
     if (s == 7)
         return navigator_to_with_context("localmusic/playlist_page",

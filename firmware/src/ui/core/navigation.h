@@ -79,13 +79,12 @@ typedef struct {
         rs_stopped;
     int rs_spoken; /* under Podcasts or Audiobooks: resumed at any length, never counted */
     /* Play counts by path hash (plays_read once loaded); the playing track's last second, the
-     * seconds of it heard, whether this play has counted and been scrobbled, and .scrobble.ini's
-     * PERCENT (1-100, else 0) as it read when the play began. */
+     * seconds of it heard and whether this play has counted. */
     struct {
         unsigned key, n;
     } plays[PLAYS_SLOTS];
     unsigned plays_read, plays_fails, ls_key;
-    int ls_sec, ls_heard, ls_done, ls_sent, ls_pct;
+    int ls_sec, ls_heard, ls_done;
     /* Most Played's page and its tracks: the last ranking plus the songs counted since, kept across
      * opens while the library is at library_lists.c's mp_gen; the hold menu reads them too
      * (page_tracks). */
@@ -262,7 +261,6 @@ extern menu_t g_menu; /* the one row list load() fills */
 /* Outside NAVIGATION: stock's trampolines (tools/build.py) and the other payload files'. */
 extern const char *track_name(char *buf, unsigned size, void *t);
 extern void *staged(int (*query)(void *), void *arg, int *count);
-extern int games_key(widget_t *top, unsigned key), games_open(void *ctx, event_t *event);
 extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(void *, event_t *),
     stock_output_trampoline(int), stock_write_config_trampoline(int, const char *, const char *),
     stock_paint_trampoline(widget_t *, canvas_t *),
@@ -288,8 +286,6 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_wifirows_trampoline(widget_t *, void *),
     stock_standby_row_trampoline(widget_t *, event_t *),
     stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
-extern int scrobble_ready(void), scrobble_start(void), scrobble_poll(int *sent),
-    scrobble_flag(const char *key), scrobble_value(const char *key);
 extern const char *now_tag(void *r, int field);
 extern void *queue_now(unsigned *pos, unsigned *n); /* coverflow.c: the playing record, or 0 */
 extern int queue_loaded(void);
@@ -358,7 +354,7 @@ int plays_load(unsigned *fails);
 int songs_unsorted(void *music);
 void drop_input(void);
 int pointer_down(void);
-char *scrobble_tag(char *o, char *end, const char *s);
+char *tab_field(char *o, char *end, const char *s);
 unsigned np_track(void);
 void scrub_end(void);
 void view_still(widget_t *w);
@@ -435,7 +431,6 @@ enum { BAR_PLAIN, BAR_SUNS, BAR_SPEAKERS }; /* flat_bar's marks */
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
 void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
 void corners_ring(canvas_t *canvas, const rect_t *r, unsigned c, const unsigned char R[4]);
-void vg_arc(vgcanvas_t *vg, float cx, float cy, int r, int a0, int a1, int width, unsigned color);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -511,7 +506,7 @@ void np_fill(int scrub);
 /* theme_engine.c */
 #define INK_LABEL 1
 #define INK_BUTTON 5
-enum { PODCASTS = 1, AUDIOBOOKS, PHOTOS };
+enum { PODCASTS = 1, AUDIOBOOKS };
 enum { TONE_LIGHT = 2, TONE_RED = 3 }; /* columns of ACCENTS */
 int geom_val(int v) __attribute__((pure));
 extern const char *const MEDIA[];
@@ -527,11 +522,6 @@ extern const char *const shortcut_names[];
 void shortcut_set(int v);
 extern int *const setting_values[];
 static inline const unsigned *tones(void) { return scheme()->tones; }
-
-/* scrobble_ui.c */
-void scrobble_listened(void);
-void scrobble_auto(void);
-int upload_scrobbles(void *ctx, event_t *event);
 
 /* volume.c */
 void vol_paint(widget_t *top, canvas_t *canvas);
@@ -577,7 +567,7 @@ void hotspot_poll(void);
 void smart_wake(void); /* Smart Wi-Fi's radio back now, if it had it off */
 int smart_config(const char *section, const char *key);
 void smart_poll(void);
-/* the automatic scrobble upload's smart_wifi_wait, and its try over */
+/* the link's automatic start's smart_wifi_wait, and its try over (link_ui.c) */
 int smart_wifi_auto(void);
 void smart_wifi_release(void);
 
