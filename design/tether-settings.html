@@ -1,0 +1,845 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tether Settings</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* A design review of Settings under the glass. Page tokens follow tether-glass.html; each Q2 screen is a live 375 x 320 artboard. */
+:root{
+  --bg:#eceff2; --panel:#ffffff; --raise:#f5f7f9; --ink:#14171b; --muted:#59626d; --faint:#8b939d; --line:#d7dce2; --soft:#e6eaee;
+  --accent:#d6520b; --ok:#1d8656; --bad:#b4372f;
+  --bez:#1f2124;
+  --display:"Archivo",system-ui,sans-serif; --sans:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --ok:#4cc38a; --bad:#ef7b72; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111316; --panel:#1a1d21; --raise:#202428; --ink:#e9ecef; --muted:#9ba4ae; --faint:#6f7883; --line:#2c3137; --soft:#252a2f;
+  --accent:#ff7d3b; --ok:#4cc38a; --bad:#ef7b72; color-scheme:dark}
+html,body{background:var(--bg);color:var(--ink);margin:0}
+body{font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 72px}
+.wrap{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.1}
+h1{font-size:clamp(38px,6vw,64px);font-weight:800;letter-spacing:-.025em}
+h2{font-size:26px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:16px;font-weight:700}
+p{margin:0}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header.top{padding-block:44px 28px;display:grid;gap:16px}
+.lede{font-size:18px;max-width:68ch}
+nav.toc{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;padding-block:10px}
+nav.toc a{color:var(--muted);text-decoration:none;font:500 13px var(--sans)}
+nav.toc a:hover{color:var(--accent)}
+.tools{display:flex;gap:6px;margin-left:auto}
+.btn{font:600 12px var(--sans);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+section{padding-block:34px;border-top:1px solid var(--line);display:grid;gap:18px}
+nav.toc + section{border-top:0}
+.tagline{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.badge{font:600 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:5px 7px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
+.badge.rec{border-color:var(--accent);color:var(--accent)}
+.concept{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px 32px;align-items:start}
+@media (max-width:900px){.concept{grid-template-columns:minmax(0,1fr)}}
+.notes{display:grid;gap:10px;max-width:72ch}
+.notes p{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px}
+.notes p b{font:600 11px/22px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.notes p.pro b{color:var(--ok)} .notes p.con b{color:var(--bad)} .notes p.fw b{color:var(--accent)}
+@media (max-width:700px){nav.toc{position:static}.notes p{grid-template-columns:minmax(0,1fr);gap:2px}}
+.row3{display:flex;flex-wrap:wrap;gap:22px 24px;align-items:flex-start}
+figure{margin:0;display:grid;gap:8px;min-width:0}
+figcaption{font:600 12px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.bul{margin:0;padding-left:18px;display:grid;gap:6px;max-width:72ch}
+.bul b{font-weight:600}
+.howto{font:500 12px/1.5 var(--mono);color:var(--muted)}
+.howto kbd{font:inherit;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel);color:var(--ink)}
+table.tx{border-collapse:collapse;font-size:14px;width:100%;max-width:920px}
+table.tx th,table.tx td{text-align:left;padding:7px 14px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.tx th{font:500 12px var(--mono);color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.tblw{overflow-x:auto}
+.cat{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
+.rec-box{border:1px solid var(--accent);border-radius:14px;padding:20px 22px;display:grid;gap:12px;max-width:78ch;background:var(--panel)}
+footer{padding-block:30px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;max-width:78ch}
+
+/* the device: bezel, 1:1 screen, glass mask, controls */
+.dev{display:grid;gap:10px;width:403px;max-width:100%}
+.fr{width:403px;padding:14px;border-radius:22px;background:var(--bez);box-sizing:border-box;cursor:pointer;outline:none;transform-origin:0 0}
+.fr:focus-visible{box-shadow:0 0 0 3px var(--accent)}
+.fr.live{box-shadow:0 0 0 2px var(--accent)}
+.scw{position:relative;width:375px;height:320px}
+.ov{position:absolute;left:0;top:0;width:375px;height:320px;overflow:visible;pointer-events:none;z-index:50}
+.ov .mask{fill:var(--bez)}
+body.xray .ov .mask{fill-opacity:.5}
+.ctl{display:flex;gap:6px;flex-wrap:wrap}
+.ctl button{font:600 12px var(--sans);border:1px solid var(--line);background:var(--panel);color:var(--ink);height:30px;min-width:38px;padding:0 9px;border-radius:15px;cursor:pointer}
+.ctl button:active{border-color:var(--accent);color:var(--accent)}
+@media (max-width:440px){.dev{width:100%}.fr{zoom:.82}}
+
+/* ---------- the Q2 screen: fixed device palette, Q2 pixels ---------- */
+.scr{position:absolute;inset:0;overflow:hidden;background:#000;color:#f5f5f7;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;line-height:1.25;-webkit-font-smoothing:antialiased;user-select:none;
+  --s1:#161618;--s2:#26262a;--s3:#36363b;--ln:#2c2c30;--t1:#f5f5f7;--t2:#a1a1a6;--t3:#6e6e73;--t4:#4a4a4f;--ac:#ff8a3d;--ack:#1f0e00;--red:#ff6b61}
+.scr *{box-sizing:border-box}
+.scr .a{position:absolute}
+.scr .ly{position:absolute;inset:0}
+.scr svg{display:block}
+.scr svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.scr .el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sbr{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:500}
+.hd{font-size:16px;font-weight:600;text-align:center;line-height:36px;padding:0 56px}
+.bk{width:8px;height:14px;fill:none;stroke:var(--t2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pos{font-size:12px;font-weight:500;color:var(--t3);font-variant-numeric:tabular-nums;line-height:14px}
+/* rows */
+.rw{display:flex;align-items:center;gap:12px;padding:0 14px 0 10px;border-radius:16px;cursor:pointer}
+.rw.sel{background:var(--s2)}
+.rw .tl{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px}
+.rw .tl svg.i{width:19px;height:19px}
+.rw .tx{flex:1;min-width:0}
+.rw .t{display:block;font-size:16px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .s{display:block;margin-top:2px;font-size:13px;line-height:16px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .w{flex:none;font-size:13px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rw.sel .w{color:var(--t1)}
+.rw.red .t{color:var(--red)}
+.ch{flex:none;width:7px;height:12px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ud{flex:none;width:8px;height:14px;fill:none;stroke:var(--t3);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-left:-6px}
+.lbl{display:flex;align-items:flex-end;padding:0 0 6px 12px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);line-height:14px}
+/* switch, segmented */
+.sw{flex:none;position:relative;width:40px;height:24px;border-radius:12px;background:var(--s3);transition:background .16s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .16s}
+.sw.on{background:var(--ac)}
+.sw.on::after{transform:translateX(16px)}
+.seg{flex:none;display:flex;height:26px;padding:2px;border-radius:13px;background:#0e0e10;box-shadow:inset 0 0 0 1px var(--ln)}
+.seg span{min-width:44px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:600;line-height:22px;text-align:center;color:var(--t3)}
+.seg span.on{background:var(--s3);color:var(--t1)}
+.rw.sel .seg span.on{background:var(--t1);color:#000}
+/* chin, scroll bar, toast */
+.chin{left:50%;transform:translateX(-50%);height:26px;max-width:220px;display:flex;align-items:center;gap:7px;padding:0 13px;border-radius:13px;background:var(--s1);color:var(--t2);font-size:13px;line-height:16px;white-space:nowrap}
+.chin span{overflow:hidden;text-overflow:ellipsis}
+.chin svg{flex:none;width:9px;height:6px;fill:none;stroke:var(--t3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sbar{width:3px;border-radius:2px;background:var(--t3)}
+.toast{left:50%;transform:translateX(-50%);top:4px;height:24px;line-height:24px;padding:0 14px;border-radius:12px;width:max-content;max-width:236px;background:#2c2c30;box-shadow:0 0 0 1px #3a3a3f;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:40}
+/* the top: head pill (the chin's mirror), title on the glass, now-playing pill */
+.hp{left:50%;transform:translateX(-50%);top:6px;height:28px;max-width:236px;display:flex;align-items:center;gap:8px;padding:0 15px;border-radius:14px;background:var(--s1);font-size:15px;font-weight:600;line-height:18px;white-space:nowrap;cursor:pointer}
+.hp span{overflow:hidden;text-overflow:ellipsis}
+.hp .bk{flex:none;width:7px;height:12px}
+.hp .eqg{flex:none;margin-left:2px}
+.bigt{left:50%;transform:translateX(-50%);top:6px;height:30px;max-width:250px;display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
+.bigt span{overflow:hidden;text-overflow:ellipsis}
+.bigt .bk{flex:none;stroke:var(--t3)}
+.npp{left:50%;transform:translateX(-50%);top:3px;height:20px;max-width:220px;display:flex;align-items:center;gap:6px;padding:0 11px;border-radius:10px;background:var(--s1);font-size:12px;line-height:14px;white-space:nowrap;cursor:pointer}
+.npp b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.npp span{color:var(--t2);overflow:hidden;text-overflow:ellipsis}
+.npp .eqg{flex:none}
+/* sheets */
+.scrim{inset:0;background:rgba(0,0,0,.6)}
+.sheet{background:#1c1c1f;box-shadow:0 0 0 1px #2c2c30;overflow:hidden}
+.hh{display:flex;gap:10px;align-items:center;justify-content:center;border-bottom:1px solid var(--ln)}
+.hh .tl{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px}
+.hh .tl svg.i{width:19px;height:19px}
+.hh b{display:block;font-size:15px;font-weight:600;line-height:19px}
+.hh span{display:block;margin-top:2px;font-size:12px;line-height:15px;color:var(--t2)}
+.op{height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:12px;font-size:15px;line-height:19px;cursor:pointer}
+.op.sel{background:var(--s3)}
+.op .ck{flex:none;width:18px;height:18px;color:var(--ac)}
+.hint{font-size:12px;line-height:15px;color:var(--t3);text-align:center}
+/* split (B) */
+.hli{display:flex;align-items:center;font-size:14px;font-weight:500;letter-spacing:.12em;color:var(--t2);white-space:nowrap;cursor:pointer}
+.hli.sel{color:var(--t1);font-weight:600}
+.hdot{width:6px;height:6px;border-radius:50%;background:var(--ac)}
+.pane{background:var(--s1);overflow:hidden;border-radius:16px 72px 72px 16px;cursor:pointer}
+.pt{font-size:15px;font-weight:600;line-height:20px;text-align:center}
+.ps{font-size:13px;color:var(--t2);line-height:16px;text-align:center;margin-top:3px}
+.ps.ac{color:var(--ac)}
+.mini{display:flex;align-items:center;gap:10px;height:36px;font-size:13px;line-height:16px}
+.mini i{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--s3);color:var(--t1)}
+.mini i.on{background:var(--ac);color:var(--ack)}
+.mini i svg.i{width:16px;height:16px}
+.mini b{display:block;font-weight:600}
+.mini span{display:block;font-size:12px;color:var(--t2)}
+/* tabs (C) */
+.tabs{left:0;top:24px;width:375px;height:40px}
+.tabs .tb{position:absolute;top:0;font-size:14px;font-weight:500;line-height:34px;color:var(--t3);white-space:nowrap;cursor:pointer}
+.tabs .tb.on{font-size:16px;font-weight:600;color:var(--t1)}
+.tabs .tdot{position:absolute;top:33px;width:4px;height:4px;border-radius:2px;background:var(--ac)}
+@keyframes inR{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes inL{from{transform:translateX(-40px);opacity:0}to{transform:none;opacity:1}}
+.slR{animation:inR .18s ease-out}.slL{animation:inL .18s ease-out}
+/* lens (D) */
+.lzr{left:0;width:375px;height:20px;text-align:center;white-space:nowrap;transition:top .17s ease-out,opacity .17s,font-size .17s,color .17s;padding:0 60px;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.lzr em{font-style:normal;color:var(--t4)}
+.card{left:14px;top:120px;width:347px;height:80px;border-radius:22px;background:var(--s2)}
+.card .tl{position:absolute;left:14px;top:14px;width:40px;height:40px;border-radius:11px;display:grid;place-items:center}
+.card .tl svg.i{width:22px;height:22px}
+.card .ct{position:absolute;left:66px;top:12px;right:14px;display:flex;align-items:center;gap:10px;height:26px}
+.card .ct b{flex:1;min-width:0;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .ct .w{font-size:13px;color:var(--t1);white-space:nowrap}
+.card .cd{position:absolute;left:66px;right:16px;top:40px;font-size:12px;line-height:15px;color:var(--t2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.fx{animation:pop .17s ease-out}
+@keyframes pop{from{opacity:.4}to{opacity:1}}
+.lzt{left:0;top:30px;width:375px;text-align:center;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);line-height:14px}
+.lzt b{color:var(--t2);font-weight:600}
+/* today (stock rows) */
+.stk{display:flex;align-items:center;gap:14px;padding:0 14px 0 18px;font-size:16px}
+.stk .ci{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:#fff}
+.stk .ci svg.i{width:22px;height:22px;stroke-width:2.2}
+.stk .t{flex:1}
+.ssw{flex:none;width:50px;height:28px;border-radius:14px;background:#e07a2a;position:relative}
+.ssw::after{content:"";position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+@media (prefers-reduced-motion:reduce){.lzr,.sw,.sw::after{transition:none}.slR,.slL,.card.fx{animation:none}}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Tether · design review · 30 Nov 2026</span>
+  <h1>Settings for the glass</h1>
+  <p class="lede">Home, the lists, Now Playing, the sheet and Quick Settings are glass-native now. Settings still shows stock's rows inside the new list frame. This review shows one shared kit of rows and editors, then four ways to organise Settings around it. Every screen below is live: click one and use the wheel.</p>
+  <p class="howto">Click a screen, then: <kbd>↑</kbd><kbd>↓</kbd> or scroll = wheel · <kbd>Enter</kbd> or tap = centre · <kbd>Esc</kbd> = Return · <kbd>←</kbd><kbd>→</kbd> = Previous / Next. The buttons under each screen do the same.</p>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#today">Today</a><a href="#kit">The kit</a><a href="#a">A · Tidy list</a><a href="#b">B · Split</a><a href="#top">The top 24 px</a><a href="#c">C · Tabs</a><a href="#d">D · Lens</a><a href="#map">Where things go</a><a href="#rec">Recommendation</a>
+  <div class="tools"><button class="btn" id="xray" aria-pressed="false">See under the glass</button></div>
+</nav>
+
+<section id="today">
+  <h2>Today</h2>
+  <div class="concept">
+    <figure><div class="dev"><div class="fr"><div class="scw"><div class="scr" id="today-scr"></div></div></div></div><figcaption>Settings › Playback, firmware now</figcaption></figure>
+    <ul class="bul">
+      <li><b>Two icon families.</b> Stock's 40 px saturated circles come in six colours with no meaning. The Library uses 32 px rounded tiles. Settings looks like a different product.</li>
+      <li><b>State is hidden in labels.</b> "Crossfade: Off" can't be scanned down a column, and the label changes length when the value changes. Stock's switch is the only control drawn on the right.</li>
+      <li><b>Long flat lists.</b> Playback has 19 rows in one run, including Library &amp; Folders, with no groups. The wheel passes 18 rows to reach the last one.</li>
+      <li><b>Deep, odd nesting.</b> Settings › System › Display › Appearance › Hide is four levels for two switches. Cover Flow's nine rows are under Display, and Enlarged Album Art is under Playback.</li>
+      <li><b>Numbers leave the page.</b> Max Volume, Balance and Crossfade open stock pages in stock's style, while Now Playing already has a glass-native dial.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="kit">
+  <div class="tagline"><h2>The kit</h2><span class="badge rec">every concept uses it</span></div>
+  <p class="lede" style="font-size:16px">One row grammar and two editors. They replace stock's rows inside Tether's existing list frame: band y 60–284, whole rows, the r16 capsule, the chin.</p>
+  <div class="row3">
+    <figure><div class="dev" data-dev="a" data-path="sound" data-sel="Gain" data-top="Require Output"></div><figcaption>Rows: value, switch, segmented, picker</figcaption></figure>
+    <figure><div class="dev" data-dev="a" data-path="sound" data-sel="Max Volume" data-ed="1"></div><figcaption>Dial sheet: numbers</figcaption></figure>
+    <figure><div class="dev" data-dev="a" data-path="sound" data-sel="Filter" data-ed="1"></div><figcaption>Choice sheet: four or more options</figcaption></figure>
+  </div>
+  <div class="notes">
+    <p><b>Lead</b><span>A 32 px tile (r 9, as the Library's), <i>tonal</i>: the category's colour at 30% on black with the icon at 55% toward white. One hue per category instead of one per row. Rows read as a family, and the hue tells you where you are.</span></p>
+    <p><b>Tail</b><span>What the row does, by shape. <code>value ›</code> opens a page. <code>value ⌃⌄</code> opens an editor sheet in place. A <b>switch</b> (40 × 24, accent when on) flips on centre. A <b>segmented</b> capsule (2–3 options) moves to the next option on each centre press. On the selected row its chosen segment turns white. Labels never carry the value, so they stay the same length.</span></p>
+    <p><b>Groups</b><span>Section labels (30 px, 12/600 caps, t3) split long pages: LISTENING, RESUME, LEVEL, CHANNELS, OUTPUT. As in the sheet, a label counts as whole only together with its first row, so the wheel never leaves a label alone at the band's foot. The chin names the next row or group.</span></p>
+    <p><b>Dial sheet</b><span>The Now Playing volume dial (r 57, 6 px, 135°→405°) on the options sheet's shape (x 8–367, r 36/72, foot 312). The wheel turns the value. Centre sets it and Return cancels. Balance fills from the top centre, and Crossfade reads "Off" at 0.</span></p>
+    <p><b>Choice sheet</b><span>The options sheet's rows (40 px, s3 r 12) with an accent check on the current option. Its head repeats the row's tile, name and current value. It opens on the current option.</span></p>
+    <p><b>Hidden rows</b><span>Dependent rows show only when they apply. Click With Headphones shows only while Key Tone is on, as the firmware does today. Try it under C · Tabs › Controls.</span></p>
+  </div>
+</section>
+
+<section id="a">
+  <div class="tagline"><h2>A · Tidy list</h2><span class="badge">smallest step</span></div>
+  <div class="concept">
+    <figure><div class="dev" data-dev="a"></div><figcaption>Settings as a list of six categories</figcaption></figure>
+    <div class="notes">
+      <p><b>Idea</b><span>Keep the drill-down and change everything you see. The root is six 56 px rows with a live second line ("Harman · High gain · Gapless"). Each category is one glass list built from the kit, grouped by section labels. There are no third levels: Display › Appearance › Hide becomes two switches under Library.</span></p>
+      <p class="pro"><b>Fits</b><span>It is exactly the list spec the firmware already paints (capsule, whole rows, chin, scroll bar), so it adds no new layout to test against the glass.</span></p>
+      <p class="con"><b>Costs</b><span>Only four of the six categories fit at once, and the root is one press away from anything. The root's second lines need a summary hook per category.</span></p>
+      <p class="fw"><b>Firmware</b><span>Mostly theme work on stock's <code>scroll_view</code> rows: new tile assets, a value tail in place of <code>setting_text</code>'s "Label: Value", the switch and segment drawn by the theme engine, and section rows. <code>reorder()</code> tables become the category map below.</span></p>
+    </div>
+  </div>
+</section>
+
+<section id="b">
+  <div class="tagline"><h2>B · Split</h2><span class="badge rec">recommended root</span></div>
+  <div class="concept">
+    <figure><div class="dev" data-dev="b"></div><figcaption>Settings laid out like Home</figcaption></figure>
+    <div class="notes">
+      <p><b>Idea</b><span>Settings opens in Home's frame. There is no status bar. The D runs the screen's height (x 178, y 8–312, r 16/72/72/16), and the time and battery are centred 14 px from its top, as Home's are. Six caps rows sit on the curve 18 px inside the glass (6 rows: y 46–274, dots x 20, 18 … 18, 20), and the D shows that category's live state. SOUND draws the EQ curve with gain and gapless. DISPLAY shows a brightness ring and Night Shift. CONNECTIONS shows Wi-Fi, Bluetooth and Tether as chips. SYSTEM shows the battery ring, storage and version. Centre opens the category's Tidy list.</span></p>
+      <p class="pro"><b>Fits</b><span>All six categories fit at once with no scrolling, and the pane's right side runs along the glass. The pane answers "what is set?" before you open anything. It reuses Home's two glass-native parts, so Settings matches the screen it is opened from. Change a value inside and the pane shows it when you come back.</span></p>
+      <p class="con"><b>Costs</b><span>Each pane is a small custom drawing (six of them). The pages under it are ordinary lists with the bare 24 px bar, so the time and battery show on the root only, as on Home.</span></p>
+      <p class="fw"><b>Firmware</b><span><code>home_menu.c</code>'s row layout and dot curve, parameterised by a row table. <code>home_card</code>'s tall D with six new painters (ring, chips and EQ curve are already drawn elsewhere: QS, Tether ring, PEQ). <code>glass.c</code>'s <code>BAR_HOME</code> (the bar painting the D's top, <code>glass_head</code>'s time and battery, the minute tick) also has to take this page. It is one new top-level page. Everything under it is A.</span></p>
+    </div>
+  </div>
+</section>
+
+<section id="top">
+  <div class="tagline"><h2>The top 24 px</h2><span class="badge">every list page</span></div>
+  <p class="lede" style="font-size:16px">With the bar bare, every list page (Settings, Library, Albums, a show…) opens on 24 px of black and then the 36 px header, so the first row starts at y 60. The glass is narrowest there, and a strip of nothing reads as a missing status bar. There are three ways to use it. The fourth screen is the page as it is now.</p>
+  <div class="row3">
+    <figure><div class="dev" data-dev="a" data-path="sound" data-head="pill" data-playing></div><figcaption>1 · Head pill (recommended)</figcaption></figure>
+    <figure><div class="dev" data-dev="a" data-path="sound" data-head="big"></div><figcaption>2 · Title on the glass</figcaption></figure>
+    <figure><div class="dev" data-dev="a" data-path="sound" data-head="np"></div><figcaption>3 · Now-playing pill</figcaption></figure>
+    <figure><div class="dev" data-dev="a" data-path="sound"></div><figcaption>Now: bare bar, then the header</figcaption></figure>
+  </div>
+  <div class="notes">
+    <p class="pro"><b>1 · Pill</b><span>The header becomes a pill that mirrors the chin: centred, 6 px from the edge (top 6, 28 high, r 14, s1), holding the back mark and the title (15/600). The curved top and bottom each hold one centred pill, and the straight band between them holds the rows. The list starts at y 38 instead of 60 (22 px more band). On Settings' sectioned pages that is a whole row more (a label and four rows instead of three). Track lists (46 px) show five rows instead of four. Plain 52–56 px lists keep four rows with more air. The whole pill is the back target for touch. The toast already appears in the same place (top 4, a capsule), so the two share one slot: a toast replaces the pill while it shows. The position count goes, since the scroll bar shows the same thing. Optionally an accent EQ glyph in the pill while music plays, which gives back the play state the bar used to carry.</span></p>
+    <p><b>2 · Title</b><span>No box: the title in 22/700 centred in the top curve, the back mark in t3 beside it. The list starts at y 42. It reads like a page heading and is the quietest of the three. The back target is less obvious, and a long album title at 22 px ellipsises early (about 250 px wide at y 6–36).</span></p>
+    <p><b>3 · Playing</b><span>Keeps the header and fills the bar's place with a 20 px pill: the accent EQ glyph, the song and artist. A tap opens Now Playing. With nothing loaded it could show Home's time and battery. It is useful information, but it gains no room for the list and brings back much of the status bar you just removed.</span></p>
+    <p class="fw"><b>Firmware</b><span>1 and 2 move stock's <code>view_navbar</code> up over the bar's strip and start each list view at the new top. <code>glass_band</code> already measures the band from the list's own top to <code>list_end</code>, so whole rows and the chin follow without changes. The pill is drawn by the theme behind the title (as the chin is), and the toast's place is unchanged. The scroll track moves to y 62–236.</span></p>
+  </div>
+</section>
+
+<section id="c">
+  <div class="tagline"><h2>C · Tabs</h2><span class="badge">flattest</span></div>
+  <div class="concept">
+    <figure><div class="dev" data-dev="c"></div><figcaption>No root: categories as tabs</figcaption></figure>
+    <div class="notes">
+      <p><b>Idea</b><span>No root page. Settings opens on the last-used category. The title row becomes a tab strip: the open tab centred in 16/600 with the accent dot under it, and its neighbours in t3 toward the shoulders. Previous and Next (or a tap on a neighbour) slide to the next category. The wheel only scrolls rows. Every setting is at most one press from the page.</span></p>
+      <p class="pro"><b>Fits</b><span>The text near the top is centred, which the glass wants. The neighbours fade into the curved shoulders, so a cut-off name reads as "more this way". It builds on <code>page_tabs.c</code>, which already does Previous/Next tabs for Era.</span></p>
+      <p class="con"><b>Costs</b><span>Previous and Next stop being transport keys inside Settings, and that has to be learned. With six tabs the strip shows only three names, so the categories are less discoverable than in B.</span></p>
+      <p class="fw"><b>Firmware</b><span><code>page_tabs_paint</code> extended to N tabs with a centred, sliding strip. The category pages are A's lists. Return goes straight to Home.</span></p>
+    </div>
+  </div>
+</section>
+
+<section id="d">
+  <div class="tagline"><h2>D · Lens</h2><span class="badge">boldest</span></div>
+  <div class="concept">
+    <figure><div class="dev" data-dev="d"></div><figcaption>The selection stays on the glass's widest line</figcaption></figure>
+    <div class="notes">
+      <p><b>Idea</b><span>The list turns through a fixed lens at y 120–200, where the glass is full width (the idea of Home's former Drum). The selected setting grows into an 80 px card with its control and a one-line explanation ("Evens loudness between songs or albums"). Its neighbours shrink and dim toward the top and bottom, centred, where the glass narrows. The title tracks the section (SOUND · LEVEL).</span></p>
+      <p class="pro"><b>Fits</b><span>It is the most glass-native: nothing that matters ever comes near a corner, and the shape of the list follows the shape of the glass. The descriptions finally explain the cryptic settings (Require Output, Resume Songs, Smart Wi-Fi). Wheel-first, as an iPod is.</span></p>
+      <p class="con"><b>Costs</b><span>You see about six settings at once instead of four full rows, but only one is legible at full size. Scanning many switches is slower than in a list. Touch needs care, because a tap on a neighbour has to scroll it in first. It also needs a description string for every row.</span></p>
+      <p class="fw"><b>Firmware</b><span>A custom painted list (like the Drum that d149fbcc removed from Home), not stock rows: the largest change of the four. The descriptions add about 60 strings to the translation tables.</span></p>
+    </div>
+  </div>
+</section>
+
+<section id="map">
+  <h2>Where things go</h2>
+  <p class="lede" style="font-size:16px">Six categories, two levels at most (category → row → editor sheet). The mock uses these lists.</p>
+  <div class="tblw"><table class="tx">
+    <thead><tr><th>Category</th><th>Sections and rows</th><th>Comes from today</th></tr></thead>
+    <tbody id="map-body"></tbody>
+  </table></div>
+</section>
+
+<section id="rec">
+  <h2>Recommendation</h2>
+  <div class="rec-box">
+    <p><b>Ship the kit with A first, then put B on top as the root.</b></p>
+    <ol class="bul">
+      <li><b>Kit and A</b> (theme work, stock rows): tonal tiles, value tails, switch, segmented, section labels, the six-category map. This fixes four of the five problems without a new layout.</li>
+      <li><b>Dial and choice sheets</b>: the volume dial and options sheet already exist. Route Max Volume, Default Volume, Balance, Crossfade, Brightness and every option with four or more choices through them.</li>
+      <li><b>B as the root</b>: one new page built from Home's parts. The D pane turns Settings from a menu into a status screen.</li>
+    </ol>
+    <p>Keep <b>D · Lens</b> as an idea for later. It is the Drum again, which Home has just dropped, so it would need a better reason than looks. C is good, but it takes Previous and Next away from their usual job.</p>
+    <p style="color:var(--muted);font-size:14px">Considered and dropped: a tile grid as the root (2 × 3 tiles: the corner tiles lose a third of their area to r 72, and the wheel has no natural order across a grid), and iOS-style grouped cards (their 8 px gutters and card edges cost a row per screen at 375 × 320).</p>
+  </div>
+</section>
+<footer>Mock: <code>design/tether-settings.html</code>. It follows the spec's glass rules (r 80, 4 px slack, concentric radii, band y 80–240), list geometry and palette. The values are examples.</footer>
+</div>
+
+<script>
+/* ---------- icons ---------- */
+const ic = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  vol: ic('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  volLow: ic('<path d="M5 9.5h3.5L13 6v12l-4.5-3.5H5z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/>'),
+  albums: ic('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5"/>'),
+  sun: ic('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  wheel: ic('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>'),
+  wifi: ic('<path d="M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/>'),
+  gear: ic('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>'),
+  repeat: ic('<path d="M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>'),
+  eq: ic('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+  link: ic('<path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1"/>'),
+  xfade: ic('<path d="M3 17c4 0 6-10 9-10s5 10 9 10M3 7c4 0 6 10 9 10s5-10 9-10"/>'),
+  mark: ic('<path d="M7 4h10v16l-5-4-5 4z"/>'),
+  resume: ic('<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/>'),
+  phones: ic('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>'),
+  gain: ic('<path d="M5 19v-3M10 19v-7M15 19V9M20 19V5"/>'),
+  rg: ic('<path d="M3 12h3l2-5 3 10 3-12 3 9 2-2h2"/>'),
+  balance: ic('<path d="M12 4v16M6 20h12M5 8h14M5 8l-2.5 6h5zM19 8l-2.5 6h5z"/>'),
+  mono: ic('<circle cx="12" cy="12" r="7"/><path d="M12 5v14"/>'),
+  swap: ic('<path d="M4 8h15l-3-3M20 16H5l3 3"/>'),
+  filter: ic('<path d="M3 15c3 0 4-8 7-8s3 10 6 10 3-6 5-6"/>'),
+  chip: ic('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>'),
+  usb: ic('<path d="M12 3v13M9 6l3-3 3 3M7 9v3l5 3M17 8v3l-5 3"/><circle cx="12" cy="18.5" r="2"/>'),
+  artist: ic('<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'),
+  sort: ic('<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 11h5M14 16h3"/>'),
+  folder: ic('<path d="M3.5 7V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5A1.5 1.5 0 0 0 3.5 6.5z"/>'),
+  image: ic('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4 4 3 3-2 4 3"/>'),
+  eyeoff: ic('<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 20 20 4"/>'),
+  cf: ic('<rect x="8" y="5" width="8" height="14" rx="1.5"/><path d="M5 7l-2 1v8l2 1M19 7l2 1v8l-2 1"/>'),
+  refresh: ic('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>'),
+  moon: ic('<path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z"/>'),
+  eye: ic('<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>'),
+  bulb: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>'),
+  timer: ic('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 3h4"/>'),
+  home: ic('<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>'),
+  star: ic('<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>'),
+  hz: ic('<path d="M3 12h2l2-6 3 12 3-10 2 6 2-2h4"/>'),
+  shield: ic('<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>'),
+  scrub: ic('<path d="M4 6v12l7-6zM13 6v12l7-6z"/>'),
+  lock: ic('<rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M9 11V8a3 3 0 0 1 6 0"/>'),
+  power: ic('<path d="M12 3v8M7 6.5a7.5 7.5 0 1 0 10 0"/>'),
+  bell: ic('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>'),
+  qr: ic('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>'),
+  bt: ic('<path d="m7 7 10 10-5 4V3l5 4L7 17"/>'),
+  receive: ic('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>'),
+  sync: ic('<path d="M19.5 10A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5M4.5 14a8 8 0 0 0 14.2 2.8L20 15M20 19.5V15h-4.5"/>'),
+  bolt: ic('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+  batt: ic('<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M6 10v4M9 10v4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  globe: ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.5 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.5-3.5-8.5s1.1-6 3.5-8.5z"/>'),
+  update: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 16V8M8.5 11.5 12 8l3.5 3.5"/>'),
+  reset: ic('<path d="M4 11a8 8 0 1 1 2.3 5.7M4 5v6h6"/>'),
+  info: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>'),
+  check: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+};
+const CHEV = '<svg class="ch" viewBox="0 0 7 12"><path d="M1 1l5 5-5 5"/></svg>';
+const UD = '<svg class="ud" viewBox="0 0 8 14"><path d="M1 5l3-3 3 3M1 9l3 3 3-3"/></svg>';
+const EQG = '<svg class="eqg" width="12" height="10" viewBox="0 0 14 12" aria-hidden="true"><rect x="0" y="4" width="3" height="8" rx="1" fill="#ff8a3d"/><rect x="5.5" y="0" width="3" height="12" rx="1" fill="#ff8a3d"/><rect x="11" y="6" width="3" height="6" rx="1" fill="#ff8a3d"/></svg>';
+const DOWN = '<svg viewBox="0 0 9 6"><path d="M1 1l3.5 3.5L8 1"/></svg>';
+const PLAYG = '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 1l9 5-9 5z" fill="#f5f5f7"/></svg>';
+const WIFI = '<svg viewBox="0 0 18 14" width="16" height="12.4"><path d="M1 5a11.5 11.5 0 0 1 16 0M3.8 8a7.5 7.5 0 0 1 10.4 0M6.6 11a3.5 3.5 0 0 1 4.8 0" fill="none" stroke="#f5f5f7" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const BATT = '<svg viewBox="0 0 25 13" width="24" height="12.5"><rect x=".8" y=".8" width="20.4" height="11.4" rx="3" fill="none" stroke="#f5f5f7" stroke-width="1.3" opacity=".55"/><rect x="22.4" y="4.2" width="1.8" height="4.6" rx=".9" fill="#f5f5f7" opacity=".55"/><rect x="3" y="3" width="9" height="7" rx="1.4" fill="#f5f5f7"/></svg>';
+const MASK = '<svg class="ov" viewBox="0 0 375 320" aria-hidden="true"><path class="mask" fill-rule="evenodd" d="M-20 -20H395V340H-20Z M80 0H295A80 80 0 0 1 375 80V240A80 80 0 0 1 295 320H80A80 80 0 0 1 0 240V80A80 80 0 0 1 80 0Z"/></svg>';
+
+/* ---------- data ---------- */
+const sec = l => ({t:'sec', l});
+const sw = (l, ic, on, d, x = {}) => ({t:'sw', l, ic, on, d, ...x});
+const seg = (l, ic, opts, i, d) => ({t:'seg', l, ic, opts, i, d});
+const pick = (l, ic, opts, i, d) => ({t:'pick', l, ic, opts, i, d});
+const num = (l, ic, v, cfg, d) => ({t:'num', l, ic, v, ...cfg, d});
+const nav = (l, ic, v, d, x = {}) => ({t:'nav', l, ic, v, d, ...x});
+const pct = v => v + '%';
+const CATS0 = () => [
+  {id:'sound', l:'Sound', ic:'vol', hue:'#d9475f', from:'Playback (most of it)', rows:[
+    sec('Listening'),
+    pick('Play Mode', 'repeat', ['In Order', 'Shuffle', 'Repeat All', 'Repeat One'], 0, 'What plays after the current song.'),
+    nav('EQ', 'eq', 'Harman', 'Ten-band parametric EQ and its presets.'),
+    sw('Gapless', 'link', true, 'No silence between the tracks of an album.'),
+    num('Crossfade', 'xfade', 0, {min:0, max:12, step:1, fmt:v => v ? v + ' s' : 'Off', unit:'seconds'}, 'Blends the end of one song into the next.'),
+    sec('Resume'),
+    sw('Memory Playback', 'mark', true, 'After power-on, starts where you left off.'),
+    sw('Resume Songs', 'resume', false, 'Each long song or mix keeps its own position.'),
+    sw('Require Output', 'phones', false, 'Plays only with headphones or line out plugged in.'),
+    sec('Level'),
+    seg('Gain', 'gain', ['Low', 'High'], 1, 'High drives harder-to-drive headphones.'),
+    seg('ReplayGain', 'rg', ['Off', 'Track', 'Album'], 2, 'Evens loudness between songs or albums.'),
+    num('Max Volume', 'vol', 85, {min:0, max:100, step:1, fmt:String, unit:'of 100'}, 'The wheel never goes above this.'),
+    num('Default Volume', 'volLow', 40, {min:0, max:100, step:1, fmt:v => v ? String(v) : 'Last', unit:'at power-on'}, 'Volume at power-on; 0 keeps the last one.'),
+    num('Balance', 'balance', 0, {min:-10, max:10, step:1, fmt:v => v === 0 ? 'Centre' : (v < 0 ? 'L ' + -v : 'R ' + v), unit:'left · right', centre:true}, 'Shifts the level between left and right.'),
+    sec('Channels'),
+    sw('Mono Audio', 'mono', false, 'Both ears get the same mix.'),
+    sw('Swap L/R', 'swap', false, 'Swaps the left and right channels.'),
+    sec('Output'),
+    pick('Filter', 'filter', ['Sharp Roll-off', 'Slow Roll-off', 'Short Delay Sharp', 'Short Delay Slow', 'Super Slow'], 0, 'The DAC’s digital filter.'),
+    seg('DSD Output', 'chip', ['PCM', 'DoP'], 1, 'How DSD leaves over USB.'),
+    pick('USB Audio', 'usb', ['Off', 'USB DAC', 'Digital Out'], 0, 'Use the Q2 as a USB DAC or send audio out.'),
+  ]},
+  {id:'library', l:'Library', ic:'albums', hue:'#c9762a', from:'Playback › Library & Folders, Display › Cover Flow, Appearance › Hide', rows:[
+    sec('Artists'),
+    pick('Artists', 'artist', ['Album Artist', 'Track Artist', 'Both'], 0, 'Which artist tag the lists group by.'),
+    seg('Album Order', 'sort', ['Year', 'A–Z'], 0, 'An artist’s albums, by year or by name.'),
+    seg('Years', 'clock', ['Oldest', 'Newest'], 0, 'Which comes first when sorting by year.'),
+    sec('Folders'),
+    nav('Folder Root', 'folder', '/Music', 'Where Folders starts on the card.'),
+    sw('Folder Skip', 'folder', true, 'Opens a chain of single folders in one step.'),
+    sw('Folder Art', 'image', true, 'Uses cover.jpg from an album’s folder.'),
+    sw('Hide Folders', 'eyeoff', false, 'Takes Folders off the Library menu.'),
+    sw('Hide Hi-Res', 'eyeoff', false, 'Takes the Hi-Res list off the Library menu.'),
+    sec('Cover Flow'),
+    sw('Artist View', 'cf', true, 'Cover Flow by artist as well as by album.'),
+    sw('Playlists', 'cf', false, 'Playlists join Cover Flow.'),
+    pick('Sort', 'sort', ['Artist', 'Album', 'Year', 'Recently Added'], 0, 'The order covers flow in.'),
+    sw('Position Bar', 'cf', true, 'A bar under the covers shows where you are.'),
+    sw('Hide Duplicates', 'eyeoff', true, 'One cover per album when copies exist.'),
+    nav('Refresh Cover Flow', 'refresh', '', 'Rebuilds the covers from the card.', {act:'Refreshing Cover Flow…'}),
+  ]},
+  {id:'display', l:'Display', ic:'sun', hue:'#3d63c9', from:'System › Display, Playback › Enlarged Album Art', rows:[
+    num('Brightness', 'sun', 60, {min:5, max:100, step:5, fmt:pct, unit:'brightness'}, 'Also in Quick Settings.'),
+    nav('Night Shift', 'moon', '22:00', 'Warmer, dimmer screen at night.'),
+    sw('Smart Awake', 'eye', true, 'Wakes when you pick it up.'),
+    sw('Keep Lit', 'bulb', false, 'Screen stays on while Now Playing shows.'),
+    pick('Screen Off', 'timer', ['15 s', '30 s', '1 min', '2 min', 'Never'], 1, 'Turns the screen off after this long.'),
+    sec('Appearance'),
+    nav('Shortcut', 'star', 'Podcasts', 'What Home’s Shortcut row opens.'),
+    sw('Enlarged Art', 'image', false, 'A larger cover on Now Playing.'),
+    sw('Sample Rate', 'hz', true, 'Shows 44.1 or 96 kHz on Now Playing.'),
+  ]},
+  {id:'controls', l:'Controls', ic:'wheel', hue:'#8a4fc4', from:'System › Controls, Power (In-Vehicle), Key Lock', rows:[
+    sec('Wheel'),
+    nav('Wheel', 'wheel', 'Normal', 'Speed and acceleration.'),
+    sw('Volume Guard', 'shield', true, 'Ignores volume turns while in a pocket.'),
+    sw('Single Press Scrub', 'scrub', false, 'Holding Next seeks; a single press skips.'),
+    sec('Buttons'),
+    pick('Hold Return', 'home', ['Home', 'Now Playing', 'Quick Settings'], 0, 'Where holding Return takes you.'),
+    pick('Buttons Lock', 'lock', ['Off', 'Everything', 'Buttons Only', 'Volume Only'], 0, 'What the lock switch locks.'),
+    sw('Double-Press Wake', 'power', true, 'Double-press Power to wake into Now Playing.'),
+    sec('Sounds'),
+    sw('Key Tone', 'bell', true, 'A click as the wheel turns.'),
+    sw('Click With Headphones', 'phones', false, 'The click also plays in the headphones.', {dep:'Key Tone'}),
+  ]},
+  {id:'connections', l:'Connections', ic:'wifi', hue:'#2f86ad', from:'System › Wireless, Network, Tether', rows:[
+    sec('Wi-Fi'),
+    nav('Wi-Fi', 'wifi', 'nullnet', 'Networks and saved passwords.'),
+    sw('Smart Wi-Fi', 'wifi', true, 'Wi-Fi only while something needs it.'),
+    nav('Set Up from Phone', 'qr', '', 'A QR code joins your phone to the Q2’s hotspot.'),
+    sec('Bluetooth'),
+    nav('Bluetooth', 'bt', 'Off', 'Headphones and speakers.'),
+    sw('Receive Audio', 'receive', false, 'Plays a phone’s audio through the Q2.'),
+    sw('Device Volume', 'vol', true, 'The wheel sets the headphones’ own volume.'),
+    sec('Tether'),
+    nav('Tether', 'sync', '5 h ago', 'Sync with the hub at home.'),
+  ]},
+  {id:'system', l:'System', ic:'gear', hue:'#6b7380', from:'System (the rest), Power', rows:[
+    nav('Power', 'bolt', '80%', 'Charge limit, standby and auto-off.'),
+    nav('Battery History', 'batt', '', 'The last days’ charge and use.'),
+    nav('Date & Time', 'clock', '19:51', 'Set by Tether when it syncs.'),
+    nav('Language', 'globe', 'English', 'Needs a language pack on the card.'),
+    nav('System Update', 'update', 'Up to date', 'From the card or from Tether.'),
+    nav('Reset', 'reset', '', 'Erases settings; music stays.', {red:true}),
+    nav('About', 'info', 'Tether 0.9.3', 'Version, storage, serial number.'),
+  ]},
+];
+const find = (cat, l) => cat.rows.find(r => r.l === l && r.t !== 'sec');
+const valText = r => r.t === 'sw' ? (r.on ? 'On' : 'Off') : r.t === 'seg' || r.t === 'pick' ? r.opts[r.i] : r.t === 'num' ? r.fmt(r.v) : (r.v || '');
+function summary(c) {
+  const g = l => find(c, l);
+  switch (c.id) {
+    case 'sound': return `${g('EQ').v} · ${g('Gain').opts[g('Gain').i]} gain${g('Gapless').on ? ' · Gapless' : ''}`;
+    case 'library': return `${g('Artists').opts[g('Artists').i]}s · by ${g('Album Order').opts[g('Album Order').i]}`;
+    case 'display': return `${g('Brightness').v}% · Night Shift at ${g('Night Shift').v}`;
+    case 'controls': return `Lock ${g('Buttons Lock').opts[g('Buttons Lock').i].toLowerCase()} · Key tone ${g('Key Tone').on ? 'on' : 'off'}`;
+    case 'connections': return `${g('Wi-Fi').v} · Bluetooth ${g('Bluetooth').v.toLowerCase()}`;
+    case 'system': return '58% · Tether 0.9.3';
+  }
+}
+const tint = h => `background:color-mix(in srgb,${h} 30%,#000);color:color-mix(in srgb,${h} 55%,#fff)`;
+const tile = (ic, h) => `<span class="tl" style="${tint(h)}">${I[ic]}</span>`;
+
+/* ---------- shared drawing ---------- */
+/* Home's head line (glass.c glass_head): centred on the D, 14 px from its top: the time 13 bold, 10 px, the
+   battery (a 20 x 11 ring, nub, level), 6 px, its level 12 px at 66% */
+const BATTG = '<svg width="23" height="12" viewBox="0 0 23 12"><rect x=".6" y=".6" width="19.8" height="10.8" rx="3" fill="none" stroke="#f5f5f7" stroke-opacity=".55" stroke-width="1.2"/><rect x="21" y="4" width="2" height="4" rx="1" fill="#f5f5f7" fill-opacity=".55"/><rect x="2.5" y="2.5" width="9.3" height="7" rx="1.5" fill="#f5f5f7"/></svg>';
+const HEAD = `<div class="a" style="left:0;right:0;top:14px;height:16px;display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:rgba(245,245,247,.66);font-variant-numeric:tabular-nums"><b style="font-size:13px;font-weight:700;color:#f5f5f7;margin-right:4px">19:51</b>${BATTG}<span>58%</span></div>`;
+/* the old crown; Tether's bar is bare now (crown_bare): lists keep its 24 px empty */
+function crown() {
+  return `<div class="a sb" style="left:0;width:375px;top:4px;text-align:center;line-height:16px">19:51</div>
+  <div class="a sbr" style="right:213px;top:4px;height:16px">${PLAYG}</div>
+  <div class="a sbr" style="left:213px;top:4px;height:16px">${WIFI}<span>58%</span>${BATT}</div>`;
+}
+const header = (title, back, pos) => `<div class="a hd el" style="left:0;top:24px;width:375px;height:36px">${title}</div>` +
+  (back ? `<svg class="a bk" style="left:22px;top:35px" viewBox="0 0 8 14"><path d="M7 1L1 7l6 6"/></svg>` : '') +
+  (pos ? `<div class="a pos" style="right:22px;top:35px">${pos}</div>` : '');
+function tail(r) {
+  switch (r.t) {
+    case 'sw': return `<span class="sw${r.on ? ' on' : ''}"></span>`;
+    case 'seg': return `<span class="seg">${r.opts.map((o, k) => `<span class="${k === r.i ? 'on' : ''}">${o}</span>`).join('')}</span>`;
+    case 'num': return `<span class="w">${r.fmt(r.v)}</span>${UD}`;
+    case 'pick': return `<span class="w">${r.opts[r.i]}</span>${UD}`;
+    default: return (r.v ? `<span class="w">${r.v}</span>` : '') + CHEV;
+  }
+}
+const rh = r => r.t === 'sec' ? 30 : r.s2 ? 56 : 52;
+const LIST_END = 284;
+/* a glass list: whole rows from TOP (60 under the header, less when the head moves up) to 284; the
+   selection and its section label stay in view */
+function glassList(rows, sel, off, hueOf, TOP = 60) {
+  const BAND = LIST_END - TOP, tops = []; let y = 0;
+  rows.forEach(r => { tops.push(y); y += rh(r); });
+  const total = y, sb = tops[sel] + rh(rows[sel]);
+  let st = tops[sel];
+  if (sel > 0 && rows[sel - 1].t === 'sec') st = tops[sel - 1];
+  if (sel <= 1) st = 0;
+  if (st < off) off = st;
+  if (sb > off + BAND) off = tops.find(t => t >= sb - BAND);
+  let h = '', next = -1;
+  rows.forEach((r, i) => {
+    const t = tops[i], b = t + rh(r);
+    if (t < off) return;
+    const whole = r.t === 'sec' && rows[i + 1] ? b + rh(rows[i + 1]) : b; /* a label only with its first row */
+    if (next >= 0 || whole > off + BAND) { if (next < 0) next = i; return; }
+    const yy = TOP + t - off;
+    if (r.t === 'sec') { h += `<div class="a lbl" style="left:10px;width:355px;top:${yy}px;height:30px">${r.l}</div>`; return; }
+    h += `<div class="a rw${i === sel ? ' sel' : ''}${r.red ? ' red' : ''}" data-i="${i}" style="left:10px;width:355px;top:${yy + 2}px;height:${rh(r) - 4}px">${tile(r.ic, hueOf(r))}<span class="tx"><span class="t">${r.l}</span>${r.s2 ? `<span class="s">${r.s2}</span>` : ''}</span>${tail(r)}</div>`;
+  });
+  if (next >= 0) h += `<div class="a chin" style="top:288px">${DOWN}<span>${rows[next].t === 'sec' ? rows[next].l : rows[next].l}</span></div>`;
+  if (total > BAND) {
+    const tr = 236 - (TOP + 24), len = Math.max(18, tr * BAND / total), tp = TOP + 24 + (tr - len) * off / (total - BAND);
+    h += `<div class="a sbar" style="left:366px;top:${tp.toFixed(1)}px;height:${len.toFixed(1)}px"></div>`;
+  }
+  return {h, off};
+}
+const pt = (cx, cy, r, a) => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)];
+function arc(cx, cy, r, a0, a1) {
+  if (a1 < a0) [a0, a1] = [a1, a0];
+  if (a1 - a0 < .01) return '';
+  const [x0, y0] = pt(cx, cy, r, a0), [x1, y1] = pt(cx, cy, r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function dialSheet(r, v, hue) {
+  const top = 64, cx = 187.5, cy = 186, R = 57, p = (v - r.min) / (r.max - r.min), a = 135 + 270 * p;
+  const fill = r.centre ? arc(cx, cy, R, 270, a) : arc(cx, cy, R, 135, a);
+  const tick = r.centre ? (() => { const [x0, y0] = pt(cx, cy, R + 4, 270), [x1, y1] = pt(cx, cy, R + 9, 270); return `<path d="M${x0} ${y0}L${x1} ${y1}" stroke="#f5f5f7" stroke-width="2" stroke-linecap="round"/>`; })() : '';
+  return `<div class="a scrim"></div>
+  <div class="a sheet" style="left:8px;top:${top}px;width:359px;height:${312 - top}px;border-radius:36px 36px 72px 72px">
+    <div class="hh" style="height:54px">${tile(r.ic, hue)}<div><b>${r.l}</b><span>${r.unit}</span></div></div>
+  </div>
+  <svg class="a" style="left:0;top:0" width="375" height="320" viewBox="0 0 375 320">
+    <path d="${arc(cx, cy, R, 135, 405)}" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="6" stroke-linecap="round"/>
+    ${fill ? `<path d="${fill}" fill="none" stroke="#ff8a3d" stroke-width="6" stroke-linecap="round"/>` : ''}${tick}
+  </svg>
+  <div class="a" style="left:0;width:375px;top:${cy - 22}px;text-align:center;font-size:${r.fmt(v).length > 4 ? 26 : 34}px;font-weight:600;line-height:40px;font-variant-numeric:tabular-nums">${r.fmt(v)}</div>
+  <div class="a hint" style="left:0;width:375px;top:270px">Wheel to change · Centre sets · Return cancels</div>`;
+}
+function pickSheet(r, sel, hue) {
+  const n = r.opts.length, hgt = 54 + 4 + n * 40 + 22, top = Math.max(32, 312 - hgt);
+  return `<div class="a scrim"></div>
+  <div class="a sheet" style="left:8px;top:${top}px;width:359px;height:${312 - top}px;border-radius:36px 36px 72px 72px">
+    <div class="hh" style="height:54px">${tile(r.ic, hue)}<div><b>${r.l}</b><span>${r.opts[r.i]}</span></div></div>
+    <div style="padding:4px 6px 0">${r.opts.map((o, k) => `<div class="op${k === sel ? ' sel' : ''}" data-o="${k}"><span class="ck">${k === r.i ? I.check : ''}</span>${o}</div>`).join('')}</div>
+  </div>`;
+}
+
+/* ---------- B's panes ---------- */
+function ringSvg(size, p, sw, inner) {
+  const c = size / 2, r = c - sw / 2 - 1, C = 2 * Math.PI * r;
+  return `<div style="position:relative;width:${size}px;height:${size}px;margin:0 auto"><svg width="${size}" height="${size}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#36363b" stroke-width="${sw}"/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#ff8a3d" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/></svg><div style="position:absolute;inset:0;display:grid;place-items:center">${inner}</div></div>`;
+}
+function pane(c) {
+  const g = l => find(c, l), A = (y, inner) => `<div class="a" style="left:12px;right:12px;top:${y + 11}px">${inner}</div>`; /* Home's D contents: 11 lower in the taller D */
+  switch (c.id) {
+    case 'sound': {
+      const bands = [3.5, 3, 1.5, 0, -.5, 0, .8, 1.8, 2.4, 1.6], W = 142, Hh = 76;
+      const pts = bands.map((b, k) => [8 + k * (W - 16) / 9, Hh / 2 - b * 7]);
+      let d = `M${pts[0][0]} ${pts[0][1]}`;
+      for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], mx = (x0 + x1) / 2; d += `C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`; }
+      const gain = g('Gain').opts[g('Gain').i], rg = g('ReplayGain').opts[g('ReplayGain').i];
+      return A(40, `<div style="width:${W}px;height:${Hh}px;margin:0 auto;border-radius:12px;background:#0e0e10;box-shadow:inset 0 0 0 1px #2c2c30"><svg width="${W}" height="${Hh}"><path d="M8 ${Hh / 2}H${W - 8}" stroke="#36363b" stroke-dasharray="2 3"/><path d="${d}" fill="none" stroke="#ff8a3d" stroke-width="2.2" stroke-linecap="round"/></svg></div>`)
+        + A(134, `<div class="pt">${g('EQ').v}</div><div class="ps">${gain} gain · ${g('Gapless').on ? 'Gapless' : 'Gaps'}</div><div class="ps">ReplayGain ${rg.toLowerCase()}</div>`);
+    }
+    case 'library': {
+      const cv = ['#1d3557,#e76f51', '#0b3d2e,#f4d35e', '#3a0ca3,#f72585', '#0f4c5c,#e9c46a'];
+      return A(36, `<div style="display:grid;grid-template-columns:69px 69px;gap:2px;width:140px;margin:0 auto;border-radius:10px;overflow:hidden">${cv.map(s => { const [a, b] = s.split(','); return `<svg width="69" height="69" viewBox="0 0 100 100"><rect width="100" height="100" fill="${a}"/><circle cx="62" cy="40" r="24" fill="${b}"/></svg>`; }).join('')}</div>`)
+        + A(190, `<div class="pt">${g('Artists').opts[g('Artists').i]}s</div><div class="ps">Albums by ${g('Album Order').opts[g('Album Order').i].toLowerCase()}</div>`);
+    }
+    case 'display': {
+      const b = g('Brightness').v;
+      return A(46, ringSvg(100, b / 100, 5, `<div style="text-align:center;color:#f5f5f7">${I.sun.replace('class="i"', 'class="i" style="width:22px;height:22px;margin:0 auto"')}<div style="font-size:15px;font-weight:600;margin-top:2px">${b}%</div></div>`))
+        + A(166, `<div class="pt">Night Shift</div><div class="ps">From ${g('Night Shift').v}</div><div class="ps">Smart Awake ${g('Smart Awake').on ? 'on' : 'off'}</div>`);
+    }
+    case 'controls': {
+      const lock = g('Buttons Lock').opts[g('Buttons Lock').i];
+      return A(46, `<div style="width:100px;height:100px;margin:0 auto;border-radius:50%;background:#26262a;display:grid;place-items:center;box-shadow:inset 0 0 0 5px #36363b"><div style="width:38px;height:38px;border-radius:50%;background:#000;box-shadow:inset 0 0 0 1px #36363b"></div></div>`)
+        + `<svg class="a" style="left:44px;top:57px" width="100" height="100"><path d="${arc(50, 50, 47.5, 200, 250)}" fill="none" stroke="#ff8a3d" stroke-width="5" stroke-linecap="round"/></svg>`
+        + A(166, `<div class="pt">Wheel ${g('Wheel').v.toLowerCase()}</div><div class="ps">Lock: ${lock.toLowerCase()}</div><div class="ps">Volume guard ${g('Volume Guard').on ? 'on' : 'off'}</div>`);
+    }
+    case 'connections': {
+      const bt = g('Bluetooth').v !== 'Off';
+      return A(50, `<div style="width:142px;margin:0 auto;display:grid;gap:8px">
+        <div class="mini"><i class="on">${I.wifi}</i><div><b>Wi-Fi</b><span>${g('Wi-Fi').v}</span></div></div>
+        <div class="mini"><i class="${bt ? 'on' : ''}">${I.bt}</i><div><b>Bluetooth</b><span>${g('Bluetooth').v}</span></div></div>
+        <div class="mini"><i>${I.sync}</i><div><b>Tether</b><span>Synced ${g('Tether').v}</span></div></div></div>`)
+        + A(200, `<div class="ps">Smart Wi-Fi ${g('Smart Wi-Fi').on ? 'on' : 'off'}</div>`);
+    }
+    case 'system':
+      return A(40, ringSvg(100, .58, 5, `<div style="text-align:center;font-size:20px;font-weight:600">58%</div>`))
+        + A(156, `<div class="pt">About 11 h left</div><div class="ps">Charges to ${g('Power').v}</div>`)
+        + A(206, `<div style="width:121px;margin:0 auto"><div style="display:flex;height:5px;border-radius:3px;background:#36363b;overflow:hidden"><b style="width:68%;background:#a1a1a6"></b></div><div class="ps" style="font-size:12px;margin-top:5px">39.8 GB free</div></div>`);
+  }
+}
+
+/* ---------- the device ---------- */
+const clone = () => CATS0().map(c => ({...c, rows: c.rows.map(r => ({...r}))}));
+const firstRow = rows => rows.findIndex(r => r.t !== 'sec');
+const HOME_DOT = n => { const top = 160 - n * 19; return Array.from({length:n}, (_, i) => { const c = top + 19 + i * 38, d = Math.min(c, 320 - c); return d >= 80 ? 18 : Math.round(80 - Math.sqrt(62 * 62 - (80 - d) ** 2)); }); };
+const LZ = {'-2':70, '-1':100, '1':220, '2':250, '3':278}; /* the title holds the slot above -2 */
+class Dev {
+  constructor(host) {
+    this.kind = host.dataset.dev; this.cats = clone(); this.ed = null; this.toast = null; this.anim = '';
+    host.innerHTML = `<div class="fr" tabindex="0" aria-label="Q2 screen, concept ${this.kind.toUpperCase()}: use arrow keys and Enter"><div class="scw"><div class="scr"><div class="ly"></div><div class="ly lzl"></div><div class="ly top"></div></div>${MASK}</div></div>
+      <div class="ctl"><button data-k="up" aria-label="Wheel up">▲</button><button data-k="down" aria-label="Wheel down">▼</button><button data-k="center">● Centre</button><button data-k="back">↩ Return</button><button data-k="prev" aria-label="Previous">⏮</button><button data-k="next" aria-label="Next">⏭</button><button data-k="reset">Reset</button></div>`;
+    this.fr = host.querySelector('.fr'); this.scr = host.querySelector('.scr');
+    [this.base, this.lzl, this.top] = this.scr.querySelectorAll('.ly');
+    this.opts = {path: host.dataset.path, sel: host.dataset.sel, ed: host.dataset.ed, top: host.dataset.top, head: host.dataset.head, playing: 'playing' in host.dataset};
+    this.init();
+    host.querySelectorAll('.ctl button').forEach(b => b.addEventListener('click', () => { b.dataset.k === 'reset' ? (this.cats = clone(), this.init()) : this.key(b.dataset.k); }));
+    this.fr.addEventListener('keydown', e => {
+      const k = {ArrowUp:'up', ArrowDown:'down', Enter:'center', ' ':'center', Escape:'back', Backspace:'back', ArrowLeft:'prev', ArrowRight:'next'}[e.key];
+      if (k) { e.preventDefault(); this.key(k); }
+    });
+    let last = 0;
+    this.fr.addEventListener('wheel', e => { e.preventDefault(); const t = performance.now(); if (t - last < 70 || Math.abs(e.deltaY) < 2) return; last = t; this.key(e.deltaY > 0 ? 'down' : 'up'); }, {passive:false});
+    this.fr.addEventListener('focus', () => this.fr.classList.add('live'));
+    this.fr.addEventListener('blur', () => this.fr.classList.remove('live'));
+    this.scr.addEventListener('click', e => this.tap(e));
+  }
+  init() {
+    this.ed = null; this.toast = null;
+    const k = this.kind;
+    if (k === 'a') this.stack = [{v:'list', root:true, sel:0, off:0}];
+    if (k === 'b') this.stack = [{v:'split', sel:0}];
+    if (k === 'c') this.stack = [{v:'tabs', ci:0, sel:this.cats.map(c => firstRow(c.rows)), off:this.cats.map(() => 0)}];
+    if (k === 'd') this.stack = [{v:'lens', root:true, sel:0}];
+    if (this.opts.path) {
+      const c = this.cats.find(c => c.id === this.opts.path), rows = this.rows({cat:c});
+      const i = this.opts.sel ? rows.findIndex(r => r.l === this.opts.sel) : firstRow(rows);
+      let off = 0;
+      if (this.opts.top) { const t = rows.findIndex(r => r.l === this.opts.top); off = rows.slice(0, t).reduce((s, r) => s + rh(r), 0); }
+      this.stack.push({v: k === 'd' ? 'lens' : 'list', cat:c, sel:i, off});
+      if (this.opts.ed) this.activate(rows[i], c);
+    }
+    this.render();
+  }
+  get v() { return this.stack[this.stack.length - 1]; }
+  rows(v) {
+    if (v.root) return this.cats.map(c => ({t:'nav', l:c.l, ic:c.ic, s2:summary(c), d:summary(c), cat:c, hue:c.hue}));
+    const c = v.cat || this.cats[v.ci];
+    return c.rows.filter(r => !r.dep || find(c, r.dep).on);
+  }
+  hue(v, r) { return r.hue || (v.cat || this.cats[v.ci]).hue; }
+  say(t) { this.toast = t; clearTimeout(this.tt); this.tt = setTimeout(() => { this.toast = null; this.render(); }, 1500); }
+  move(rows, sel, d, wrap) {
+    let i = sel;
+    do { i += d; if (wrap) i = (i + rows.length) % rows.length; } while (i >= 0 && i < rows.length && rows[i].t === 'sec');
+    return i >= 0 && i < rows.length ? i : sel;
+  }
+  activate(r, cat) {
+    switch (r.t) {
+      case 'sw': r.on = !r.on; break;
+      case 'seg': r.i = (r.i + 1) % r.opts.length; break;
+      case 'num': this.ed = {kind:'dial', r, v:r.v, hue:cat.hue}; break;
+      case 'pick': this.ed = {kind:'pick', r, sel:r.i, hue:cat.hue}; break;
+      default:
+        if (r.cat) {
+          const rows = r.cat.rows;
+          this.stack.push(this.kind === 'd' ? {v:'lens', cat:r.cat, sel:firstRow(rows)} : {v:'list', cat:r.cat, sel:firstRow(rows), off:0});
+        } else this.say(r.act || `Opens ${r.l}`);
+    }
+  }
+  key(k) {
+    if (this.ed) {
+      const e = this.ed;
+      if (e.kind === 'dial') {
+        if (k === 'up' || k === 'prev') e.v = Math.max(e.r.min, e.v - e.r.step);
+        if (k === 'down' || k === 'next') e.v = Math.min(e.r.max, e.v + e.r.step);
+        if (k === 'center') { e.r.v = e.v; this.ed = null; }
+      } else {
+        if (k === 'up') e.sel = Math.max(0, e.sel - 1);
+        if (k === 'down') e.sel = Math.min(e.r.opts.length - 1, e.sel + 1);
+        if (k === 'center') { e.r.i = e.sel; this.ed = null; }
+      }
+      if (k === 'back') this.ed = null;
+      return this.render();
+    }
+    const v = this.v;
+    if (v.v === 'split') {
+      if (k === 'up' || k === 'down') v.sel = (v.sel + (k === 'up' ? -1 : 1) + this.cats.length) % this.cats.length;
+      if (k === 'center') { const c = this.cats[v.sel]; this.stack.push({v:'list', cat:c, sel:firstRow(c.rows), off:0}); }
+      if (k === 'back') this.say('Back to Home');
+      return this.render();
+    }
+    const rows = this.rows(v), cat = v.cat || this.cats[v.ci];
+    if (v.v === 'tabs') {
+      const ci = v.ci;
+      if (k === 'up' || k === 'down') v.sel[ci] = this.move(rows, v.sel[ci], k === 'up' ? -1 : 1);
+      if (k === 'prev' || k === 'next') { v.ci = (ci + (k === 'prev' ? -1 : 1) + this.cats.length) % this.cats.length; this.anim = k === 'next' ? 'slR' : 'slL'; }
+      if (k === 'center') this.activate(rows[v.sel[ci]], cat);
+      if (k === 'back') this.say('Back to Home');
+      return this.render();
+    }
+    if (k === 'up' || k === 'down') v.sel = this.move(rows, v.sel, k === 'up' ? -1 : 1);
+    if (k === 'center') this.activate(rows[v.sel], cat || rows[v.sel].cat);
+    if (k === 'back') { if (this.stack.length > 1) this.stack.pop(); else this.say('Back to Home'); }
+    if (k === 'prev' || k === 'next') this.say(k === 'next' ? 'Next track' : 'Previous track');
+    const nv = this.v; if (nv.v !== 'tabs' && nv.v !== 'split') { const r2 = this.rows(nv); if (nv.sel >= r2.length || r2[nv.sel].t === 'sec') nv.sel = firstRow(r2); }
+    this.render();
+  }
+  tap(e) {
+    const o = e.target.closest('[data-o]'), row = e.target.closest('[data-i]'), tb = e.target.closest('[data-t]');
+    if (this.ed && o && this.ed.kind === 'pick') { this.ed.sel = +o.dataset.o; return this.key('center'); }
+    if (this.ed) return;
+    if (e.target.closest('[data-back]')) return this.key('back');
+    if (e.target.closest('[data-np]')) { this.say('Opens Now Playing'); return this.render(); }
+    const v = this.v;
+    if (tb && v.v === 'tabs') { const t = +tb.dataset.t; if (t !== v.ci) { this.anim = t > v.ci ? 'slR' : 'slL'; v.ci = t; this.render(); } return; }
+    if (!row) return;
+    const i = +row.dataset.i;
+    if (v.v === 'tabs') v.sel[v.ci] = i; else v.sel = i;
+    this.key('center');
+  }
+  render() {
+    const v = this.v; let h = '';
+    if (v.v === 'list') {
+      const m = this.opts.head, top = {pill:38, big:42}[m] || 60;
+      const rows = this.rows(v), L = glassList(rows, v.sel, v.off, r => this.hue(v, r), top); v.off = L.off;
+      const n = rows.filter(r => r.t !== 'sec').length, pos = rows.slice(0, v.sel + 1).filter(r => r.t !== 'sec').length;
+      const title = v.root ? 'Settings' : v.cat.l, back = !v.root || this.kind === 'a';
+      if (m === 'pill') h += this.toast ? '' : `<div class="a hp" data-back="1">${back ? '<svg class="bk" viewBox="0 0 8 14"><path d="M7 1L1 7l6 6"/></svg>' : ''}<span>${title}</span>${this.opts.playing ? EQG : ''}</div>`;
+      else if (m === 'big') h += `<div class="a bigt" data-back="1">${back ? '<svg class="bk" viewBox="0 0 8 14"><path d="M7 1L1 7l6 6"/></svg>' : ''}<span>${title}</span></div>`;
+      else h += header(title, back, n > 5 ? `${pos}/${n}` : '');
+      if (m === 'np' && !this.toast) h += `<div class="a npp" data-np="1">${EQG}<b>Tidewater</b><span>Harbour Lights</span></div>`;
+      h += L.h;
+    }
+    if (v.v === 'split') {
+      const dots = HOME_DOT(this.cats.length), top = 160 - this.cats.length * 19;
+      this.cats.forEach((c, i) => {
+        const y = top + i * 38, x = dots[i];
+        if (i === v.sel) h += `<div class="a hdot" style="left:${x}px;top:${y + 16}px"></div>`;
+        h += `<div class="a hli${i === v.sel ? ' sel' : ''}" data-i="${i}" style="left:${x + 16}px;top:${y}px;height:38px;width:${176 - x - 16}px">${c.l.toUpperCase()}</div>`;
+      });
+      h += `<div class="a pane" data-i="${v.sel}" style="left:178px;top:8px;width:189px;height:304px">${HEAD}${pane(this.cats[v.sel])}</div>`;
+    }
+    if (v.v === 'tabs') {
+      const ci = v.ci, rows = this.rows(v), L = glassList(rows, v.sel[ci], v.off[ci], r => this.hue(v, r)); v.off[ci] = L.off;
+      const n = this.cats.length, nm = i => this.cats[(i + n) % n].l;
+      h += `<div class="a tabs">
+        <div class="tb" data-t="${(ci - 1 + n) % n}" style="right:${375 - 112}px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 60%);mask-image:linear-gradient(90deg,transparent,#000 60%)">${nm(ci - 1)}</div>
+        <div class="tb on" style="left:0;width:375px;text-align:center;pointer-events:none">${nm(ci)}</div>
+        <div class="tdot" style="left:185.5px"></div>
+        <div class="tb" data-t="${(ci + 1) % n}" style="left:263px;-webkit-mask-image:linear-gradient(270deg,transparent,#000 60%);mask-image:linear-gradient(270deg,transparent,#000 60%)">${nm(ci + 1)}</div></div>`;
+      h += `<div class="ly ${this.anim}">${L.h}</div>`; this.anim = '';
+    }
+    this.base.innerHTML = h;
+    if (v.v === 'lens') this.lens(v); else { this.lzl.innerHTML = ''; this.lzKey = null; }
+    let t = this.toast ? `<div class="a toast">${this.toast}</div>` : '';
+    if (this.ed) t += this.ed.kind === 'dial' ? dialSheet(this.ed.r, this.ed.v, this.ed.hue) : pickSheet(this.ed.r, this.ed.sel, this.ed.hue);
+    this.top.innerHTML = t;
+  }
+  lens(v) {
+    const rows = this.rows(v), items = rows.map((r, i) => [r, i]).filter(([r]) => r.t !== 'sec');
+    const key = (v.root ? 'root' : v.cat.id) + ':' + items.length;
+    if (this.lzKey !== key) {
+      this.lzKey = key;
+      this.lzl.innerHTML = `<div class="a lzt"></div><div class="a card"></div>` + items.map(([r, i]) => `<div class="a lzr" data-i="${i}"></div>`).join('');
+    }
+    const si = items.findIndex(([, i]) => i === v.sel);
+    let secName = ''; for (let i = v.sel; i >= 0; i--) if (rows[i].t === 'sec') { secName = rows[i].l; break; }
+    this.lzl.querySelector('.lzt').innerHTML = v.root ? 'Settings' : `<b>${v.cat.l}</b>${secName ? ' · ' + secName : ''}`;
+    const [r] = items[si], hue = this.hue(v, r);
+    const card = this.lzl.querySelector('.card');
+    card.setAttribute('data-i', v.sel);
+    card.className = 'a card';
+    card.innerHTML = `<span class="tl" style="${tint(hue)}">${I[r.ic]}</span><div class="ct"><b>${r.l}</b>${r.t === 'nav' && !r.cat ? `<span class="w">${r.v || ''}</span>${CHEV}` : r.cat ? CHEV : tail(r).replace('class="w"', 'class="w" style="color:#f5f5f7"')}</div><div class="cd">${r.d || ''}</div>`;
+    void card.offsetWidth; card.classList.add('fx');
+    this.lzl.querySelectorAll('.lzr').forEach((el, k) => {
+      const [rr] = items[k], d = k - si, y = LZ[d], ad = Math.abs(d);
+      if (d === 0) { el.style.cssText = `top:150px;opacity:0;font-size:17px;pointer-events:none`; el.textContent = ''; return; }
+      const col = ad === 1 ? 'var(--t2)' : ad === 2 ? 'var(--t3)' : 'var(--t4)', fs = ad === 1 ? 15 : ad === 2 ? 13 : 12;
+      const val = rr.cat ? '' : valText(rr);
+      el.innerHTML = `${rr.l}${val && ad === 1 ? `<em> · ${val}</em>` : ''}`;
+      el.style.cssText = y == null ? `top:${d < 0 ? 20 : 300}px;opacity:0;font-size:12px;pointer-events:none` : `top:${y - 10}px;opacity:1;font-size:${fs}px;color:${col};line-height:20px`;
+    });
+  }
+}
+
+/* ---------- today: stock rows, reconstructed from captures/gnlists ---------- */
+document.getElementById('today-scr').innerHTML = header('Playback', true) +
+  [['Play Mode', '#f08a24', 'repeat', 'ch'], ['EQ', '#ec2f5b', 'eq', 'ch'], ['Gapless', '#f26a4f', 'resume', 'sw'], ['Crossfade: Off', '#f26a4f', 'resume', 'ch']]
+    .map(([l, c, i, t], k) => `<div class="a stk" style="left:10px;width:355px;top:${60 + k * 51}px;height:50px"><span class="ci" style="background:${c}">${I[i]}</span><span class="t">${l}</span>${t === 'sw' ? '<span class="ssw"></span>' : CHEV}</div>`).join('') +
+  `<div class="a chin" style="top:288px">${DOWN}<span>Memory Playback</span></div><div class="a sbar" style="left:366px;top:84px;height:24px"></div>`;
+document.querySelector('#today .scw').insertAdjacentHTML('beforeend', MASK);
+
+/* ---------- map table ---------- */
+document.getElementById('map-body').innerHTML = CATS0().map(c => {
+  const groups = []; let cur = {l:'', rows:[]};
+  c.rows.forEach(r => { if (r.t === 'sec') { if (cur.rows.length) groups.push(cur); cur = {l:r.l, rows:[]}; } else cur.rows.push(r.l); });
+  groups.push(cur);
+  return `<tr><td style="white-space:nowrap"><span class="cat" style="background:${c.hue}"></span><b>${c.l}</b></td><td>${groups.map(g => (g.l ? `<b>${g.l}:</b> ` : '') + g.rows.join(', ')).join('<br>')}</td><td style="color:var(--muted)">${c.from}</td></tr>`;
+}).join('');
+
+document.querySelectorAll('[data-dev]').forEach(el => new Dev(el));
+const xb = document.getElementById('xray');
+xb.addEventListener('click', () => { const on = document.body.classList.toggle('xray'); xb.setAttribute('aria-pressed', on); });
+</script>
