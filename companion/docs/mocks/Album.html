@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Album</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <a href="Main.html" style="margin-left: 196px; color: #a1a1a6; text-decoration: none">‹ Albums</a>
+    <div style="font-size: 15px; font-weight: 600">Bright Lanterns</div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="Sidebar" style="width: 232px; flex: none; background: #161618; border-right: 1px solid #2c2c30; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div style="padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">LIBRARY</div>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Recently Added</a>
+      <a href="Main.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none; background: #2c2c30">Albums</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Artists</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Songs</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Playlists</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">PODCASTS</div>
+      <a href="Podcasts.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Shows</a>
+      <a href="Device.html" style="margin-top: auto; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: #1f1f22; border: 1px solid #2c2c30; color: #f5f5f7; text-decoration: none">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span><span style="flex: 1; font-weight: 600">Pocket</span><span style="color: #ff8a3d; font-size: 12px">+2 albums</span>
+      </a>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; overflow: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px">
+      <!-- head -->
+      <div style="display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap">
+        <div style="width: 220px; height: 220px; flex: none; border-radius: 10px; background: #2d3e57; position: relative; overflow: hidden" aria-hidden="true">
+          <span style="position: absolute; left: 28%; top: 20%; width: 44%; height: 44%; border-radius: 50%; background: #5fa08f"></span>
+          <span style="position: absolute; left: 0; right: 0; bottom: 18%; height: 7%; background: #e0c060"></span>
+        </div>
+        <div style="flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 6px">
+          <div style="font-size: 11px; font-weight: 600; letter-spacing: .1em; color: #a1a1a6">ALBUM · 2024</div>
+          <h1 style="margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.01em">Bright Lanterns</h1>
+          <div style="font-size: 16px; color: #f5f5f7">Kaito Sora</div>
+          <div style="color: #a1a1a6">12 songs · 47 min · ALAC 24/48 · 412 MB</div>
+          <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
+            <button style="height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #f5f5f7; color: #0b0b0c; font-weight: 700">▶ Play</button>
+            <button style="height: 36px; padding: 0 18px; border: 1px solid #3a3a3f; border-radius: 18px; background: transparent; font-weight: 600">⇄ Shuffle</button>
+            <button onClick="{{ toggle }}" aria-pressed="{{ onQ2 }}" style="{{ pillStyle }}">
+              <span style="{{ knobTrack }}"><span style="{{ knob }}"></span></span>
+              <span style="display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2">
+                <span style="font-weight: 700">{{ pillTitle }}</span>
+                <span style="font-size: 11px; color: #a1a1a6">{{ pillSub }}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- tracks -->
+      <div role="table" aria-label="Songs" style="display: flex; flex-direction: column">
+        <div role="row" style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 120px 90px 70px; gap: 12px; padding: 0 12px 8px; border-bottom: 1px solid #2c2c30; color: #6e6e73; font-size: 11px; font-weight: 600; letter-spacing: .08em">
+          <span role="columnheader">#</span><span role="columnheader">TITLE</span><span role="columnheader">ON POCKET</span><span role="columnheader">FORMAT</span><span role="columnheader" style="text-align: right">TIME</span>
+        </div>
+        <sc-for list="{{ tracks }}" as="tr" hint-placeholder-count="12">
+          <div role="row" style="{{ tr.rowStyle }}">
+            <span role="cell" style="color: #6e6e73; font-variant-numeric: tabular-nums">{{ tr.no }}</span>
+            <span role="cell" style="{{ tr.titleStyle }}">{{ tr.t }}</span>
+            <span role="cell" style="{{ tr.stateStyle }}">{{ tr.state }}</span>
+            <span role="cell" style="color: #6e6e73">ALAC 24/48</span>
+            <span role="cell" style="text-align: right; color: #a1a1a6; font-variant-numeric: tabular-nums">{{ tr.len }}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="color: #6e6e73; font-size: 12px">Files stay where they are: ~/Music/Kaito Sora/Bright Lanterns · Pocket gets the originals, never converted.</div>
+    </main>
+  </div>
+
+  <div style="height: 76px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: #161618; border-top: 1px solid #2c2c30; color: #a1a1a6">
+    <span style="width: 48px; height: 48px; border-radius: 6px; background: #2d3e57" aria-hidden="true"></span>
+    <div><div style="color: #f5f5f7; font-weight: 600">Lantern</div><div>Kaito Sora · Bright Lanterns</div></div>
+    <div style="flex: 1; display: flex; justify-content: center; gap: 18px; color: #f5f5f7">⏮ ❚❚ ⏭</div>
+    <span style="width: 280px"></span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { onQ2: true }; }
+  renderVals() {
+    const on = this.state.onQ2;
+    const names = ['Lantern', 'Breakwater', 'Weekday', 'Morning (Interlude)', 'Paper Boats', 'Glass Harbour', 'Long Division', 'Small Hours', 'Tidewater', 'Signal Fire', 'Home Light', 'After the Rain'];
+    const lens = ['4:55', '3:02', '3:49', '1:36', '4:12', '5:01', '3:33', '4:40', '3:58', '4:21', '3:15', '5:22'];
+    const tracks = names.map((t, i) => ({
+      no: i + 1, t, len: lens[i],
+      state: on ? (i < 10 ? 'On Pocket' : 'Arriving') : 'Not on Pocket',
+      stateStyle: 'font-size: 12px; color: ' + (on ? (i < 10 ? '#a1a1a6' : '#ff8a3d') : '#6e6e73'),
+      titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' + (i === 0 ? ' color: #ff8a3d; font-weight: 600' : ''),
+      rowStyle: 'display: grid; grid-template-columns: 40px minmax(0, 1fr) 120px 90px 70px; gap: 12px; align-items: center; height: 40px; padding: 0 12px; border-radius: 8px;' + (i === 3 ? ' background: #26262a' : '')
+    }));
+    return {
+      tracks, onQ2: on ? 'true' : 'false',
+      toggle: () => this.setState({ onQ2: !this.state.onQ2 }),
+      pillTitle: on ? 'On Pocket' : 'Not on Pocket',
+      pillSub: on ? '10 of 12 there · 2 arrive at the next sync' : 'Turn on to send 412 MB at the next sync',
+      pillStyle: 'height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 10px; border-radius: 22px; border: 1px solid ' + (on ? '#ff8a3d' : '#3a3a3f') + '; background: ' + (on ? 'rgba(255,138,61,.1)' : 'transparent'),
+      knobTrack: 'width: 36px; height: 22px; border-radius: 11px; position: relative; flex: none; background: ' + (on ? '#ff8a3d' : '#48484d'),
+      knob: 'position: absolute; top: 2px; left: ' + (on ? '16px' : '2px') + '; width: 18px; height: 18px; border-radius: 9px; background: #fff'
+    };
+  }
+}
+</script>
+</body>
+</html>

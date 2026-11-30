@@ -1,0 +1,239 @@
+/* The design's tokens (docs/mocks) and the few shared element styles. Inter is bundled: the app works offline. */
+@import "@fontsource-variable/inter/wght.css";
+
+:root {
+  --ground: #0b0b0c;
+  --raised: #161618;
+  --card: #1f1f22;
+  --sheet: #1c1c1f;
+  --fill: #26262a;
+  --line: #2c2c30;
+  --fill-2: #36363b;
+  --fill-3: #3a3a3f;
+  --line-2: #48484d;
+  --text: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --accent: #ff8a3d;
+  --accent-ink: #1f0e00;
+  --accent-soft: rgba(255, 138, 61, 0.1);
+  --accent-hover: #ffb07a;
+  --red: #ff6b61;
+  --red-ink: #2a0705;
+  --green: #3ccf7c;
+  --green-ink: #04170b;
+  --purple: #8a4fc4;
+  --purple-2: #c58fd6;
+  --focus: 0 0 0 2px var(--ground), 0 0 0 4px var(--accent);
+
+  color-scheme: dark;
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11";
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+#app {
+  height: 100%;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  box-shadow: var(--focus);
+  border-radius: 8px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.faint {
+  color: var(--text-3);
+}
+
+.caps {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Buttons, as the mocks draw them. */
+.btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.btn-light {
+  background: var(--text);
+  color: var(--ground);
+  font-weight: 700;
+}
+
+.btn-outline {
+  border: 1px solid var(--fill-3);
+  color: var(--text);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+.btn-small {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+}
+
+.btn:focus-visible {
+  border-radius: 18px;
+}
+
+.btn-small:focus-visible {
+  border-radius: 8px;
+}
+
+.card {
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #333338;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+select option {
+  background: var(--sheet);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

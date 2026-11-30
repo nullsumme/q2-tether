@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device syncing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <div style="margin-left: 196px; font-size: 15px; font-weight: 600">Pocket</div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="Sidebar" style="width: 232px; flex: none; background: #161618; border-right: 1px solid #2c2c30; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div style="padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">LIBRARY</div>
+      <a href="Main.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Albums</a>
+      <a href="Artists.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Artists</a>
+      <a href="Playlists.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Playlists</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">PODCASTS</div>
+      <a href="Podcasts.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Shows</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">DEVICES</div>
+      <a href="Syncing.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none; background: #2c2c30">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span><span style="flex: 1">Pocket</span><span style="color: #ff8a3d; font-size: 12px; font-variant-numeric: tabular-nums">{{ sideTag }}</span>
+      </a>
+      <a href="Pair.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: #a1a1a6; text-decoration: none">+ Pair a Q2…</a>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px">
+      <!-- device head -->
+      <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap">
+        <span style="width: 64px; height: 88px; border-radius: 12px; background: #3a3a3f; position: relative; flex: none" aria-hidden="true"><span style="position: absolute; left: 7px; right: 7px; top: 7px; height: 36px; border-radius: 4px; background: #0b0b0c"></span><span style="position: absolute; left: 18px; top: 50px; width: 28px; height: 28px; border-radius: 14px; background: #26262a"></span></span>
+        <div style="flex: 1; min-width: 260px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 700">Pocket</h1>
+          <div style="color: #a1a1a6; margin-top: 4px">Shanling Q2 · Tether 0.4 · 64 GB card</div>
+          <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap">
+            <span style="{{ chipStyle }}">{{ chip }}</span>
+            <span style="height: 26px; padding: 0 10px; border-radius: 13px; background: #26262a; line-height: 26px">Battery 61% · charging</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start">
+        <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+          <!-- overall progress -->
+          <section aria-label="Sync progress" style="padding: 18px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; align-items: baseline; gap: 10px">
+              <span style="font-weight: 700; font-size: 18px">{{ headline }}</span>
+              <span style="margin-left: auto; color: #a1a1a6; font-variant-numeric: tabular-nums">{{ pct }}</span>
+            </div>
+            <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="58" aria-label="Sync progress" style="height: 10px; border-radius: 5px; background: #26262a; overflow: hidden"><span style="{{ barStyle }}"></span></div>
+            <div style="color: #a1a1a6; font-variant-numeric: tabular-nums">3 of 12 · 640 MB of 1.1 GB · {{ eta }}</div>
+            <div style="display: flex; gap: 10px">
+              <button onClick="{{ toggle }}" style="height: 36px; padding: 0 18px; border-radius: 18px; border: 0; background: #f5f5f7; color: #0b0b0c; font-weight: 700">{{ pauseLabel }}</button>
+              <button style="height: 36px; padding: 0 18px; border-radius: 18px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600">Cancel</button>
+            </div>
+            <div style="color: #6e6e73; font-size: 12px">Cancel keeps what already arrived. The rest waits for the next sync.</div>
+          </section>
+
+          <!-- USB hint -->
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+            <span style="width: 32px; height: 32px; flex: none; border-radius: 8px; background: #26262a; display: grid; place-items: center; color: #ff8a3d" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v14"></path><path d="M9 5l3-3 3 3"></path><path d="M7 10v2a2 2 0 0 0 2 2h3"></path><path d="M17 8v3a2 2 0 0 1-2 2h-3"></path><circle cx="12" cy="19" r="3"></circle></svg></span>
+            <span style="flex: 1"><span style="display: block; font-weight: 600">Faster over USB: plug Pocket in</span><span style="display: block; color: #a1a1a6; font-size: 12px">The same plan carries on over the cable · about 40 s for the rest</span></span>
+          </div>
+
+          <!-- variant: Wi-Fi dropped -->
+          <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+            <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">VARIANT · WI-FI DROPPED</div>
+            <div role="status" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,107,97,.1); border: 1px solid rgba(255,107,97,.45)">
+              <span style="width: 28px; height: 28px; flex: none; border-radius: 14px; background: rgba(255,107,97,.18); display: grid; place-items: center; color: #ff6b61" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16a5 5 0 0 1 7 0"></path><circle cx="12" cy="19.5" r="1"></circle><path d="M3 3l18 18"></path></svg></span>
+              <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">Wi-Fi dropped · resumes when Pocket is back</span><span style="display: block; color: #a1a1a6; font-size: 12px">Stopped at 640 MB. Nothing is sent twice.</span></span>
+              <button style="flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600">Try now</button>
+            </div>
+            <div style="height: 10px; border-radius: 5px; background: #26262a; overflow: hidden" aria-hidden="true"><span style="display: block; height: 100%; width: 58%; border-radius: 5px; background: #6e6e73"></span></div>
+          </div>
+        </div>
+
+        <!-- plan -->
+        <section aria-label="This sync" style="padding: 14px 18px 10px; border-radius: 14px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; min-width: 0">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 6px"><span style="font-weight: 600; font-size: 15px">This sync</span><span style="color: #a1a1a6">+1.1 GB · −0.5 GB</span></div>
+          <sc-for list="{{ plan }}" as="p" hint-placeholder-count="12">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 42px; border-bottom: 1px solid #1f1f22">
+              <span style="{{ p.signStyle }}">{{ p.sign }}</span>
+              <span style="width: 28px; height: 28px; flex: none; border-radius: 5px; background: {{ p.bg }}" aria-hidden="true"></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+                <span style="{{ p.titleStyle }}">{{ p.t }}</span>
+                <sc-if value="{{ p.bar }}" hint-placeholder-val="{{ false }}">
+                  <span style="height: 3px; width: 100%; max-width: 260px; border-radius: 2px; background: #36363b; position: relative"><span style="{{ p.barStyle }}"></span></span>
+                </sc-if>
+              </span>
+              <span style="color: #a1a1a6; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap">{{ p.size }}</span>
+              <span style="{{ p.stateStyle }}">{{ p.state }}</span>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { paused: false }; }
+  renderVals() {
+    const paused = this.state.paused;
+    const stateStyle = (k) => 'flex: none; width: 92px; text-align: right; font-size: 12px; font-weight: 600; ' + ({
+      done: 'color: #3ccf7c', send: 'color: #ff8a3d', wait: 'color: #6e6e73', rm: 'color: #ff6b61', rmwait: 'color: #6e6e73'
+    })[k];
+    const sign = (s) => 'width: 16px; flex: none; font-weight: 700; font-size: 15px; text-align: center; color: ' + (s === '+' ? '#3ccf7c' : '#ff6b61');
+    const rows = [
+      ['+', 'Distant Static', '388 MB', 'done', 'Sent ✓', '#22382b', 0],
+      ['+', 'The Long Interview #43', '96 MB', 'done', 'Sent ✓', '#3b1f5c', 0],
+      ['+', 'Small Signals · 2 episodes', '84 MB', 'done', 'Sent ✓', '#203a3a', 0],
+      ['+', 'Salt & Signal · song 2 of 11', '72 of 412 MB', 'send', paused ? 'Paused' : 'Sending', '#3a2030', 0.17],
+      ['−', 'Paper Satellites · 8 of 12 files', '−356 MB', 'rm', paused ? 'Paused' : 'Removing', '#36301f', 0.66],
+      ['+', 'Late Trains · playlist, 6 new songs', '41 MB', 'wait', 'Waiting', '#2f4a6b', 0],
+      ['+', 'History Hour #88', '54 MB', 'wait', 'Waiting', '#1e3550', 0],
+      ['+', 'Night Shift Radio #12', '38 MB', 'wait', 'Waiting', '#2a2238', 0],
+      ['+', 'Recently Added · list only', '2 KB', 'wait', 'Waiting', '#2e9467', 0],
+      ['+', 'Favourites · list only', '1 KB', 'wait', 'Waiting', '#bf4a85', 0],
+      ['−', 'The Long Interview #40', '−88 MB', 'rmwait', 'Waiting', '#3b1f5c', 0],
+      ['−', 'Small Signals #210', '−22 MB', 'rmwait', 'Waiting', '#203a3a', 0]
+    ];
+    const plan = rows.map(([s, t, size, k, state, bg, p]) => ({
+      sign: s, signStyle: sign(s), t, size, state, bg, stateStyle: stateStyle(k), bar: p > 0,
+      titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; ' + (k === 'done' ? 'color: #a1a1a6' : 'font-weight: 600'),
+      barStyle: 'position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; width: ' + Math.round(p * 100) + '%; background: ' + (paused ? '#6e6e73' : (k === 'rm' ? '#ff6b61' : '#ff8a3d'))
+    }));
+    return {
+      plan,
+      toggle: () => this.setState({ paused: !this.state.paused }),
+      pauseLabel: paused ? 'Resume' : 'Pause',
+      headline: paused ? 'Paused' : 'Syncing',
+      pct: '58%',
+      eta: paused ? 'paused' : 'about 4 min left',
+      sideTag: paused ? 'paused' : '58%',
+      chip: paused ? '❚❚ Sync paused' : '● Syncing over Wi-Fi',
+      chipStyle: 'height: 26px; padding: 0 10px; border-radius: 13px; line-height: 26px; font-weight: 600; ' + (paused ? 'background: #26262a; color: #a1a1a6' : 'background: rgba(255,138,61,.12); color: #ff8a3d'),
+      barStyle: 'display: block; height: 100%; width: 58%; border-radius: 5px; background: ' + (paused ? '#6e6e73' : '#ff8a3d')
+    };
+  }
+}
+</script>
+</body>
+</html>

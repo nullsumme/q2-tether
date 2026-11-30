@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Podcasts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button,select{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <div style="margin-left: 196px; font-size: 15px; font-weight: 600">Podcasts</div>
+    <label style="margin-left: auto; display: flex; align-items: center; gap: 8px; width: 360px; height: 30px; padding: 0 10px; border-radius: 8px; background: #26262a; color: #6e6e73">
+      <span aria-hidden="true" style="color: #ff8a3d; font-weight: 700">+</span>
+      <input type="url" placeholder="Paste a podcast feed or search shows" aria-label="Add a podcast" style="flex: 1; min-width: 0; border: 0; background: transparent; color: #f5f5f7; font: inherit; outline: none">
+    </label>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="Sidebar" style="width: 232px; flex: none; background: #161618; border-right: 1px solid #2c2c30; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div style="padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">LIBRARY</div>
+      <a href="Main.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Albums</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Artists</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Playlists</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">PODCASTS</div>
+      <a href="Podcasts.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none; background: #2c2c30">Shows</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">New Episodes</a>
+      <a href="Device.html" style="margin-top: auto; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: #1f1f22; border: 1px solid #2c2c30; color: #f5f5f7; text-decoration: none">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span><span style="flex: 1; font-weight: 600">Pocket</span><span style="color: #ff8a3d; font-size: 12px">+3 episodes</span>
+      </a>
+    </nav>
+
+    <!-- shows -->
+    <section aria-label="Shows" style="width: 320px; flex: none; border-right: 1px solid #2c2c30; overflow: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ shows }}" as="s" hint-placeholder-count="5">
+        <a href="#" style="{{ s.rowStyle }}">
+          <span style="width: 48px; height: 48px; flex: none; border-radius: 6px; background: {{ s.bg }}; position: relative; overflow: hidden" aria-hidden="true"><span style="position: absolute; left: 14px; top: 10px; width: 20px; height: 20px; border-radius: 10px; background: {{ s.fg }}"></span></span>
+          <span style="flex: 1; min-width: 0">
+            <span style="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ s.name }}</span>
+            <span style="display: block; color: #a1a1a6; font-size: 12px; margin-top: 2px">{{ s.sub }}</span>
+          </span>
+          <span style="{{ s.tagStyle }}">{{ s.tag }}</span>
+        </a>
+      </sc-for>
+    </section>
+
+    <!-- show -->
+    <main style="flex: 999 1 480px; min-width: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap">
+        <div style="width: 132px; height: 132px; flex: none; border-radius: 10px; background: #3b1f5c; position: relative; overflow: hidden" aria-hidden="true"><span style="position: absolute; left: 36px; top: 26px; width: 60px; height: 60px; border-radius: 30px; background: #e0a040"></span></div>
+        <div style="flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 700">The Long Interview</h1>
+          <div style="color: #a1a1a6">Field Notes Media · weekly · 142 episodes in the feed</div>
+          <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap">
+            <span style="height: 28px; padding: 0 12px; border-radius: 14px; background: #26262a; line-height: 28px">Subscribed ✓</span>
+            <span style="height: 28px; padding: 0 12px; border-radius: 14px; background: #26262a; line-height: 28px; color: #a1a1a6">Checked 12 min ago</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- rules -->
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+        <label style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <span style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">ON POCKET</span>
+          <select style="background: transparent; border: 0; font-weight: 600; font-size: 14px"><option>Latest 5 unplayed</option><option>Latest 3 unplayed</option><option>Latest 10</option><option>All downloaded</option><option>None</option></select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <span style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">WHEN PLAYED ON POCKET</span>
+          <select style="background: transparent; border: 0; font-weight: 600; font-size: 14px"><option>Remove at the next sync</option><option>Keep</option></select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30">
+          <span style="font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">ON THIS MAC</span>
+          <select style="background: transparent; border: 0; font-weight: 600; font-size: 14px"><option>Download new episodes</option><option>Stream only</option><option>Download, delete after 30 days</option></select>
+        </label>
+      </div>
+
+      <div style="display: flex; flex-direction: column">
+        <sc-for list="{{ eps }}" as="e" hint-placeholder-count="8">
+          <div style="{{ e.rowStyle }}">
+            <span style="{{ e.dotStyle }}" aria-hidden="true"></span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+              <span style="{{ e.titleStyle }}">{{ e.t }}</span>
+              <span style="color: #a1a1a6; font-size: 12px">{{ e.sub }}</span>
+              <sc-if value="{{ e.started }}" hint-placeholder-val="{{ false }}">
+                <span style="height: 3px; width: 240px; border-radius: 2px; background: #36363b; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ e.pc }}; border-radius: 2px; background: #ff8a3d"></span></span>
+              </sc-if>
+            </span>
+            <span style="{{ e.tagStyle }}">{{ e.tag }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </main>
+  </div>
+
+  <div style="height: 76px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: #161618; border-top: 1px solid #2c2c30; color: #a1a1a6">
+    <span style="width: 48px; height: 48px; border-radius: 6px; background: #3b1f5c" aria-hidden="true"></span>
+    <div><div style="color: #f5f5f7; font-weight: 600">#41 · Building Quiet Machines</div><div>The Long Interview · 25 min left</div></div>
+    <div style="flex: 1; display: flex; justify-content: center; gap: 18px; color: #f5f5f7">−15 ❚❚ +30</div>
+    <span style="width: 280px; text-align: right">1.2×</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tag = (kind) => 'flex: none; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 18px; ' + ({
+      new: 'background: #ff8a3d; color: #1f0e00', on: 'color: #a1a1a6; box-shadow: inset 0 0 0 1.2px #48484d',
+      played: 'color: #6e6e73; box-shadow: inset 0 0 0 1.2px #36363b', leave: 'color: #ff6b61; box-shadow: inset 0 0 0 1.2px #ff6b61',
+      add: 'color: #ff8a3d; box-shadow: inset 0 0 0 1.2px #ff8a3d', none: 'display: none'
+    })[kind];
+    const shows = [
+      ['The Long Interview', '5 on Pocket · weekly', '#3b1f5c', '#e0a040', '2 NEW', 'new', true],
+      ['Small Signals', '3 on Pocket · daily', '#203a3a', '#7fd0c0', '1 NEW', 'new', false],
+      ['Night Shift Radio', '2 on Pocket', '#2a2238', '#c58fd6', '', 'none', false],
+      ['Field Recordings', 'Not on Pocket', '#36301f', '#e8d08a', '', 'none', false],
+      ['History Hour', '4 on Pocket', '#1e3550', '#e08a3a', '', 'none', false]
+    ].map(([name, sub, bg, fg, t, k, on]) => ({ name, sub, bg, fg, tag: t, tagStyle: tag(k),
+      rowStyle: 'display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: #f5f5f7;' + (on ? ' background: #26262a' : '') }));
+    const eps = [
+      ['#43 · The Archive Under the Station', 'Today · 52 min', 'new', 'NEW · ARRIVING', 'add', false, 0],
+      ['#42 · Short Update', 'Mon · 5 min', 'new', 'NEW · ON POCKET', 'on', false, 0],
+      ['#41 · Building Quiet Machines', 'Last week · 25 min left', 'part', 'ON POCKET', 'on', true, 0.4],
+      ['#40 · A Year of Field Notes', '2 weeks ago · 61 min', 'none', 'PLAYED · LEAVING', 'leave', false, 0],
+      ['#39 · The Lighthouse Keepers', '3 weeks ago · 47 min', 'none', 'ON POCKET', 'on', false, 0],
+      ['#38 · Notes on Slowness', '4 weeks ago · 38 min', 'none', 'PLAYED', 'played', false, 0],
+      ['#37 · Radio Silence', '5 weeks ago · 44 min', 'none', 'PLAYED', 'played', false, 0]
+    ].map(([t, sub, dot, tg, k, started, p]) => ({
+      t, sub, tag: tg, tagStyle: tag(k), started, pc: Math.round(p * 100) + '%',
+      titleStyle: 'font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; ' + (k === 'played' || k === 'leave' ? 'color: #a1a1a6' : 'font-weight: 600'),
+      dotStyle: 'width: 8px; height: 8px; flex: none; border-radius: 4px; ' + (dot === 'new' ? 'background: #ff8a3d' : dot === 'part' ? 'box-shadow: inset 0 0 0 1.6px #ff8a3d' : ''),
+      rowStyle: 'display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 6px 12px; border-bottom: 1px solid #1f1f22'
+    }));
+    return { shows, eps };
+  }
+}
+</script>
+</body>
+</html>

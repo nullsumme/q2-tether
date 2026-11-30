@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library playlists</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#ff8a3d}a:hover{color:#ffb07a}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #f5f5f7; background: #0b0b0c; height: 900px; display: flex; flex-direction: column; font-size: 13px">
+  <!-- window bar -->
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161618; border-bottom: 1px solid #2c2c30">
+    <div style="display: flex; gap: 8px" aria-hidden="true">
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #ff5f57"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #febc2e"></span>
+      <span style="width: 12px; height: 12px; border-radius: 6px; background: #28c840"></span>
+    </div>
+    <div style="margin-left: 196px; font-size: 15px; font-weight: 600">Playlists</div>
+    <label style="margin-left: auto; display: flex; align-items: center; gap: 8px; width: 240px; height: 30px; padding: 0 10px; border-radius: 8px; background: #26262a; color: #6e6e73">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input type="search" placeholder="Search library" aria-label="Search library" style="flex: 1; min-width: 0; border: 0; background: transparent; color: #f5f5f7; font: inherit; outline: none">
+    </label>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="Sidebar" style="width: 232px; flex: none; background: #161618; border-right: 1px solid #2c2c30; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px">
+      <div style="padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">LIBRARY</div>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Recently Added</a>
+      <a href="Main.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Albums</a>
+      <a href="Artists.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Artists</a>
+      <a href="#" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Songs</a>
+      <a href="Playlists.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none; background: #2c2c30">Playlists</a>
+      <div style="padding: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">PODCASTS</div>
+      <a href="Podcasts.html" style="display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; color: #f5f5f7; text-decoration: none">Shows</a>
+      <a href="Device.html" style="margin-top: auto; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: #1f1f22; border: 1px solid #2c2c30; color: #f5f5f7; text-decoration: none">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #3ccf7c"></span><span style="flex: 1; font-weight: 600">Pocket</span><span style="color: #ff8a3d; font-size: 12px">{{ podTag }}</span>
+      </a>
+    </nav>
+
+    <!-- playlists -->
+    <section aria-label="Playlists" style="width: 300px; flex: none; border-right: 1px solid #2c2c30; overflow: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px">
+      <button style="margin: 0 2px 10px; height: 36px; border-radius: 10px; border: 1px dashed #48484d; background: transparent; color: #ff8a3d; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px"><span aria-hidden="true" style="font-size: 17px; line-height: 1">+</span>New playlist</button>
+      <div style="padding: 4px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">BUILT IN</div>
+      <sc-for list="{{ builtIn }}" as="pl" hint-placeholder-count="2">
+        <button onClick="{{ pl.pick }}" aria-pressed="{{ pl.pressed }}" style="{{ pl.rowStyle }}">
+          <span style="{{ pl.iconStyle }}" aria-hidden="true">{{ pl.glyph }}</span>
+          <span style="flex: 1; min-width: 0; text-align: left"><span style="display: block; font-weight: 600">{{ pl.name }}</span><span style="display: block; color: #a1a1a6; font-size: 12px; margin-top: 2px">{{ pl.sub }}</span></span>
+          <span style="{{ pl.tagStyle }}">{{ pl.tag }}</span>
+        </button>
+      </sc-for>
+      <div style="padding: 14px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #6e6e73">YOURS</div>
+      <sc-for list="{{ mine }}" as="pl" hint-placeholder-count="4">
+        <button onClick="{{ pl.pick }}" aria-pressed="{{ pl.pressed }}" style="{{ pl.rowStyle }}">
+          <span style="width: 40px; height: 40px; flex: none; border-radius: 6px; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))" aria-hidden="true">
+            <span style="background: {{ pl.c1 }}"></span><span style="background: {{ pl.c2 }}"></span><span style="background: {{ pl.c3 }}"></span><span style="background: {{ pl.c4 }}"></span>
+          </span>
+          <span style="flex: 1; min-width: 0; text-align: left"><span style="display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ pl.name }}</span><span style="display: block; color: #a1a1a6; font-size: 12px; margin-top: 2px">{{ pl.sub }}</span></span>
+          <span style="{{ pl.tagStyle }}">{{ pl.tag }}</span>
+        </button>
+      </sc-for>
+      <div style="margin: 14px 4px 0; padding: 12px; border-radius: 12px; background: #161618; border: 1px solid #2c2c30; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-weight: 600">Smart playlists fill themselves</span>
+        <span style="color: #a1a1a6; font-size: 12px; line-height: 1.4">Recently Added is one: the last 25 songs you added. On Pocket it refreshes at every sync.</span>
+        <button style="align-self: flex-start; margin-top: 2px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid #3a3a3f; background: transparent; font-weight: 600; font-size: 12px">New smart playlist…</button>
+      </div>
+    </section>
+
+    <!-- selected playlist -->
+    <main style="flex: 999 1 480px; min-width: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap">
+        <span style="width: 150px; height: 150px; flex: none; border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))" aria-hidden="true">
+          <span style="background: {{ cur.c1 }}"></span><span style="background: {{ cur.c2 }}"></span><span style="background: {{ cur.c3 }}"></span><span style="background: {{ cur.c4 }}"></span>
+        </span>
+        <div style="flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 6px">
+          <div style="font-size: 11px; font-weight: 600; letter-spacing: .1em; color: #a1a1a6">{{ cur.kind }}</div>
+          <h1 style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.01em">{{ cur.name }}</h1>
+          <div style="color: #a1a1a6">{{ cur.detail }}</div>
+          <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center">
+            <button style="height: 36px; padding: 0 18px; border: 0; border-radius: 18px; background: #f5f5f7; color: #0b0b0c; font-weight: 700">▶ Play</button>
+            <button style="height: 36px; padding: 0 18px; border: 1px solid #3a3a3f; border-radius: 18px; background: transparent; font-weight: 600">⇄ Shuffle</button>
+            <button onClick="{{ toggle }}" aria-pressed="{{ onQ2 }}" style="{{ pillStyle }}">
+              <span style="{{ knobTrack }}"><span style="{{ knob }}"></span></span>
+              <span style="display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2">
+                <span style="font-weight: 700">{{ pillTitle }}</span>
+                <span style="font-size: 11px; color: #a1a1a6">{{ pillSub }}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div role="table" aria-label="Songs" style="display: flex; flex-direction: column">
+        <div role="row" style="display: grid; grid-template-columns: 32px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 110px 56px; gap: 12px; padding: 0 12px 8px; border-bottom: 1px solid #2c2c30; color: #6e6e73; font-size: 11px; font-weight: 600; letter-spacing: .08em">
+          <span role="columnheader">#</span><span role="columnheader">TITLE</span><span role="columnheader">ARTIST</span><span role="columnheader">ALBUM</span><span role="columnheader">ON POCKET</span><span role="columnheader" style="text-align: right">TIME</span>
+        </div>
+        <sc-for list="{{ cur.songs }}" as="s" hint-placeholder-count="12">
+          <div role="row" style="display: grid; grid-template-columns: 32px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 110px 56px; gap: 12px; align-items: center; height: 40px; padding: 0 12px; border-radius: 8px">
+            <span role="cell" style="color: #6e6e73; font-variant-numeric: tabular-nums">{{ s.no }}</span>
+            <span role="cell" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500">{{ s.t }}</span>
+            <span role="cell" style="color: #a1a1a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ s.a }}</span>
+            <span role="cell" style="color: #a1a1a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ s.al }}</span>
+            <span role="cell" style="{{ s.stateStyle }}">{{ s.state }}</span>
+            <span role="cell" style="text-align: right; color: #a1a1a6; font-variant-numeric: tabular-nums">{{ s.len }}</span>
+          </div>
+        </sc-for>
+        <sc-if value="{{ cur.more }}" hint-placeholder-val="{{ false }}">
+          <div style="padding: 10px 12px; color: #6e6e73">{{ cur.moreText }}</div>
+        </sc-if>
+      </div>
+    </main>
+  </div>
+
+  <!-- player bar -->
+  <div style="height: 76px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: #161618; border-top: 1px solid #2c2c30">
+    <div style="display: flex; align-items: center; gap: 12px; width: 280px; min-width: 0">
+      <span style="width: 48px; height: 48px; border-radius: 6px; background: #2d3e57; position: relative; flex: none; overflow: hidden" aria-hidden="true"><span style="position: absolute; left: 13px; top: 9px; width: 22px; height: 22px; border-radius: 11px; background: #5fa08f"></span></span>
+      <div style="min-width: 0">
+        <div style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Lantern</div>
+        <div style="color: #a1a1a6">Kaito Sora · Bright Lanterns</div>
+      </div>
+    </div>
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px">
+      <div style="display: flex; align-items: center; gap: 18px">
+        <button aria-label="Shuffle" style="border: 0; background: none; color: #a1a1a6">⇄</button>
+        <button aria-label="Previous" style="border: 0; background: none; color: #f5f5f7; font-size: 16px">⏮</button>
+        <button aria-label="Pause" style="width: 34px; height: 34px; border: 0; border-radius: 17px; background: #f5f5f7; color: #0b0b0c; font-size: 13px">❚❚</button>
+        <button aria-label="Next" style="border: 0; background: none; color: #f5f5f7; font-size: 16px">⏭</button>
+        <button aria-label="Repeat" style="border: 0; background: none; color: #a1a1a6">↻</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; width: 100%; max-width: 560px; color: #a1a1a6; font-size: 11px; font-variant-numeric: tabular-nums">
+        <span>1:42</span>
+        <span style="flex: 1; height: 4px; border-radius: 2px; background: #36363b; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 36%; border-radius: 2px; background: #f5f5f7"></span></span>
+        <span>−3:13</span>
+      </div>
+    </div>
+    <div style="width: 280px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; color: #a1a1a6">
+      <a href="NowPlaying.html" aria-label="Open Now Playing" style="color: #a1a1a6; text-decoration: none; font-size: 15px">⤢</a>
+      <span style="height: 20px; padding: 0 6px; border-radius: 4px; border: 1px solid #48484d; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 18px">ALAC 24/48</span>
+      <span style="width: 90px; height: 4px; border-radius: 2px; background: #36363b; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 60%; border-radius: 2px; background: #a1a1a6"></span></span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { sel: 'late', on: { recent: true, fav: true, late: true, sunday: false, focus: true, rain: false } };
+  }
+  renderVals() {
+    // [title, artist, album, length, album on Pocket?, cover colour]
+    const pool = [
+      ['Lantern', 'Kaito Sora', 'Bright Lanterns', '4:55', true, '#2d3e57'],
+      ['Night Ferry', 'Mareike Lund', 'Night Ferry', '4:31', true, '#2a2238'],
+      ['Undertow', 'Juno Vale', 'Low Tide Radio', '5:06', true, '#4a2a2a'],
+      ['Last Platform', 'North Atlas', 'Hollow Islands', '4:44', false, '#1e3550'],
+      ['Static Bloom', 'Ravi Anand', 'Distant Static', '3:22', false, '#22382b'],
+      ['Harbour Lights', 'Mareike Lund', 'Distant Engines', '3:47', true, '#3b1f5c'],
+      ['Copper Wire', 'Atlas Quiet', 'Quiet Machines', '3:35', false, '#203a3a'],
+      ['Paper Boats', 'Kaito Sora', 'Bright Lanterns', '4:12', true, '#2d3e57'],
+      ['Slow Weather', 'North Atlas', 'Slow Weather', '6:10', false, '#2a3a20'],
+      ['Salt Roads', 'Juno Vale', 'Salt & Signal', '3:51', false, '#3a2030'],
+      ['Ground Hum', 'Atlas Quiet', 'Ground Hum', '5:40', true, '#3c3b55'],
+      ['Morning Static', 'Ravi Anand', 'Morning Static', '4:02', false, '#1f2f45'],
+      ['Signal Fire', 'Kaito Sora', 'Bright Lanterns', '4:21', true, '#2d3e57'],
+      ['Field Lines', 'Ada Wren', 'Field Lines', '3:29', false, '#2b2f3a'],
+      ['Saltmarsh', 'Coastal Choir', 'Saltmarsh', '4:15', true, '#1f3a3f'],
+      ['Tidewater', 'Kaito Sora', 'Bright Lanterns', '3:58', true, '#2d3e57']
+    ];
+    const lists = [
+      { id: 'recent', name: 'Recently Added', built: true, glyph: '✦', tint: '#2e9467', kind: 'SMART PLAYLIST · BUILT IN', total: 25, idx: [4, 9, 14, 13, 2, 3, 0, 7, 12, 15, 5, 1, 10, 11] },
+      { id: 'fav', name: 'Favourites', built: true, glyph: '♥', tint: '#bf4a85', kind: 'PLAYLIST · BUILT IN · HEARTS FROM POCKET TOO', idx: [0, 1, 5, 2, 10, 14] },
+      { id: 'late', name: 'Late Trains', idx: [1, 3, 0, 4, 2, 6, 5, 8, 7, 9, 11, 10, 13, 15] },
+      { id: 'sunday', name: 'Sunday Morning', idx: [7, 14, 15, 13, 11, 0, 12, 5, 10] },
+      { id: 'focus', name: 'Focus', idx: [6, 10, 8, 11, 3, 13, 9, 4, 12, 2, 14] },
+      { id: 'rain', name: 'Rainy Commute', idx: [2, 9, 3, 1, 11, 8, 6] }
+    ];
+    const on = this.state.on;
+    const sel = this.state.sel;
+    const secs = (l) => { const [m, s] = l.split(':').map(Number); return m * 60 + s; };
+    const mb = 34;
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const tagStyle = (k) => 'flex: none; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 18px; ' + ({
+      on: 'color: #f5f5f7; box-shadow: inset 0 0 0 1.2px #a1a1a6', none: 'display: none'
+    })[k];
+    const row = (l) => {
+      const n = l.total || l.idx.length;
+      const isOn = !!on[l.id];
+      const songs = l.idx.map((i) => pool[i]);
+      const cs = [0, 1, 2, 3].map((k) => (songs[k] || songs[0])[5]);
+      return {
+        name: l.name, glyph: l.glyph, sub: plural(n, 'song') + (l.built && l.id === 'recent' ? ' · fills itself' : ''),
+        c1: cs[0], c2: cs[1], c3: cs[2], c4: cs[3],
+        tag: isOn ? 'ON Q2' : '', tagStyle: tagStyle(isOn ? 'on' : 'none'),
+        pressed: l.id === sel ? 'true' : 'false',
+        iconStyle: 'width: 40px; height: 40px; flex: none; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 17px; background: ' + (l.tint || '#26262a'),
+        rowStyle: 'display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; border: 0; border-radius: 10px; color: #f5f5f7; background: ' + (l.id === sel ? '#26262a' : 'transparent'),
+        pick: () => this.setState({ sel: l.id })
+      };
+    };
+    const builtIn = lists.filter((l) => l.built).map(row);
+    const mine = lists.filter((l) => !l.built).map(row);
+
+    const L = lists.find((l) => l.id === sel);
+    const isOn = !!on[sel];
+    const songs = L.idx.map((i) => pool[i]);
+    const n = L.total || songs.length;
+    const missing = songs.filter((s) => !s[4]).length + (L.total ? Math.round((L.total - songs.length) / 2) : 0);
+    const secsTotal = songs.reduce((t, s) => t + secs(s[3]), 0) * (n / songs.length);
+    const hm = Math.floor(secsTotal / 3600) + ' h ' + Math.round((secsTotal % 3600) / 60) + ' min';
+    const cs = [0, 1, 2, 3].map((k) => (songs[k] || songs[0])[5]);
+    const cur = {
+      name: L.name, kind: L.kind || 'PLAYLIST', c1: cs[0], c2: cs[1], c3: cs[2], c4: cs[3],
+      detail: plural(n, 'song') + ' · ' + hm + ' · ' + ((n * mb / 1000).toFixed(1)) + ' GB',
+      more: n > songs.length, moreText: 'and ' + (n - songs.length) + ' more',
+      songs: songs.map(([t, a, al, len, albumOn], i) => {
+        const state = albumOn ? 'On Pocket' : (isOn ? 'Arriving' : 'Not on Pocket');
+        return { no: i + 1, t, a, al, len, state,
+          stateStyle: 'font-size: 12px; color: ' + (albumOn ? '#a1a1a6' : (isOn ? '#ff8a3d' : '#6e6e73')) };
+      })
+    };
+    const extra = Object.keys(on).filter((k) => on[k] !== (k === 'recent' || k === 'fav' || k === 'late' || k === 'focus')).length;
+    return {
+      builtIn, mine, cur,
+      podTag: extra ? '+2 albums · ' + plural(extra, 'list') : '+2 albums',
+      onQ2: isOn ? 'true' : 'false',
+      toggle: () => this.setState({ on: Object.assign({}, this.state.on, { [sel]: !this.state.on[sel] }) }),
+      pillTitle: isOn ? 'On Pocket' : 'Not on Pocket',
+      pillSub: isOn
+        ? 'The playlist and its ' + plural(n, 'song') + (missing ? ' · ' + missing + ' arrive at the next sync' : ' · all there')
+        : 'Turn on to send its ' + plural(n, 'song') + ' and the playlist itself',
+      pillStyle: 'height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 10px; border-radius: 22px; border: 1px solid ' + (isOn ? '#ff8a3d' : '#3a3a3f') + '; background: ' + (isOn ? 'rgba(255,138,61,.1)' : 'transparent'),
+      knobTrack: 'width: 36px; height: 22px; border-radius: 11px; position: relative; flex: none; background: ' + (isOn ? '#ff8a3d' : '#48484d'),
+      knob: 'position: absolute; top: 2px; left: ' + (isOn ? '16px' : '2px') + '; width: 18px; height: 18px; border-radius: 9px; background: #fff'
+    };
+  }
+}
+</script>
+</body>
+</html>
