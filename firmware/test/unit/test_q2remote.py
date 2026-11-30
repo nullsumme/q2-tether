@@ -790,7 +790,6 @@ def test_check_update_refuses_a_non_tar(tmp_path):
         q.check_update(tmp_path/'x')
 
 
-FLAG = "flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - && sync"
 
 
 @pytest.mark.parametrize('wait', [True, False])
@@ -799,17 +798,18 @@ def test_flash(runner, tmp_path, monkeypatch, capsys, wait):
     steps = []
     monkeypatch.setattr(q, 'install', lambda t: steps.append(('install', t)))
     monkeypatch.setattr(q, 'reboot', lambda w: steps.append(('reboot', w)))
-    calls = runner((b'', 0))
+    calls = runner((b'', 0), (b'', 0))
     q.flash(tar, wait)
-    assert steps == [('install', tar), ('reboot', wait)] and calls == [(FLAG, q.TIMEOUT)]
+    cleanup = [('rm -f /mnt/mmc/update.tar /mnt/mmc/firmware_v20.info', q.TIMEOUT)] if wait else []
+    assert steps == [('install', tar), ('reboot', wait)] and calls == [(q.FLASH_SCRIPT, 180), *cleanup]
     assert capsys.readouterr().out == 'flashing V099i\n'
 
 
-def test_flash_stops_when_the_flag_fails(runner, tmp_path, monkeypatch):
+def test_flash_stops_when_preparing_fails(runner, tmp_path, monkeypatch):
     monkeypatch.setattr(q, 'install', lambda t: None)
     monkeypatch.setattr(q, 'reboot', lambda w: pytest.fail('rebooted without the flag'))
     runner((b'nandwrite: error\n', 1))
-    with pytest.raises(ValueError, match=r'^setting the ota flag failed: nandwrite: error$'):
+    with pytest.raises(ValueError, match=r'^preparing the update on the Q2 failed: nandwrite: error$'):
         q.flash(update_tar(tmp_path/'u.tar'), True)
 
 

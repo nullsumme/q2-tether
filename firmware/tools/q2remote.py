@@ -371,6 +371,13 @@ def find(hosts=None):
         return [h for h in pool.map(probe, hosts) if h]
 
 
+# demo's steps after "Checking FW...": recovery-update/ unpacked afresh from the card's update.tar, its parts checked
+# against firmware_v20.info, then the flag that boots the recovery system
+FLASH_SCRIPT = (f"cd {CARD} && rm -rf recovery-update firmware_v20.info && tar xf update.tar -C {CARD} && "
+                "tail -n +3 firmware_v20.info | md5sum -c - && sync && flash_erase /dev/mtd6 0 1 && "
+                "printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - && sync")
+
+
 def check_update(tar):
     """UPDATE.TAR's version, after the checks System Update's "Checking FW..." makes: a Q2 update whose
     firmware_v20.info names the model, the version and each part's MD5, every part matching it."""
@@ -395,15 +402,18 @@ def check_update(tar):
 
 
 def flash(tar, wait):
-    """Flash UPDATE.TAR as System Update's TF card update does, with no menus: on the card, then the ota flag
-    demo writes for the recovery system (kernel2/rootfs2), which flashes the card's update.tar, then a reboot."""
+    """Flash UPDATE.TAR as System Update's TF card update does, with no menus: on the card, unpacked there as demo
+    does (recovery-update/, which the recovery system kernel2/rootfs2 flashes) and its MD5s checked, then the ota
+    flag demo writes and a reboot."""
     version = check_update(tar)
     install(tar)
-    out, rc = run("flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - && sync")
+    out, rc = run(FLASH_SCRIPT, 180)
     if rc:
-        raise ValueError(f"setting the ota flag failed: {out.decode(errors='replace').strip()}")
+        raise ValueError(f"preparing the update on the Q2 failed: {out.decode(errors='replace').strip()}")
     print(f"flashing {version}")
     reboot(wait)
+    if wait:  # the recovery system removed recovery-update/; the rest only takes card space
+        run(f"rm -f {CARD}/update.tar {CARD}/firmware_v20.info")
 
 
 def reboot(wait):
