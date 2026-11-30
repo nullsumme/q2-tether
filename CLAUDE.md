@@ -14,3 +14,26 @@ which runs in the `q2` Lima VM (`dev/lima/`). Data that isn't code sits beside t
 - Build first with `dev/build-firmware.sh` (writes `~/projects/q2/builds/tether-dev/update.tar`), then
   `load_firmware /Users/slampe/projects/q2/builds/tether-dev/update.tar`.
 - Features removed from q2-pod (streaming, card apps, themes, ...) are in tag `q2pod-base` and remote `upstream`.
+
+## Running tests
+
+Tests run on the x86-64 test box `q2-test` (Proxmox CT 101, set up by `dev/testbox/provision.sh`), never on the
+Lima VM: test/fw's x86-64 stand-ins and the `-m32` host suites only run on x86. `dev/test.sh` copies the working tree
+there, nothing needs committing. Run the smallest tier that covers the change:
+
+- `dev/test.sh`: while working, only the tests for what changed since origin/main (a minute or two).
+- `dev/test.sh push`: before pushing, all of test/fw and test/unit, mypy, formatting, tidy on the changed C.
+- `dev/test.sh full`: before flashing a real Q2, everything, with sanitizers and the coverage floors (about 10 min).
+- `dev/test.sh run CMD`: one command on the box, e.g. `run python3 -m pytest test/fw/test_peq.py -q`.
+
+GitHub Actions workflows are for manual runs only: they cost the account's minutes.
+
+## Working lean
+
+The goal is the fewest tokens and the least wall time per task.
+
+- Subagents don't start subagents. Give one agent one narrow task and ask for a short report.
+- Read big files (src/ui/core/navigation.c, src/ui/coverflow/coverflow.c, test/coverflow.py, test/patch.py) by
+  `grep -n` and line ranges, never whole.
+- Build once per step with `dev/build-firmware.sh`, not after every edit.
+- Never run before/after test baselines: the box runs everything, and a failure there is real.

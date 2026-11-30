@@ -17,8 +17,12 @@ cd "$REPO"
 base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD)
 changed=$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
 
-rsync -az --delete --filter=':- .gitignore' --exclude .DS_Store --exclude companion/target \
-    --exclude companion/app/node_modules --exclude emulator/bin "$REPO/" "$BOX:tether/"
+# Exactly git's files (tracked, and new ones not ignored) and .git, so the box drops what was deleted here
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+{ echo '/.git/***'; git ls-files -co --exclude-standard | sed 's|^|/|'; } >"$list"
+rsync -az --delete --delete-excluded --include='*/' --include-from="$list" --exclude='*' --prune-empty-dirs \
+    "$REPO/" "$BOX:tether/"
 
 fw=() unit=0 host=() tidy=() comp=0 all_fw=0
 while read -r f; do
@@ -58,7 +62,7 @@ full)
         "Q2_COV=~/cov PATH=\$PWD/test/coverage:\$PATH $FW"
         "Q2_FW_SANITIZE=1 ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 LD_PRELOAD=\$(cc -print-file-name=libasan.so) $FW"
         'for t in library_scope mp3 peq coverflow coverflow_position chapters mp3_gapless remote link hotspot build; do Q2_COV=~/cov PATH=$PWD/test/coverage:$PATH python3 test/$t.py || exit 1; done'
-        'bash test/wifi_transfer_cgi.sh'
+        'sudo mount -t tmpfs -o uid=1000,gid=1000 tmpfs /mnt/mmc && trap "sudo umount /mnt/mmc" EXIT && bash test/wifi_transfer_cgi.sh'
         'gcovr --root . --filter src/ --gcov-ignore-errors=source_not_found --txt-summary --fail-under-line 95 --fail-under-branch 82 ~/cov'
         'coverage run -m pytest test/unit -q && coverage report | tail -1'
         'mypy tools test/unit' 'mypy test/fw' 'tools/format.sh --check' 'tools/tidy.sh'
@@ -69,5 +73,5 @@ esac
 
 if [ ${#steps[@]} -eq 0 ]; then echo "nothing to test for: ${changed:-no changes}"; exit 0; fi
 script='set -e; . ~/venv/bin/activate; cd ~/tether/firmware; pip install -q -r requirements.txt -r test/unit/requirements.txt'
-for s in "${steps[@]}"; do script+="; echo \">> ${s//\"/\\\"}\"; ( $s )"; done
+for s in "${steps[@]}"; do script+="; echo $(printf '%q' ">> $s"); ( $s )"; done
 ssh "$BOX" "$script"
