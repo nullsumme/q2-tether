@@ -1727,6 +1727,23 @@ def test_a_choice_picked_is_played_and_ticked_next_time(hold, recs, ui, fw):
     assert ticked_rows(ui, hold.view()) == ['Repeat All']
 
 
+def test_a_settings_rows_choices_open_as_the_sheet_and_a_pick_runs_its_setter(hold, ui, fw):
+    """choice_sheet (a settings row's four or more choices): the sheet headed by its name, the set one ticked and
+    selected, no record needed; a pick closes it and runs the setter with its place."""
+    hold.page = ui.window('powermanager_page')
+    picked = []
+    setter = C.CFUNCTYPE(None, C.c_int)(picked.append)
+    names = (C.c_char_p * 4)(b'Off', b'8 h', b'24 h', b'72 h')
+    sheet = fw.fn('choice_sheet', C.c_int, C.c_char_p, C.c_void_p, C.c_int, C.c_int, C.c_void_p)
+    assert sheet(b'Standby Limit', names, 4, 2, setter) == 1
+    assert sheet(b'Standby Limit', names, 4, 2, setter) == 0  # one at a time
+    assert hold.menu() == ['Off', '8 h', '24 h', '72 h'] and hold.title() == 'Standby Limit'
+    assert ticked_rows(ui, hold.view()) == ['24 h'] and ui.nodes[hold.view()].props['_ringnav_index'] == 2
+    hold.pick('8 h')
+    assert picked == [1] and hold.dialog not in ui.stack
+    assert sheet(b'Sort', names, 0, 0, setter) == 0  # nothing to choose
+
+
 def test_add_to_playlist_opens_the_picker_guarded_by_the_menus_record(hold, recs, ui, st, fw):
     hold.now_playing([song(recs, i) for i in range(3)])
     picker = []

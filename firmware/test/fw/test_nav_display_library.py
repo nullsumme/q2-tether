@@ -2728,3 +2728,28 @@ def test_the_unknown_check_compares_the_tag_nocase_and_albums_searches_its_index
             db.db.execute('delete from songtable')
             db.db.execute("insert into songtable(id, fileurl, album) values (1, '/mnt/mmc/Music/x.flac', ?)", (value,))
             assert db.rows(album) == db.rows(songs) == db.rows(stock) and bool(db.rows(album)) == (value == ''), (index, value)
+
+
+def test_homes_display_and_connections_open_their_pages(fw):
+    ui = Ui(fw)
+    Config(fw)
+    page = Display(fw, ui)
+    fw.fn('settings_open', C.c_int, C.c_void_p, C.c_void_p)(1, None)  # SETTINGS_DISPLAY: Display itself
+    assert len(page.pages) == 1 and titles(page.view())[:2] == ['stock_0', 'stock_1']
+    seen = []
+    fw.mock('navigator_to', lambda name, *_: seen.append((C.string_at(name).decode(),
+                                                           fw.var('settings_pages__sysset_sub', C.c_int).value)))
+    fw.fn('settings_open', C.c_int, C.c_void_p, C.c_void_p)(3, None)  # SETTINGS_CONNECT
+    assert seen == [('systemset/sysset_page', 1)] and fw.var('settings_pages__sysset_sub', C.c_int).value == 0
+
+
+def test_cover_flows_sort_opens_its_orders_as_the_sheet_and_a_pick_saves_it(fw):
+    ui = Ui(fw)
+    page = cover_flow(fw, ui)
+    ui.click(button_of(page.view(), 'Sort'))  # the sheet's (choice_sheet), not a step
+    assert readings(page.view())['Sort'] == 'Album' and fw.fn('coverflow_sort_index', C.c_int)() == 0
+    names = (C.c_char_p * 8)()
+    assert fw.fn('coverflow_sorts', C.c_int, C.c_void_p, C.c_int)(names, 8) == 6 and names[0] == b'Album'
+    fw.fn('settings_pages__sort_pick', None, C.c_int)(2)  # saved (the card's file), the row's words read again
+    fw.fn('coverflow_sort_pick', None, C.c_int)(99)  # out of range: nothing
+    assert button_of(page.view(), 'Sort')

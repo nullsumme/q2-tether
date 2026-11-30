@@ -803,7 +803,9 @@ typedef struct {
 /* The Display sub-page the next display_page is to be (DISPLAY_*), 0 for Display itself; 1 and 4
  * were Appearance's and Hide's, now Display's and the Library's own rows. */
 enum { DISPLAY_COVERFLOW = 2, DISPLAY_CONTROLS, DISPLAY_SHORTCUT = 5 };
-int settings_open(void *ctx, event_t *event);  /* Home's settings categories (SETTINGS_*) */
+int settings_open(void *ctx, event_t *event); /* Home's settings categories (SETTINGS_*) */
+/* queue_menu.c: a settings row's choices as the hold's sheet; 0 when it can't open */
+int choice_sheet(const char *title, const char *const *names, int n, int cur, void (*pick)(int));
 #define RESUME_FILE "/mnt/data/ringnav-resume" /* coverflow.c's blob_io */
 #define PLAYS_FILE "/mnt/data/ringnav-plays"
 /* Hold time (HOLD_KEYS in tools/build.py; docs/internals.md#queue-menu): Play/Pause and Return fire

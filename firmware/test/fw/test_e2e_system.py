@@ -845,8 +845,8 @@ def alarms(q2):
 def test_a_standby_limit_chosen_on_power_ends_that_long_a_standby_in_a_power_off(q2, presses, hours, late):
     q2.open('systemset/powermanager_page')
     assert q2.screen.row('Standby Limit') == 'Standby Limit: Off'
-    for _ in range(presses):
-        q2.screen.click('Standby Limit')
+    q2.screen.click('Standby Limit')  # its choices' sheet (choice_sheet): the pick sets it
+    q2.fw.fn('settings_pages__standby_pick', None, C.c_int)(presses)
     assert q2.screen.row('Standby Limit') == f'Standby Limit: {hours} h'
     assert q2.flash.get('Q2POD', 'STANDBYLIMIT') == str(presses)
     q2.power_on()

@@ -438,6 +438,9 @@ int home_podcast_shows(void) { return -1; }
 int era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx) { return 0; }
 int mclGetPlayTime(int *sec, int *total) { *sec = *total = 0; return 0; }
 int home_shortcut_open(void *x, void *e) { return 0; }
+int settings_open(void *x, void *e) { return 0; }
+int lock_choice(void) { return 0; }
+const char *const lock_names[4] = { "Off", "Everything", "Buttons only", "Volume only" };
 int widget_move_resize(void *x, int left, int top, int ww, int h) {
     int *r = (int *)W(x)->raw; /* W_X, W_Y, W_W, W_H */
     r[0] = left; r[1] = top; r[2] = ww; r[3] = h;

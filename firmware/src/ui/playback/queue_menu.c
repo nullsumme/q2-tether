@@ -24,7 +24,15 @@ static struct {
     char qm_tether[1024]; /* the Tether options' item: a managed file, or a folder ending in / */
     widget_t *qm_chin; /* the sheet's first row out of sight its chin last named, compared only */
     unsigned qm_chin_timer;
+    /* a settings row's choices (choice_sheet): its title, its choices' names and how many, the one
+     * set, and what a pick runs; none while pick is 0 */
+    const char *set_title;
+    const char *const *set_names;
+    int set_n, set_cur;
+    void (*set_pick)(int);
 } qm __attribute__((section(".scratch")));
+/* A play mode's choices or a settings row's: a sheet headed by its name alone */
+static int qm_choosing(void) { return qm.qm_choice || qm.set_pick; }
 
 /* Play/Pause hold queue menu (docs/internals.md). Stock long press fires once per press, so a hold
  * on a local song, album, artist/composer/genre, folder or playlist row opens the stock sortselect
@@ -169,7 +177,7 @@ static int qm_back(void *dialog, event_t *event) {
 }
 
 static int qm_gone(void *dialog, event_t *event) {
-    if (st.qm_dialog == dialog) st.qm_dialog = (void *)0, qm_unblink();
+    if (st.qm_dialog == dialog) st.qm_dialog = (void *)0, qm_unblink(), qm.set_pick = 0;
     return 0;
 }
 
@@ -337,6 +345,12 @@ static int qm_lit(const void *unused) {
 static int qm_run(const void *unused) {
     qm.qm_timer = 0;
     if (!st.qm_dialog) return 0;
+    void (*pick)(int) = qm.set_pick; /* a settings choice's: its close forgets it */
+    if (pick && qm.qm_action >= 100) {
+        qm_close();
+        pick(qm.qm_action - 100);
+        return 0;
+    }
     if (qm.qm_action == QA_NEW_PLAYLIST)
         widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due, (void *)0);
     if (qm.qm_action != QA_NEXT && qm.qm_action != QA_ADD) qm_close(); /* they may blink first */
@@ -534,7 +548,7 @@ static int hold_row(void) { return hold_sheet() ? SHEET_ROW : theme()->page_row;
 static void sheet_open(widget_t *dialog, widget_t *nav, widget_t *list, int h) {
     int w = hold_w(), ops = h < SHEET_OPS ? h : SHEET_OPS,
         y = 320 - SHEET_FOOT - SHEET_PAD - ops - SHEET_GAP - SHEET_HEAD,
-        x = qm.qm_choice ? SHEET_COVER_X : SHEET_COVER_X + SHEET_COVER + 10;
+        x = qm_choosing() ? SHEET_COVER_X : SHEET_COVER_X + SHEET_COVER + 10;
     widget_t *title = widget_lookup(nav, "scrlabel_title", 1);
     widget_set_prop_str(dialog, "highlight", "");
     widget_set_prop_int(dialog, "style:normal:bg_color", 0);
@@ -684,7 +698,7 @@ int hold_sheet_paint(widget_t *dialog, canvas_t *canvas, widget_t *nav, widget_t
     corners_fill(canvas, &card, SHEET_BG, card_r);
     bar_rect(canvas, RGBA(SHEET_LN), card.x, card.y + SHEET_HEAD - 1, card.w, 1);
     sheet_chin(canvas, &card, list);
-    if (qm.qm_choice) return 1;
+    if (qm_choosing()) return 1;
     coverflow_cover_paint(canvas, qm.qm_cover, card.x + SHEET_COVER_X,
                           card.y + (SHEET_HEAD - SHEET_COVER) / 2, SHEET_COVER, 5, SHEET_BG);
     unsigned s[160], n = wide_text(s, 160, qm.qm_line);
@@ -808,8 +822,9 @@ static void qm_title(widget_t *dialog, const char *s) {
 static int qm_open(const void *unused) {
     qm.qm_timer = 0;
     widget_t *wm = window_manager(), *page = window_manager_get_top_window(wm);
-    void *r = usable() && !window_manager_is_animating(wm) ? qm_record() : (void *)0;
-    if (!r) return 0;
+    int setting = qm.set_pick != 0 && usable() && !window_manager_is_animating(wm);
+    void *r = !setting && usable() && !window_manager_is_animating(wm) ? qm_record() : (void *)0;
+    if (!r && !setting) return 0;
     navigator_to("dialog/sortselect_dialog");
     widget_t *dialog = window_manager_get_top_window(wm);
     if (dialog == page) return 0;
@@ -820,7 +835,7 @@ static int qm_open(const void *unused) {
     }
     /* The Play hold is a button, as Centre and Return: it ends a click's touch hiding
      * (hide_outline). A choice opens from a row's click, which may be a tap. */
-    if (!qm.qm_choice) st.touch_mode = 0;
+    if (!qm_choosing()) st.touch_mode = 0;
     widget_t *back = widget_lookup(dialog, "img_return", 1),
              *view = widget_lookup(dialog, "scroll_view", 1);
     widget_off_by_func(dialog, EVT_KEY_UP, (void *)SORTSELECT_KEYUP, dialog);
@@ -828,6 +843,28 @@ static int qm_open(const void *unused) {
     widget_on(dialog, EVT_KEY_UP, qm_back, dialog);
     widget_on(back, EVT_CLICK, qm_back, dialog);
     widget_on(dialog, EVT_DESTROY, qm_gone, dialog);
+    if (setting) { /* a settings row's choices, the one set marked (choice_sheet) */
+        qm_title(dialog, qm.set_title);
+        *qm.qm_line = 0;
+        widget_destroy_children(view);
+        int row = hold_row(), w = hold_w();
+        for (int i = 0; i < qm.set_n; ++i) {
+            widget_t *item = list_item_create(view, 0, i * row, w, row);
+            widget_use_style(item, "s_listitem_black");
+            widget_t *label = hscroll_label_create(item, 30, 0, 310, row);
+            widget_use_style(label, "s_scrlabel_white24l");
+            widget_set_text_utf8(label, qm.set_names[i]);
+            hold_label(item, label);
+            if (i == qm.set_cur)
+                image_base_set_image(image_create(item, w - 35, 0, 24, row), "select");
+            widget_on(item, EVT_CLICK, qm_pick, (void *)(long)(100 + i));
+        }
+        widget_set_prop_int(view, "virtual_h", qm.set_n * row);
+        hold_open(dialog, qm.set_n, qm.set_n * row);
+        st.qm_dialog = dialog;
+        ringnav_select(view, qm.set_cur, qm.set_n);
+        return 0;
+    }
     if (qm.qm_choice) {
         /* stock's play modes, its category named as Group by sets it (album or folder) */
         static const char *const shuffle[2][5] = {
@@ -1102,4 +1139,15 @@ int qm_hold(void) {
     qm.qm_hash = rec_hash(r);
     qm.qm_browse = browse_hash();
     return hold_taken(key);
+}
+
+/* A settings row's choices as the sheet (settings_pages.c): title its name, the n names (each
+ * kept while the sheet shows), cur the one set; a pick closes it and runs pick with its index.
+ * Opens from the click's loop pass after this one, as the hold's menu does. */
+int choice_sheet(const char *title, const char *const *names, int n, int cur, void (*pick)(int)) {
+    if (!hold_sheet() || st.qm_dialog || qm.qm_timer || n <= 0 || !pick) return 0;
+    qm.qm_choice = 0;
+    qm.set_title = title, qm.set_names = names, qm.set_n = n, qm.set_cur = cur, qm.set_pick = pick;
+    if (!(qm.qm_timer = timer_add(qm_open, (void *)0, 0))) qm.set_pick = 0;
+    return qm.set_pick != 0;
 }

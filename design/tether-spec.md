@@ -275,3 +275,39 @@ the name 15 px 600, a 12 px t2 line). Two pill sliders x 14–361, 40 high, radi
 236 (volume): fill #e5e5ea (accent while the wheel adjusts it), an icon 12 px in, the value 13 px 600 12 px from the
 right. Grab handle 36 x 4 at y 296, t3. Focus: a 2 px accent ring (round buttons: 2 px of ground, then 2 px accent).
 The wheel steps top to bottom: the four buttons, Wi-Fi, Sync, brightness, volume; the page opens with Wi-Fi focused.
+
+# Settings for the glass (2026-11-30)
+
+Mock: design/tether-settings.html (the kit, layouts A-D, the top 24 px). Built: the head pill, B's root with the kit's
+rows, and the choice sheet; numbers keep their own flat slider pages (no dial sheet yet).
+
+## Head pill (every list page)
+
+The header is a pill, the chin's mirror: centred, top 6, 28 high, r 14, s1, 15 px padding; the back mark (8 x 14, t2),
+8 px, the title 15 px bold t1; as wide as they are, at most 236 (the title ellipsised). It reaches over the bar's strip:
+the bar paints its top (glass.c glass_bar), the page its foot. Lists start 14 px into the window (screen y 38;
+geometry head and set_top 14); the scroll track runs y 62-236. No position count. A toast over a list page clears to the
+pill's foot (35). Theme key `list.head.pill="6"`.
+
+## Settings: Home's Settings list (B)
+
+Home's Settings row slides in six categories on the glass curve, the D pane following: SOUND (stock's Playback page),
+LIBRARY (Playback's page again: Artists, Folders, the two Hide switches, a Cover Flow row), DISPLAY (stock's display
+page: its rows, Smart Awake, Night Shift, then Appearance: Shortcut, Show Sample Rate, Enlarged Album Art), CONTROLS
+(Display's Controls page), CONNECTIONS (System's page, Wireless and Network alone) and SYSTEM (Power, Date & Time,
+Language, Update, Reset, About). Each pane: a 60 px s3 tile with the category's icon, its name and a line (Library: the
+album count; Controls: the lock; System: the free space). A hold on Home's Cover Flow row still opens Cover Flow's page.
+
+## Settings rows (the kit)
+
+- Lead: a 32 px tile r 9 inside the 36 px icon box: the category's colour at 30% on black, stock's pictogram in the
+  colour mixed 55% toward white (tools/ipod.py settings_tile): Sound #d9475f, Library #c9762a, Display #3d63c9,
+  Controls #8a4fc4, Connections #2f86ad, System #6b7380.
+- "Name: Value" labels draw the name at 16 px t1 and the value at the label's right end, 13 px t2 (t1 selected).
+- Two or three plain choices draw a segmented capsule instead: 26 high, #0e0e10 in a 1 px #2c2c30 ring, 2 px in,
+  segments at least 44 wide, 12 px bold; the chosen one s3 (white with black ink on the selected row). Centre steps it.
+- Switches: a 40 x 24 capsule, the accent on and s3 off, its 20 px white knob at the end that says which.
+- Section labels: 30 px rows, 12 px capitals t3 from x 22, 6 px over their foot; the wheel passes them. Sound: Listening,
+  Resume, Level, Channels, Output; Library: Artists, Folders; Display: Appearance.
+- Four or more choices (Cover Flow's Sort, Standby Limit) open the hold's sheet: headed by the row's name, the options as
+  its rows, the set one ticked and selected; a pick sets it and closes the sheet.

@@ -1114,6 +1114,28 @@ static int sort_saved(void) {
 /* Cover Flow settings' Sort: its label ("Sort: Album"), and a press's next order, saved,
  * which Coverflow takes at its next open (load). */
 const char *coverflow_sort_name(void) { return tr(sort_names[sort_saved()]); }
+/* ... as the kit's choice sheet: the orders' names (their words after "Sort: ") into names, at
+ * most cap, their count; the saved one's place among them; and one picked, saved. */
+int coverflow_sorts(const char **names, int cap) {
+    int n = 0;
+    for (; n < cap && (unsigned)n < sizeof all_sorts; ++n) {
+        const char *t = tr(sort_names[all_sorts[n]]), *c = strstr(t, ": ");
+        names[n] = c ? c + 2 : t;
+    }
+    return n;
+}
+int coverflow_sort_index(void) {
+    int sort = sort_saved();
+    unsigned i = 0;
+    while (i < sizeof all_sorts - 1 && all_sorts[i] != sort) ++i;
+    return (int)i;
+}
+void coverflow_sort_pick(int i) {
+    if (i < 0 || (unsigned)i >= sizeof all_sorts) return;
+    int sort = all_sorts[i];
+    BLOB_IO(SORT_FILE, sort, 1);
+    cf.resort = 1;
+}
 void coverflow_sort_step(void) {
     int sort = sort_saved();
     unsigned i = 0;

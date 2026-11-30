@@ -327,9 +327,38 @@ static void pod_text(int i) {
  * Fast Navigation's letters at the next spin, its half copies at Cover Flow's next idle pass;
  * Standby limit at the next Standby; Sort and Refresh Coverflow at Coverflow's next open
  * (coverflow.c), Refresh with a toast, as it changes nothing in view. */
+/* A row of four or more choices opens them as the kit's choice sheet (queue_menu.c choice_sheet):
+ * Cover Flow's Sort and Standby Limit; the pick sets it as a press would have stepped to it. */
+static const char *choice_names[8] __attribute__((section(".scratch")));
+static char choice_room[4][48] __attribute__((section(".scratch")));
+static void sort_pick(int k) {
+    coverflow_sort_pick(k);
+    pod_text(POD_CF_SORT);
+}
+static void standby_pick(int k) {
+    *pods[POD_STANDBY].value = k;
+    write_int_config(k, "Q2POD", pods[POD_STANDBY].key);
+    pod_text(POD_STANDBY);
+}
+static int pod_sheet(int i) {
+    if (i == POD_CF_SORT) {
+        int n = coverflow_sorts(choice_names, 8);
+        return choice_sheet(tr("Sort"), choice_names, n, coverflow_sort_index(), sort_pick);
+    }
+    if (i != POD_STANDBY) return 0;
+    for (int k = 0; k < 4; ++k) {
+        if (k)
+            tk_snprintf(choice_room[k], sizeof choice_room[k], tr("%u h"), standby_hours[k]);
+        else
+            tk_snprintf(choice_room[k], sizeof choice_room[k], "%s", tr("Off"));
+        choice_names[k] = choice_room[k];
+    }
+    return choice_sheet(tr("Standby Limit"), choice_names, 4, *pods[i].value, standby_pick);
+}
 static int pod_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     pod_settings();
+    if (pod_sheet(i)) return 0; /* the pick sets it */
     if (i == POD_CF_SORT)
         coverflow_sort_step();
     else if (i == POD_CF_REFRESH) {

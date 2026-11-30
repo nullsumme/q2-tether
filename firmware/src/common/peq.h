@@ -552,6 +552,9 @@ int need_link(int (*fn)(void *, event_t *),
 int album_lyrics_busy(void);
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_sort_step(void), coverflow_refresh_art(void);
+/* ... Sort as a choice sheet: the orders' names, the saved one's place, a pick saved */
+int coverflow_sorts(const char **names, int cap), coverflow_sort_index(void);
+void coverflow_sort_pick(int i);
 void coverflow_clean_end(void); /* coverflow.c: a clean end mid-build strikes no album */
 /* Playlists as Cover Flow: coverflow.c's covers of lists (p_deque_playlist), 0 when it has none,
  * its centred playlist (a cover's hold) and its close of the covers; playlists.c's open of playlist

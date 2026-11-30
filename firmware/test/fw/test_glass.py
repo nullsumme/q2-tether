@@ -7,6 +7,7 @@ import struct
 import pytest
 
 from conftest import O, rgba, st  # noqa: F401  (st: the fixture)
+from test_nav_paint import bitmaps  # noqa: F401  (the fixture)
 from test_nav_paint import HEAD, TETHER_SET, World, Canvas, head_page, paint_bg, rect, system_bar, theme
 
 ROW_HEIGHT, TABLE_ROWS, TABLE_TOP = O['ROW_HEIGHT'], O['TABLE_ROWS'], O['TABLE_TOP']
@@ -284,3 +285,75 @@ def test_the_tick_paints_home_s_head_line_and_the_bar_when_the_battery_changes(f
     assert world.fire(i) == 8 and world.invalid == [(win, (178, 0, 189, 16))]
     st('bar_crown', C.c_void_p).value = 0
     assert world.fire(i) == 0  # no bare crown: the tick ends
+
+
+# The settings kit (design/tether-settings.html): the switch, a row's value at its right, its choices as a segmented
+# capsule, a section's label row.
+
+def test_stock_s_switch_images_load_as_the_kit_s_capsule(fw, bitmaps):
+    from test_nav_paint import fill, image_add, OPAQUE
+    theme(fw)
+    lit = fw.fn('flat_on', C.c_uint)()
+    for name, knob, ground in ((b'switch_on', 33, lit), (b'switch_off', 17, 0x36363b)):
+        bm = bitmaps(fw, fill(50, 30, (0, 0, 0, 0)), flags=OPAQUE)
+        image_add(fw, name, bm)
+        rows = bm.rows()
+        assert rows[15][knob][:3] == (255, 255, 255) and rows[15][knob][3] == 255  # the knob, at the end that says which
+        other = 50 - knob
+        assert rows[15][other][:3] == ((ground >> 16) & 255, (ground >> 8) & 255, ground & 255)
+        assert rows[0][0][3] == rows[2][25][3] == rows[3][5][3] == 0 and rows[3][25][3] == 255  # 24 high from y 3, ends round
+        assert not bm.flags & OPAQUE
+
+
+def settings_row(fw, st, world, text, segs=None, section=None):
+    """A settings list's row (settings_list: its default item height the set's row) holding a label of text."""
+    theme(fw)
+    st('geom').value = TETHER_SET
+    win = world.window('display_page')
+    lst = world.add(win, 'list_view', 'list_view', box=(0, 14, 375, 282))
+    put(world, lst, O['LIST_DEFAULT_ITEM_HEIGHT'], 52)  # Tether's set_row
+    view = world.add(lst, 'scroll_view', 'scroll_view', box=(0, 0, 375, 282))
+    item = world.add(view, 'row', 'list_item', box=(0, 0, 375, 52))
+    button = world.add(item, 'button', 'button', box=(20, 0, 335, 52))
+    label = world.add(button, 'label', 'hscroll_label', box=(72, 0, 260, 52), text=text)
+    if segs:
+        world[label].props['_segs'] = segs
+    if section:
+        sec = world.add(view, 'sec', 'list_item', box=(0, 52, 375, 30))
+        world[sec].props['_section'] = section
+        return label, sec
+    return label, None
+
+
+def widget_paint(fw, w):
+    canvas = Canvas(fw)
+    spaced = []
+    fw.mock('canvas_draw_text', lambda c, s, n, x, y, *_: spaced.append((n, C.c_int(x).value, C.c_int(y).value)))
+    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(w, canvas.p)
+    return canvas, spaced
+
+
+def test_a_settings_row_s_name_and_value_split_the_label(fw, st, world):
+    label, _ = settings_row(fw, st, world, 'Artist Album Order: Year')
+    assert fw.fn('value_label', C.c_int, C.c_void_p)(label) == 18
+    canvas, _ = widget_paint(fw, label)
+    (name, nr, nc, nf), (value, vr, vc, vf) = sorted(canvas.texts, key=lambda t: t[1][0])
+    assert (name, nr[0], nf) == ('Artist Album Order', 0, (None, 16)) and nc == rgba(0xf5f5f7)
+    assert (value, vr[0] + vr[2], vf, vc) == ('Year', 260, (None, 13), rgba(0xa1a1a6))  # at the label's right end, t2
+    plain, _ = settings_row(fw, st, World(fw), 'Gapless')
+    assert fw.fn('value_label', C.c_int, C.c_void_p)(plain) == 0
+
+
+def test_a_row_s_choices_draw_as_a_segmented_capsule_the_chosen_one_lit(fw, st, world):
+    label, _ = settings_row(fw, st, world, 'Artist Album Order: A–Z', segs='Year\x1fA–Z')
+    canvas, _ = widget_paint(fw, label)
+    words = sorted((t, r[0], f) for t, r, c, f in canvas.texts if f == ('bold', 12))
+    assert [w for w, _, _ in words] == ['A–Z', 'Year'] and all(x > 130 for _, x, _ in words)
+    lit = [f for f in canvas.fills if f[4] == rgba(0x36363b)]
+    assert lit and min(f[0] for f in lit) > [x for w, x, _ in words if w == 'Year'][0]  # A–Z's, after Year's
+
+
+def test_a_section_label_row_names_its_section_in_capitals(fw, st, world):
+    _, sec = settings_row(fw, st, world, 'Gain: High', section='Level')
+    _, spaced = widget_paint(fw, sec)
+    assert spaced and all(y == 30 - 6 - 12 for _, _, y in spaced) and min(x for _, x, _ in spaced) == 22
