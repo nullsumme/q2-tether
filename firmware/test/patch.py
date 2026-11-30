@@ -4615,7 +4615,7 @@ for classic in (0,):  # SET0's rows
         assert m.get(m.get(view+O['W_PARENT'])+O['W_Y'])==(0 if classic else TC['set_top'])  # the theme's set_top
         assert [geometry(m,i)[1] for i in items]==[SET['ROW']*k for k in range(len(items))], builder  # 78px items too
         assert all(geometry(m,i)[3]==SET['ROW'] for i in items)
-        for item in items: check_row(m,item,0); check_row(m,item,min(SET['ROWS'],(290-TC['set_top'])//SET['ROW'])-1)  # the last whole row in view
+        for item in items: check_row(m,item,0); check_row(m,item,min(SET['ROWS'],((TC['chin_top'] or 320)-30-TC['set_top'])//SET['ROW'])-1)  # the last whole row in view, above list.chin's pill
         after=tree(m,view); assert after!=before
         assert lay(m,view)==0 and tree(m,view)==after, builder  # a later layout changes nothing
         passed()
@@ -5060,7 +5060,8 @@ def home_settings(full,modern=0):
         CONFIG['SHORTCUT']='11'; m=ShuffleMachine(); del CONFIG['SHORTCUT']; view,imgs=home_list(m)
         assert m.call(address=home_hook[0],args=(m.top,0,0,0),gap=0)==0
         btn=named(m,m.top,'btn_shortcut'); order=lambda: [m.nodes[r]['name'][4:] for r in m.nodes[view]['children']]
-        assert order()==['playing','localmusic','coverflow','folder','settings','shortcut'] and not m.nodes[btn]['visible'],(order(),m.nodes[btn]['visible'])
+        hidden=['folder','shortcut'] if TC['home_no_folder'] else ['shortcut']  # home.folder.hidden: Folder off Home too
+        assert order()==[n for n in ('playing','localmusic','coverflow','folder','settings') if n not in hidden]+hidden and not m.nodes[btn]['visible'],order()
         assert m.nodes[btn]['sensitive']==0; passed()  # hidden rows keep no taps
         # Its click and Settings' are bound at Home init. Settings slides the Settings list, stock's
         # Playback and System setting rows (stock binds them), into the list's place from the right,
@@ -5070,7 +5071,7 @@ def home_settings(full,modern=0):
         m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start')
         lst,sets,art=(named(m,m.top,n) for n in ('list_view_home','list_view_homeset','img_homeart'))
         sview=named(m,m.top,'scroll_view_homeset'); assert not m.nodes[sets]['visible']
-        assert m.get(lst+O['W_Y'])==m.get(sets+O['W_Y'])==(0 if modern else O['HOME_TOP'])
+        assert TC['home_glass'] or m.get(lst+O['W_Y'])==(0 if modern else TC['home_top'])  # home.rows.glass: centred on it (home_menu.c)
         if modern:
             png=subprocess.check_output(['unsquashfs','-cat',str(B/'rootfs.squashfs'),
                                          'release/assets/default/raw/images/xx/list_into.png'])
@@ -5091,8 +5092,9 @@ def home_settings(full,modern=0):
         assert m.nodes[sets].get('sensitive')==0  # hidden rows take no taps on the top level
         for img in (named(m,m.top,'img_playset'),named(m,m.top,'img_sysset')): click_target(m,img)
         m.paint(view)
-        for _ in range(6): m.call()
-        assert m.selected(view)==6
+        at=order().index('settings')  # Settings, the last row shown
+        for _ in range(at): m.call()
+        assert m.selected(view)==at
         arrow(view)
         m.calls=[]; f,ctx=m.handler(named(m,m.top,'img_settings'),O['EVT_CLICK'])
         assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
@@ -5109,7 +5111,7 @@ def home_settings(full,modern=0):
         assert [c[1:3] for c in m.calls if c[0]=='widget_move_resize'][:1]==[(lst,-(375 if full else O['HOME_SPLIT_W'])&0xffffffff)]
         assert next(c[2] for c in m.calls if c[0]=='widget_animator_prop_create')==120
         m.advance(120); assert m.get(lst+O['W_X'])==0 and not m.props
-        m.paint(view); assert m.selected(view)==6; passed()
+        m.paint(view); assert m.selected(view)==at; passed()
         # Return on Home's main list selects Now Playing; Return there opens it without starting a track.
         m.calls=[]; assert m.call(O['KEY_RETURN'])==11 and m.selected(view)==0 and not destinations(m)
         m.calls=[]; assert m.call(O['KEY_RETURN'])==11 and m.selected(view)==0
@@ -5237,18 +5239,20 @@ for t in ('0',):
     motion_open(m,'shuffle_page'); hints+=hint_writes(m); motion_open(m,'coverflow_page'); hints+=hint_writes(m); assert hints==0,t
 passed()
 # The Library rows follow the constructor's live body and icon x, whichever group the audit gave them.
-m=ShuffleMachine(); m.record_syscalls(); m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
+m=ShuffleMachine(); m.byte(theme_at(m)+theme_offset('lib_tiles'),0); set_geom(m,0)  # SET0's boot values, stock's columns (not list.library.tiles)
+m.record_syscalls(); m.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
 set_value(m,SITES[0x535540],60); set_value(m,SITES[0x535678],6)
 m.call(address=load,args=(m.string('system_bar'),0,0,0),gap=0)
 stock=[m.node('list_item') for _ in range(11)]; view=m.node('scroll_view','scroll_view_localmusic',stock); m.top=m.node('window','localmusic_page',[view])
 assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0
 button=m.nodes[m.nodes[view]['children'][0]]['children'][0]; icon=m.nodes[button]['children'][0]
 assert m.get(button+O['W_H'])==60 and m.get(icon+O['W_X'])==6; passed()
-# The Library's labels get no face of their own: the bind is stock's.
+# The Library's labels take the system font at the theme's px (list.row.title_px); with none the bind is stock's.
 lm=ShuffleMachine(); lstock=[lm.node('list_item') for _ in range(11)]
 lv=lm.node('scroll_view','scroll_view_localmusic',lstock); lm.top=lm.node('window','localmusic_page',[lv])
 assert lm.call(address=HOOKS['localmusic_page_init'][0],args=(lm.top,5,0,0),gap=0)==0
-assert not [k for n in lm.nodes.values() for k in n if str(k).endswith('font_name')]; passed()
+faces={v for n in lm.nodes.values() for k,v in n.items() if str(k).endswith('font_name')}
+assert faces==({'default'} if TC['font_px[ROLE_TITLE]'] else set()),faces; passed()
 m=ShuffleMachine(); m.found=[m.song(f'T{i}') for i in range(130)]
 m.word(m.found[1]+O['REC_ARTIST'],0)  # untagged: the count alone
 slots=[(fnv('/p/T3'),5),(fnv('/p/T1'),2),(fnv('/p/T7'),5)]+[(fnv(f'/p/T{i}'),1) for i in range(8,130)]
@@ -5272,7 +5276,7 @@ rows=m.nodes[m.find('scroll_view')]['children']; assert len(rows)==O['PLAYS_TOP'
 assert [(m.get(rows[1]+O['W_Y']),m.get(rows[1]+O['W_H']))]==[(64,64)]
 title,detail=m.nodes[rows[1]]['children']
 assert m.nodes[title]['style']==m.nodes[detail]['style'] and m.nodes[title]['style']=='s_scrlabel_white20l' and m.get(title+O['W_Y'])+m.get(title+O['W_H'])<=m.get(detail+O['W_Y'])
-assert m.nodes[detail]['style:normal:text_color']==-0x555556 and m.nodes[detail]['style:normal:font_size']==16
+assert m.nodes[detail]['style:normal:text_color']==-0x555556 and m.nodes[detail]['style:normal:font_size']==(TC['font_px[ROLE_META]'] or 16)  # list.row.meta_px
 assert m.get(detail+O['W_Y'])+m.get(detail+O['W_H'])<=64
 r=m.nodes[m.find('scroll_view')]['children'][2]; g,c=m.handler(r,O['EVT_CLICK'])
 assert m.call(address=g,args=(c,m.event,0,0),gap=0)==0
@@ -5326,7 +5330,7 @@ m.close(); passed()
 m=RateMachine()
 # Bound: stock's click off img_fav, the payload's click and press on, the fill hidden; nothing read yet beyond the file.
 assert ('widget_off_by_func',m.fav,O['EVT_CLICK'],FAV_CLICK) in m.calls and m.badge() is None and m.panel() is None
-assert [t for t,f,ctx in m.nodes[m.fav]['handlers']]==[O['EVT_CLICK'],O['EVT_POINTER_DOWN']]
+assert [t for t,f,ctx in m.nodes[m.fav]['handlers']] in ([O['EVT_CLICK'],O['EVT_POINTER_DOWN']],[O['EVT_CLICK'],O['EVT_POINTER_DOWN'],O['EVT_DESTROY']])  # np_marks.c's, which draws it, lets go on destroy
 assert m.nodes[m.nodes[m.get(m.fav+O['W_PARENT'])]['children'][-1]]['sensitive']==0; passed()  # the fill leaves the heart its taps
 # A tap is stock's heart: B (playing) into My Fav, nothing kept; again, out. Its click returns 0, as stock's:
 # a STOP would skip the slide_view's own release and leave its grab on the window.
@@ -5738,13 +5742,14 @@ m.byte(syms['g_keylock_flag'],0)
 img=m.node('image','img_lock'); label=m.node('label','label_lock')
 m.top=m.node('window','statusbar_dialog',[img,label])
 m.handlers[int(manifest['patch_symbols']['stock_quicksettings_trampoline'],16)]='stock_quicksettings'
-for choice in (1,2,3,0):
+for choice in (1,0,1,0):  # its tile toggles Touch Lock: Everything, then Off
     assert m.call(address=HOOKS['quick_lock'][0],args=(m.top,m.event,0,0),gap=0)==0
     assert m.nodes[label]['text']==LOCK_NAMES[choice]
     assert m.nodes[img]['image']==('drop_keylockopen' if choice else 'drop_keylock')
     # Reopening quick settings keeps the saved choice and paints its label immediately.
     m.call(address=HOOKS['dialog_statusbar_dialog_init'][0],args=(m.top,0,0,0),gap=0)
     assert m.nodes[label]['text']==LOCK_NAMES[choice]
+for choice in (1,2,3,0):  # each choice's keys, as Lock Screen's picker sets it
     for light in (0,1):
         for key in (O['KEY_PREV'],O['KEY_NEXT'],O['KEY_PLAY'],O['KEY_BACK_BTN'],O['KEY_FWD_BTN']):
             gate=Machine(); gate.byte(syms['g_backlight_status'],light)
@@ -5805,10 +5810,10 @@ for radio,page in (('wifiswitch','systemset/wifi_page'),('btswitch','systemset/b
 # and styles; Centre or tap toggles and saves each. Artists is stock's own PLAYSET ARTISTTYPE.
 m,rows,texts,icons,click=settings_page('power','scroll_view_powermanager')
 assert all(switch_image(m,rows[i])=='switch_off' for i in (1,3,4))  # 2, USB DAC Charging, is a value
-assert len(rows)==7 and icons==['system_powermanager','usb_chargeswitch','usb_chargeswitch','wifiset_wifi','system_carmode','system_powermanager','system_powermanager'] and all(m.nodes[r]['style']=='s_listitem_black' for r in rows)
-assert texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History','Boot to: Q2 Pod']
+assert len(rows)==6 and icons==['system_powermanager','usb_chargeswitch','usb_chargeswitch','wifiset_wifi','system_carmode','system_powermanager'] and all(m.nodes[r]['style']=='s_listitem_black' for r in rows)
+assert texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History']
 assert click(1)==[(1,'Q2POD','CHARGELIMIT')] and texts()[1]==f"Charge Limit ({O['CHARGE_STOP']}%)"
-assert click(1)==[(0,'Q2POD','CHARGELIMIT')] and texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History','Boot to: Q2 Pod']; passed()
+assert click(1)==[(0,'Q2POD','CHARGELIMIT')] and texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History']; passed()
 # In-Vehicle Mode, System's stock row before (0x4d34c0): its byte, its key, and the state byte cleared.
 m.byte(syms['g_carmode_state'],1)
 assert click(4)==[(1,'SYSSET','CARMODE')] and m.u.mem_read(syms['g_carmode'],1)==b'\1' and m.u.mem_read(syms['g_carmode_state'],1)==b'\0' and switch_image(m,rows[4])=='switch_on'
@@ -6169,7 +6174,7 @@ for double in ('0','1'):
     assert not press(DOWN,0) and not press(UP,50) and press(DOWN,O['WAKE_MS']) and press(UP,50),double
 passed()
 m,rows,texts,*_=settings_page('power','scroll_view_powermanager',{'CHARGELIMIT':'1','WAKEDOUBLE':'1','VOLGUARD':'1','STANDBYLIMIT':'2'})
-assert texts()==[limits[1],f"Charge Limit ({O['CHARGE_STOP']}%)",'USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History','Boot to: Q2 Pod']
+assert texts()==[limits[1],f"Charge Limit ({O['CHARGE_STOP']}%)",'USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History']
 m,rows,texts,*_=settings_page('display','scroll_view_display',{'WAKEDOUBLE':'1','VOLGUARD':'1'},stock_rows=3,sub=3)
 assert texts()[6:]==['Wake: Double Press','Volume Guard']
 assert m.get(payload_syms['wheel_guard'])==1; passed()
@@ -6382,8 +6387,9 @@ m=ResumeMachine(); r=m.items(m.get(syms['mcl_pdeqplaylist']))[0]
 m.word(r+O['REC_PATH'],m.string('/mnt/mmc/cue.m4b')); m.word(r+O['REC_CUE_START'],200)
 playing(m,0,200,pos=0,n=110); assert m.places()==[(fnv('/mnt/mmc/cue.m4b'),261)] and not m.seeks; passed()  # its file's place
 
-# Mock only player endpoints, exercising the actual routing and ear/AVRCP state machine.
-for owner in (1,2,3):
+# Mock only player endpoints, exercising the actual routing and ear/AVRCP state machine: the local player's,
+# the only one left.
+for owner in (1,):
     m=HeadsetMachine(owner); m.byte(syms['g_backlight_status'],0)
     m.ears(3); assert m.playing and not m.actions
     m.ears(2); assert not m.playing and m.actions==[(owner,'pause')]
@@ -6393,10 +6399,7 @@ for owner in (1,2,3):
     m.ears(2); m.fn('headset_manual'); m.ears(3); assert not m.playing
     m=HeadsetMachine(owner); m.ears(3); m.command(201); m.ears(2); m.ears(3); assert m.playing
     m=HeadsetMachine(owner); m.ears(0); m.ears(3); assert not m.playing  # initial report establishes state
-    m=HeadsetMachine(owner); m.ears(3); m.ears(2); m.owner=1 if owner!=1 else 2; m.ears(3); assert not m.playing
-    m=HeadsetMachine(owner); m.ears(3); m.ears(2)
-    if owner!=1: m.session+=1
-    else: m.word(O['MCL_POS'],1)
+    m=HeadsetMachine(owner); m.ears(3); m.ears(2); m.word(O['MCL_POS'],1)  # another track: a new session
     m.ears(3); assert not m.playing
     m=HeadsetMachine(owner); m.command(163); m.command(163,gap=1); assert len(m.actions)==1
     m.command(165); assert len(m.actions)==2 and all(a[0]==owner for a in m.actions)

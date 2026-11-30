@@ -838,6 +838,8 @@ def passed(tally=[0]):  # tally counts again, out of a scenario's reach: one tha
     assert checks==tally[0],f'a scenario assigned to checks, the count of them: {checks} after {tally[0]} passed'
     trace(f'== {checks}')
 def theme_at(m): return m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
+def stock_library(m):  # the Library's stock icons and columns, Podcasts in Folder: a theme without list.library.tiles, list.podcasts.pages
+    for f in ('lib_tiles','pod_pages'): m.byte(theme_at(m)+theme_offset(f),0)
 def art_pane(m):  # Home's art in its own panel (img_homeart's image), a theme without the pane's card (home.pane.card, .glass, its stops)
     for f in ('pane_card','pane_glass','home_pane.n'): m.byte(theme_at(m)+theme_offset(f),0)
 def set_motion(m,kind,ms,easing):  # the active theme's motion row for a widget kind (motion_t, THEME_MOTION_OFF)
@@ -3936,8 +3938,8 @@ class ResumeMachine(QueueMachine):
         name=name[2:].split('@')[0]; a,b,c,d=[u.reg_read(r) for r in REGS]; ret=0; self.calls.append((name,a,b,c))
         if name=='fopen':
             path,mode=self.text(a),self.text(b)
-            # the boot logo's lit-only mount poll; dark, any open counts
-            self.opens+=path not in (RECORD,RECORD+'.tmp') and (path!='/proc/mounts' or not self.u.mem_read(syms['g_backlight_status'],1)[0])
+            # the boot logo's lit-only mount poll; the hub's journal (/mnt/data/tether/, its own poll); dark, any open counts
+            self.opens+=path not in (RECORD,RECORD+'.tmp') and not path.startswith('/mnt/data/tether/') and (path!='/proc/mounts' or not self.u.mem_read(syms['g_backlight_status'],1)[0])
             if mode=='rb' and path not in self.files: ret=0
             else: ret=0x2000000+len(self.calls); self.open[ret]=[path,mode,0,b'' if mode=='wb' else self.files.get(path,b'')]
         elif name=='fread':
@@ -4485,14 +4487,15 @@ class LogoMachine(PowerMachine):
         elif name=='strstr': i=self.text(a).find(self.text(b)); ret=a+i if i>=0 else 0
         elif name=='pthread_create': self.word(a,77); self.threads.append(c)
         elif name=='open': ret=0xffffffff  # the child's oom_score_adj write: refused here
-        elif name=='fork': ret=0 if self.child else 4242
+        elif name=='fork':  # child: the logo's own fork's child; the hub's q2link --card (link_card_mounted) stays a parent
+            link=payload_syms['link_card_mounted']; ret=0 if self.child and not link<=u.reg_read(UC_MIPS_REG_RA)<link+0x100 else 4242
         elif name=='exit':  # the child ends: back to call()'s return, as if the thread had
             self.exits.append(a)
             for i,r in enumerate(SAVED): u.reg_write(r,0x12340000+i)
             u.reg_write(UC_MIPS_REG_SP,0x7000f000); u.reg_write(UC_MIPS_REG_PC,0x1000000); return
         elif name=='execl':
-            sp=u.reg_read(UC_MIPS_REG_SP); args=[self.text(x) for x in (a,b,c,d)]
-            while (x:=self.get(sp+16+4*(len(args)-4))): args.append(self.text(x))
+            sp=u.reg_read(UC_MIPS_REG_SP); n=(a,b,c,d,0).index(0); args=[self.text(x) for x in (a,b,c,d)[:n]]  # to the NULL
+            while n==4 and (x:=self.get(sp+16+4*(len(args)-4))): args.append(self.text(x))
             self.execs.append(args)
         elif name=='waitpid':
             assert a==4242; self.word(b,0); ret=a

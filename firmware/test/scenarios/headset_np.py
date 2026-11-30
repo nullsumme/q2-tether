@@ -76,10 +76,10 @@ for owner in (1,):
         m.command(164); m.command(207); assert not m.playing and not m.actions
         m.command(200,gap=5000); assert m.playing and m.actions==[(owner,'play')]; passed()
 # Stock's restart once A2DP comes up (BT_CONNECT_START): on, player_save_start(0) as stock. Off (default): a
-# playing queue goes on, a paused one comes back paused, a stopped one or a stream's turn starts nothing.
+# playing queue goes on, a paused one comes back paused, a stopped one starts nothing.
 from build import BT_CONNECT_START
 assert struct.unpack_from('<I',demo,fileoff(demo,BT_CONNECT_START[0]))[0]==jal(payload_syms['ringnav_bt_connect_start'])
-for off,owner,saved,want in ((0,1,3,[0]),(0,2,0,[0]),(1,1,2,[0]),(1,1,3,[1]),(1,1,0,[]),(1,2,3,[])):
+for off,owner,saved,want in ((0,1,3,[0]),(0,1,0,[0]),(1,1,2,[0]),(1,1,3,[1]),(1,1,0,[])):
     m=HeadsetMachine(owner); m.saved=saved
     if not off: m.config['RESUME']='1'
     m.fn('ringnav_bt_connect_start')
