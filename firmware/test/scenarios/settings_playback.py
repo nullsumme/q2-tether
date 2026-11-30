@@ -155,7 +155,7 @@ for config,text in (({},'Artists: Album Artist'),({'ARTISTTYPE':'0'},'Artists: A
     assert shown()[1]==text,config
 passed()
 # Mono Audio (crossfade.c mono_click): saved as Q2POD MONO, the row's text following, and the int
-# hciplayer and q2video map (MONO_FILE) set live. No file until it is first turned on.
+# hciplayer maps (MONO_FILE) set live. No file until it is first turned on.
 
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,cls=MonoMachine)
 assert not [c for c in m.calls if c[0]=='mono:open']

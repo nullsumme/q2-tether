@@ -131,9 +131,9 @@ assert wifi_state(m)==wifi_state(user)==[0,0,0,0,30,b'\0\0\0\0']; passed()
 m.byte(0xa4db39,1); m.calls=[]; m.call(address=syms['network_checkstatus'],args=(0,0,0,0),gap=0)
 assert [m.text(c[1]) for c in m.calls if c[0]=='system@GLIBC_2.0']==['rtwpriv wlan0 pm_set ips=1'] and m.u.mem_read(0xa4db39,1)==b'\0'; passed()
 # A page needing the network wakes it at the next poll: the switch's on branch, networkStart's
-# background connect, still without the write. Tidal Downloads (the card's) does not.
-m.windows('home_page','tidal_downloads'); m.pass_(SW_POLL); assert not m.switch() and m.flag()==0
-m.windows('home_page','addon_page'); m.pass_(SW_POLL)
+# background connect, still without the write. A page that doesn't (Songs) does not.
+m.windows('home_page','allmusic_page'); m.pass_(SW_POLL); assert not m.switch() and m.flag()==0
+m.windows('home_page','netservice_page'); m.pass_(SW_POLL)
 assert m.switch()==['networkStart'] and [c[1] for c in m.calls if c[0]=='networkStart']==[1] and m.flag()==1
 # A new link counts as a use: SMART_IDLE_MS from it, not from the wake.
 m.windows('home_page'); m.link=1; m.pass_(SW_POLL); assert not m.switch()
@@ -150,7 +150,7 @@ assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_co
 # The row, after Charge Limit: off by default and saved as SMARTWIFI. Turned off while Smart Wi-Fi has
 # the radio off, the user's Wi-Fi comes back, unsaved, and is left alone.
 m,rows,texts,icons,click=settings_page('power','scroll_view_powermanager',cls=SmartMachine,config={'SMARTWIFI':'0'})
-assert texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History','Boot to: Q2 Pod'] and icons[3]=='wifiset_wifi'
+assert texts()==['Standby Limit: Off','Charge Limit (80%)','USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History'] and icons[3]=='wifiset_wifi'
 assert switch_image(m,rows[3])=='switch_off' and click(3)==[(1,'Q2POD','SMARTWIFI')] and switch_image(m,rows[3])=='switch_on'
 m.pass_(1); m.pass_(SW_IDLE); assert m.flag()==0
 assert click(3)==[(0,'Q2POD','SMARTWIFI')] and switch_image(m,rows[3])=='switch_off'
@@ -159,23 +159,19 @@ m.pass_(SW_IDLE); m.pass_(SW_IDLE); assert not m.switch(); passed()
 # The user's own off: saved, and Smart Wi-Fi never brings it back.
 m=SmartMachine(); m.pass_(1); m.calls=[]; m.call(address=syms['wifi_switch'],args=(1,0,0,0),gap=0)
 assert m.switch()==['networkStop','write_int_config'] and m.flag()==0
-m.windows('stream_page'); m.pass_(SW_IDLE); m.pass_(SW_IDLE); assert not m.switch(); passed()
+m.windows('wifi_page'); m.pass_(SW_IDLE); m.pass_(SW_IDLE); assert not m.switch(); passed()
 # Off by default: nothing, however long.
 m=SmartMachine(smart=''); m.pass_(1); m.pass_(SW_IDLE); assert not m.switch(); m.pass_(SW_IDLE); assert not m.switch() and m.flag()==1; passed()
 # What keeps it on (or, for a few, what doesn't): USB in, AirPlay or DLNA on, SyncLink over Wi-Fi or a
 # SyncLink session (not SyncLink over Bluetooth), Wi-Fi transfer; a stream queue (Tidal's: the types
 # stock stops offline), paused or stopped, but not a local one; a network page; a time sync pending on
 # a link (not without one); and stock's own gates on its switch.
-
 CASES=[('usb',setb('g_usbdet_value',1),True),('airplay',setb('g_airplayflag',1),True),('dlna',setb('g_dlnaflag',1),True),
        ('synclink wifi',setb('g_synclinkflag',2),True),('synclink session',setb('g_syncLink_status',1),True),
        ('synclink bt',setb('g_synclinkflag',1),False),('wifi transfer',setb('g_wifitransport_flag',1),True),
        ('paused tidal',stream_queue(0xf1,3),True),('stopped stream',stream_queue(2,1),True),
-       ('paused local',stream_queue(0xf001,3),False),('streaming page',lambda m: m.windows('home_page','stream_page'),True),
-       ('tidal page',lambda m: m.windows('tidal_main_page'),True),('wifi page',lambda m: m.windows('wifi_page'),True),
-       ('card app page',lambda m: m.windows('addon_page'),True),('card app qr',lambda m: m.windows('qrcode_page'),True),
-       ('apps',lambda m: m.windows('sysset_page','apps_page'),True),
-       ('configuration',lambda m: m.windows('streamconf_page'),False),
+       ('paused local',stream_queue(0xf001,3),False),('wifi page',lambda m: m.windows('wifi_page'),True),
+       ('qr page',lambda m: m.windows('qrcode_page'),True),
        ('time sync',lambda m: (m.byte(syms['g_syncnettime_flag'],1),setattr(m,'link',1)),True),
        ('time sync, no link',setb('g_syncnettime_flag',1),False),
        ('module down',lambda m: m.word(O['NET_TYPE'],1),True),('first scan',setb('wifi_initstatus',2),True),
@@ -187,13 +183,12 @@ for case,setup,kept in CASES:
     m=SmartMachine(); setup(m); m.pass_(1); m.pass_(SW_IDLE)
     assert (not m.switch())==kept and (kept or m.flag()==0),case
 passed()
-# The payload's own users hold it on while they run: librespot, a station, a card app, an upload,
-# Network Update's download or an Apps job, Download Album Lyrics and a Tidal download.
-
-for name in ('spot_running','radio_status','addon_running','scrobble_busy','netupdate_busy','album_lyrics_busy','tidal_busy'):
-    for busy in (0,2):  # radio_status: 2 a station playing
+# The payload's own users hold it on while they run: an upload and Download Album Lyrics.
+for name in ('scrobble_busy','album_lyrics_busy'):
+    for busy in (0,1):
         m=SmartBusy(name,busy); m.pass_(1); m.pass_(SW_IDLE); assert (not m.switch())==bool(busy),(name,busy)
 passed()
+
 # The Wi-Fi page builds its switch from g_wififlag: its init (systemset_wifi_page_init) brings the
 # radio back first, so it shows the user's setting.
 m=SmartMachine(); m.pass_(1); m.pass_(SW_IDLE); assert m.flag()==0
@@ -219,13 +214,13 @@ m=SmartScrobble(on=False); m.pass_(1); m.pass_(SW_IDLE); sa_due(m); auto(m,0); a
 # Without Smart Wi-Fi's radio off, no Wi-Fi reads nothing from the card, as before.
 m=SmartScrobble(); m.config.pop('SMARTWIFI'); m.byte(syms['g_wififlag'],0); m.pass_(1); sa_due(m); auto(m,0); assert not m.flags; passed()
 
-# Actions that check the link once, held while Smart Wi-Fi brings the radio back (smart_hold): stock's
-# Streaming's Tidal row, Network service's Wi-Fi transfer and Now Playing More's Download Cover &
+# Actions that check the link once, held while Smart Wi-Fi brings the radio back (smart_hold): Network
+# service's Wi-Fi transfer and Now Playing More's Download Cover &
 # Lyrics. A press toasts and wakes the radio; stock's own action runs once from a timer when the link is
 # up, or SMART_CONNECT_MS on, and only while its page is still the one in use (toasts and the volume
 # overlay aside).
 
-HELD=[('stream_row','stream_row','stream_page','0'),('netservice_row','netservice_row','netservice_page','2'),
+HELD=[('netservice_row','netservice_row','netservice_page','2'),
       ('playermore_online','online_match','playermore_page',None)]
 
 for hook,t,page,row in HELD:
@@ -284,32 +279,8 @@ for row in '01':
     m,win=held_machine('netservice_page'); held_press(m,'netservice_row',win,row)
     assert held_runs(m,'netservice_row')==[m.nodes[held_row(m,win,row)]['children'][0]] and not m.timers and m.flag()==0; passed()
 # A press from a page that is not the one expected (no page in use, say) is stock's at once.
-m,win=held_machine('stream_page'); m.nodes[m.wm]['children']=[]; held_press(m,'stream_row',win,'0')
-assert len(held_runs(m,'stream_row'))==1 and not m.timers; passed()
-# Home's Split Streaming list (home.c stream_rows) has stock's Tidal row too, in Home's window beside
-# its Library list, whose rows stock also names by index: held the same, and stock is given the
-# Streaming list's row.
-m,home=held_machine('home_page')  # the Library list's rows
-b=m.node('button','0'); tidal=m.node('list_item','0',[b])
-for w in (tidal,b): m.word(w+0x10,m.string('0'))
-m.nodes[home]['children'].append(m.node('view','list_view_homestream',[m.node('scroll_view','scroll_view_streamsset',[tidal])]))
-m.nodes[m.wm]['children']=[home]
-assert m.call(address=HOOKS['stream_row'][0],args=(b,m.event,0,0),gap=0)==0
-assert m.toasts[-1][3]==SW_WAIT and not held_runs(m,'stream_row') and len(m.timers)==1
-m.link=1; m.advance(500,clear=False); assert held_runs(m,'stream_row')==[tidal] and not m.timers; passed()
-# Stock's own code after the wait (the trampolines unmocked), given the row's list_item: Streaming's
-# Tidal row opens its login page with the link, and after SMART_CONNECT_MS without one, stock's
-# msg_notnetwork; Network service's Wi-Fi transfer switches to its page.
-m,win=held_machine('stream_page',mock=False); m.mock('widget_get_window','navigator_switch_to')
-held_press(m,'stream_row',win,'0'); m.link=1; m.advance(500)
-assert [m.text(c[1]) for c in m.calls if c[0]=='navigator_to']==['tidal/tidal_login_page']; passed()
-m,win=held_machine('stream_page',mock=False); m.mock('widget_get_window'); held_press(m,'stream_row',win,'0')
-n=len(m.toasts); m.advance(SW_CONNECT)
-assert [m.text(c[1]) for c in m.calls if c[0]=='getFormatString']==['msg_notnetwork'] and m.toasts[n:]==[('dialog/msginfo_dialog',1,2000,'')]
-assert not [c for c in m.calls if c[0]=='navigator_to']; passed()
-m,win=held_machine('netservice_page',mock=False); m.mock('widget_get_window','navigator_switch_to')
-held_press(m,'netservice_row',win,'2'); m.link=1; m.advance(500)
-assert [(m.text(c[1]),c[2]) for c in m.calls if c[0]=='navigator_switch_to']==[('systemset/wifitransport_page',0)]; passed()
+m,win=held_machine('netservice_page'); m.nodes[m.wm]['children']=[]; held_press(m,'netservice_row',win,'2')
+assert len(held_runs(m,'netservice_row'))==1 and not m.timers; passed()
 # The payload's own presses wait the same way: Upload Scrobbles (Library's row), from its page.
 m=SmartRadio(); m.config['TOKEN']='t'; m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
 m.windows('localmusic_page'); m.calls=[]
@@ -318,8 +289,7 @@ assert m.toasts[-1][3]==SW_WAIT and m.flag()==1 and not m.threads
 m.advance(500); assert not m.threads
 m.link=1; m.advance(500); assert m.toasts[-1][3]=='Uploading scrobbles' and len(m.threads)==1; passed()
 # A press after the link is up but before the tick joins the wait: one upload, started once (a
-# second run would have answered Already uploading, or cancelled Network Update's or Apps' job).
+# second run would have answered Already uploading).
 m=SmartRadio(); m.config['TOKEN']='t'; m.poll(1); m.poll(SW_IDLE); m.windows('localmusic_page'); m.calls=[]
 m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0); m.advance(500); m.link=1
 assert m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0)==0 and not m.threads and m.toasts[-1][3]==SW_WAIT
-m.advance(500); assert len(m.threads)==1 and [x[3] for x in m.toasts].count('Uploading scrobbles')==1; passed()

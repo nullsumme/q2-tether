@@ -1,42 +1,5 @@
-"""Smart Wi-Fi's radio waits, Internet Radio's directory, Boot to and System settings' rows."""
+"""The boot logo, System settings' rows and Languages."""
 from q2emu import *
-
-# A radio that can't come back (stock's own gate shut: the first scan not taken) still runs the press
-# SMART_CONNECT_MS on, unheld, so it fails as without Smart Wi-Fi instead of waiting again.
-m=SmartRadio(); m.config['TOKEN']='t'; m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
-m.byte(syms['wifi_initstatus'],2); m.windows('localmusic_page')
-assert m.call(address=payload_syms['upload_scrobbles'],args=(0,0,0,0),gap=0)==0 and m.toasts[-1][3]==SW_WAIT and m.flag()==0
-m.advance(SW_CONNECT-500); assert m.toasts[-1][3]==SW_WAIT
-m.advance(500); assert m.toasts[-1][3]=='Connect to Wi-Fi first' and not m.timers and not m.threads
-m.advance(SW_CONNECT); assert m.toasts[-1][3]=='Connect to Wi-Fi first' and not m.timers; passed()
-# Spotify: Streaming's page wakes the radio; its row then waits for the link before starting librespot
-# (which never retries a Connect login or mDNS that failed) and opening the browser. A running
-# librespot keeps the radio on.
-
-m=SmartBrowse(); m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
-button=m.add_on_row(); assert m.flag()==1  # stream_page_init woke it
-m.windows('stream_page'); m.click(button)
-assert m.toasts[-1][3]==SW_WAIT and not m.systems and m.top!=None and m.nodes[m.top]['name']!='spotbrowse_page'
-m.advance(500); assert not m.systems
-m.link=1; m.advance(500); assert m.systems==['/bin/sh /mnt/mmc/.spotify/run'] and m.nodes[m.top]['name']=='spotbrowse_page'
-m.link=0; m.windows('home_page'); m.poll(SW_IDLE); m.poll(SW_IDLE); assert not m.switch() and m.flag()==1; passed()
-# Without a link SMART_CONNECT_MS on, it starts anyway, as Spotify's row would.
-m=SmartBrowse(); m.poll(1); m.poll(SW_IDLE); button=m.add_on_row(); m.windows('stream_page'); m.click(button)
-m.advance(SW_CONNECT-500); assert not m.systems
-m.advance(500); assert m.systems==['/bin/sh /mnt/mmc/.spotify/run']; passed()
-# Internet Radio: a directory list waits for the link ("Connecting to Wi-Fi…"), then fetches; a station
-# started meanwhile waits for it too before q2video runs, the local track stopped at the press.
-m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
-page=radio_open(m); assert m.flag()==1
-m.row(2); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
-m.advance(250); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
-m.link=1; m.advance(250); assert m.labels()[-1]=='Loading…' and len(m.threads)==1; passed()
-m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); page=radio_open(m); m.row(1); m.forked=4343
-m.row(1); np=m.top; assert m.nodes[np]['name']=='radionp_page' and 'fork' not in [c[0] for c in m.calls]
-assert 'player_stop' in [c[0] for c in m.calls]  # the local track stops now, not once the station starts
-m.advance(500); assert m.labels(np)[4]=='Connecting…'
-m.poll(); assert 'fork' not in [c[0] for c in m.calls]
-m.link=1; m.poll(); assert [c[0] for c in m.calls].count('fork')==1; passed()
 
 # Boot logo: a card mount (boot, USB storage's end) starts a thread that keeps the card's logo as the
 # splash's /mnt/data copy; the poll toasts its failure. The thread is run here once the poll starts it.
@@ -73,36 +36,11 @@ print('Boot logo: mount edges, validation, rotation, unchanged bytes and failed 
 
 # System boot row: regular-file gating, persisted choice and transactional failures.
 
-for value,expected in ((None,'Q2 Pod'),(b'bad','Q2 Pod'),(b'q2pod','Q2 Pod'),(b'rockbox','Rockbox'),
-                       (b'rockbox\n','Rockbox'),(b'rockbox\0bad','Q2 Pod')):
-    m,button,label=boot_row(value)
-    assert m.nodes[label]['text']=='Boot to: '+expected
-    toggle_boot(m,button)
-    next_value=b'rockbox' if expected=='Q2 Pod' else b'q2pod'
-    assert m.files['/mnt/data/boot-target']==next_value
-    assert m.nodes[label]['text']=='Boot to: '+('Rockbox' if next_value==b'rockbox' else 'Q2 Pod')
-    restarted,_,l=boot_row(next_value); assert restarted.nodes[l]['text']==m.nodes[label]['text']
-    passed()
-for mode in (0,0o040755,0o020644): boot_row(mode=mode); passed()
-for failure in ('fopen','fwrite','fflush','fsync','fclose','rename'):
-    m,button,label=boot_row(b'rockbox'); m.failure=failure
-    toggle_boot(m,button)
-    assert m.files['/mnt/data/boot-target']==b'rockbox' and m.nodes[label]['text']=='Boot to: Rockbox'
-    assert '/mnt/data/boot-target.tmp' not in m.files
-    assert any(c[0]=='navigator_to_with_context' for c in m.calls)
-    passed()
-m,button,label=boot_row(); m.rockbox_mode=0; toggle_boot(m,button)
-assert m.nodes[label]['text']=='Boot to: Q2 Pod' and '/mnt/data/boot-target' not in m.files; passed()
-# Wheel centre reaches Boot to through the existing selection/dispatch path.
-m,button,label=boot_row(); view=m.nodes[m.top]['children'][0]; view=m.nodes[view]['children'][0]
-m.paint(view)
-for _ in range(8): m.call()  # stock's two, our six, then Boot to
-assert m.confirm()==11 and m.dispatched()[0][1]==button; passed()
 # System settings: stock V1.36's nine rows, its Language (English only for now), Wheel Function, In-Vehicle, General and System hidden, which the wheel
 # skips; Controls added, and the four rows stock moved to its System page, opening stock's pages, so the
-# list reads as it did. Boot to is Power's now.
-for mode in (0o100755,0):
-    m=BootMachine({}); m.rockbox_mode=mode; m.restack=True
+# list reads as it did.
+for _ in (0,):
+    m=BootMachine({}); m.restack=True
     m.handlers[int(manifest['patch_symbols']['stock_systemset_trampoline'],16)]='stock_systemset'
     entries=[m.entry(0) for _ in range(9)]
     view=m.node('scroll_view','scroll_view_sysset',entries.copy())
@@ -176,7 +114,6 @@ other=m.string('Cancel'); assert m.call(address=payload_syms['tr'],args=(other,0
 m.stock={'msg_saved':'Saved!'}; assert stock_tr('msg_saved')=='Saved!'  # stock's English changed: its line no longer fits
 buttons,rows=lang_page(m); assert rows==[('unselect','English')],rows; passed()  # no card, no row to reach it by
 print('Languages: the row with a pack, the page, a pick, Cancel, the copy at the next start passed.')
-print('Boot settings: conditional row/order, restart, card removal and failed atomic writes passed.')
 
 from build import AUDIO_EXTENSION_CALLS
 for site in AUDIO_EXTENSION_CALLS:

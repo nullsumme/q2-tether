@@ -201,8 +201,8 @@ class Machine:
         self.sized={}  # a block's size, for realloc to spoil only that
         self.scope_tree={}; self.scope_markers=set(); self.scope_handles={}
         self.scope_files={}; self.scope_open={}  # SCOPE_RULES (and its .tmp): path -> bytes; handle -> [path, writing, bytes]
-        self.present=set()  # paths access finds (the UI loop's Spotify poll asks for its login)
-        self.stats={}  # paths stat finds, with their mtime (songs on the card: a card app's)
+        self.present=set()  # paths access finds
+        self.stats={}  # paths stat finds, with their mtime
         self.image_size=(50,50)  # what widget_load_image decodes
         self.image_draws=[]; self.image_loads=[]
         self.lcd_draws=[]  # lcd_draw_image's: (lcd, bitmap, rectf_t source, rectf_t destination)
@@ -211,8 +211,7 @@ class Machine:
         self.clock_minutes=False; self.marquee=False
         self.widget_timers=False  # widget_add_timer schedules (real_hscroll), else it is only recorded
         self.wall=(86400,86400)  # time's result, and the seconds localtime must be given
-        self.rockbox_mode=0o100755  # Rockbox's binary and its card app's launcher on the card
-        self.handlers[syms['__xstat@GLIBC_2.0']]='rockbox_stat'
+        self.handlers[syms['__xstat@GLIBC_2.0']]='stat'
         self.handlers[syms['strcmp@GLIBC_2.0']]='tk_strcmp'
         self.handlers[syms['memcpy@GLIBC_2.0']]='memcpy'
         self.handlers[syms['memset@GLIBC_2.0']]='memset'
@@ -431,13 +430,12 @@ class Machine:
             ret=0 if self.text(a) in self.scope_files else -1
             if not ret: self.scope_files[self.text(b)]=self.scope_files.pop(self.text(a))
         elif name=='unlink@GLIBC_2.0': self.scope_files.pop(self.text(a),None); ret=0
-        elif name=='rockbox_stat':
+        elif name=='stat':
             assert a==3
             if self.text(b) in self.scope_markers: self.word(c+20,0o100644); ret=0
             elif self.text(b) in ['/mnt/mmc/'+n for n,t in self.card if t==4] or self.text(b) in self.dirs: self.word(c+20,0o40755); ret=0  # a card folder
             elif self.text(b) in self.stats: self.word(c+64,self.stats[self.text(b)]); ret=0  # its mtime: info[16]
-            elif self.text(b) not in ('/mnt/mmc/.rockbox/rockbox','/mnt/mmc/.rockbox/q2-rockbox'): ret=-1  # Tidal Downloads' rows: no such files here
-            else: self.word(c+20,self.rockbox_mode); ret=0 if self.rockbox_mode else -1
+            else: ret=-1
         elif name=='strlen@GLIBC_2.0': ret=len(self.raw(a))  # bytes: stock strips a path's UTF-8 name byte by byte
         elif name=='strrchr@GLIBC_2.0': i=self.text(a).encode().rfind(bytes([b&255])); ret=a+i if i>=0 else 0
         elif name=='memcmp@GLIBC_2.0': x,y=bytes(u.mem_read(a,c)),bytes(u.mem_read(b,c)); ret=(x>y)-(x<y)
@@ -1159,8 +1157,7 @@ class NavigationMachine(Machine):
                   'widget_remove_child','widget_destroy','window_manager_dispatch_window_event',
                   'widget_foreach','widget_on','playing_timer_start','access@GLIBC_2.0',
                   'remove@GLIBC_2.0','idle_add','netdisk_folder_clear','awake_screen',prefix='nav:')
-        self.rockbox_mode=0o100755  # Rockbox's binary and its card app's launcher on the card
-        self.handlers[syms['__xstat@GLIBC_2.0']]='rockbox_stat'
+        self.handlers[syms['__xstat@GLIBC_2.0']]='stat'
         self.handlers[syms['strcmp@GLIBC_2.0']]='tk_strcmp'
         for address in (0x53cf08,0x6989cc,0x69bb70,0x699784): self.handlers[address]='nav:'+hex(address)
     def sync_order(self):
@@ -1345,10 +1342,10 @@ class QueueMachine(Machine):
             elif page=='localmusic/playlistsmore_page': self.opened.append((page,b))
             else: self.opened.append((page,self.get(b),self.get(b+4))); self.top=self.node('window',page); self.stack.append(self.top)
         elif name=='importPlayList':  # Playlists' list reloaded with the files' names, but a create that failed (-1)
-            only=self.get(payload_syms['libup']); names=[]  # libup.only: each file's op and name, NUL-ended, an empty one last
+            only=self.get(payload_syms['import_only']); names=[]  # import_only: each file's op and name, NUL-ended, an empty one last
             while only and self.text(only): names+=[self.text(only)[1:]]*(self.text(only)[0]=='i'); only+=len(self.raw(only))+1
-            self.imports.append(''.join(f'/mnt/mmc/_explaylist_data/{n}\n' for n in names) if self.get(payload_syms['libup']) else None)
-            ret=self.import_ret; names=[n.rsplit('.',1)[0] for n in names]  # addon_m3u_dir's
+            self.imports.append(''.join(f'/mnt/mmc/_explaylist_data/{n}\n' for n in names) if self.get(payload_syms['import_only']) else None)
+            ret=self.import_ret; names=[n.rsplit('.',1)[0] for n in names]  # playlist_m3u_dir's
             if ret!=-2: self.word(syms['p_deque_playlist'],self.deque([self.song(n) for n in names if n not in self.uncreated]))
         elif name=='toolsGetDirectoryM3u8': self.deqs[b][1]=[self.copy('stSongInfo',r) for r in self.m3u_files]; ret=len(self.m3u_files)
         elif name=='checkFavExist': ret=self.text(self.get(a+O['REC_NAME'])) in self.favs
@@ -2206,7 +2203,7 @@ class CoverflowMachine(QueueMachine):
             self.freed+=a!=0; self.live.pop(a,0)
             if a in getattr(self,'poison',{}): self.u.mem_write(a,b'\0'*self.poison.pop(a))
         elif name=='statfs': self.word(b+4,4096); self.word(b+28,1<<20)
-        elif name=='pthread_create':  # the release notice's daily check (netupdate_poll) apart: tests count a page's threads
+        elif name=='pthread_create':  # tests count a page's threads
             self.word(a,77); (self.checks if c==payload_syms.get('nc_worker') else self.threads).append((c,d))
         elif name=='pthread_join': self.joins.append(a)
         self.returns(ret,clobber=True)
@@ -2654,11 +2651,6 @@ class LrcMachine(LyricMachine):
         elif name!='k:fclose@GLIBC_2.2': return super().hook(u,address,size,unused)
         self.returns(ret,clobber=True)
 
-def app_lrc(rec_id,gen=3,body=b'[00:01.00]Hi\n[00:02.50]there\n'):
-    m=LrcMachine(files={'/tmp/q2-jellyfin.lyrics/2.lrc':body}); m.word(O['MCL_TYPE'],0xf1)
-    m.word(m.items(m.get(syms['mcl_pdeqplaylist']))[0]+O['REC_TIDAL_ID'],m.string(rec_id))
-    au=payload_syms['au']; m.word(au+72,gen); m.u.mem_write(au+80,b'/tmp/q2-jellyfin.lyrics\0')
-    return m
 
 def moves(m): return [(c[0],c[1]) for c in m.calls if c[0] in ('player_seek_time','mclSetSeek','mclSetResume')]
 def long_play(m):  # Play/Pause held and let go: whether it was taken, Play/Pause's own presses after it, and the seeks
@@ -3433,7 +3425,7 @@ class LandMachine(FlipMachine):
         ret=super().hook(u,address,size,unused)
         if opening:
             art=self.node('image','img_cover'); self.np=self.node('window','playing_page',[art]); self.word(art+O['W_PARENT'],self.np)
-            for off,v in (('W_X',O['SPOT_ART_X']),('W_Y',O['NP_IPOD_ART_Y']),('W_W',O['NP_IPOD_ART']),('W_H',O['NP_IPOD_ART']+40)): self.word(art+O[off],v)
+            for off,v in (('W_X',16),('W_Y',O['NP_IPOD_ART_Y']),('W_W',O['NP_IPOD_ART']),('W_H',O['NP_IPOD_ART']+40)): self.word(art+O[off],v)
             self.top=self.np; self.stack.append(self.np); self.np_art=art
         return ret
 def land_click():
@@ -3575,18 +3567,6 @@ def into_paint(theme,light,row=0):
     pm.word(img+O['W_PARENT'],pes[row]); pm.word(img+O['W_W'],50); pm.word(img+O['W_H'],48); pm.paint(img)
     return pm,[i[:2] for i in pm.icons],[c for c in pm.calls if c[0] in ('canvas_fill_rounded_rect','canvas_set_fill_color','canvas_fill_rect')]
 
-class RockboxMachine(Machine):
-    def hook(self,u,address,size,unused):
-        name=self.handlers.get(address,'')
-        if not name.startswith('r:'): return super().hook(u,address,size,unused)
-        name=name[2:].split('@')[0]; a=u.reg_read(UC_MIPS_REG_A0); self.calls.append((name,a))
-        self.returns(0)  # every file is missing
-def hand_over():
-    m=RockboxMachine()
-    for n in ('fopen@GLIBC_2.2','fclose@GLIBC_2.2','system@GLIBC_2.0'): m.handlers[syms[n]]='r:'+n
-    m.mock('save_memoryplay_info','player_stop','switch_charge_enable','navigator_to_with_context')
-    m.call(address=payload_syms['ringnav_hand_over'],args=(0,0,0,0),gap=0)
-    return m,[c[0] for c in m.calls]
 
 class SettingsMachine(Machine):
     def hook(self,u,address,size,x):
@@ -4119,7 +4099,7 @@ class CardMachine(DepthMachine):
         if name=='c:calloc@GLIBC_2.0':
             ret=self.alloc((a*b+7)&~3) if a*b<=0x10000 else self.big_alloc(a*b)  # word-aligned
             if hasattr(self,'poison'): self.poison[ret]=a*b  # zeroed again when freed: a use after free reads ""
-        elif name=='b:qsort@GLIBC_2.0' and c!=4:  # not names (Tidal's and a card app's songs): the payload's comparator
+        elif name=='b:qsort@GLIBC_2.0' and c!=4:  # not names: the payload's comparator
             self.handlers[address]='c:qsort@GLIBC_2.0'
             try: return super().hook(u,address,size,unused)
             finally: self.handlers[address]=name
@@ -4184,8 +4164,8 @@ class CardMachine(DepthMachine):
 
 CHAR_PITCH=9
 
-# Spotify (src/ui/streaming/spotify.c, docs/internals.md#spotify): librespot from the card's .spotify folder, its
-# state from the q2-librespot fork's --status-file, its commands to --control-socket.
+# A machine with system(), the monotonic clock as self.now and the thumbnailer; q2-pod's Spotify was built on it
+# (its librespot state file and control socket stay as plain mocks).
 STATE,SOCK='/tmp/q2-librespot.state','/tmp/q2-librespot.sock'
 class SpotMachine(CardMachine):
     """CardMachine's card and files, plus librespot's side: system() starts, the monotonic clock is
@@ -4196,9 +4176,8 @@ class SpotMachine(CardMachine):
                   'pthread_mutex_unlock@GLIBC_2.0','sleep_ms','mclGetPlayStatus','connect@GLIBC_2.0'):
             self.handlers[syms[n]]='s:'+n
         self.alive=True  # librespot's control socket takes a connection (spot_alive)
-        for x in ('stream','start_player'):
-            tramp=int(manifest['patch_symbols'][f'stock_{x}_trampoline'],16)
-            self.handlers[tramp]='stock_'+x; self.u.hook_add(UC_HOOK_CODE,self.hook,begin=tramp,end=tramp)
+        tramp=int(manifest['patch_symbols']['stock_start_player_trampoline'],16)
+        self.handlers[tramp]='stock_start_player'; self.u.hook_add(UC_HOOK_CODE,self.hook,begin=tramp,end=tramp)
         self.play=1; self.systems=[]; self.thumbs=[]; self.on_sleep=None
         self.handlers.pop(syms['mclStartPlayer'])  # its hook runs, down to the trampoline
         self.handlers[HOOKS['main_loop_sleep_default'][0]+12]='stock_sleep'
@@ -4251,46 +4230,10 @@ class ZoneRowMachine(TimezoneMachine):
         self.word(tm+36,(timezone_offset(label)*60+3600*(self.tz in SUMMER))&0xffffffff)
         self.returns(tm,clobber=True)
 
-def stream_rows(m):
-    """Streaming's page over stock's one Tidal row: the hook's rows' buttons by their labels, in order."""
-    tidal=m.node('list_item','',[m.node('image',image='list_tidal')])
-    view=m.node('scroll_view','scroll_view_streamsset',[tidal]); m.top=m.node('window','stream_page',[view])
-    assert m.call(address=HOOKS['stream_page_init'][0],args=(m.top,5,0,0),gap=0,count=5_000_000)==0
-    rows={}
-    for r in m.nodes[view]['children'][1:]:
-        b=m.nodes[r]['children'][0]; rows[m.nodes[m.nodes[b]['children'][1]]['text']]=b
-    return rows
-def stream_page(m):
-    """Stock Streaming's one Tidal row, then the hook's Spotify, Tidal Downloads, Internet Radio and AirPlay
-    rows; returns Spotify's button."""
-    view=m.node('scroll_view','scroll_view_streamsset',[m.node('list_item')]); m.top=m.node('window','stream_page',[view])
-    assert m.call(address=HOOKS['stream_page_init'][0],args=(m.top,5,0,0),gap=0,count=5_000_000)==0 and m.calls[0][0]=='stock_stream'
-    assert len(m.nodes[view]['children'])==6
-    # Tidal Downloads, after Spotify: the card's cached Tidal tracks, here none.
-    tidal=m.nodes[m.nodes[view]['children'][2]]['children'][0]; icon,label=m.nodes[tidal]['children'][:2]
-    assert m.nodes[icon]['image']=='list_tidal' and m.nodes[label]['text']=='Tidal Downloads'
-    top=m.top; f,ctx=m.handler(tidal,O['EVT_CLICK']); m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0
-    assert [m.text(c[1]) for c in m.calls if c[0]=='toolsLoadDirectory']==['/mnt/mmc/.tidal']
-    assert m.nodes[m.top]['name']=='tidal_downloads' and 'Download Playing Songs' in [n.get('text') for n in m.nodes.values()]  # its first row, Download All's
-    f,ctx=m.handler(m.top,O['EVT_DESTROY']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.top=top
-    # AirPlay, last: stock's own receiver, its switch on System settings' Network service page, one press away.
-    airplay=m.nodes[m.nodes[view]['children'][4]]['children'][0]; icon,label=m.nodes[airplay]['children'][:2]
-    assert m.nodes[icon]['image']=='stream_airplay' and m.nodes[label]['text']=='AirPlay'
-    top=m.top; f,ctx=m.handler(airplay,O['EVT_CLICK']); m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-    assert [m.text(c[1]) for c in m.calls if c[0]=='navigator_to']==['systemset/netservice_page']; m.top=top
-    return m.nodes[m.nodes[view]['children'][1]]['children'][0]
-def spot_open(m,button):
-    """The row, then (librespot on the card: the browser) its Now Playing page."""
-    f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0
-    if BIN in m.files:
-        if m.nodes[m.top]['name']=='spotbrowse_page': m.browser=m.top  # once: the row brings it back
-        assert m.call(address=payload_syms['spot_np'],args=(0,0,0,0),gap=0,count=5_000_000)==0
-    m.page=m.top; assert m.nodes[m.page]['name']=='spotify_page'; return m.page
 
-BIN='/mnt/mmc/.spotify/librespot'
 
 class RadioMachine(SpotMachine):
-    """SpotMachine's side, plus Wi-Fi and demo's libcurl: perform hands reply to the write callback."""
+    """SpotMachine's, plus Wi-Fi and demo's libcurl: perform hands reply to the write callback."""
     def __init__(self,files=None):
         super().__init__(files or {})
         for n in ('curl_easy_init','curl_easy_setopt','curl_easy_perform','curl_easy_getinfo','curl_easy_cleanup','get_wifisignal',
@@ -4316,10 +4259,6 @@ class RadioMachine(SpotMachine):
         elif name=='curl_easy_getinfo': self.word(c,self.codes.pop(0) if self.codes else self.code)
         self.calls.append((name,a,b,c))
         self.returns(ret,clobber=True)
-    def stream(self):
-        view=self.node('scroll_view','scroll_view_streamsset',[self.node('list_item')]); self.top=self.node('window','stream_page',[view])
-        assert self.call(address=HOOKS['stream_page_init'][0],args=(self.top,5,0,0),gap=0,count=5_000_000)==0
-        return self.nodes[self.nodes[view]['children'][3]]['children'][0]
     def click(self,w):
         f,ctx=self.handler(w,O['EVT_CLICK']); assert self.call(address=f,args=(ctx,self.event,0,0),gap=0,count=5_000_000)==0
         self.advance(0,clear=False)
@@ -4333,11 +4272,8 @@ class RadioMachine(SpotMachine):
                 if parent not in self.nodes or x not in self.nodes[parent]['children']: return False
                 x=parent
             return True
-        def shown(x,n):  # an App Store row's state, app_store.c draws it at the row's end, over its detail
-            row=self.nodes.get(self.get(x+O['W_PARENT']),{}); state=row.get('_state',-1)
-            return ('Install','Update','Installed')[state] if state>=0 and row['children'][1:2]==[x] else n.get('text','')
         w=w or self.page
-        return [shown(x,n) for x,n in self.nodes.items() if n['type']=='hscroll_label' and linked(x,w)]  # a new label's text is ''
+        return [n.get('text','') for x,n in self.nodes.items() if n['type']=='hscroll_label' and linked(x,w)]  # a new label's text is ''
     def back(self,w=None):
         """Return on page w (the radio list by default), and its timers."""
         w=w or self.page; f,ctx=self.handler(w,O['EVT_KEY_UP']); ev=self.alloc(0x40)
@@ -4347,10 +4283,6 @@ class RadioMachine(SpotMachine):
         f,ctx=self.handler(w,O['EVT_DESTROY']); self.call(address=f,args=(ctx,self.event,0,0),gap=0)
     def worker(self):
         worker,arg=self.threads[-1]; assert self.call(address=worker,args=(arg,0,0,0),gap=0,count=5_000_000)==0; self.advance(250)
-def radio_open(m):
-    button=m.stream(); icon,label=m.nodes[button]['children'][:2]
-    assert m.nodes[icon]['image']=='stream_radio' and m.nodes[label]['text']=='Internet Radio' and not m.nodes[button].get('name')
-    m.click(button); m.page=m.top; assert m.nodes[m.page]['name']=='radio_page'; return m.page
 
 class LyricSearchMachine(RadioMachine):
     def __init__(self):
@@ -4427,156 +4359,15 @@ def cover_copy(m,src):
     cmd=m.alloc(0x600); m.call(address=payload_syms['ringnav_cover_copy'],args=(cmd,0x600,0x782974,m.string(src)),stack=(m.string('/tmp/externpic.jpg'),),gap=0)
     return m.text(cmd)
 
-BROWSE='/tmp/q2-librespot.browse.sock'
-class BrowseMachine(RadioMachine):
-    """RadioMachine's helpers, librespot on the card and a fake backend on its browse socket: serve(op,
-    args) answers (status, message, cursor, rows), or raw bytes; no serve, no socket. A subclass names
-    another app: its socket, its Streaming row and the page it opens."""
-    browse,bin,page_name=BROWSE,BIN,'spotbrowse_page'
-    def __init__(self,files=None):
-        super().__init__({self.bin:bytearray(),**(files or {})})
-        for n in ('socket@GLIBC_2.0','connect@GLIBC_2.0','send@GLIBC_2.0','select@GLIBC_2.0','recv@GLIBC_2.0','fcntl@GLIBC_2.28'):
-            self.handlers[syms[n]]='x:'+n
-        shut=payload_syms['spot_shut']; self.handlers[shut]='x:spot_shut'; self.u.hook_add(UC_HOOK_CODE,self.hook,begin=shut,end=shut)  # fast(): payload hooks are per address
-        self.serve=None; self.requests=[]; self.wire=[]; self.out=b''; self.pending=b''; self.stalled=False
-    def hook(self,u,address,size,unused):
-        name=self.handlers.get(address,'')
-        if name=='widget_set_prop_int' and self.text(u.reg_read(REGS[1]))=='virtual_h':
-            self.word(u.reg_read(REGS[0])+O['VIEW_CONTENT_H'],u.reg_read(REGS[2]))
-        if not name.startswith('x:'): return super().hook(u,address,size,unused)
-        name=name[2:].split('@')[0]; a,b,c,d=[u.reg_read(r) for r in REGS]; ret=0
-        if name=='socket':
-            assert a==1 and b in (1,2); ret=9 if b==2 else 7
-            if b==2: self.out=b''; self.pending=b''
-        elif name=='connect' and a!=9: assert self.text(b+2)==SOCK; ret=0 if self.alive else -1  # spot_alive's
-        elif name=='connect': assert self.text(b+2)==self.browse; ret=0 if self.serve else -1
-        elif name=='fcntl': assert (a,b,c)==(9,4,0x80)  # nonblocking before connect
-        elif name=='send':
-            if a==9: self.out+=bytes(u.mem_read(b,c))
-            else: self.sent.append((a,bytes(u.mem_read(b,c)),c,d))  # QueueMachine's
-            ret=c
-        elif name=='spot_shut':  # the request is whole: answered
-            self.wire.append(self.out); head,line,end=self.out.decode().split('\n'); assert head=='Q2SPOT/1' and end==''
-            rid,op,*args=line.split('\t'); self.requests.append((op,*args))
-            got=self.serve(op,args)
-            if isinstance(got,bytes): self.pending=got.replace(b'{id}',rid.encode())
-            else:
-                status,msg,cursor,rows=got
-                self.pending=f'Q2SPOT/1\n{rid}\t{status}\t{msg}\t{cursor}\n'.encode()+b''.join(('\t'.join(r)+'\n').encode() for r in rows)
-        elif name=='select':
-            assert a==10 and bool(b)!=bool(c)
-            if self.stalled: self.now+=100; ret=0
-            else: ret=1
-        elif name=='recv': chunk=self.pending[:min(c,1000)]; self.pending=self.pending[len(chunk):]; u.mem_write(b,chunk); ret=len(chunk)
-        self.calls.append((name,a,b,c))
-        self.returns(ret,clobber=True)
-    def add_on_row(self):
-        """Its Streaming row, as RadioMachine.stream: Spotify's."""
-        return stream_rows(self)['Spotify']
-    def open(self):
-        if not getattr(self,'button',0): self.button=self.add_on_row()
-        self.click(self.button); self.page=self.top; assert self.nodes[self.page]['name']==self.page_name
-    def asked(self):
-        """The request the worker is about to send (spotify.c's wk: buf at 32, len at 28), split."""
-        wk=payload_syms['wk']; head,line,_=bytes(self.u.mem_read(self.get(wk+32),self.get(wk+28))).decode().split('\n')
-        assert head=='Q2SPOT/1'; return tuple(line.split('\t')[1:])
-    def answer(self,*reply):
-        """The request in flight answered with reply, and the page's tick."""
-        self.serve=(lambda op,args: reply[0]) if len(reply)==1 else (lambda op,args: reply); self.worker()
-        if self.page_name == 'spotbrowse_page' and self.get(payload_syms['wk']+32) and self.asked() == ('caps',):
-            self.serve=lambda op,args: ('ok','','',[('op',name,'','','','') for name in getattr(self,'caps',('download','downloadstatus','downloaded','playdownload'))])
-            self.worker()
-    def pick(self,i):
-        self.nodes[self.find('scroll_view')]['_ringnav_index']=i; self.row(i)
-OK=('ok','','')
-def chevron(m,i):
-    """Row i ends in stock's list_into (page_row_detail_into), its labels ending before the glyph (x 322)."""
-    *labels,last=m.nodes[m.rows()[i]]['children']
-    return m.nodes[last].get('image')=='list_into' and all(m.get(l+O['W_X'])+m.get(l+O['W_W'])<=316 for l in labels)
-def switch(m,i): return m.nodes[m.nodes[m.rows()[i]]['children'][-1]].get('image')
-ME=OK+([('account','spotify:user:alice','Alice','Premium','','')],)
 
-MENU=['Spotify','Liked Songs','Playlists','Albums','Artists','Search','Account','Downloaded Tracks','Downloads']
 
-# Card apps (src/ui/apps/addon.c): programs on the card Q2 Pod knows only by their folder, .<id> holding its
-# manifest q2app, its launcher run and its binary q2-<id>; Streaming lists them after Spotify, by name,
-# and a row's page is the app's list over Q2SPOT/1 on its own socket, each row's kind saying what a
-# press does.
-def card_app(m,app,manifest):
-    """App `app` on the card: its folder in the card's listing, its manifest and its binary."""
-    m.tree.setdefault('/mnt/mmc',[]).append(('.'+app,4))
-    m.files[f'/mnt/mmc/.{app}/q2app']=bytearray(manifest.encode()); m.files[f'/mnt/mmc/.{app}/q2-{app}']=bytearray()
-class AppMachine(BrowseMachine):
-    """BrowseMachine with a card app in Spotify's place: on the card, its socket, its row, its page."""
-    app,manifest,page_name='soulseek','name=Soulseek\nsearch=Search Soulseek\nqr=0\n','addon_page'
-    def __init__(self,files=None):
-        self.bin,self.browse=f'/mnt/mmc/.{self.app}/q2-{self.app}',f'/tmp/q2-{self.app}.browse.sock'
-        super().__init__(files); card_app(self,self.app,self.manifest)
-        self.row_text=re.search(r'name=(.*)',self.manifest)[1]
-    def add_on_row(self): return stream_rows(self)[self.row_text]
-    def gone(self):
-        """Its row, then its binary gone from the card before the press."""
-        self.button=self.add_on_row(); self.files.pop(self.bin)
 
-def split_stream(mode='0',rowart='1',light=None):
-    CONFIG['HOME']=mode; CONFIG['ROWART']=rowart
-    if light: CONFIG['LIGHT']=light
-    m=classic_light_new(AppMachine); CONFIG.pop('HOME'); CONFIG.pop('ROWART'); CONFIG.pop('LIGHT',None); classic_light_on(m,rowart)
-    m.top=asset_tree(m,'../classic-light_'+HOME_PAGE); m.rockbox_mode=0o100755
-    m.mock('on_home_stream_onclick','widget_off_by_ctx','widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start','widget_layout')
-    m.handlers[O['STREAM_BG']]='stream_bg'
-    for name in ('img_playing','img_library','img_folder','img_rockbox','img_services','img_settings','img_cover_flow'): click_target(m,named(m,m.top,name))
-    assert m.call(address=HOOKS['home_page_init'][0],args=(m.top,0,0,0),gap=0)==0
-    return m
-def stock_tidal(m,view):  # stock's constructor destroys the view's rows and makes this one (0x540f7c's: button 335 x 70 at x 20)
-    img,label,into=m.node('image',image='list_tidal'),m.node('hscroll_label',text='TIDAL'),m.node('image',image='list_into')
-    for w,box in ((img,(10,0,52,70)),(label,(72,0,253,70)),(into,(282,0,50,70))):
-        for o,v in zip(('W_X','W_Y','W_W','W_H'),box): m.word(w+O[o],v)
-    b=m.node('button','0',[img,label,into]); m.word(b+O['W_X'],20); m.word(b+O['W_W'],335); m.word(b+O['W_H'],70); click_target(m,b)
-    m.nodes[view]['children']=[m.node('list_item','list_item',[b])]
-def stream_open(m):
-    f,ctx=m.handler(named(m,m.top,'img_services'),O['EVT_CLICK']); assert f==payload_syms['home_streaming']
-    return m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)
-def stream_shows(m):  # what the pane shows: the bitmap's name, its source and screen boxes, the caption's text and px
-    art=named(m,m.top,'img_homeart'); m.letters=[]; m.calls=[]; m.draws=[]; m.image_loads=[]
-    m.call(address=payload_syms['coverflow_home_clip'],args=(art,m.canvas,0,0),gap=0)
-    return m.image_loads,[d[2:4] for d in m.draws],[l['text'] for l in m.letters]
 
-SBIN,SBROWSE,SSTATE,SPID='/mnt/mmc/.soulseek/q2-soulseek','/tmp/q2-soulseek.browse.sock','/tmp/q2-soulseek.state','/tmp/q2-soulseek'
-class SlskMachine(AppMachine): pass
-SMENU=[('remote','','Phone Remote','192.168.1.23:8080','',''),('search','','Search','Online as alice','',''),
-       ('list','downloads','Downloads','None yet','',''),('action','set','Sharing: Off','Nothing is shared','sharing',''),
-       ('action','stop','Stop Soulseek','','','')]
 
-def app_levels(t):
-    m=at_theme(t,SlskMachine); m.mock('widget_animator_prop_create','widget_animator_prop_set_params','widget_animator_start')
-    m.open(); m.answer('ok','refresh','',SMENU); assert m.x_pushes()==[]
-    return m
 
-def sec_touch(m,kind,x,y):
-    f,ctx=m.handler(m.page,O[kind]); m.word(m.event+O['EVENT_Y'],y)
-    return m.call(key=x,address=f,args=(ctx,m.event,0,0),event_type=O[kind],gap=0,clear=False)
-def sec_swipe(m,dx,dy=0):
-    """A touch down at (200, 100), a move halfway and a lift at dx, dy on: the move's and the lift's answers."""
-    sec_touch(m,'EVT_POINTER_DOWN',200,100)
-    got=sec_touch(m,'EVT_POINTER_MOVE_BEFORE',200+dx//2,100+dy//2),sec_touch(m,'EVT_POINTER_UP_BEFORE',200+dx,100+dy)
-    m.advance(0,clear=False); return got
-def sec_aborts(m):  # the rows told the touch is gone: an abort event made, and sent down the page
-    return [c[3] for c in m.calls if c[0]=='pointer_event_init' and c[2]==O['EVT_POINTER_ABORT']],[c[1] for c in m.calls if c[0]=='widget_dispatch_event_to_target_recursive']
 
-def art_file(uri,ctx):
-    h=2166136261
-    for c in f'{uri}\t{ctx}'.encode(): h=((h^c)*16777619)&0xffffffff
-    return f'/tmp/q2-soulseek.art/{h:08x}.jpg'
 
-def heights(c): return [c.get(r+O['W_H']) for r in c.rows()]
-def cover_images(c): return [k for r in c.rows() for k in c.nodes[r]['children'] if c.nodes[k].get('image','').startswith('file://')]
 
-# A list's first row of kind search is the title bar's search icon instead (Tidal's s_img_search, addon.c
-# take_find), the title narrowed before it; a tap opens the T9 box as the row did.
-def find_icon(s): return next((w for w in s.nodes[s.page]['children'] if s.nodes[w].get('style')=='s_img_search'),0)
-def find_tap(s,w):
-    f,ctx=s.handler(w,O['EVT_CLICK']); assert s.call(address=f,args=(ctx,s.event,0,0),gap=0,count=5_000_000)==0; s.advance(0,clear=False)
 
 code=[[(x*7+y*3)%5<2 for x in range(21)] for y in range(21)]
 hexed=''.join(''.join('%x'%sum(8>>b for b in range(4) if d*4+b<21 and row[d*4+b]) for d in range(6)) for row in code)
@@ -4594,109 +4385,15 @@ class TipsMachine(Machine):
         out=self.alloc(4); self.stock_color=stock
         self.call(address=HOOKS['style_get_color'][0],args=(out,0x1234,self.string('tips_text_color'),fallback),gap=0); return self.get(out)
 
-def slsk_gone():
-    """Soulseek's menu, then its loop still running (its pid file) but its socket gone."""
-    m=SlskMachine(); m.open(); m.answer('ok','refresh','',SMENU); m.files[SPID]=bytearray(b'123')
-    m.serve=None; m.advance(10000); m.worker(); return m
 
-class FileBrowserMachine(AppMachine):
-    app,manifest='filebrowser','name=File Browser\nsearch=Search\nqr=1\n'
 
-class QobuzMachine(AppMachine): app,manifest='qobuz','name=Qobuz\nsearch=Search Qobuz\nqr=0\ngoto=1\n'
 
-class PodMachine(AppMachine):
-    app,manifest='podcasts','name=Podcasts\nsearch=Search Podcasts\nqr=0\n'
-    def poll(self,ms=500):  # time() follows the clock, jump on (Wi-Fi setting it); the boot clock is self.now
-        self.wms=getattr(self,'wms',0)+ms; self.wall=(86400+getattr(self,'jump',0)+self.wms//1000,self.wall[1]); return super().poll(ms)
-    def hook(self,u,address,size,unused):  # unlink's path read as it is called: a stack buffer
-        if self.handlers.get(address)=='unlink@GLIBC_2.0': self.unlinked.append(self.text(u.reg_read(UC_MIPS_REG_A0)))
-        return super().hook(u,address,size,unused)
-SLEEP='/tmp/q2-podcasts.sleep'
-def pod_sleep():
-    m=PodMachine(); m.unlinked=[]; m.open(); m.answer(*OK,[]); m.mock('player_play_pause','unlink@GLIBC_2.0'); m.play=2
-    return m
-paused=lambda names: names.count('player_play_pause')
 
-def end_sleep(before=None):  # before: the app's request before "end"
-    m=pod_sleep(); m.word(syms['mcl_pdeqplaylist'],m.deque([m.song(n) for n in 'ABC'])); m.word(O['MCL_POS'],0)
-    m.playtime=100
-    if before: m.files[SLEEP]=bytearray(before); m.poll()
-    m.files[SLEEP]=bytearray(b'end\n'); assert not paused(m.poll()); return m
 
-class DeezerMachine(AppMachine):
-    app,manifest='deezer','name=Deezer\nsearch=Search Deezer\nqr=0\n'
 
-LIB,DONE,EXP='/tmp/q2-deezer.library','/tmp/q2-deezer.library.done','/mnt/mmc/_explaylist_data'
-def windows(m,*names):
-    """The window manager's children: the status bar, Home, Streaming, the app's page, then names (open too)."""
-    bar=m.get(syms['system_bar']) or m.node('system_bar','system_bar'); m.word(syms['system_bar'],bar)
-    home=[m.node('window',n) for n in ('home_page','stream_page')]
-    m.nodes[m.wm]=dict(type='window_manager',name='',children=[bar,*home,m.page,*(m.node('window',n) for n in names)],visible=1)
-    m.open_pages=set(names)
 
-def lib_machine():
-    """Deezer's page open, stopped, a card in, Mix.m3u in the folder, stock's Playlists load mocked."""
-    m=DeezerMachine(); m.open(); m.files['/tmp/mmc_add']=bytearray(); m.handlers.pop(syms['mclGetPlayStatus'],None); m.word(0xa50084,1)
-    lc=int(manifest['patch_symbols']['stock_localclass_trampoline'],16); m.u.hook_add(UC_HOOK_CODE,lambda u,a,s,x: m.returns(0),begin=lc,end=lc)
-    m.files[f'{EXP}/Mix.m3u']=bytearray(b'#EXTM3U\n'); windows(m)
-    return m
 
-class UpdateMachine(RadioMachine):
-    """RadioMachine with the card in and GitHub's API: release answers the request for the tag's
-    release in reply's place; a transfer carried on from a byte (RESUME_FROM, froms) gets reply from
-    there; a file opened to append is written at its end."""
-    def __init__(self):
-        super().__init__({'/proc/mounts':bytearray(b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')}); self.release=b''; self.froms=[]
-        self.word(syms['g_power_capacity'],80)
-    def hook(self,u,address,size,unused):
-        name=self.handlers.get(address,'')
-        if name=='r:curl_easy_perform' and 20011 in self.opts:
-            start=self.opts.get(21,0); self.froms.append(start); reply=self.reply
-            self.reply=self.release if '/releases/tags/' in self.opts[10002] else reply[start:]
-            try: return super().hook(u,address,size,unused)
-            finally: self.reply=reply
-        if name=='b:fopen@GLIBC_2.2' and 'a' in self.text(u.reg_read(UC_MIPS_REG_A1)):
-            super().hook(u,address,size,unused); f=u.reg_read(UC_MIPS_REG_V0)
-            if f: self.handles[f][1]=len(self.files[self.handles[f][0]])
-            return
-        return super().hook(u,address,size,unused)
 
-class ShelfMachine(RadioMachine):
-    """RadioMachine with busybox's side scripted: unzip -l prints listing, unzip -o stages staged
-    ((path, bytes), in find's order), find lists them; statfs has free bytes; renames kept in order;
-    listed, once set, answers every sources.list fetch (an install's first) in reply's place."""
-    def __init__(self,files=None):
-        super().__init__(files); self.free=1<<32; self.moves=[]; self.listing=''; self.staged=[]; self.listed=None
-        self.mock('rmdir@GLIBC_2.0')
-    def hook(self,u,address,size,unused):
-        name=self.handlers.get(address,'')
-        if name=='r:curl_easy_perform' and self.listed is not None and self.opts.get(10002,'').endswith('/sources.list'):
-            reply,self.reply=self.reply,self.listed
-            try: return super().hook(u,address,size,unused)
-            finally: self.reply=reply
-        if name=='r:curl_easy_getinfo' and 20011 not in self.opts and self.opts.get(10002,'').startswith('https://github.com/'):
-            # a check's releases/latest: the redirect to the tag reply's JSON names, else none (404)
-            tag=re.search(rb'"tag_name" *: *"([^"]+)"',self.reply); saved=self.code,self.location,self.codes
-            self.code,self.location,self.codes=(302,'https://github.com/o/r/releases/tag/'+tag[1].decode(),[]) if tag else (404,'',[])
-            try: return super().hook(u,address,size,unused)
-            finally: self.code,self.location,self.codes=saved
-        if name=='c:statfs@GLIBC_2.0':
-            b=u.reg_read(UC_MIPS_REG_A1); self.word(b+4,4096); self.word(b+28,self.free>>12); self.returns(0,clobber=True); return
-        if name=='b:rename@GLIBC_2.0': self.moves.append(self.text(u.reg_read(UC_MIPS_REG_A1)))
-        if name=='s:system@GLIBC_2.0':
-            cmd=self.text(u.reg_read(UC_MIPS_REG_A0)); out=cmd.split(' > ')[-1]
-            if 'unzip -l' in cmd: self.files[out]=bytearray(self.listing.encode())
-            elif 'unzip -o' in cmd:
-                for path,data in self.staged: self.files[cmd.split('-d ')[1].split(' ')[0]+'/'+path]=bytearray(data)
-            elif ' find ' in cmd: self.files[out]=bytearray(''.join(path+'\n' for path,_ in self.staged).encode())
-            elif cmd.startswith('rm -rf /mnt/mmc/.q2/staging'):
-                for f in [f for f in self.files if f.startswith('/mnt/mmc/.q2/staging')]: del self.files[f]
-        return super().hook(u,address,size,unused)
-def apps_open(m):
-    assert m.call(address=payload_syms['shelf_open'],args=(0,m.event,0,0),gap=0,count=5_000_000)==0
-    m.advance(0,clear=False); m.page=m.top; assert m.nodes[m.page]['name']=='apps_page'
-def shelf_job(m,ms=500):
-    worker,arg=m.threads[-1]; assert m.call(address=worker,args=(arg,0,0,0),gap=0,count=50_000_000)==0; m.advance(ms,clear=False)
 KILL='killall -9 librespot aplay'
 
 RECORD='/mnt/data/q2-state'  # system.c state_poll's record, written on the first pass and on a change
@@ -5244,9 +4941,9 @@ def held_machine(page,smart='1',mock=True):
     for n in '012':
         b=m.node('button',n); item=m.node('list_item',n,[b]); items.append(item)
         for w in (item,b): m.word(w+0x10,m.string(n))
-    win=m.node('window',page,[m.node('scroll_view','scroll_view_streamsset' if page=='stream_page' else 'scroll_view',items)])
+    win=m.node('window',page,[m.node('scroll_view','scroll_view',items)])
     m.nodes[m.wm]['children']=[m.node('window','home_page'),win]
-    for t in ('stream_row','netservice_row','online_match')*mock:
+    for t in ('netservice_row','online_match')*mock:
         a=int(manifest['patch_symbols'][f'stock_{t}_trampoline'],16); m.handlers[a]='stock_'+t
         m.u.hook_add(UC_HOOK_CODE,m.hook,begin=a,end=a)
     return m,win
@@ -5259,11 +4956,9 @@ def held_press(m,hook,win,row):
     return held_row(m,win,row) if row else arg
 def held_runs(m,t): return [c[1] for c in m.calls if c[0]=='stock_'+t]
 
-class SmartShelf(SmartMixin,ShelfMachine): pass
 
 class SmartAlbumLyrics(SmartMixin,AlbumLyricsMachine): pass
 
-class SmartBrowse(SmartMixin,BrowseMachine): pass
 
 LOGO_SRC,LOGO_DST,LOGO_ROT='/mnt/mmc/Q2Pod/boot/boot-logo.jpg','/mnt/data/boot-logo.jpg','/tmp/boot-logo.jpg'
 
@@ -5326,36 +5021,11 @@ class BootMachine(ResumeMachine):
             if self.failure==fail and (fail!='fopen' or self.text(u.reg_read(UC_MIPS_REG_A1))=='wb'):
                 self.returns(0 if fail in ('fopen','fwrite') else 0xffffffff); return
         return super().hook(u,address,size,unused)
-def boot_row(value=None,mode=0o100755):
-    path='/mnt/data/boot-target'
-    m=BootMachine({} if value is None else {path:value}); m.rockbox_mode=mode; m.restack=True
-    m.handlers[syms['memcmp@GLIBC_2.0']]='boot_memcmp'
-    m.handlers[int(manifest['patch_symbols']['stock_power_trampoline'],16)]='stock_power'
-    m.mock('ferror@GLIBC_2.0','fflush@GLIBC_2.0','fsync@GLIBC_2.0','fileno@GLIBC_2.0','navigator_to_with_context')
-    entries=[m.entry(0) for _ in range(2)]
-    view=m.node('scroll_view','scroll_view_powermanager',entries.copy())
-    m.top=m.node('window','powermanager_page',[m.node('list_view','list_view_powermanager',[view])])
-    assert m.call(address=HOOKS['systemset_powermanager_page_init'][0],args=(m.top,5,0,0),gap=0)==0
-    assert m.calls[0][:3]==('stock_power',m.top,5)
-    kids=m.nodes[view]['children']
-    if mode!=0o100755:  # no Boot to
-        assert len(kids)==8  # stock's two, then Standby Limit, Charge Limit, USB DAC Charging, Smart Wi-Fi, In-Vehicle and Battery History
-        return m,None,None
-    assert len(kids)==9
-    button=m.nodes[kids[8]]['children'][0]
-    label=m.nodes[button]['children'][1]
-    return m,button,label
-def toggle_boot(m,button):
-    f,ctx=m.handler(button,O['EVT_CLICK']); m.calls=[]
-    assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
 
 class HeadsetMachine(Machine):
     def __init__(self,owner=1):
         super().__init__(); self.owner=owner; self.playing=True; self.session=42; self.actions=[]; self.saved=0
         self.handlers[syms['mclGetSavePlayStatus']]='hs:saved'
-        for name in ('spot_status','radio_status','spot_session','radio_session',
-                     'spot_set_playing','radio_set_playing','spot_media','radio_media'):
-            self.handlers[payload_syms[name]]='hs:'+name
         self.handlers[syms['mclGetPlayStatus']]='hs:local_status'
         self.handlers[syms['player_play_pause']]='hs:local_toggle'
         self.handlers[syms['player_next_music']]='hs:local_next'
@@ -5382,9 +5052,6 @@ def ready_gain(m,ready,volume):
     m.word(syms['bt_showcoding'],1); m.byte(syms['g_volume'],volume)
     m.word(payload_syms['btvol']+4 if 'btvol' in payload_syms else payload_syms['btvol.1'],ready)  # clang may split scalar fields
 
-def conf_open(m):
-    m.top=m.node('window','home_page'); m.stream(); view=m.nodes[m.top]['children'][0]
-    m.click(m.nodes[m.nodes[view]['children'][5]]['children'][0]); m.page=m.top
 
 GATE=syms['check_forbid_play_no_headset']
 def hp_on(m,**state):

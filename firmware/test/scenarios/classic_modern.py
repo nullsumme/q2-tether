@@ -146,7 +146,7 @@ for light, line in (('0', 0x38383a), ('1', 0xd1d1d6)):
 # the half's colour, each row's icon flat in the half's ink at Classic's places, the caption quiet at 17 px in the system's face.
 P = sys.modules['__main__']  # test/patch.py's PaneMachine
 PANE_ROWS = [('note', '3 Songs'), ('note', '7 Songs'), ('icon_stack', '6 Albums'), ('icon_folder', None), ('icon_game', '4 Games'),
-             ('icon_wave', '5 Services'), ('icon_gear', '4.0 GB Free')]
+             ('icon_gear', '4.0 GB Free')]
 for light, pane, quiet in (('0', 0x1c1c1c, 0x98989d), ('1', 0xf2f2f7, 0x6e6e73)):
     with as_cm(light): m = P.pane_home(SHORTCUT='6')
     view = named(m, m.top, 'scroll_view_home'); pane_nocover(m); m.advance(1500); m.paint(view); k = '_l' if light == '1' else ''
@@ -156,18 +156,6 @@ for light, pane, quiet in (('0', 0x1c1c1c, 0x98989d), ('1', 0xf2f2f7, 0x6e6e73))
         loads = [m.text(c[2]) for c in m.calls if c[0] == 'widget_load_image']
         assert loads == [f'flat_pane_{icon}{k}'] and {b[4] for b in m.bands if b[2] > 1} == {color_t(pane)}, (row, loads)
         assert [(l['text'], l['font'], l['color']) for l in m.letters] == ([(caption, ('default', 17), color_t(quiet))] if caption else []), (row, m.letters)
-    passed()
-
-# ... on Streaming's list: each service's own icon, its name quiet in the system's face, a long one cut.
-for light, quiet in (('0', 0x98989d), ('1', 0x6e6e73)):
-    with as_cm(light): m = split_stream(light=light)
-    card_app(m, 'deezer', 'name=A long name for a card app here\n'); sview = named(m, m.top, 'scroll_view_streamsset')
-    stock_tidal(m, sview); assert stream_open(m) == 0; m.art_size = (40, 40); m.paint(sview); m.advance(10); m.paint(sview)
-    for i, name in enumerate(['TIDAL', 'Spotify', 'A long name for a card app here']):
-        if i: assert m.call() == 11
-        loaded, draws, caption = stream_shows(m)
-        assert [(l['font'][0], l['color']) for l in m.letters] == [('default', color_t(quiet))], (i, m.letters)
-        assert caption == [name] if i < 2 else caption[0].endswith('…'), (i, caption)
     passed()
 
 
@@ -187,19 +175,9 @@ for light in '01':
     drawn = list(zip(q.image_loads, [d[1][:2] for d in q.image_draws]))
     assert drawn == [(f'flat_np_{g}_{half}', (24 + 60 * i, 254)) for i, g in enumerate(('more', 'repeat1', 'heart_on'))], drawn; passed()
 
-# ... and Internet Radio's heart (radio.c np_open), under both flat themes: stock's image unseen, the flat heart drawn on the page.
-for theme_, light in (('3', '0'), ('3', '1'), ('2', '0')):
-    CONFIG.clear(); CONFIG.update(THEME=theme_, LIGHT=light, CLASSIC_LIGHT_ACCENT='9')
-    r = RadioMachine({'/mnt/mmc/Radio/favourites.m3u': bytearray(b'#EXTM3U\n#EXTINF:-1,One\nhttp://one/a\n')}); r.tree['/mnt/mmc/Radio'] = [('favourites.m3u', 8)]
-    r.top = r.node('window', 'home_page'); assert r.call(address=payload_syms['radio_open'], args=(0, r.event, 0, 0), gap=0, count=5_000_000) == 0
-    r.advance(0, clear=False); r.page = r.top; r.row(0); r.forked = 4343; r.row(0); rnp = r.top; assert r.nodes[rnp]['name'] == 'radionp_page'; r.advance(500)
-    heart = next(w for w in r.nodes[rnp]['children'] if r.nodes[w].get('image') in ('play_fav', 'play_unfav'))
-    assert r.get(heart + 0x34) & 255 == 0, theme_
-    r.calls = []; r.call(address=payload_syms['np_marks'], args=(rnp, r.canvas, 0, 0), gap=0)
-    drawn = [r.text(c[2]) if c[0] == 'widget_load_image' else c[0] for c in r.calls if c[0] in ('widget_load_image', 'canvas_draw_image')]
-    assert drawn == [f'flat_np_{r.nodes[heart]["image"][5:].replace("unfav", "heart_off").replace("fav", "heart_on")}_{"dl"[int(light)]}', 'canvas_draw_image'], drawn
-    r.destroy(rnp); passed()
-CONFIG.clear()
+
+
+
 
 
 # Update Library and USB Connected (classic_pages.c msg_paint_flat) on Classic's paper: the flat look's mark, the half's,
