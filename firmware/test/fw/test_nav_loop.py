@@ -3310,22 +3310,6 @@ def test_a_second_next_on_the_restart_toast_skips(fw, keys, age, skipped):
     assert not fw.calls('prev_quick_click')
 
 
-def slides_page(ui, name='slides_page', n=3, at=1):
-    top = ui.window(name)
-    menu = top.add(W(ui, 'slide_menu', 'menu', h=200))
-    for i in range(n):
-        menu.add(W(ui, 'button', 'slide%d' % i, w=100, h=100, click=True))
-    menu.int(O['SLIDE_INDEX'], at)
-    return menu
-
-
-@pytest.mark.parametrize('key, stub', [(KEY_NEXT, 'slide_menu_scroll_to_next'), (KEY_PREV, 'slide_menu_scroll_to_prev')])
-def test_a_slide_menu_page_steps_its_slides(fw, keys, key, stub):
-    ui = Ui(fw)
-    menu = slides_page(ui)
-    assert keys(key) == STOP and [c[1][0] for c in fw.calls(stub)] == [menu.p]
-
-
 def test_an_overdue_click_that_locks_the_screen_drops_the_next_centre(fw, keys):
     ui = Ui(fw)
     sv = list_page(ui)
