@@ -45,7 +45,7 @@ def test_classic_modern_keeps_classic_s_other_pages_and_dialogs(fw, number, own)
     """Its QR page, lock screen, ratings, T9, flip and toast are Classic's (classic_pages, classic_dialogs), the
     flip's panel and the hold menu the flat card, and a card game is told Classic's pop-up."""
     theme(fw, number)
-    assert fw.fn('addon__qr_light', C.c_int)() == own
+    assert fw.fn('qr_page__qr_light', C.c_int)() == own
     popup = C.create_string_buffer(512)
     fw.fn('popup_env', None, C.c_char_p, C.c_uint)(popup, 512)
     assert popup.value.split()[0] == (b'classic' if own else b'modern')

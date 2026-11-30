@@ -1,7 +1,7 @@
 /* Wi-Fi setup from a phone (docs/internals.md#wi-fi-setup-from-a-phone), demo's side: with Wi-Fi
  * on, the Wi-Fi page's list gains Set Up from Phone after the switch and Scanning rows. Its press
  * starts q2hotspot (src/helpers/hotspot.c), the Q2's own hotspot beside its Wi-Fi link, and opens
- * the QR code page (addon.c qr_open) over its state: the join code a phone's camera reads, the
+ * the QR code page (qr_page.c qr_open) over its state: the join code a phone's camera reads, the
  * hotspot's name and password, and a note. Return closes the page and stops the hotspot (SIGTERM).
  * hotspot_poll, from power_poll, notices q2hotspot's end: a network saved (0) or the hotspot's time
  * up (2) close the page with a toast; a hotspot that couldn't start (1) leaves the page saying so.

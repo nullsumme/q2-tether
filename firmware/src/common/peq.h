@@ -555,10 +555,11 @@ void library_count_paint(widget_t *w, canvas_t *canvas); /* home.c: a Library ro
  * addon_network_open (ctx: its place by name). */
 int addon_network(void), addon_network_open(void *ctx, event_t *event);
 const char *addon_network_name(int k), *addon_network_icon(int k);
-/* addon.c: the QR code page over state (its qr, addr, pin, note; say and sub without a code),
+/* qr_page.c: the QR code page over state (its qr, addr, pin, note; say and sub without a code),
  * titled title, the address and PIN captioned via and pin; done is called when it closes */
 void qr_open(const char *state, const char *title, const char *via, const char *pin,
              void (*done)(void));
+void qr_paint(widget_t *w, canvas_t *canvas); /* qr_page.c: the code, in ringnav_paint */
 /* addon.c: the wifi=1 apps, for addon_wifi.c's link follower: each started (but those the user
  * stopped), each stopped, and the user's stops forgotten. */
 void addon_wifi_start(void), addon_wifi_stop(void), addon_wifi_release(void);
@@ -686,10 +687,15 @@ void caption(canvas_t *canvas, const char *s, int x, int y, int w, int h, unsign
 /* s's characters into to, at most room - 1 and a 0; how many (lyrics.c; a painter's tr() text) */
 unsigned wide_text(unsigned *to, unsigned room, const char *s);
 void peq_paint(widget_t *w, canvas_t *canvas);
-/* spotify.c's, shared with radio.c */
+/* state_file.c: key=value state files */
 void field(const char *raw, const char *key, char *out, unsigned n);
 unsigned long long number(const char *raw, const char *key);
 unsigned state_read(const char *path, char *raw, unsigned size);
+int hex(char c); /* a hex digit's value, -1 for any other character */
+/* coverflow.c: a text in style at px in color */
+widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
+                unsigned color);
+/* spotify.c's, shared with radio.c */
 int pid_of(const char *path);
 void spot_kill(const char *before, const char *after);
 struct unix_addr { /* sockaddr_un */
@@ -697,9 +703,6 @@ struct unix_addr { /* sockaddr_un */
     char path[108];
 };
 void dgram_send(int *sock, const char *path, const char *c, unsigned n);
-int hex(char c); /* a hex digit's value, -1 for any other character; headset.c's too */
-widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
-                unsigned color);
 void spot_yield(void), spot_stop(void), radio_stop(void);
 void headset_volume_reset(void);
 void volume_save_flush(void); /* navigation.c: a held volume save, written now */

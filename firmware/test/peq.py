@@ -2705,7 +2705,7 @@ def radio_check(tmp):
 
 def spotify_check(tmp):
     """Spotify's browser (spotify.c): Q2SPOT/1 replies cut in place and fields escaped."""
-    lib = compile_host(tmp, 'spotify.so', ROOT/'src/ui/streaming/spotify.c')
+    lib = compile_host(tmp, 'spotify.so', ROOT/'src/ui/streaming/spotify.c', ROOT/'src/ui/core/state_file.c', '-Dtk_snprintf=snprintf')
     def reply(text, max=50):
         buf, f = C.create_string_buffer(text), (C.c_char_p * (4 + 6 * max))()
         n = lib.spot_reply(buf, len(text), f, max)

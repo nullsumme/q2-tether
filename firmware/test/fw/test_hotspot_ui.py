@@ -4,7 +4,7 @@ stopping it; and hotspot_poll closing the page with a toast once a network is sa
 import ctypes as C
 
 from conftest import Config
-from test_addon import Qp, World
+from test_qr_page import Qp, World
 from test_nav_display_library import Ui, button_of, titles
 
 STATE, PID, SIGTERM = b'/tmp/q2hotspot.state', 4242, 15
@@ -30,7 +30,7 @@ class Wifi:
             self.ui.add('list_item', self.view, name=name)
         self.rows = fw.fn('ringnav_wifirows', C.c_int, C.c_void_p, C.c_void_p)
         assert self.rows(self.page.addr, None) == 0
-        self.qp = fw.var('addon__qp', Qp)
+        self.qp = fw.var('qr_page__qp', Qp)
 
     def press(self):
         self.ui.click(button_of(self.view, ROW))
@@ -100,7 +100,7 @@ def test_a_hotspot_that_cant_start_says_so(fw):
 def test_closing_the_page_stops_the_hotspot(fw):
     w = Wifi(fw)
     w.press()
-    fw.fn('addon__qr_closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('qr_page__qr_closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert ('chapter_kill', PID, SIGTERM) in w.world.log
     w.ended(3)  # its SIGTERM end: no toast, nothing closed
     assert not w.running and w.toasts == []

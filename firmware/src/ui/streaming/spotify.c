@@ -36,12 +36,6 @@ int spot_put(char *out, unsigned size, const char *s) {
     return k + 1 < size && (out[k] = '\t', spot_escape(s, out + k + 1, size - k - 1) >= 0);
 }
 
-int hex(char c) {
-    return c >= '0' && c <= '9'                 ? c - '0'
-           : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10
-                                                : -1;
-}
-
 /* A Q2SPOT/1 reply in buf (len bytes, a NUL after them) cut in place: f the header's 4 fields, then
  * each row's 6, unescaped. The rows' count; -1 when it is malformed (a bad escape, a NUL, a line of
  * the wrong width) or holds more than max rows. */
@@ -139,38 +133,6 @@ void dgram_send(int *sock, const char *path, const char *c, unsigned n) {
     struct unix_addr to = { 1, { 0 } };
     memcpy(to.path, path, strlen(path) + 1);
     sendto(*sock, c, n, 0x40, &to, sizeof to); /* MSG_DONTWAIT */
-}
-
-/* The value of key in raw into out (n bytes), "" without one. Shared with radio.c. */
-void field(const char *raw, const char *key, char *out, unsigned n) {
-    char k[16];
-    tk_snprintf(k, sizeof k, "\n%s=", key);
-    const char *v = strstr(raw, k), *e;
-    unsigned len = 0;
-    if (v)
-        for (v += strlen(k), e = v; *e && *e != '\n' && len + 1 < n; ++e) ++len;
-    while (len && ((unsigned char)v[len] & 0xc0) == 0x80) --len;
-    if (len) memcpy(out, v, len);
-    out[len] = 0;
-}
-
-unsigned long long number(const char *raw, const char *key) {
-    char v[24];
-    unsigned long long x = 0;
-    field(raw, key, v, sizeof v);
-    for (const char *c = v; *c >= '0' && *c <= '9'; ++c) x = x * 10 + (unsigned)(*c - '0');
-    return x;
-}
-
-/* path's bytes into raw behind a '\n', as field() reads; their count, 0 for no file. Shared
- * with radio.c. */
-unsigned state_read(const char *path, char *raw, unsigned size) {
-    void *f = fopen(path, "rb");
-    unsigned n = f ? fread(raw + 1, 1, size - 2, f) : 0;
-    if (f) fclose(f);
-    raw[0] = '\n';
-    raw[n + 1] = 0;
-    return n;
 }
 
 /* A pid file's pid: its one decimal number, spaces, tabs and newlines around it allowed, above 1;
@@ -577,15 +539,6 @@ static int closed(void *ctx, event_t *event) {
     if (ui.scrub) scrub_commit();
     memset(&ui, 0, sizeof ui);
     return 0;
-}
-
-widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
-                unsigned color) {
-    widget_t *l = text(parent, x, y, w, h);
-    widget_use_style(l, style);
-    widget_set_prop_int(l, "style:normal:font_size", px);
-    widget_set_prop_int(l, "style:normal:text_color", (int)color);
-    return l;
 }
 
 /* The Now Playing page: the browser's row, a track it started, or without librespot on the card. */

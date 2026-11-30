@@ -1634,6 +1634,16 @@ widget_t *text(widget_t *parent, int x, int y, int w, int h) { /* shared with ph
     return label;
 }
 
+/* A text in style at px in color. */
+widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
+                unsigned color) {
+    widget_t *l = text(parent, x, y, w, h);
+    widget_use_style(l, style);
+    widget_set_prop_int(l, "style:normal:font_size", px);
+    widget_set_prop_int(l, "style:normal:text_color", (int)color);
+    return l;
+}
+
 /* A black page named name, with its destroy (given the page) and Return handlers; 0 when none.
  * Shared with photos.c. */
 widget_t *page_open(const char *name, int (*closed)(void *, event_t *),

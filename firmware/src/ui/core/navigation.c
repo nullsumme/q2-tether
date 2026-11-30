@@ -2972,6 +2972,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
         if (bar) paint_scrollbar(canvas, bar, table);
     }
     addon_paint(w, canvas);
+    qr_paint(w, canvas);
     store_paint(w, canvas);
     peq_paint(w, canvas);
     battery_paint(w, canvas);
