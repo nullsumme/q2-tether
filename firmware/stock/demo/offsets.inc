@@ -631,7 +631,6 @@ static inline int arc_out(int r, int y) {
 #define PLAYMORE_ROWS 0x786a70
 #define PLAYMORE_COUNT 8
 #define PLAYMORE_SEARCH 4
-#define PLAYMORE_DELETE 7
 #define MCL_LASTPOS 0xa50068    /* shuffle "previous" index, -1 none */
 #define MCL_PREPOS 0xa5006c
 #define MCL_PRELOAD 0xa50070    /* 1 preloaded, 0 none, -1 closed for this track */

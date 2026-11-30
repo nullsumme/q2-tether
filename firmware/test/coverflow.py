@@ -6725,7 +6725,7 @@ static void playlist_art_refresh_cf(void) {
 
 /* ---- Playlists as Cover Flow (coverflow_playlists, which playlists.c opens over the veiled
    Playlists page): the playlists as covers, no cards, their art playlist_art.c's. ---- */
-int coverflow_playlists(void *lists), lettered(void *w), coverflow_bounded(void *w), coverflow_playlist_queue(void);
+int coverflow_playlists(void *lists), lettered(void *w), coverflow_bounded(void *w);
 void *coverflow_album(void *page), *coverflow_tracks(void *page), *coverflow_playlist(void *page);
 void *coverflow_playlists_close(void);
 unsigned coverflow_scope(void *page);

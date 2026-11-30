@@ -3181,16 +3181,9 @@ void play_folder(void *dq, int idx, int cls) {
     navigator_to_with_context("playing_page", &context);
 }
 
-static unsigned cover_load __attribute__((section(".scratch"))); /* playback_loads at its play */
-/* A track row plays its queue (cf.tracks) from there: a playlist's songs as a song list
- * (0xf001), as 0xff10 would resume the first song's album and its own list's 0xff13 needs stock's
- * playlist set (docs/internals.md, Cover Flow scope), its load marked for Now Playing's More
- * (coverflow_playlist_queue). */
-void coverflow_play(int row) {
-    int cls = cf.scoped == PLAYLISTS ? 0xf001 : 0xff10;
-    play_folder(cf.tracks, row, cls);
-    if (cls == 0xf001) cover_load = playback_loads; /* its load, play_folder's */
-}
+/* A track row plays its queue (cf.tracks), an album's, from there. A playlist's cover opens its own
+ * list instead (to_tracks). */
+void coverflow_play(int row) { play_folder(cf.tracks, row, 0xff10); }
 
 /* The album name over its songs (a page_title_h), between two short 1 px rules at the text's
  * mid-line: each at most TITLE_RULE_W long, TITLE_RULE_GAP from the text, inside the title's box.
@@ -3242,12 +3235,6 @@ static int play(void *ctx, event_t *event) {
     coverflow_play(i);
     return 0;
 }
-/* The queue is a playlist's songs played from its cover, no queue loaded since: Now Playing's More
- * drops Delete (onlinematch.c), whose 0xf001 delete takes the song out of the library, not the
- * playlist. ponytail: RAM only, so after a restart the resumed queue's Delete shows and removes
- * from the library, as any song list's; a flag in the queue's snapshot would keep the mark. */
-int coverflow_playlist_queue(void) { return cover_load && cover_load == playback_loads; }
-
 /* Album order: disc, then track, then path, so an untagged album keeps its file-name order and a
  * CUE image's tracks (one path) their start times. */
 int album_before(const void *pa, const void *pb) {
