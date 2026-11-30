@@ -2579,7 +2579,7 @@ def artist_open(fw, st, stand_in, records, name, tab, library, refuse=False, ind
     page = [(field(r, 'album'), keys[i], ids[i]) for i, r in enumerate(lib.d[lib.show])]
     pending = list(lib.d[st('art_cf_list', C.c_void_p).value])
     run(timers[0])  # Cover Flow's albums: their query (no page opens here)
-    flow = fw.fn('coverflow__music_albums', C.c_void_p, C.c_void_p, C.c_int)(lib.d.new(pending), 1)
+    flow = fw.fn('music_albums', C.c_void_p, C.c_void_p, C.c_int)(lib.d.new(pending), 1)
     as_shown = lambda r: (field(r, 'album'), field(r, 'album_artist'), field(r, 'path'), C.c_int.from_address(r).value)  # noqa: E731
     return page, [as_shown(r) for r in lib.d[flow]], db
 

@@ -238,4 +238,85 @@ int coverflow_position_press(int x, int y);
 int coverflow_position_touch(int type, int x, int y);
 void coverflow_position_lift(void);
 int coverflow_position_held(void);
+
+/* Split out of coverflow.c: what its files use of one another */
+#define BUILDING ART_DIR "/building" /* the key and track of the album the worker is on */
+#define CRASH_LOG PEQ_ROOT "/mnt/mmc/q2-crash.log"
+#define MIN_FREE_MB 16 /* no new cache files below this much free space on the card */
+/* Home's without a theme's pane (home_pane_paint), at 290px (stock's: 110) */
+#define HOME_PLACEHOLDER "default_album_home"
+extern int stock_home_trampoline(widget_t *win, void *ctx),
+    stock_scan_all_trampoline(void *, void *), stock_scan_folder_trampoline(void *, void *),
+    stock_delete_song_trampoline(void *, void *), stock_file_created_trampoline(const char *),
+    stock_album_cover_trampoline(const char *, const char *, int, int);
+enum { PREPARING, COVERS, TRACKS };
+/* Sort, Cover Flow settings' Sort and the rated albums' card
+ * (docs/internals.md#coverflow-sort): Album is the stock order;
+ * Artist sorts by artist without a leading article, as every library list does (ringnav_sort_key),
+ * then year, then album; Year in Playback settings' Year order (year_sql), undated last; Recently
+ * Added by the newest song's time_create; Most Played by the album's listens (library_lists.c
+ * album_plays); Random by playback.c's rand_below, reshuffled whenever the list is rebuilt. Ties
+ * keep the stock order, and the Unknown row stays last. Ranks come from ALBUM_SQL with another
+ * ORDER BY (toolsQueryDbTable without its name sort), matched back to the rows by album_cmp. */
+enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR };
+#define SORT_FILE PEQ_ROOT "/mnt/data/ringnav-coversort"
+/* The rated albums' Sort: most hearts first, Album, Artist, Year, then Most Played. */
+#define RATED_SORT_FILE PEQ_ROOT "/mnt/data/ringnav-ratedsort"
+extern int rate_kept(int album, unsigned key); /* ratings.c: an album's kept hearts */
+#define CF_MISS 99
+
+/* coverflow.c */
+void *coverflow_tracks(widget_t *page);
+int clip_within(canvas_t *canvas, int *old, int *clip, int x, int y, int w, int h);
+int image_show(widget_t *img, const char *url, unsigned *size);
+int touched(void);
+int retitle(const void *unused);
+extern int stock_dups;
+int coverflow_open(void *ctx, event_t *event);
+const char *now_tag(void *r, int field);
+
+/* coverflow_art.c */
+unsigned hash_bytes(unsigned h, const unsigned char *s, unsigned n);
+unsigned fnv(unsigned h, const unsigned char *s);
+const char *cover_artist(void *r);
+unsigned *art_keys(unsigned *n);
+int has_key(const unsigned *keys, unsigned n, unsigned key);
+__attribute__((noinline)) unsigned char *folders_shared(void *albums, unsigned count);
+void *worker(void *unused);
+int card_space(const char *dir);
+void stop(void);
+void drop(void);
+
+/* coverflow_albums.c */
+void drop_albums(void);
+void *song_list(void);
+void *staged(int (*query)(void *), void *arg, int *count);
+int albums(void *album);
+int album_cmp(void *a, void *b);
+unsigned album_id(void *r);
+extern const unsigned char all_sorts[6];
+extern const char *const sort_names[];
+int sort_next(int dir);
+void *without_copies(void *list, int (*cmp)(void *, void *), int all);
+void *album_copies(void *list);
+void *music_albums(void *list, int artist);
+void *split(void *stock, int artist);
+void *sorted(void);
+
+/* coverflow_render.c */
+int coverflow_hit(int frac, int x, int y);
+int fx_slots(void);
+void fx_close(void);
+void *opaque_frame(int w, int h, int format);
+int fx_open(void);
+int art_url(char *url, unsigned a);
+int floor_div(int a, int b);
+int visual(widget_t *s, int n, int *c, int *frac);
+
+/* coverflow_home.c */
+void home_show(widget_t *w, int on);
+int page_push(widget_t *view, int dir);
+int library_scanning(void);
+int library_counting(void);
+
 #endif

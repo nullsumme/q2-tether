@@ -68,31 +68,31 @@ class Job(C.Structure):
 
 def api(fw):
     ptr, i, u = C.c_void_p, C.c_int, C.c_uint
-    fns = {'coverflow__bspline_w': (None, u, ptr), 'home_sharpen': (None, ptr, i, i), 'coverflow__home_fit': (None, u, u, ptr, ptr),
-           'coverflow__home_render': (None, ptr, i, i, i), 'coverflow__drift_at': (i, i, u), 'coverflow__pan_u': (i,),
-           'coverflow__pan_v': (i,), 'coverflow__velocity': (i, u), 'coverflow__sample': (None, i, u),
-           'coverflow__round_stride': (i, i, i), 'coverflow__floor_div': (i, i, i), 'covers_live': (i,),
+    fns = {'coverflow_home__bspline_w': (None, u, ptr), 'home_sharpen': (None, ptr, i, i), 'coverflow_home__home_fit': (None, u, u, ptr, ptr),
+           'coverflow_home__home_render': (None, ptr, i, i, i), 'coverflow_home__drift_at': (i, i, u), 'coverflow_home__pan_u': (i,),
+           'coverflow_home__pan_v': (i,), 'coverflow__velocity': (i, u), 'coverflow__sample': (None, i, u),
+           'coverflow__round_stride': (i, i, i), 'floor_div': (i, i, i), 'covers_live': (i,),
            'coverflow_hit': (i, i, i, i), 'coverflow_render': (None, ptr, i, i, ptr), 'pose': (None, i, ptr),
-           'project': (i, ptr, i), 'unproject': (i, ptr, i, ptr, ptr), 'coverflow__slot': (i, i, i, i),
-           'coverflow__lower': (u, ptr, u, ptr, ptr), 'coverflow__album_in': (i, ptr, u, ptr), 'coverflow__album_index': (i, ptr),
-           'coverflow__name_cmp': (i, ptr, ptr), 'coverflow__tie': (i, i, ptr, ptr), 'coverflow__by_key': (i, ptr, ptr),
+           'project': (i, ptr, i), 'unproject': (i, ptr, i, ptr, ptr), 'coverflow_render__slot': (i, i, i, i),
+           'coverflow_albums__lower': (u, ptr, u, ptr, ptr), 'coverflow_albums__album_in': (i, ptr, u, ptr), 'coverflow_albums__album_index': (i, ptr),
+           'coverflow_albums__name_cmp': (i, ptr, ptr), 'coverflow_albums__tie': (i, i, ptr, ptr), 'coverflow_albums__by_key': (i, ptr, ptr),
            'album_cmp': (i, ptr, ptr), 'album_id': (u, ptr), 'album_dir': (u, C.c_char_p, i),
-           'folder_cmp': (i, ptr, ptr), 'coverflow__cover_artist': (C.c_char_p, ptr), 'coverflow__initial': (u, i),
+           'folder_cmp': (i, ptr, ptr), 'cover_artist': (C.c_char_p, ptr), 'coverflow_albums__initial': (u, i),
            'coverflow_jump': (i, ptr, i, i, ptr), 'coverflow__bound': (i, i, i, i),
            'coverflow__release': (None, i), 'coverflow__touch': (i, ptr, ptr), 'stride_of': (i, ptr),
            'coverflow__stamp': (u, ptr), 'coverflow__lift': (None, i, u), 'coverflow__sort_saved': (i,),
-           'coverflow_sort_name': (C.c_char_p,), 'coverflow_sort_step': (None,), 'coverflow__sort_next': (i, i),
+           'coverflow_sort_name': (C.c_char_p,), 'coverflow_sort_step': (None,), 'sort_next': (i, i),
            'blob_io': (i, C.c_char_p, C.c_char_p, ptr, u, i), 'file_size': (C.c_long, C.c_char_p),
-           'coverflow__ff_run': (i, C.c_char_p, C.c_char_p, i, i, ptr, ptr), 'coverflow__build_art': (None, ptr),
-           'coverflow__worker': (ptr, ptr), 'art_strike': (None, C.c_char_p), 'coverflow_clean_end': (None,),
+           'coverflow_art__ff_run': (i, C.c_char_p, C.c_char_p, i, i, ptr, ptr), 'coverflow_art__build_art': (None, ptr),
+           'worker': (ptr, ptr), 'art_strike': (None, C.c_char_p), 'coverflow_clean_end': (None,),
            'thumb': (i, C.c_char_p, C.c_char_p, i, i),
-           'coverflow__grid_cover': (i, C.c_char_p, C.c_char_p, i, i, i), 'coverflow_album_cover': (i, C.c_char_p, C.c_char_p, i, i),
+           'coverflow_art__grid_cover': (i, C.c_char_p, C.c_char_p, i, i, i), 'coverflow_album_cover': (i, C.c_char_p, C.c_char_p, i, i),
            'coverflow_grid_cover': (i, C.c_char_p, C.c_char_p, i, i), 'coverflow_folder_cover': (i, C.c_char_p, C.c_char_p, i, i),
-           'coverflow_player_cover': (i, C.c_char_p, C.c_char_p, i, i), 'coverflow__marked_empty': (i, C.c_char_p),
+           'coverflow_player_cover': (i, C.c_char_p, C.c_char_p, i, i), 'coverflow_art__marked_empty': (i, C.c_char_p),
            'now_cover': (C.c_ubyte, ptr, ptr), 'hash_bytes': (u, u, ptr, u), 'fnv': (u, u, C.c_char_p),
            'album_ident': (u, C.c_char_p, C.c_char_p, C.c_char_p)}
     fw.fn('cf_restyle', None)()  # the theme's Cover Flow values, as the page's open copies them
-    return SimpleNamespace(**{k.replace('coverflow__', ''): fw.fn(k, v[0], *v[1:]) for k, v in fns.items()})
+    return SimpleNamespace(**{k.split('__', 1)[-1]: fw.fn(k, v[0], *v[1:]) for k, v in fns.items()})
 
 
 def exact(ctype, n):
@@ -232,7 +232,7 @@ def test_sharpen_walks_a_column_by_its_step(fw):
 
 def home_tex(fw, tw, th, value):
     """home.tex at tw x th inside its border, each texel value(memory column, memory row), in an exact allocation."""
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     ts = tw + 3
     tex = exact(C.c_uint, ts * (th + 3))
     for y in range(th + 3):
@@ -327,7 +327,7 @@ def test_home_fit_exact_cases(fw, w, h, want):
 @pytest.mark.parametrize('period', (20000, 26000))
 def test_drift_is_a_ping_pong_of_its_period(fw, period):
     g = api(fw)
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     at = lambda ms: (setattr(home, 'drift_ms', ms), g.drift_at(30, period))[1]
     step = 30 * 256 // (period >> 4) + 1  # time counts in 16 ms steps
     assert at(0) == 0
@@ -343,19 +343,19 @@ def test_drift_is_a_ping_pong_of_its_period(fw, period):
 
 def test_drift_range_zero_never_moves(fw):
     g = api(fw)
-    fw.var('coverflow__home', Home).drift_ms = 7777
+    fw.var('coverflow_home__home', Home).drift_ms = 7777
     assert g.drift_at(0, 20000) == 0
 
 
 def test_drift_holds_its_largest_range_in_32_bits(fw):
     g = api(fw)
-    fw.var('coverflow__home', Home).drift_ms = 26000
+    fw.var('coverflow_home__home', Home).drift_ms = 26000
     assert g.drift_at(99, 26000) == 99 * 256
 
 
 def test_the_pan_starts_at_the_old_crop_and_moves_each_axis_by_its_own_period(fw):
     g = api(fw)
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     home.u0, home.v0, home.rx, home.ry = 10, 20, 18, 29
     assert (g.pan_u(), g.pan_v()) == (10 * 256, 20 * 256)
     home.drift_ms = 20000
@@ -372,7 +372,7 @@ def pose(g, t):
 
 
 def test_the_angle_tables_are_cosine_and_sine_to_60_degrees(fw):
-    cos, sin = fw.var('coverflow__cf_cos', C.c_int * 17), fw.var('coverflow__cf_sin', C.c_int * 17)
+    cos, sin = fw.var('coverflow_render__cf_cos', C.c_int * 17), fw.var('coverflow_render__cf_sin', C.c_int * 17)
     for k in range(17):
         a = math.radians(60 * k / 16)
         assert abs(cos[k] - 65536 * math.cos(a)) <= 1 and abs(sin[k] - 65536 * math.sin(a)) <= 1, k
@@ -698,7 +698,7 @@ def tex_rig(fw, w, h, pixels, **kw):
     bitmap(fw, w, h, pixels, **kw)
     frame = C.create_string_buffer(0x40)
     fw.mock('bitmap_create_ex', lambda *_: C.addressof(frame))
-    return fw.fn('coverflow__home_tex', C.c_int, C.c_char_p), fw.var('coverflow__home', Home), frame
+    return fw.fn('coverflow_home__home_tex', C.c_int, C.c_char_p), fw.var('coverflow_home__home', Home), frame
 
 
 def test_home_tex_zooms_a_cover_by_a_tenth_with_its_pan_s_margin(fw):
@@ -1168,10 +1168,10 @@ def test_a_tie_goes_by_the_list_s_order(fw):
 def test_by_name_and_by_album_sort_with_ties_in_order(fw):
     g = api(fw)
     recs = [Rec('b', '/1/x'), Rec('A', '/2/x'), Rec('a', '/1/x'), Rec('B', '/1/x')]
-    for cmp, want in ((fw.lib.coverflow__name_cmp, [1, 2, 0, 3]), (fw.lib.album_cmp, [2, 1, 0, 3])):
+    for cmp, want in ((fw.lib.coverflow_albums__name_cmp, [1, 2, 0, 3]), (fw.lib.album_cmp, [2, 1, 0, 3])):
         v = rows(*recs)
         set_row_key(fw, cmp)
-        libc.qsort(v, 4, C.sizeof(Row), C.cast(fw.lib.coverflow__by_key, C.c_void_p))
+        libc.qsort(v, 4, C.sizeof(Row), C.cast(fw.lib.coverflow_albums__by_key, C.c_void_p))
         assert [row.j for row in v] == want
 
 
@@ -1192,13 +1192,13 @@ def test_lower_is_the_first_not_before(fw, values):
 
 def set_row_key(fw, cmp):
     """album_rows' comparator: coverflow.c's row_key, which by_key sorts the rows by."""
-    fw.var('coverflow__row_key', C.c_void_p).value = C.cast(cmp, C.c_void_p).value
+    fw.var('coverflow_albums__row_key', C.c_void_p).value = C.cast(cmp, C.c_void_p).value
 
 
 def sorted_rows(fw, recs):
     v = rows(*recs)
     set_row_key(fw, fw.lib.album_cmp)
-    libc.qsort(v, len(recs), C.sizeof(Row), C.cast(fw.lib.coverflow__by_key, C.c_void_p))
+    libc.qsort(v, len(recs), C.sizeof(Row), C.cast(fw.lib.coverflow_albums__by_key, C.c_void_p))
     return v
 
 
@@ -1224,8 +1224,8 @@ def test_album_index_reads_the_stock_rows(fw):
     g = api(fw)
     recs = [Rec('Zoo', '/z/1'), Rec('Abbey', '/a/1')]
     v = sorted_rows(fw, recs)
-    fw.var('coverflow__stock_rows', C.c_void_p).value = C.addressof(v)
-    fw.var('coverflow__stock_n', C.c_uint).value = 2
+    fw.var('coverflow_albums__stock_rows', C.c_void_p).value = C.addressof(v)
+    fw.var('coverflow_albums__stock_n', C.c_uint).value = 2
     assert g.album_index(recs[0].p) == 0 and g.album_index(recs[1].p) == 1 and g.album_index(Rec('No', '/z/1').p) == -1
 
 
@@ -1283,7 +1283,7 @@ def test_initial_any_bytes_stay_in_bounds(fw):
 
 
 def test_the_misc_table_is_sorted_and_is_numbers_punctuation_and_separators():
-    source = (ROOT/'src/ui/coverflow/coverflow.c').read_text()
+    source = (ROOT/'src/ui/coverflow/coverflow_albums.c').read_text()
     body = source[source.index('initial_misc[][2] = {'):source.index('/* Initial of the active')]
     table = [(int(a, 16), int(b, 16)) for a, b in re.findall(r'\{ (0x[0-9a-f]+), (0x[0-9a-f]+) \}', body)]
     assert all(a <= b for a, b in table) and all(x[1] < y[0] for x, y in zip(table, table[1:]))
@@ -2522,8 +2522,8 @@ def test_hide_duplicate_albums_keeps_the_first_card_of_a_name_and_artist(fw, on)
         made.append(Rec(cols[1], cols[3], artist=cols[2], id=int(cols[0] or 0)))
         q[staging.value].append(made[-1].p)
     fw.mock('album_row', album_row)
-    music = fw.fn('coverflow__music_albums', C.c_void_p, C.c_void_p, C.c_int)(listed, 0)
-    out = fw.fn('coverflow__album_copies', C.c_void_p, C.c_void_p)(music)
+    music = fw.fn('music_albums', C.c_void_p, C.c_void_p, C.c_int)(listed, 0)
+    out = fw.fn('album_copies', C.c_void_p, C.c_void_p)(music)
     paths = [field(p, 0x0c) for p in q[out]]
     assert paths == (['/m/A/1.flac', '/m/C/1.flac', '/m/H/1.flac'] if on else [x[3] for x in albums])
     assert len(q.lists) == 1  # the list, the query's rows and the copy before the duplicates went
@@ -2603,15 +2603,15 @@ def test_an_artist_s_shelf_shows_no_cover_past_its_ends(fw, scoped):
     c = cf(fw)
     c.albums, c.slide, c.scoped = 0x5000, 0x6000, scoped
     fw.fn('cf_restyle', None)()
-    assert fw.fn('coverflow__fx_open', C.c_int)() == 1
+    assert fw.fn('fx_open', C.c_int)() == 1
     wide = (C.c_void_p * (2 * CF_WIDE_REACH + 1))()  # the callers' window, ring[0] CF_REACH slots left of its centre
     ring = C.addressof(wide) + (CF_WIDE_REACH - CF_REACH) * C.sizeof(C.c_void_p)
-    fw.fn('coverflow__fx_ring', None, C.c_int, C.c_int, C.c_void_p)(0, n, ring)
+    fw.fn('coverflow_render__fx_ring', None, C.c_int, C.c_int, C.c_void_p)(0, n, ring)
     reach = CF_WIDE_REACH if t['cf.thumb'] else CF_REACH  # a thumb theme's row reaches further
     js = range(-CF_WIDE_REACH, CF_WIDE_REACH + 1)  # each slot's place from the centre album, the first
     # an artist's shelf: its three albums alone; the library's small shelf repeats round its wrap
     assert [int(bool(p)) for p in wide] == [int(abs(j) <= reach and (not scoped or 0 <= j < n)) for j in js]
-    fw.fn('coverflow__fx_close', None)()
+    fw.fn('fx_close', None)()
 
 
 # Next or a track's end moves the queue to another album: covers resting on its last one follow it, a few albums at a
@@ -2899,7 +2899,7 @@ def home_open(fw, shortcut=False, **keys):
     ui = Ui(fw)
     h = Homes(ui, shortcut)
     h.open(fw)
-    return t, ui, h, fw.var('coverflow__home', Home)
+    return t, ui, h, fw.var('coverflow_home__home', Home)
 
 
 def test_home_binds_its_rows_and_lists_and_asks_the_pane_s_counts_after_boot(fw):
@@ -2907,17 +2907,17 @@ def test_home_binds_its_rows_and_lists_and_asks_the_pane_s_counts_after_boot(fw)
     ui = Ui(fw)
     h = Homes(ui)
     assert h.open(fw, 5) == 5  # stock's answer
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     assert (home.win, home.art, home.list, home.sets) == (h.win, h.art, h.main, h.sets)
     assert not any(ui[w].sensitive for w in (h.art, h.sets))  # taps find the shown list's rows
-    want = {'img_cover_flow': ('coverflow__coverflow_open', 0), 'img_shortcut': ('home_shortcut_open', 0),
-            'img_settings': ('coverflow__home_settings', 0)}
+    want = {'img_cover_flow': ('coverflow_open', 0), 'img_shortcut': ('home_shortcut_open', 0),
+            'img_settings': ('coverflow_home__home_settings', 0)}
     for row, (fn, ctx) in want.items():
         assert ui.handlers(h.rows[row]) == [(address(fw, fn), ctx)], row
     assert not ui.handlers(h.rows['img_library'])  # stock's own: the Library's page
     # the pane's counts
-    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'coverflow__home_foreground'), 0)]
-    assert ui.timer(address(fw, 'coverflow__home_counts'))[1] > 0  # not in boot's first paints: later
+    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'coverflow_home__home_foreground'), 0)]
+    assert ui.timer(address(fw, 'coverflow_home__home_counts'))[1] > 0  # not in boot's first paints: later
 
 
 def test_settings_slides_in_over_the_list_and_return_slides_the_list_back(fw):
@@ -3091,11 +3091,11 @@ def test_the_bar_s_pass_lays_home_out_again_only_when_a_song_loads_or_goes(fw, m
 
 def home_row(fw, surface, row, id=0, painting=0):
     fw.fn('coverflow_home_row', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(surface, row, id, painting)
-    return fw.var('coverflow__home', Home).kind
+    return fw.var('coverflow_home__home', Home).kind
 
 
 # Tether's pane reaches under the glass's list (pane.glass): from GLASS_X, not Split's edge
-GLASS_X = int(host.tools_build.need(re.search(r'#define GLASS_X (\d+)', (ROOT/'src/ui/coverflow/coverflow.c').read_text()), 'No GLASS_X')[1])
+GLASS_X = int(host.tools_build.need(re.search(r'#define GLASS_X (\d+)', (ROOT/'src/ui/coverflow/coverflow_home.c').read_text()), 'No GLASS_X')[1])
 
 
 def pane_rect(fw, h):
@@ -3121,7 +3121,7 @@ def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
     ui.dirty.clear()
     assert home_row(fw, h.view, h.rows['img_cover_flow'], painting=1) == PANE_COVERFLOW
     assert not ui.dirty  # a paint can't invalidate: AWTK drops it with the frame
-    i, ms = ui.timer(address(fw, 'coverflow__pane_after'))
+    i, ms = ui.timer(address(fw, 'coverflow_home__pane_after'))
     assert ms == 0 and home.pane_timer == i
     ui.fire(i)
     assert ui.dirty == [pane_rect(fw, h)] and not home.pane_timer
@@ -3140,12 +3140,12 @@ def test_the_pane_in_home_s_other_lists(fw):
     (PANE_LIBRARY, {}, b''), (PANE_COVERFLOW, dict(songs=3), b''), (PANE_SETTINGS, {}, b''), (PANE_FOLDER, dict(songs=9), b''),
     (PANE_SHORTCUT, dict(songs=9), b'')))
 def test_the_pane_s_caption_counts_what_its_row_opens(fw, kind, counts, want):
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     home.kind = kind
     for k, v in counts.items():
         setattr(home, k, v)
     t = C.create_string_buffer(20)
-    assert fw.fn('coverflow__pane_caption', C.c_int, C.c_void_p, C.c_uint)(t, 20) == len(want) and t.value == want
+    assert fw.fn('coverflow_home__pane_caption', C.c_int, C.c_void_p, C.c_uint)(t, 20) == len(want) and t.value == want
 
 
 @pytest.mark.parametrize('queued, want', ((0, b''), (1, b'1 Song'), (12, b'12 Songs')))
@@ -3154,12 +3154,12 @@ def test_now_playing_s_pane_counts_the_queue(fw, mcl, queued, want):
     if queued:
         fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new(range(1, queued + 1))
     t = C.create_string_buffer(20)
-    assert fw.fn('coverflow__pane_caption', C.c_int, C.c_void_p, C.c_uint)(t, 20) == len(want) and t.value == want
+    assert fw.fn('coverflow_home__pane_caption', C.c_int, C.c_void_p, C.c_uint)(t, 20) == len(want) and t.value == want
 
 
 def test_home_s_counts_wait_out_a_scan_and_forget_what_it_will_change(fw):
     _, ui, h, home = home_open(fw)
-    counts = fw.fn('coverflow__home_counts', C.c_int, C.c_void_p)
+    counts = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p)
     claim(O['SCAN_THREAD'])
     saved = C.string_at(O['SCAN_DONE'], 8)
     try:
@@ -3178,7 +3178,7 @@ def test_the_library_s_totals_are_the_pane_s_counts_and_its_artists(fw):
     """Tether's Library rows show what Home's count thread answered (library_total): artists, albums, songs; an
     artist count it didn't make (want_artists 0, or a failed query) is none."""
     _, ui, h, home = home_open(fw)
-    counts, total = fw.fn('coverflow__home_counts', C.c_int, C.c_void_p), fw.fn('library_total', C.c_int, C.c_int)
+    counts, total = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p), fw.fn('library_total', C.c_int, C.c_int)
     home.counting, home.got_songs, home.got_albums, home.got_artists = 2, 40, 3, 7
     counts(None)
     assert [total(k) for k in range(3)] == [7, 3, 40]
@@ -3190,7 +3190,7 @@ def test_the_library_s_totals_are_the_pane_s_counts_and_its_artists(fw):
 def test_a_refused_count_thread_is_asked_again_at_the_next_home(fw):
     _, ui, h, home = home_open(fw)
     fw.mock('fw_pthread_create', lambda *_: 11)
-    counts = fw.fn('coverflow__home_counts', C.c_int, C.c_void_p)
+    counts = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p)
     assert counts(None) == 0 and not home.counting and not home.count_timer and home.pane_read & 1  # the card's reads still run
     counts(None)
     assert len(fw.calls('fw_pthread_create')) == 2
@@ -3198,11 +3198,11 @@ def test_a_refused_count_thread_is_asked_again_at_the_next_home(fw):
 
 def test_home_s_foreground_asks_the_counts_again_sooner_than_boot_and_reads_the_row_afresh(fw):
     _, ui, h, home = home_open(fw)
-    _, boot = ui.timer(address(fw, 'coverflow__home_counts'))
+    _, boot = ui.timer(address(fw, 'coverflow_home__home_counts'))
     ui.timers.clear()
     home.count_timer, home.row = 0, h.rows['img_settings']
     ui.click(h.win, EVT_WINDOW_FOREGROUND)
-    i, ms = ui.timer(address(fw, 'coverflow__home_counts'))
+    i, ms = ui.timer(address(fw, 'coverflow_home__home_counts'))
     assert 0 < ms < boot and home.count_timer == i  # once Home has slid back, not after a boot's paints
     assert not home.row  # the pane's kind read again: Settings may have changed the Shortcut
 
@@ -3210,7 +3210,7 @@ def test_home_s_foreground_asks_the_counts_again_sooner_than_boot_and_reads_the_
 # The pan's timer: it runs only on a pane that shows the cover, which Tether's card never does
 
 def drifting(fw, light=1):
-    home = fw.var('coverflow__home', Home)
+    home = fw.var('coverflow_home__home', Home)
     home.tw, home.rx, home.ry, home.u0, home.v0 = 300, 18, 29, 10, 0
     home.du, home.dv = 10 * 256, 0
     fw.var('g_backlight_status', C.c_ubyte).value = light
@@ -3237,7 +3237,7 @@ def test_the_pan_stops_once_it_no_longer_shows(fw, change):
         home.kind = PANE_SETTINGS
     home.drift = 4
     ui.dirty.clear()
-    assert fw.fn('coverflow__home_drift', C.c_int, C.c_void_p)(None) == 0 and not home.drift and not ui.dirty
+    assert fw.fn('coverflow_home__home_drift', C.c_int, C.c_void_p)(None) == 0 and not home.drift and not ui.dirty
 
 
 def test_tether_s_card_pane_arms_no_pan(fw, mcl):
@@ -3245,7 +3245,7 @@ def test_tether_s_card_pane_arms_no_pan(fw, mcl):
     _, ui, h, _ = home_open(fw)
     home = drifting(fw)
     fw.fn('coverflow_home_art', None, C.c_void_p)(h.win)
-    assert not ui.timer(address(fw, 'coverflow__home_drift')) and not home.drift
+    assert not ui.timer(address(fw, 'coverflow_home__home_drift')) and not home.drift
 
 
 # A card app's URL queue: its songs have no path and a cover by URL leaves g_lastcover_url "", so a paint between the
@@ -3287,7 +3287,7 @@ def test_a_dark_screen_arms_no_pan(fw, mcl):
     _, ui, h, _ = home_open(fw)
     drifting(fw, light=0)
     fw.fn('coverflow_home_art', None, C.c_void_p)(h.win)
-    assert not ui.timer(address(fw, 'coverflow__home_drift'))
+    assert not ui.timer(address(fw, 'coverflow_home__home_drift'))
 
 
 # The pages' pieces, shared with navigation.c
@@ -3461,7 +3461,7 @@ def test_the_captions_catch_up_with_the_frame_after_the_paint(fw, state):
         c.screen = TRACKS
     elif state == 'gone':
         c.slide = 0
-    assert fw.fn('coverflow__retitle', C.c_int, C.c_void_p)(None) == 0 and not c.title_timer
+    assert fw.fn('retitle', C.c_int, C.c_void_p)(None) == 0 and not c.title_timer
     assert ui[c.name].text == ('Help' if state == 'covers' else None)
 
 

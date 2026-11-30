@@ -25,7 +25,8 @@ SHELF_180 = {'cf.eye': 94, 'cf.tilt': 89, 'cf.x1': 116, 'cf.xs': 34, 'cf.z1': 77
 
 # coverflow.c, coverflow_thumb.c, coverflow_letters.c, coverflow_loader.c, playlist_art.c and coverflow_position.c as one unit,
 # so the shim's stubs are defined once
-CF_SOURCES = ''.join(f'#include "ui/{f}"\n' for f in ('coverflow/coverflow.c', 'coverflow/coverflow_thumb.c', 'coverflow/coverflow_letters.c',
+CF_SOURCES = ''.join(f'#include "ui/{f}"\n' for f in ('coverflow/coverflow.c', 'coverflow/coverflow_art.c', 'coverflow/coverflow_albums.c',
+                                                        'coverflow/coverflow_render.c', 'coverflow/coverflow_home.c', 'coverflow/coverflow_thumb.c', 'coverflow/coverflow_letters.c',
                                                         'coverflow/coverflow_loader.c', 'library/playlist_art.c',
                                                         'coverflow/coverflow_position.c')) + r'''
 /* The tests' pool emptied at once, as 1.8.0's Light Mode change did at a frame's start: every slot forgotten, the
@@ -7473,7 +7474,7 @@ def main():
     cf_style.append('-DREST_PINNED={ 0x46a082ddu, 0x5a7a2461u }')  # rest_pinned's, a shelf's
     # The built-in numbers the checks use, as coverflow.h and coverflow.c have them
     cf_style += [f'-D{k}={v}' for k, v in re.findall(r'^#define (CF_FOLD_MS|CF_ENTER_SPEED|FOLD_FROM|FOLD_TO|ENTER_RUN|LD_SLOTS|FX_ENTER_MS|FX_LETTERS_MS|FX_SLACK_MS|FX_LATE_MS|HALF_GAP_MS) (\d+)',
-                                                 ''.join((ROOT/'src/ui/coverflow'/f).read_text() for f in ('coverflow.h', 'coverflow.c', 'coverflow_letters.c', 'coverflow_loader.c')), re.M)]
+                                                 ''.join((ROOT/'src/ui/coverflow'/f).read_text() for f in ('coverflow.h', 'coverflow.c', 'coverflow_render.c', 'coverflow_letters.c', 'coverflow_loader.c')), re.M)]
     def accepts(t):
         try:
             validate(t, 't.xml')
@@ -7482,7 +7483,7 @@ def main():
         return True
     # edge_drawn's held row at the smallest row_out tools/theme.py takes, each shelf's
     cf_style.append('-DCF_ROW_OUT_MIN={ ' + ', '.join(str(next(r for r in range(101) if accepts({**t, 'cf.row_out': r}))) for t in shelves) + ' }')
-    source = ((ROOT/'stock/demo/offsets.inc').read_text() + (ROOT/'src/ui/coverflow/coverflow.c').read_text()).replace('\\\n', '')
+    source = ((ROOT/'stock/demo/offsets.inc').read_text() + (ROOT/'src/ui/coverflow/coverflow_albums.c').read_text()).replace('\\\n', '')
     def macro(name):
         line = re.search(r'^#define ' + name + r' (.*)$', source, re.M)[1]
         return ''.join(ast.literal_eval(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"', line))
