@@ -299,8 +299,8 @@ def validate_assets(directory):
         assert png_header(new)[:2] == (size if isinstance(size, tuple) else (size, size)), name
         assert new == sized_art(master, size), name
         assert changed[xx+name] == dict(original_sha256=sha(old), sha256=sha(new))
-        if not isinstance(size, tuple):  # transparent corners, not black, over a selected row
-            assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=new) == b'0', name
+        if not isinstance(size, tuple):  # transparent corners, not black, over a selected row: Lanczos rings 2/255 into them
+            assert float(imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=new)) < 3 / 255, name
     # Now Playing's heart: the rating fill (ratings.c) cuts the flat np_heart_on's rows FLAT_HEART_TOP for FAV_HEART_ROWS:
     # its rows at least half covered, but the stroke's antialiased foot
     heart = imagemagick('png:-', '-alpha', 'extract', '-threshold', '50%', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'flat_np_heart_on_d.png'))
