@@ -10,6 +10,8 @@ apt-get install -y --no-install-recommends gcc-multilib clang lld llvm unzip ffm
     libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static python3-venv python3-dev git rsync curl \
     ca-certificates build-essential
 id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
+install -d -m 700 -o dev -g dev /home/dev/.ssh  # dev/test.sh logs in as dev with root's keys
+install -m 600 -o dev -g dev /root/.ssh/authorized_keys /home/dev/.ssh/authorized_keys
 # The Wi-Fi transfer suite runs on a tmpfs at /mnt/mmc, as on the Q2
 mkdir -p /mnt/mmc
 grep -q ' /mnt/mmc ' /etc/fstab || echo 'tmpfs /mnt/mmc tmpfs uid=dev,gid=dev,size=256m 0 0' >> /etc/fstab
