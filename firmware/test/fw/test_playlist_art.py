@@ -13,7 +13,7 @@ import struct
 import host
 import messy_playlists
 from conftest import O, Deques
-from test_radio import Mallinfo2
+from conftest import Mallinfo2
 
 
 class Songs(C.Structure):

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#else /* no MIPS sysroot: glibc 2.28's declarations (video.c's note) */
+#else /* no MIPS sysroot: glibc 2.28's declarations (start.c's note) */
 void *memcpy(void *, const void *, unsigned);
 void *memmove(void *, const void *, unsigned);
 void *memset(void *, int, unsigned);

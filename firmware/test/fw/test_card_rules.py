@@ -448,7 +448,6 @@ def test_at_a_glance_takes_no_lock_rules(fw, card, t):
 # Home
 HOME_ROWS = [name for pg, name, *_ in ROWS if pg[1] == 'home_page']
 SIZES = ('style:normal:font_size', 'style:focused:font_size', 'style:disable:font_size', '_card_px')
-ROCKBOX = b'/mnt/mmc/.rockbox/q2-rockbox'  # Shortcut 0's app with no SHORTCUT_APP
 NOT_HOME = theme_file(b'page playing_page', b'hide img_cover', b'font scrlabel_title 30', b'page saverscreen_page',
                       b'hide clock_time')
 
@@ -463,11 +462,10 @@ def arguments(stub, regs):
 class HomePage:
     """Home's window as tools/ipod.py lays it out on the ipod set, opened by coverflow_home under theme t with a card
     theme of Home lines: the art and the main list, each of its rows (HOME_ROWS) a view holding its label, which reads
-    the row's name, and its tap image. rockbox: the card has Rockbox (Shortcut: Rockbox shows the Shortcut row)."""
+    the row's name, and its tap image."""
     def __init__(self, fw, card, *lines, t='minimal', **config):
         card.files[DST] = rules(*lines, page=b'home_page')
-        self.fw, self.card, self.rockbox = fw, card, False
-        fw.mock('fw___xstat', self.stat)
+        self.fw, self.card = fw, card
         start(fw, THEME=INDEX[t], **config)
         self.ui = ui = HomeUi(fw)
         self.win = ui.make(0, 'window', 0, 30, 375, 290)
@@ -482,12 +480,6 @@ class HomePage:
         ui.top = self.win
         fw.mock('stock_home_trampoline', lambda *_: 0)
         fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(self.win, 0)
-
-    def stat(self, version, path, info, *_):
-        if self.rockbox and C.string_at(path) == ROCKBOX:
-            (C.c_uint * 36).from_address(info)[5] = 0o100000  # a regular file
-            return 0
-        return self.card.stat(version, path, info)
 
     def order(self):
         return [self.ui[w].name for w in self.ui[self.view].kids]
@@ -506,19 +498,19 @@ def home(fw, card):
 
 @pytest.mark.parametrize('t', ['minimal', 'modern'])
 def test_hidden_rows_go_last_in_order_and_take_no_taps(fw, home, t):
-    """A rule's hides and Home's own (the Shortcut row with no Rockbox on the card, Hide Folder) go last, in HOME_ROWS'
-    order, the rest in it; that holds at the next layout, Rockbox there now. Today's restack alone puts the Shortcut row
-    at its fixed index, among rows a rule sent last."""
-    h = home(b'hide btn_playing', b'hide btn_stream', t=t, SHORTCUT=0, HIDEFOLDER=1)
-    hidden = ['btn_playing', 'btn_folder', 'btn_rockbox', 'btn_stream']
+    """A rule's hides and Home's own (the Shortcut row set to None, Hide Folder) go last, in HOME_ROWS' order, the rest in
+    it; that holds at the next layout, the Shortcut shown again. Today's restack alone puts the Shortcut row at its fixed
+    index, among rows a rule sent last."""
+    h = home(b'hide btn_playing', t=t, SHORTCUT=11, HIDEFOLDER=1)
+    hidden = ['btn_playing', 'btn_folder', 'btn_shortcut']
     assert h.order() == ['btn_localmusic', 'btn_coverflow', 'btn_settings', *hidden]
     for name, row in h.rows.items():
         assert h.ui[row].visible == h.ui[row].sensitive == (name not in hidden), name
-    assert {w for w, v, *_ in (a for _, a in fw.calls('widget_set_opacity')) if not v} >= {h.rows['btn_playing'], h.rows['btn_stream']}
-    h.rockbox = True
+    assert {w for w, v, *_ in (a for _, a in fw.calls('widget_set_opacity')) if not v} >= {h.rows['btn_playing']}
+    fw.fn('shortcut_set', None, C.c_int)(3)  # Favourites
     fw.fn('coverflow_home_layout', None)()
-    assert h.order() == ['btn_localmusic', 'btn_coverflow', 'btn_rockbox', 'btn_settings', 'btn_playing', 'btn_folder', 'btn_stream']
-    assert h.ui[h.rows['btn_rockbox']].visible and h.ui[h.rows['btn_rockbox']].sensitive
+    assert h.order() == ['btn_localmusic', 'btn_coverflow', 'btn_shortcut', 'btn_settings', 'btn_playing', 'btn_folder']
+    assert h.ui[h.rows['btn_shortcut']].visible and h.ui[h.rows['btn_shortcut']].sensitive
 
 
 def test_home_words_come_before_home_width(fw, home):
@@ -540,9 +532,9 @@ def test_settings_takes_words_never_a_hide(fw, home, cr_fields):
 
 def test_the_shortcut_row_takes_no_words(fw, home, cr_fields):
     """Its label is the Shortcut's, written at each layout: no words, but its font and hide."""
-    h = home(b'text btn_rockbox Mine', b'font btn_rockbox 24', SHORTCUT=6)  # Games
-    assert h.text('btn_rockbox') == 'Games' and h.fonts('btn_rockbox') == dict.fromkeys(SIZES, 24)
-    assert state(fw, cr_fields)[HOME + HOME_ROWS.index('btn_rockbox')][0] == 0
+    h = home(b'text btn_shortcut Mine', b'font btn_shortcut 24', SHORTCUT=6)  # Games
+    assert h.text('btn_shortcut') == 'Games' and h.fonts('btn_shortcut') == dict.fromkeys(SIZES, 24)
+    assert state(fw, cr_fields)[HOME + HOME_ROWS.index('btn_shortcut')][0] == 0
 
 
 @pytest.mark.parametrize('words, taken', [
@@ -588,8 +580,8 @@ def test_no_home_rule_lays_home_out_as_with_no_rule(fw, home, card, t, file):
         assert len(fw.calls()) < 8192
         return [(name, arguments(name, a)) for name, a in fw.calls() if name != 'timer_remove']  # the last timer's id
     alone = layout()
-    assert {C.string_at(a[1]) for name, a in alone if name == 'widget_lookup'} == {b'btn_playing', b'btn_folder', b'btn_rockbox',
-                                                                                     b'btn_stream', b'label_rockbox'}
+    assert {C.string_at(a[1]) for name, a in alone if name == 'widget_lookup'} == {b'btn_playing', b'btn_folder', b'btn_shortcut',
+                                                                                     b'label_shortcut'}
     card.files[DST] = file
     fw.fn('card_theme_load', None)()
     assert fw.var('card_home', C.c_int).value == 0 and layout() == alone

@@ -6,14 +6,10 @@ import ctypes as C
 import pytest
 
 from conftest import O
-from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
 from test_nav_library_pages import Up
 from test_nav_painters import Ui, strings  # noqa: F401  the window stack
 from test_navigation import Sa
-from test_netupdate import JOB_INSTALL, NU_RUNNING, Nu, Sh
 from test_onlinematch import Al
-from test_radio import Rd, Sp
-from test_streaming import Td
 
 IDLE, POLL, CONNECT = O['SMART_IDLE_MS'], O['SMART_POLL_MS'], O['SMART_CONNECT_MS']
 TICK, RET_REPEAT = 500, 8  # the held press's timer; one that answers RET_REPEAT runs again, any other is removed
@@ -147,27 +143,6 @@ def state(symbol, mirror, **fields):
     return use
 
 
-def card_app(q):
-    ap = q.fw.var('addon__ap', Ap)
-    ap.n, ap.a[0].launched = 1, 1
-
-
-def offline_app(q, page=False):
-    """A card app whose q2app says wifi=0, running, its page open or not."""
-    card_app(q)
-    q.fw.var('addon__ap', Ap).a[0].nowifi = 1
-    if page:
-        q.fw.var('addon__pg', Pg).page = q.ui.window('addon_page').addr
-
-
-def link_app(q, page=False):
-    """A card app whose q2app says wifi=1 (addon_wifi.c follows the link with it), running, its page open or not."""
-    card_app(q)
-    q.fw.var('addon__ap', Ap).a[0].wifi = 1
-    if page:
-        q.fw.var('addon__pg', Pg).page = q.ui.window('addon_page').addr
-
-
 # What needs the network, and what is like it but doesn't.
 NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('AirPlay on', flag('g_airplayflag', 1), True),
@@ -179,29 +154,16 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('AirPlay playing', has(airplay=2), True),
          *((f'a stream queue of type {t:#x}', has(queue=t), True) for t in (2, 3, 0xf1, 0xf2)),
          *((f'a local queue of type {t:#x}', has(queue=t), False) for t in (1, 0xf001)),  # a folder's, the library's
-         ('Spotify running', state('spotify__sp', Sp, launched=1), True),
-         ('a station playing', state('radio__rd', Rd, active=1, pid=77), True),
-         ('a station stopped', state('radio__rd', Rd, active=1), False),
-         ('a card app running', card_app, True),
-         ('a card app that says wifi=0 running', offline_app, False),
-         ('its page open', lambda q: offline_app(q, page=True), False),
-         ('its page open over Streaming', lambda q: (q.ui.window('stream_page'), offline_app(q, page=True)), True),
-         ('a card app that says wifi=1 running', link_app, False),  # it follows the link; it doesn't hold it
-         ("a wifi=1 app's page open", lambda q: link_app(q, page=True), True),  # its page uses the network
          ('a scrobble upload', state('scrobble__up', Up, running=1), True),
-         ('Network Update downloading', state('netupdate__nu', Nu, state=NU_RUNNING), True),
-         ('an Apps job', state('netupdate__sh', Sh, job=JOB_INSTALL), True),
          ('Download Album Lyrics', state('onlinematch__al', Al, running=1), True),
-         ('a Tidal download', state('tidal__td', Td, busy=1), True),
          ('a time sync pending on a link', lambda q: (q.set('g_syncnettime_flag', 1), q.up()), True),
          ('a time sync pending with no link', flag('g_syncnettime_flag', 1), False),
          ('a link with nothing to do', Q2.up, False),
          *((f'{name} open', pages(name), True) for name in (
-             'stream_page', 'spotify_page', 'spotbrowse_page', 'radio_page', 'radionp_page', 'addon_page', 'qrcode_page',
-             'apps_page', 'airplay_page', 'netservice_page', 'synclink_page', 'wifi_page', 'wifitransport_page',
-             'editwifi_dialog', 'kbwifiadd_dialog', 'kbwifipass_dialog', 'onlinematching_page', 'tidal_main_page')),
-         ('Streaming under Now Playing', pages('stream_page', 'playing_page'), True),
-         *((f'{name} open', pages(name), False) for name in ('tidal_downloads', 'streamconf_page', 'playermore_page', 'sysset_page'))]
+             'qrcode_page', 'airplay_page', 'netservice_page', 'synclink_page', 'wifi_page', 'wifitransport_page',
+             'editwifi_dialog', 'kbwifiadd_dialog', 'kbwifipass_dialog', 'onlinematching_page')),
+         ('Network under Now Playing', pages('netservice_page', 'playing_page'), True),
+         *((f'{name} open', pages(name), False) for name in ('stream_page', 'tidal_main_page', 'playermore_page', 'sysset_page'))]
 
 
 @pytest.mark.parametrize('link', [0, 1])
@@ -229,7 +191,7 @@ def test_the_users_wifi_off_stays_off_whatever_needs_the_network(q2, needed):
     q2.switch()
     assert q2.saved == [SAVED_OFF]
     if needed:
-        q2.ui.window('stream_page')
+        q2.ui.window('netservice_page')
         q2.set('g_usbdet_value', 1)
     q2.pass_(2 * IDLE)
     q2.wake()
@@ -243,9 +205,9 @@ def test_what_needs_the_network_keeps_the_radio_on_and_nothing_else_does(q2, use
     assert q2.switched == ([] if keeps else ['off'])
 
 
-@pytest.mark.parametrize('use,wakes', [(pages('addon_page'), True), (flag('g_usbdet_value', 1), True),
-                                       (pages('tidal_downloads'), False), (lambda q: offline_app(q, page=True), False)],
-                         ids=['a card app\'s page', 'a cable', 'Tidal Downloads', 'a wifi=0 app\'s page'])
+@pytest.mark.parametrize('use,wakes', [(pages('qrcode_page'), True), (flag('g_usbdet_value', 1), True),
+                                       (pages('playermore_page'), False)],
+                         ids=['the QR page', 'a cable', 'Now Playing More'])
 def test_a_use_brings_the_radio_back_at_the_next_poll_unsaved(q2, use, wakes):
     q2.idle()
     use(q2)
@@ -274,7 +236,7 @@ def test_a_new_link_counts_as_a_use_so_time_sync_gets_its_five_minutes(q2):
 
 def test_a_radio_woken_for_a_page_left_at_once_gets_its_five_minutes(q2):
     q2.idle()
-    q2.wake()  # the Wi-Fi page or Streaming's, opened and left before the next poll
+    q2.wake()  # the Wi-Fi page, opened and left before the next poll
     q2.pass_(IDLE - POLL)
     assert q2.switched == ['off', 'on']
     q2.pass_(POLL)
@@ -345,7 +307,7 @@ def queue_for_a_poll(q):
     q.queue = 0
 
 
-@pytest.mark.parametrize('use', [left('stream_page'), lambda q: Press(q).click(None, None), row_again, queue_for_a_poll],
+@pytest.mark.parametrize('use', [left('netservice_page'), lambda q: Press(q).click(None, None), row_again, queue_for_a_poll],
                          ids=['a network page opened and left', 'a press that needs the link',
                               'the Smart Wi-Fi row off and on again', 'a stream queue for a poll'])
 def test_anything_else_during_the_upload_keeps_the_five_minutes(q2, use):
@@ -367,7 +329,7 @@ def test_a_page_opened_after_the_release_gets_its_five_minutes(q2):
     auto.wake()
     auto.upload()
     q2.pass_(RELEASE - 2 * POLL)
-    left('radio_page')(q2)  # its last poll, a second short of the release's 30 s
+    left('wifi_page')(q2)  # its last poll, a second short of the release's 30 s
     q2.pass_(IDLE - POLL)
     assert q2.switched == ['off', 'on']
     q2.pass_(POLL)
@@ -442,7 +404,7 @@ def test_the_users_own_tap_is_saved_and_the_radio_is_the_users_again(q2):
     q2.pass_(IDLE)
     q2.switch()  # Quick Settings shows Off, as the radio is: a tap turns it on
     assert q2.saved == [SAVED_ON] and not q2.off()
-    q2.wake()  # Streaming's page: nothing of Smart Wi-Fi's to bring back, and a toggle would turn it off
+    q2.wake()  # the Wi-Fi page: nothing of Smart Wi-Fi's to bring back, and a toggle would turn it off
     assert q2.wait() == 0 and q2.switched == ['off', 'on']
     q2.pass_(IDLE - POLL)  # five minutes from the tap
     assert q2.switched == ['off', 'on']
@@ -477,7 +439,7 @@ def test_the_switch_waits_both_ways_while_stock_would_refuse_its_own(q2, name, r
     q2.pass_(POLL)
     assert q2.switched == ['off']
     q2.set(name, refused)
-    q2.ui.window('stream_page')
+    q2.ui.window('netservice_page')
     q2.pass_(IDLE)
     q2.wake()
     assert q2.switched == ['off'] and q2.off()
@@ -503,7 +465,7 @@ def test_the_idle_time_is_counted_across_the_clocks_wrap(q2):
     assert q2.switched == []
     q2.pass_(POLL)
     assert q2.switched == ['off']
-    q2.ui.window('stream_page')
+    q2.ui.window('netservice_page')
     q2.pass_(POLL)
     assert q2.switched == ['off', 'on']
 
@@ -551,7 +513,7 @@ def test_the_ask_wakes_the_radio_and_waits_for_both_the_bars_and_the_connect_sta
 def test_a_wake_that_brings_no_link_is_waited_for_fifteen_seconds_and_no_longer(q2, woken_by):
     q2.idle()
     if woken_by == 'a page':
-        q2.wake()  # Streaming's page opening (ringnav_stream): the row pressed there waits from this wake
+        q2.wake()  # the Wi-Fi page opening (ringnav_wifi_page): a row pressed there waits from this wake
     else:
         assert q2.wait() == 1
     q2.now += CONNECT - 1
@@ -660,7 +622,7 @@ def test_a_toast_and_the_volume_over_the_page_do_not_drop_its_held_press(q2):
 @pytest.mark.parametrize('closes', [0, 1])
 def test_a_sliding_page_is_looked_at_again_once_the_slide_ends(q2, closes):
     q2.idle()
-    apps = q2.ui.window('apps_page')
+    apps = q2.ui.window('netservice_page')
     press = Press(q2)
     press.click(5, 0x77)
     q2.up()
@@ -676,27 +638,16 @@ def test_a_sliding_page_is_looked_at_again_once_the_slide_ends(q2, closes):
 
 def test_another_page_where_the_closed_one_was_does_not_get_its_press(q2):
     q2.idle()
-    apps = q2.ui.window('apps_page')
+    apps = q2.ui.window('netservice_page')
     press = Press(q2)
     press.click(5, 0x77)
-    apps.name = 'radio_page'  # closed, and the next window opened at its address
+    apps.name = 'wifi_page'  # closed, and the next window opened at its address
     q2.up()
     q2.tick()
     assert len(press.runs) == 1 and q2.timers == []
 
 
-@pytest.mark.parametrize('row, press, held', [(b'streaming', 'addon_open', True), (b'library', 'addon_lib_open', False)])
-def test_a_card_app_s_streaming_row_is_held_for_the_link_and_its_library_row_is_not(fw, q2, row, press, held):
-    """What a Library app lists is on the card: its row waits for no link (its page: test_addon.py)."""
-    q2.idle()
-    card(fw, foo=b'name=Foo\nrow=%s\n' % row)  # its files; the clock stays the Q2's
-    fw.mock('time_now_ms', lambda *_: q2.now & 0xffffffff)
-    fw.fn('addon_scan', C.c_int)()
-    fw.fn(press, C.c_int, C.c_void_p, C.c_void_p)(0, None)
-    assert (q2.toasts, len(q2.timers), q2.switched) == (([WAIT], 1, ['off', 'on']) if held else ([], 0, ['off']))
-
-
-def test_spotifys_row_with_the_radio_as_the_user_left_it_is_not_held(q2):
+def test_a_press_with_the_radio_as_the_user_left_it_is_not_held(q2):
     fn, runs = q2.action()
     assert q2.hold(fn, 5, None) == 0 and q2.toasts == [] and q2.timers == [] and q2.switched == []
 
@@ -711,13 +662,13 @@ def test_a_press_that_cannot_be_held_runs_now_as_without_smart_wifi(fw, q2, case
     if case == 'no timer':
         fw.mock('timer_add', lambda *_: 0)
     fn, runs = q2.action()
-    assert q2.hold(fn, 5, b'apps_page' if case == 'another page than its own' else None) == 0 and q2.toasts == []
+    assert q2.hold(fn, 5, b'netservice_page' if case == 'another page than its own' else None) == 0 and q2.toasts == []
     q2.up()
     q2.tick()
     assert runs == [] and q2.timers == []  # the caller's to run: never a second time from a timer
 
 
-@pytest.mark.parametrize('name,page', [('apps_page', b'apps_page'), ('p' * 31, None)])
+@pytest.mark.parametrize('name,page', [('netservice_page', b'netservice_page'), ('p' * 31, None)])
 def test_a_press_on_its_own_page_is_held_with_its_argument(q2, name, page):
     q2.idle()
     q2.ui.window(name)
@@ -733,21 +684,6 @@ def rows(q2, parent, n):
     """n rows as stock builds them: each list_item and its button named by its index."""
     items = [q2.ui.add('list_item', parent, name=str(k)) for k in range(n)]
     return items, [q2.ui.add('button', item, name=str(k)) for k, item in enumerate(items)]
-
-
-def test_tidals_row_waits_for_the_link_and_is_found_again_in_homes_streaming_list(fw, q2):
-    q2.idle()
-    rows(q2, q2.ui.add('scroll_view', q2.home, name='scroll_view_library'), 1)  # Home's Split: its Library list first
-    items, buttons = rows(q2, q2.ui.add('scroll_view', q2.home, name='scroll_view_streamsset'), 1)
-    stock: list = []
-    fw.mock('stock_stream_row_trampoline', lambda row, event, *_: stock.append((row, event)) or 9)
-    assert fw.fn('ringnav_stream_row', C.c_int, C.c_void_p, C.c_void_p)(buttons[0].addr, 0x77) == 0
-    assert stock == [] and q2.toasts == [WAIT] and q2.switched == ['off', 'on']
-    q2.tick()
-    assert stock == []
-    q2.up()
-    q2.tick()
-    assert stock == [(items[0].addr, 0)] and q2.timers == []
 
 
 @pytest.mark.parametrize('index,held', [(0, 0), (1, 0), (2, 1)])
@@ -780,16 +716,13 @@ def test_mores_download_cover_and_lyrics_waits_for_the_link_on_more_alone(fw, q2
 
 def test_stocks_actions_run_at_once_with_the_radio_as_the_user_left_it(fw, q2):
     stock: list = []
-    fw.mock('stock_stream_row_trampoline', lambda row, event, *_: stock.append((row, event)) or 9)
     fw.mock('stock_netservice_row_trampoline', lambda row, event, *_: stock.append((row, event)) or 9)
     fw.mock('stock_online_match_trampoline', lambda win, *_: stock.append(win) or 9)
-    tidal = rows(q2, q2.ui.add('scroll_view', q2.ui.window('stream_page'), name='scroll_view_streamsset'), 1)[1][0]
-    assert fw.fn('ringnav_stream_row', C.c_int, C.c_void_p, C.c_void_p)(tidal.addr, 0x77) == 9
     transfer = rows(q2, q2.ui.window('netservice_page'), 3)[1][2]
     assert fw.fn('ringnav_netservice_row', C.c_int, C.c_void_p, C.c_void_p)(transfer.addr, 0x77) == 9
     more = q2.ui.window('playermore_page')
     assert fw.fn('ringnav_online_match', C.c_int, C.c_void_p)(more.addr) == 9
-    assert stock == [(tidal.addr, 0x77), (transfer.addr, 0x77), more.addr]
+    assert stock == [(transfer.addr, 0x77), more.addr]
     assert q2.toasts == [] and q2.timers == [] and q2.switched == []
 
 
@@ -851,14 +784,14 @@ def test_an_automatic_upload_that_finds_no_link_wakes_the_radio_less_and_less_of
 
 
 def test_back_on_a_network_the_upload_goes_and_a_success_starts_the_waits_over(q2):
-    """Coming back to a known network, a link up for anything else (here Streaming's page wakes the radio) uploads at
+    """Coming back to a known network, a link up for anything else (here Network's page wakes the radio) uploads at
     the next minute's check, however long the next wake would still wait. The upload sent, the count starts over: the
     next try that finds no link is followed by a wake 30 minutes on, not 120."""
     day = Listening(q2)
     day.run(6 * 60)
     assert len(day.wakes) == 4 and not day.uploads  # the next wake would wait 120 minutes
     day.network = True
-    page = q2.ui.window('stream_page')
+    page = q2.ui.window('netservice_page')
     day.run(2)
     assert len(day.uploads) == 1 and day.up.ok and len(day.wakes) == 5  # the page's wake, its link, the upload
     q2.ui.wm.children.remove(page)

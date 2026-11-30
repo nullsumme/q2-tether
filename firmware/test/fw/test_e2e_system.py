@@ -249,7 +249,7 @@ class Q2:
                                                              PAUSED if self.status == PLAYING else PLAYING))
         fw.mock('mclGetOutputWay', lambda *_: self.way)
         fw.mock('stock_output_trampoline', lambda way, *_: setattr(self, 'way', way))
-        fw.mock('fw___xstat', lambda *_: -1)  # no Rockbox on the card
+        fw.mock('fw___xstat', lambda *_: -1)  # no card
         fw.mock('navigator_to', lambda name, *_: self.open(C.string_at(name).decode()) and 0)
         fw.mock('navigator_to_with_context', lambda name, ctx, *_: self.dialog(C.string_at(name).decode()))
         fw.mock('timer_add', self.timer_add)
@@ -580,10 +580,10 @@ def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_resta
 def home(q2):
     """Home (home_page_init, hooked: coverflow_home) with its list, art panel, carousel and Shortcut row."""
     win = q2.screen.window('home_page', 'img_homeart', 'list_view_home', 'slide_menu', 'img_left', 'img_right',
-                           ('btn_rockbox', 'button', 'list_view_home'), 'label_rockbox')
+                           ('btn_shortcut', 'button', 'list_view_home'), 'label_shortcut')
     q2.fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(win, 0)
     return {name: q2.screen.lookup(win, name)
-            for name in ('img_homeart', 'list_view_home', 'slide_menu', 'label_rockbox')}
+            for name in ('img_homeart', 'list_view_home', 'slide_menu', 'label_shortcut')}
 
 
 def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
@@ -608,17 +608,17 @@ def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
 
 def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     w = home(q2)
-    before = q2.screen.texts[w['label_rockbox']]
+    before = q2.screen.texts[w['label_shortcut']]
     appearance(q2)
     assert q2.screen.row('Shortcut') == f'Shortcut: {before}'
     q2.screen.click('Shortcut')  # its picker
     q2.screen.click('Shuffle')
     after = q2.screen.row('Shortcut').split(': ', 1)[1]
-    assert after == 'Shuffle' != before and q2.screen.texts[w['label_rockbox']] == after
+    assert after == 'Shuffle' != before and q2.screen.texts[w['label_shortcut']] == after
     assert q2.flash.get('IPOD', 'SHORTCUT') == '5'
     q2.power_on()
     w = home(q2)
-    assert q2.screen.texts[w['label_rockbox']] == after
+    assert q2.screen.texts[w['label_shortcut']] == after
 
 
 # Display settings saved and read back after a restart.

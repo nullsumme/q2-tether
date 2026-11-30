@@ -109,7 +109,7 @@ LIBC = {
     'strlen': ('unsigned', 'const char *'),
     'fputs': ('int', 'const char *, void *'),
     'calloc': ('void *', 'unsigned, unsigned'),
-    'realloc': ('void *', 'void *, unsigned'),  # addon.c got: a kept reply to its size
+    'realloc': ('void *', 'void *, unsigned'),
     'free': ('void', 'void *'),
     'memmove': ('void *', 'void *, const void *, unsigned'),
     'pow': ('double', 'double, double'), 'cos': ('double', 'double'),
@@ -122,7 +122,6 @@ LIBC = {
     'rename': ('int', 'const char *, const char *'), 'unlink': ('int', 'const char *'),
     '__xstat': ('int', 'int, const char *, void *'),
     'access': ('int', 'const char *, int'), 'mkdir': ('int', 'const char *, unsigned'),
-    'rmdir': ('int', 'const char *'),  # Apps' Remove (netupdate.c)
     'lseek64': ('long long', 'int, long long, int'), 'read': ('int', 'int, void *, unsigned'),
     'snprintf': ('int', 'char *, unsigned, const char *, ...'),
     'llrint': ('long long', 'double'),
@@ -140,7 +139,7 @@ LIBC = {
     # Coverflow's art thread (coverflow.c)
     'pthread_create': ('int', 'unsigned long *, const void *, void *(*)(void *), void *'),
     'pthread_join': ('int', 'unsigned long, void **'), 'pthread_self': ('unsigned long', 'void'), 'pthread_detach': ('int', 'unsigned long'), 'pthread_mutex_lock': ('int', 'void *'),
-    'sem_wait': ('int', 'void *'), 'sem_post': ('int', 'void *'),  # tidal.c: the idle stream threads park on these
+    'sem_wait': ('int', 'void *'), 'sem_post': ('int', 'void *'),  # system.c: stock's idle stream threads park on these
     'pthread_mutex_unlock': ('int', 'void *'), 'statfs': ('int', 'const char *, void *'),
     'strdup': ('char *', 'const char *'),
     'strrchr': ('char *', 'const char *, int'), 'strcasecmp': ('int', 'const char *, const char *'),
@@ -154,7 +153,7 @@ LIBC = {
     'localtime_r': ('const int *', 'const long *, int *'), 'tzset': ('void', 'void'),
     # Scrobble upload (scrobble.c): demo's libcurl and libcrypto
     'fseek': ('int', 'void *, long, int'), 'ftell': ('long', 'void *'), 'atoi': ('int', 'const char *'),
-    'strtol': ('long', 'const char *, char **, int'),  # addon.c progress_row
+    'strtol': ('long', 'const char *, char **, int'),  # xiph.c's track numbers
     'strstr': ('char *', 'const char *, const char *'),
     'curl_easy_init': ('void *', 'void'), 'curl_easy_setopt': ('int', 'void *, int, ...'),
     'curl_easy_perform': ('int', 'void *'), 'curl_easy_getinfo': ('int', 'void *, int, ...'),
@@ -163,10 +162,8 @@ LIBC = {
     'MD5_Update': ('int', 'void *, const void *, unsigned'), 'MD5_Final': ('int', 'unsigned char *, void *'),
     'dup2': ('int', 'int, int'),
     '__udivdi3': ('unsigned long long', 'unsigned long long, unsigned long long'),
-    # Internet Radio (radio.c): q2video started and waited for, and its key socket
+    # Helpers started and waited for (coverflow.c's ffmpeg, chapters.c), and sockets
     'fork': ('int', 'void'), 'execl': ('int', 'const char *, const char *, ...'), 'exit': ('void', 'int'),
-    'setenv': ('int', 'const char *, const char *, int'),  # addon.c: a card game's Q2_POPUP, in the child
-    # a takeover app's hand-over (navigation.c ringnav_hand_over)
     'system': ('int', 'const char *'),
     'waitpid': ('int', 'int, int *, int'), '__errno_location': ('int *', 'void'), 'socket': ('int', 'int, int, int'), 'close': ('int', 'int'),
     'connect': ('int', 'int, const void *, unsigned'),
@@ -186,7 +183,7 @@ LIBC = {
 }
 
 # The payload's C beside navigation.c (build.py compile_payload), in link order; test/fw builds the same set.
-UI_SOURCES = ['peq.c', 'peq_ui.c', 'coverflow.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'coverflow_land.c', 'playlist_art.c', 'library_scope.c', 'scrobble.c', 'photos.c', 'games.c', 'visualizer.c', 'playback.c', 'upnext.c', 'spotify.c', 'addon.c', 'addon_library.c', 'addon_eq.c', 'addon_wifi.c', 'addon_playing.c', 'app_user.c', 'radio.c', 'tidal.c', 'netupdate.c', 'app_store.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'airplay.c', 'qr_page.c', 'state_file.c']
+UI_SOURCES = ['peq.c', 'peq_ui.c', 'coverflow.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'coverflow_land.c', 'playlist_art.c', 'library_scope.c', 'scrobble.c', 'photos.c', 'games.c', 'visualizer.c', 'playback.c', 'upnext.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'qr_page.c', 'state_file.c', 'playlist_import.c', 'page_tabs.c']
 
 # Stock functions the payload uses as values, not only calls: they keep stock's own address.
 STOCK_BY_ADDRESS = {'btrecvA2dpFunc', 'db_song_row_callback', 'taglib_file_new', 'stock_search',

@@ -443,7 +443,7 @@ static int downpic(char *out, unsigned n, const char *name) {
  * Lyrics saves them, and a .downpic copy that would hide them goes; cmd becomes ":", which system()
  * runs as nothing, and stock reloads the lyrics as before. When the song isn't in the queue (or is
  * a CUE track) or the card can't be written there, the lyrics go to stock's .downpic/<name>
- * instead, copied here too: stock's command would hand the song's name, a file name or a card app's
+ * instead, copied here too: stock's command would hand the song's name, a file name or a stream's
  * title, to the shell as root (GHSA-qp92-mq7c-6r64), so fmt is never used. A name with a '/', which
  * no file name has, saves nothing, as it could reach out of .downpic. */
 int ringnav_lyric_save(char *cmd, unsigned n, const char *fmt, const char *tmp, const char *name) {
@@ -543,7 +543,7 @@ static void al_finish(int say) {
 }
 
 /* Every 500 ms while the job runs: its progress on the row, and standby and auto power-off held
- * off, as Network Update's; then its summary. */
+ * off; then its summary. */
 static int al_wait(const void *unused) {
     if (!al.thread) return 0; /* stopped for USB storage */
     if (al.running) {
@@ -617,8 +617,7 @@ static int al_gone(void *ctx, event_t *event) {
  * under Download Cover & Lyrics, in stock's row widgets and 24 px label, and unnamed, so stock's
  * row click (an atoi of the name) never sees it. Only for a playing song on the card; a page
  * without stock's rows is left as it built it. Delete is hidden for a playlist's song played from
- * its cover (coverflow_playlist_queue): there it would delete from the library. AirPlay's row
- * (airplay.c) goes over them all, for any song. */
+ * its cover (coverflow_playlist_queue): there it would delete from the library. */
 extern int stock_playermore_trampoline(widget_t *win, void *ctx);
 int ringnav_playermore(widget_t *win, void *ctx) {
     int result = stock_playermore_trampoline(win, ctx);
@@ -629,14 +628,13 @@ int ringnav_playermore(widget_t *win, void *ctx) {
     for (unsigned i = 0; i < PLAYMORE_COUNT && coverflow_playlist_queue(); ++i)
         if (((const int *)PLAYMORE_ROWS)[i] == PLAYMORE_DELETE)
             widget_set_visible(widget_get_child(view, i), 0, 0);
-    int air = airplay_more(view); /* first, over stock's rows, when the app is installed */
     if (!al_playing()) return result;
     while (at < PLAYMORE_COUNT && ((const int *)PLAYMORE_ROWS)[at] != PLAYMORE_SEARCH) ++at;
     if (at == PLAYMORE_COUNT) return result;
     widget_t *label = list_row(view, "player_onlinesearch", al_click, 0);
     widget_use_style(label, "s_scrlabel_white24l");
     widget_resize(label, 253, I(label, W_H));
-    widget_restack(P(P(label, W_PARENT), W_PARENT), at + 1 + (unsigned)air); /* after AirPlay's */
+    widget_restack(P(P(label, W_PARENT), W_PARENT), at + 1);
     widget_on(label, EVT_DESTROY, al_gone, label);
     al.label = label;
     al_show();

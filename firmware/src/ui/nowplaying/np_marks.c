@@ -3,10 +3,10 @@
  * their parent, under its children (the heart's rating fill stays over it), in the flat look's
  * glyphs (tools/art.py np_*), plain in the half's ink. An image with no glyph of its own is drawn
  * as it is. np_theme hands a local page's over (np_marks_page) as the page opens and at a theme
- * change, radio.c its heart, and navigation.c's background paint draws them. */
+ * change, and navigation.c's background paint draws them. */
 #include "ui/core/navigation.h"
 
-/* two local pages' three (one opens over another that stays) and Internet Radio's heart; past it a
+/* two local pages' three (one opens over another that stays), and one spare; past it a
  * page's marks all stay stock's, so no page is half flat */
 #define NP_MARKS 7
 static widget_t *np_mark[NP_MARKS];

@@ -15,7 +15,7 @@
   <view name="bar"><element name="title" caps="0"/></view>
   <view name="list">
     <element name="selection" painter="bar"/>
-    <element name="icons" mono="0" badge_muted="0" addon_mono="0"/>
+    <element name="icons" mono="0" badge_muted="0"/>
   </view>
   <!-- Where no cover shows, Split's pane in the flat look: one flat colour, the flat pages' pale grey on paper and
        #1c1c1c on black, the note (tools/art.py's flat pane_note, at note_x, note_y) and the queue's count, quiet in the

@@ -1183,7 +1183,7 @@ def test_download_album_lyrics_from_the_more_page_to_the_card(fw, mcl, records, 
     net = lrclib_answers(fw, One='[00:01.00] one\n', Three='[00:01.00] Mix : X\n[00:02.00] three\n')
     job, more = Run(fw), More(fw)
     assert more.open() == 0x55  # stock's
-    assert len(more.texts) == 1  # its title: AirPlay isn't on the card, so its row (airplay.c) isn't there
+    assert len(more.texts) == 1  # its title
     assert more.restacked == [(C.addressof(more.item), 3)]  # under stock's third row
     assert more.click() == 0 and job.timers[0][1] == 500
     assert (job.al.job.done, job.al.job.total) == (0, 3) and more.texts[-1] != more.texts[0]  # its progress instead
@@ -1240,16 +1240,6 @@ def test_a_cancel_between_searches_still_cleans_up_the_jobs_handle(fw, mcl, reco
     assert names[-1] == 'fw_curl_easy_cleanup' and names.count('fw_curl_easy_cleanup') == 1 and not job.al.curl
     assert job.tick() == 0  # the page's timer says how it ended
     summed(fw, job, LJ_CANCELLED, none=1)  # One's; Two's search ended in the cancel
-
-
-def test_with_airplay_on_the_card_its_row_is_first_and_album_lyrics_one_lower(fw, mcl, records, more_rows):
-    disk = greatest_hits(fw, mcl, records)
-    disk.files['/mnt/mmc/.airplay/q2-airplay'] = b'ELF'
-    Run(fw)
-    more = More(fw)
-    more.open()
-    assert more.texts[0] == 'AirPlay' and len(more.texts) == 2
-    assert more.restacked == [(C.addressof(more.item), 0), (C.addressof(more.item), 4)]  # still under stock's third row
 
 
 def test_a_press_while_it_runs_cancels_it(fw, mcl, records, more_rows):
@@ -1385,7 +1375,4 @@ def test_the_row_only_for_a_playing_song_on_the_card_under_stocks_rows(fw, mcl, 
         C.memmove(O['PLAYMORE_ROWS'], struct.pack('<8i', 0, 1, 2, 3, 5, 6, 7, 8), 32)
     more = More(fw, rows=7 if case == 'not stock rows' else 8, view=case != 'no view')
     assert more.open(win=case != 'no window') == 0x55
-    if case in ('no window', 'no view', 'not stock rows'):
-        assert not fw.calls('list_item_create') and not more.texts and not more.on
-    else:  # AirPlay's row alone (airplay.c), for any song, its app on the card
-        assert len(fw.calls('list_item_create')) == 1 and more.texts == ['AirPlay']
+    assert not fw.calls('list_item_create') and not more.texts and not more.on

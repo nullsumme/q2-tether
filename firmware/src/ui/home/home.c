@@ -1,4 +1,4 @@
-/* Home's Library and Streaming: their pages and the lists Home's Split shows. */
+/* Home's Library: its page and the list Home's Split shows. */
 #include "ui/core/navigation.h"
 
 /* A Library row titled text; into: one that opens another list, with stock's own list_into
@@ -131,12 +131,9 @@ void library_count_paint(widget_t *w, canvas_t *canvas) {
 int library_search(void) { return !geom_val(V_LIB_ART); }
 
 /* The Library: Search (library_search), one Shuffle row opening its menu, browsing, the user's own
- * lists, listening history, the card's other media, Apps (the card apps whose q2app says
- * row=library, addon.c addon_apps), Games and App Store (netupdate.c), each unless Appearance hides
- * it, then upkeep. Apps shows while it lists an app: addon_apps_sync finds it by name, as the page
- * comes back on top (one handler, should stock build the page twice) or an App Store job ends. The
- * added rows' buttons have no name, so stock's row click (atoi of the name, 0x53510c) never sees
- * them. */
+ * lists, listening history, the card's other media and Games, unless Appearance hides it, then
+ * upkeep. The added rows' buttons have no name, so stock's row click (atoi of the name, 0x53510c)
+ * never sees them. */
 int ringnav_localmusic(widget_t *win, void *ctx) {
     int result = stock_localmusic_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_localmusic", 1) : (void *)0;
@@ -174,18 +171,8 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
             widget_restack(
                 library_row(view, icons[k], media_click, (void *)(long)(k + 1), tr(MEDIA[k]), 1),
                 n++);
-    if (!pod_value(POD_HIDE_APPS)) {
-        widget_t *apps = library_row(view, "local_apps", addon_apps, 0, tr("Apps"), 1);
-        widget_set_name(apps, "library_apps");
-        widget_set_visible(apps, addon_libs() > 0, 0);
-        widget_restack(apps, n++);
-        widget_off_by_func(win, EVT_WINDOW_FOREGROUND, addon_apps_sync, win);
-        widget_on(win, EVT_WINDOW_FOREGROUND, addon_apps_sync, win);
-    }
     if (!pod_value(POD_HIDE_GAMES))
         widget_restack(library_row(view, "local_games", games_open, 0, tr("Games"), 1), n++);
-    if (!pod_value(POD_HIDE_STORE))
-        widget_restack(library_row(view, "local_store", shelf_open, 0, tr("App Store"), 1), n++);
     if (scrobble_ready())
         widget_restack(
             library_row(view, "local_scrobble", upload_scrobbles, 0, tr("Upload Scrobbles"), 0),
@@ -195,8 +182,8 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     return result;
 }
 
-/* A list's row shown (on) or not, the list's selection kept on its row: the Library's Apps row,
- * Home's Now Playing row (coverflow_home_layout). navigation.c's load drops a live list's selection
+/* A list's row shown (on) or not, the list's selection kept on its row: Home's Now Playing row
+ * (coverflow_home_layout). navigation.c's load drops a live list's selection
  * when its count of shown rows changes, so the index and the count it keeps move with the row; a
  * selection on a row that goes stays on the row that takes its place. */
 void list_row_show(widget_t *row, int on) {
@@ -214,39 +201,22 @@ void list_row_show(widget_t *row, int on) {
 }
 
 /* Home's Library list (coverflow.c home_library), filled each time it opens, as the page is: the
- * same rows in the same order, whatever card, user or app adds. Stock's constructor takes a window
- * and finds the rows' view by name, so list, which holds one of that name, stands in. What else it
- * sets on the window goes again, list being none: the play gif's timer and its handlers, Apps'
- * among them. */
+ * same rows in the same order, whatever the card or the user adds. Stock's constructor takes a
+ * window and finds the rows' view by name, so list, which holds one of that name, stands in. What
+ * else it sets on the window goes again, list being none: the play gif's timer and its handlers. */
 void library_rows(widget_t *list) {
     ringnav_localmusic(list, (void *)0);
     ((int (*)(void *, event_t *))LOCALMUSIC_BG)(list, (void *)0);
     widget_off_by_ctx(list, list);
 }
 
-/* Whether w, or a widget in it, shows the image name. */
-static int shows_image(widget_t *w, const char *name) {
-    if (!tk_strcmp(widget_get_prop_str(w, "image", ""), name)) return 1;
-    for (unsigned i = 0, n = widget_count_children(w); i < n; ++i)
-        if (shows_image(widget_get_child(w, i), name)) return 1;
-    return 0;
-}
-
-/* Home pane's Streaming and Games captions, and the card's free space in tenths of a GB (0: no card
- * mounted, whose dir shares /mnt's device), read with home_counts, never on a wheel move: the
- * Streaming page's rows with the app scan it makes, less Configuration and those hidden; and the
- * Games page's built-ins and card games. */
-void home_pane_read(int *services, int *games, int *free_tenths) {
-    char hide[SVC_HIDE];
+/* Home pane's Games caption, and the card's free space in tenths of a GB (0: no card mounted, whose
+ * dir shares /mnt's device), read with home_counts, never on a wheel move. */
+void home_pane_read(int *games, int *free_tenths) {
     unsigned card[36], mnt[36], fs[32];
-    int n = 0, total = (st.svc_n = addon_scan()) + 5;
-    svc_hidden(hide);
-    for (int i = 0; i < total; ++i)
-        if (!svc_find(hide, i)) ++n;
-    *services = n;
-    *games = GAMES_BUILTIN + addon_games_last();
-    /* statfs on MIPS o32: f_bsize word 1, f_bavail word 7 (netupdate.c). In binary GB, as About's
-     * Remaining: 209715 blocks of 512 B to a tenth, so 32 bits hold a 2 TB card's. */
+    *games = GAMES_BUILTIN;
+    /* statfs on MIPS o32: f_bsize word 1, f_bavail word 7. In binary GB, as About's Remaining:
+     * 209715 blocks of 512 B to a tenth, so 32 bits hold a 2 TB card's. */
     *free_tenths = !__xstat(3, "/mnt/mmc", card) && !__xstat(3, "/mnt", mnt) && card[0] != mnt[0] &&
                            !statfs("/mnt/mmc", fs)
                        ? (int)(fs[7] * (fs[1] >> 9) / 209715)
@@ -264,61 +234,4 @@ int home_podcast_shows(void) {
         n += (e->d_type == 4 || !e->d_type) && e->d_name[0] != '.';
     if (dir) closedir(dir);
     return n;
-}
-
-/* A Streaming row tagged as service i (svc), hidden when STREAMHIDE holds it. */
-static void svc_row(widget_t *row, int i, char *hide) {
-    prop(row, SVC_PROP, i + 1);
-    if (svc_find(hide, i)) widget_set_visible(row, 0, 0);
-}
-
-/* stream_page_init: stock's rows but Baidu Netdisk (a Chinese cloud drive, signed in to from
- * Baidu's app: its row, the one with list_baidu's icon, removed), then Spotify (spotify.c), which
- * opens its browser, the card apps on the card (addon.c: Deezer, Soulseek, File Browser… as the
- * App Store or the user put them there), Tidal Downloads, Internet Radio (radio.c), AirPlay
- * and Configuration. Their buttons have no name, so stock's row click never sees them. Smart
- * Wi-Fi's radio comes back first. */
-int ringnav_stream(widget_t *win, void *ctx) {
-    smart_wake();
-    int result = stock_stream_trampoline(win, ctx);
-    widget_t *view = win ? widget_lookup(win, "scroll_view_streamsset", 1) : (void *)0;
-    for (int i = view ? (int)widget_count_children(view) : 0; i-- > 0;)
-        if (shows_image(widget_get_child(view, (unsigned)i), "list_baidu"))
-            widget_destroy(widget_get_child(view, (unsigned)i));
-    if (view) {
-        char hide[SVC_HIDE];
-        int i = 1;
-        st.svc_n = addon_scan(); /* at most APPS_MAX */
-        svc_hidden(hide);
-        for (unsigned c = 0, stock = widget_count_children(view); c < stock; ++c)
-            if (shows_image(widget_get_child(view, c), "list_tidal"))
-                svc_row(widget_get_child(view, c), 0, hide);
-        svc_row(library_row(view, "stream_spotify", spot_open, 0, "Spotify", 1), i++, hide);
-        for (int k = 0; k < st.svc_n; ++k)
-            svc_row(library_row(view, addon_icon(k), addon_open, (void *)(long)addon_slot(k),
-                                addon_name(k), 1),
-                    i++, hide);
-        svc_row(library_row(view, "list_tidal", tidal_downloads, 0, tr("Tidal Downloads"), 1), i++,
-                hide);
-        svc_row(library_row(view, "stream_radio", radio_open, 0, tr("Internet Radio"), 1), i++,
-                hide);
-        /* Streaming's AirPlay row: stock's own receiver (Shairport 1.1.1, AirPlay 1), whose switch
-         * is on System settings' Network service page; that page, one press from Streaming. */
-        svc_row(library_row(view, "stream_airplay", to_page, (void *)"systemset/netservice_page",
-                            "AirPlay", 1),
-                i, hide);
-        library_row(view, "stream_config", stream_config, 0, tr("Configuration"), 1);
-    }
-    return result;
-}
-
-/* Home's Streaming list (coverflow.c home_streaming), filled each time it opens, as the page is. As
- * library_rows: stock's constructor takes a window and finds the rows' view by name, so list, which
- * holds one of that name, stands in; it finds no view_navbar there. What it sets on a window goes
- * again: its play gif's timer and its handlers. */
-void stream_rows(widget_t *list) {
-    ringnav_stream(list, (void *)0);
-    ((int (*)(void *, event_t *))STREAM_BG)(list, (void *)0);
-    widget_off_by_ctx(list, list);
-    library_look(widget_lookup(list, "scroll_view_streamsset", 1));
 }

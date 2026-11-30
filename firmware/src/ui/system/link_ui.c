@@ -25,10 +25,8 @@
 #define LINK_NETWORKS "/mnt/data/tether/networks" /* link.c NETWORKS */
 #define LINK_AUTO_MS (60u * 60 * 1000)            /* an auto sync's tries apart */
 #define LINK_AUTO_WAIT_MS 30000                   /* its wait for Smart Wi-Fi's radio */
-#define LINK_AUTO_SOON_MS 60000 /* a try on no network yet (q2link's 4): again this soon */
-#define LINK_LISTS "/mnt/mmc/_explaylist_data/" /* addon_library.c LIB_DIR */
-#define LINK_LIST_NAME 64                       /* addon_library.c LIB_NAME */
-#define LINK_FW_PAGE "fwupdate_page"            /* System Update's window */
+#define LINK_AUTO_SOON_MS 60000      /* a try on no network yet (q2link's 4): again this soon */
+#define LINK_FW_PAGE "fwupdate_page" /* System Update's window */
 #define LINK_FW_WAIT_MS 2000 /* stock's update back: its checkfw_dialog looked for this long */
 
 /* pid: q2link's, 0 when it isn't running; usb: q2link --card's; asking: the pairing's confirm is
@@ -349,24 +347,23 @@ static void commit_add(char *lines, const char *end) {
     free(folders);
 }
 
-/* A playlist line's name in LINK_LISTS (past the prefix, its .m3u included), or 0: directly in the
- * folder stock imports from, and short enough for stock's create (addon_library.c LIB_NAME) */
+/* A playlist line's name in LIB_DIR (past the prefix, its .m3u included), or 0: directly in the
+ * folder stock imports from, and short enough for stock's create (LIB_NAME) */
 static const char *list_name(const char *line) {
-    const char *name = line + 1 + sizeof LINK_LISTS - 1;
+    const char *name = line + 1 + sizeof LIB_DIR - 1;
     unsigned k = strlen(line + 1);
-    if (!tk_str_start_with(line + 1, LINK_LISTS) || strstr(name, "/") ||
-        k < sizeof LINK_LISTS + 4 || strcasecmp(line + 1 + k - 4, ".m3u") ||
-        strlen(name) - 4 >= LINK_LIST_NAME)
+    if (!tk_str_start_with(line + 1, LIB_DIR) || strstr(name, "/") || k < sizeof LIB_DIR + 4 ||
+        strcasecmp(line + 1 + k - 4, ".m3u") || strlen(name) - 4 >= LIB_NAME)
         return 0;
     return name;
 }
 
 /* The commit's playlists, once its scan is over: each "-" line's playlist (the file's name less
  * .m3u) deleted, then each "+" line's file imported by stock's Import Playlists, limited to them
- * (addon_library.c library_import), which replaces a playlist of the same name. lines are
+ * (playlist_import.c library_import), which replaces a playlist of the same name. lines are
  * lk.lists's: NUL-ended, an empty one last. */
 static void link_lists(char *lines) {
-    char *only = calloc(1, LINK_COMMIT_MAX), *w = only, name[LINK_LIST_NAME];
+    char *only = calloc(1, LINK_COMMIT_MAX), *w = only, name[LIB_NAME];
     int any = 0;
     for (char *l = lines; *l; l += strlen(l) + 1) {
         const char *n = list_name(l);
@@ -375,7 +372,7 @@ static void link_lists(char *lines) {
             tk_snprintf(name, sizeof name, "%.*s", (int)strlen(n) - 4, n);
             playlist_drop_named(name);
             any = 1;
-        } else if (*l == '+') { /* addon_library.c's list: 'i' and the file's name */
+        } else if (*l == '+') { /* library_import's list: 'i' and the file's name */
             *w++ = 'i';
             w += tk_snprintf(w, LINK_COMMIT_MAX - (unsigned)(w - only) - 2, "%s", n) + 1;
         }
@@ -394,9 +391,9 @@ static void commit_done(char *seq) {
 }
 
 /* A commit q2link wrote (a desktop's POST /v1/commit, or a USB sync's commit.json): applied once
- * the library may change (library_safe, and no paused song under a lit screen, as a card app's
- * update waits), its playlists (link_lists) once its scan is over and the library may change
- * again, then its seq into LINK_COMMIT.done for q2link's answer. */
+ * the library may change (library_safe, and no paused song under a lit screen), its playlists
+ * (link_lists) once its scan is over and the library may change again, then its seq into
+ * LINK_COMMIT.done for q2link's answer. */
 static void commit_poll(void) {
     char head[32];
     if (lk.committing) return;

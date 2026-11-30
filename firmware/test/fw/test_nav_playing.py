@@ -79,7 +79,7 @@ def has(runs, text):
 
 PTRS = set('''msg_win bar_bt bar_wifi bar_pct bar_slot bar_icon bar_idle bar_state bar_eq bar_title np_win np_pos
     np_album np_slider np_remain np_elapsed np_cover np_title np_slide np_lrc slider_win slider_w slider_sw slider_hint
-    t9_page t9_back kb_win search_win search_tabs pl_box stream_art stream_bar genre_label number_face'''.split())
+    t9_page t9_back kb_win search_win search_tabs pl_box genre_label number_face'''.split())
 BYTES = {'slider_kind'}
 UNSIGNED = set('''codec_timer batt_key bar_timer np_hash np_art np_marquee np_remain_timer np_fit_timer np_press
     np_press_at scrub_timer scrub_track settle_timer lyric_song lyric_rows_song
@@ -147,7 +147,7 @@ class Ui:
         m('window_manager', lambda *_: self.wm)
         m('window_manager_get_top_window', lambda *_: self.top)
         m('time_now_ms', lambda *_: self.now)
-        m('fw___xstat', lambda *_: -1)  # no Rockbox on the card
+        m('fw___xstat', lambda *_: -1)  # no card
         m('hscroll_label_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', x, y, w, h))
         m('label_create', lambda *_: 0)  # Up next's line: none (its records can't name a track here), but in its own test
         m('image_create', lambda parent, x, y, w, h, *_: self.widget(parent, '', C.c_int(x).value, C.c_int(y).value, w, h))
@@ -368,41 +368,6 @@ def ui(fw):
     return Ui(fw)
 
 
-def test_status_bar_shows_a_card_app_s_icon_left_of_wifi(fw, st, ui):
-    from test_addon import ap  # addon.c's table: an app running whose status file says bar=1
-    theme(fw, st)
-    bar = Bar(fw, ui)
-    a = ap(fw).a[0]
-    ap(fw).n, a.present, a.launched = 1, 1, 1
-    a.name, a.baricon, a.barw = b'Tunnel', b'file:///mnt/mmc/.vpn/bar.png', 16
-    bar.sync()
-    icon = ui.lookup(bar.row, 'img_addon', 0)
-    assert icon and ui.shown.get(icon, 1) == 1 and ui.strs[icon, b'image'].value == b'file:///mnt/mmc/.vpn/bar.png'
-    assert ui.box(icon)[2:] == (16, ui.box(bar.wifi)[3])  # its own width, Wi-Fi's height
-    assert [a[1] for _, a in fw.calls('widget_restack') if a[0] == icon] == [ui.kids[bar.row].index(bar.wifi)]
-    ui.timers.clear()
-    st.bar_timer = 0  # no repaint waiting
-    a.baricon = b'file:///mnt/mmc/.vpn/bar-off.png'  # bar=off: the greyed icon, in place
-    bar.sync()
-    assert ui.strs[icon, b'image'].value == b'file:///mnt/mmc/.vpn/bar-off.png' and ui.timers  # and the bar again
-    a.baricon = b''  # its status file says bar=0
-    bar.sync()
-    assert ui.lookup(bar.row, 'img_addon', 0) == icon and ui.shown[icon] == 0  # made once, hidden
-
-
-def card_app_icon(fw, w=16):
-    """addon.c's table: an app running whose status file names a w px bar icon."""
-    from test_addon import ap
-    a = ap(fw).a[0]
-    ap(fw).n, a.present, a.launched = 1, 1, 1
-    a.name, a.baricon, a.barw = b'Tunnel', b'file:///mnt/mmc/.vpn/bar.png', w
-
-
-def card_app_shown(ui, bar):
-    icon = ui.lookup(bar.row, 'img_addon', 0)
-    return bool(icon) and ui.shown.get(icon, 1) == 1
-
-
 # The app's icon never runs into the clock (BATT_ROOM): Classic's group with Wi-Fi 18, Bluetooth 14, the play state 22
 # and its 29 px battery reaches 83 in Icon, 91 in Percent (37 px of digits), each before the icon's own width + 4.
 # Classic reads a stored Icon + Percent as Percent Inside, so its fall to Percent Inside is Status Bar: Classic's
@@ -416,16 +381,6 @@ def card_app_shown(ui, bar):
     (CLASSIC, 0, 3, 1, 2, False, 3),  # Percent Inside, everything: the icon's 83, 103: the number kept, the icon hides
     (CLASSIC, 0, 3, 0, 2, True, 3),  # Percent Inside without Bluetooth: 89, shown
     (MINIMAL, 3, 2, 0, 2, True, 3)])  # Icon + Percent: 106 with the icon, 67 inside: the number goes inside
-def test_a_card_app_s_bar_icon_shows_only_where_the_row_has_room(fw, st, ui, t, look, mode, bt, playing, shown, kept):
-    theme(fw, st, t, BATTERY=mode, STATUSBAR=look)
-    bar = Bar(fw, ui)
-    crowded(fw, ui, bar)
-    ui.shown[bar.bt] = bt
-    fw.mock('mclGetPlayStatus', lambda *_: playing)
-    st.pct_digit, st.pct_sign = 8, 13
-    card_app_icon(fw)
-    bar.sync()
-    assert card_app_shown(ui, bar) == shown and st.batt_mode == kept
 
 
 def slot_width(ui, bar):
@@ -1478,7 +1433,7 @@ def test_a_page_stock_refused_binds_nothing(fw, ui, mcl, st):
 
 
 # With no song loaded an open that only looks (no context, or class 0xff: Home's row, the carousel's card, the
-# Return hold, Quick Settings, a card app's "now") closes the window and builds nothing, as stock's Require Output
+# Return hold, Quick Settings) closes the window and builds nothing, as stock's Require Output
 # refusal does; a play (any other class) opens as before, and with a song loaded every open does.
 @pytest.mark.parametrize('cls, loaded, opens', ((None, 0, 0), (0xff, 0, 0), (0xf001, 0, 1), (0xff, 1, 1), (None, 1, 1)))
 def test_with_nothing_loaded_a_look_at_now_playing_closes_it_unbuilt(fw, ui, mcl, st, cls, loaded, opens):
@@ -1805,7 +1760,7 @@ def test_the_art_is_ready_once_the_poll_took_this_song_s_cover(fw, ui, now, st):
     assert ready()  # none: stock's placeholder is the answer
 
 
-# A card app's URL queue: every song's REC_PATH is "" and a cover by URL leaves g_lastcover_url "", so the type and the
+# A stream's queue: every song's REC_PATH is "" and a cover by URL leaves g_lastcover_url "", so the type and the
 # track's path are the same for every song; only the file stock's cover thread wrote (its size and time) tells their
 # art apart. The thread clears its request before it downloads, and a cover asked for mid-download lands after it.
 @in_fork
@@ -1917,14 +1872,6 @@ def test_a_scrubs_cue_is_a_diamond_at_the_fills_end_kept_in_the_bar(fw, ui, now,
     assert [(r[1], r[2]) for r in ink] == [(cy + j, 2 * (mark - abs(j)) + 1) for j in range(-mark, mark + 1)]
     fill_end = w * value // ui.ints[now.slider, b'max']
     assert {r[0] + r[2] // 2 for r in ink} == {min(max(fill_end, mark), w - 1 - mark)}  # its widest row whole in the bar
-
-
-def test_the_radios_bar_paints_always_full(fw, ui, now, st):
-    bar = ui.widget(now.win, 'bar', 66, 245, 243, 26)
-    st.stream_bar = bar
-    canvas = Canvas(fw)
-    scrubber(fw, bar, canvas)
-    assert {r[2] for r in canvas.rects if r[3] == 1} == {243, 0, 1}  # the band across, none of the track, its end columns
 
 
 def test_a_theme_without_classics_track_paints_no_bar(fw, ui, mcl, st):
@@ -2313,54 +2260,7 @@ def test_smart_awake_holds_the_screen_on_off_the_art_page_while_playing(fw, ui, 
     ui.now += 500
     poll()  # once a second
     assert len(fw.calls('reset_poweroptions_timer')) == lit
-    assert fw.fn('ringnav_smart_awake', C.c_int)() == keep and st.np_slide == lyr.slide
-
-
-# Classic's Spotify and Internet Radio Now Playing (stream_ipod): the local page's places, and the art's frame
-# goes with the page that set it.
-def stream(fw, ui, with_bar=True):
-    page = ui.widget(ui.wm, 'radionp_page', 0, 0, 375, 320, kind='window')
-    art = ui.widget(page, 'art', 0, 0, 166, 166)
-    texts = (C.c_void_p * 4)(*[ui.widget(page, f't{i}') for i in range(4)])
-    elapsed, remain = ui.widget(page, 'elapsed'), ui.widget(page, 'remain')
-    bar = ui.widget(page, 'bar') if with_bar else None
-    ipod = fw.fn('stream_ipod', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
-    return ipod(art, C.addressof(texts), elapsed, remain, bar, None), art, texts, elapsed, remain, bar
-
-
-def test_classics_stream_page_takes_the_local_pages_places(fw, ui, st):
-    theme(fw, st, CLASSIC)
-    ok, art, texts, elapsed, remain, bar = stream(fw, ui, with_bar=False)
-    assert ok == 1 and st.stream_art == art and st.stream_bar
-    bar = st.stream_bar
-    bx, by, bw, bh = ui.box(bar)
-    assert bx + bw == 375 - bx and bh == O['NP_BAR_IPOD'] + O['SCRUB_REFLECT_ROWS']
-    ex, ey, ew, eh = ui.box(elapsed)
-    rx, ry, rw, rh = ui.box(remain)
-    gap = O['NP_IPOD_TIME_GAP']
-    assert ex + ew + gap == bx and rx == bx + bw + gap and ey == ry and ew == rw
-    assert [ui.box(t)[0] for t in texts] == [O['NP_IPOD_TEXT_X']] * 4
-    ys = [ui.box(t)[1] for t in texts]
-    assert ys == sorted(ys) and len(set(ys)) == 4
-    ax, ay, aw, ah = ui.box(art)
-    assert aw == O['NP_IPOD_ART'] < ah  # taller than wide: the reflection under it
-    assert ui.prop(elapsed, b'style:normal:font_name') == b'classic-light'
-
-
-def test_another_theme_keeps_the_stream_pages_own_layout(fw, ui, st):
-    theme(fw, st, MINIMAL)
-    ok, art, *_ = stream(fw, ui)
-    assert ok == 0 and ui.box(art) == (0, 0, 166, 166) and ui.handlers == []
-
-
-def test_the_stream_arts_frame_goes_with_its_own_page_only(fw, ui, st):
-    theme(fw, st, CLASSIC)
-    _, old, *_ = stream(fw, ui)
-    _, new, *_ = stream(fw, ui)
-    ui.emit(old, O['EVT_DESTROY'])
-    assert st.stream_art == new
-    ui.emit(new, O['EVT_DESTROY'])
-    assert st.stream_art == 0 and st.stream_bar == 0
+    assert st.np_slide == lyr.slide
 
 
 # The full-screen art (ringnav_bigcover): the song name and its shade fade out, the art takes its cover's shape.
@@ -2469,7 +2369,7 @@ def test_the_players_file_waits_until_it_is_this_tracks_cover(fw, ui, mcl, st):
     assert big.canvas.loaded == [b'file:///tmp/coverpic.jpg'] and w > h
 
 
-# A card app's URL queue (np_art's test): a paint between the song change and its cover's request decodes the last
+# A stream's queue (np_art's test): a paint between the song change and its cover's request decodes the last
 # song's file, still in place; the next song's file, written after, is decoded once it is in.
 @in_fork
 def test_a_url_queues_next_cover_is_fitted_once_it_is_in(fw, ui, mcl, st):

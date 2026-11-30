@@ -101,9 +101,9 @@ def test_ipod_home():
     assert [r[2]['name'] for r in rows] == ['btn_' + r for r in ipod.HOME_ROWS]
     assert [r[2]['name'] for r in root[3][2][3][0][3]] == ['btn_playset', 'btn_sysset']
     carousel = root[3][3]
-    assert [c[2]['name'] for c in carousel[3]] == ['btn_playing', 'btn_localmusic', 'btn_coverflow', 'btn_folder', 'btn_rockbox',
-                                                   'btn_stream', 'btn_playset', 'btn_sysset']
-    assert carousel[3][2][3][1][2]['text'] == 'Cover Flow' and carousel[3][4][3][1][2]['text'] == 'Rockbox'
+    assert [c[2]['name'] for c in carousel[3]] == ['btn_playing', 'btn_localmusic', 'btn_coverflow', 'btn_folder', 'btn_shortcut',
+                                                   'btn_playset', 'btn_sysset']
+    assert carousel[3][2][3][1][2]['text'] == 'Cover Flow' and carousel[3][4][3][1][2]['text'] == 'Shortcut'
     assert carousel[3][1][3][1][2] == {'name': 'label_library', 'text': 'Library', 'tr_text': 'Library'}
     assert carousel[3][2][3][1][2]['name'] == 'label_cover_flow' and carousel[3][2][3][0][2]['draw'] == 'menu_music'  # ours, cloned; stock's card is gone
     assert [n[2]['name'] for n in rows[2][3]] == ['label_cover_flow', 'img_cover_flow'] and carousel[3][2][3][0][2]['name'] == 'img_cover_flow'
@@ -375,14 +375,14 @@ def test_card_widgets_match_the_layout(page):
     parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
     lock = (ipod.ROOT/'src/ui/lockscreen/lockscreen.c').read_text()
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
-    assert len(CARD_WIDGETS) == 27 and CARD_WIDGETS[0][1] == 'img_cover'  # card_rules.c's ART
-    assert [name for page_id, name, *_ in CARD_WIDGETS[-7:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
+    assert len(CARD_WIDGETS) == 26 and CARD_WIDGETS[0][1] == 'img_cover'  # card_rules.c's ART
+    assert [name for page_id, name, *_ in CARD_WIDGETS[-6:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
     for page_id, name, acts, font, box in CARD_WIDGETS:
         assert (box != [0] * 4) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
         if page_id == 'CARD_HOME':
             assert home[name][3][0][0] == 'hscroll_label' and font == ipod.O['HOME_CAPS_PX'], name
             # the Shortcut row's label is the Shortcut's; Settings is always there
-            assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_rockbox': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
+            assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_shortcut': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
             continue
         if page_id == 'CARD_LOCK':
             assert f'"{name}"' in lock and box in ([0] * 4, [0, 0, 375, 320]), name
@@ -889,9 +889,9 @@ def test_ipod_home_art_fills_the_client_height():
 
 def test_classic_light_home_rows_are_32():
     root = home(); ipod.ipod_home(root, g=CLASSIC_LIGHT); n = named(root)
-    assert n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 7 * 32] and n['list_view_home'][2]['item_height'] == '32'
+    assert n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 6 * 32] and n['list_view_home'][2]['item_height'] == '32'
     rows = named(n['list_view_home'])  # the carousel's cards take the same names
-    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, 32 * i, 375, 32] for i in range(7)]
+    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, 32 * i, 375, 32] for i in range(6)]
     assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 2 * 32] and n['list_view_homeset'][2]['item_height'] == '32'
     root = home(); ipod.ipod_home(root); assert named(root)['list_view_home'][2]['item_height'] == '39'
 
@@ -1158,22 +1158,9 @@ def test_home_library_list():
     assert lib[2]['name'] == 'list_view_homelib' and lib[2]['visible'] == 'false' and lib[1][3] == 294
     assert lib[3][0][2]['name'] == 'scroll_view_localmusic' and lib[3][0][3] == [] and lib[3][0][2]['yslidable'] == 'true'
     assert 'img_library' in rows and 'img_localmusic' not in rows
-    assert 'img_localmusic' in named(root[3][5])  # the carousel's
+    assert 'img_localmusic' in named(root[3][4])  # the carousel's
     root = home(); ipod.ipod_home(root); rows = named(root[3][1])
     assert 'list_view_homelib' not in named(root) and 'img_library' not in rows and 'img_localmusic' in rows
-
-
-# Streaming the same way: a second hidden list, its empty view named as the Streaming page's, the row's image renamed so stock
-# binds it nowhere. The Carousel's card and a set without home_lib keep stock's binding.
-def test_home_streaming_list():
-    root = home(); ipod.ipod_home(root, g=CLASSIC_LIGHT); rows = named(root[3][1])
-    stream = root[3][4]
-    assert stream[2]['name'] == 'list_view_homestream' and stream[2]['visible'] == 'false' and stream[2]['item_height'] == '32' and stream[1][3] == 294
-    assert stream[3][0][2]['name'] == 'scroll_view_streamsset' and stream[3][0][3] == [] and stream[3][0][2]['yslidable'] == 'true'
-    assert 'img_services' in rows and 'img_stream' not in rows
-    assert 'btn_stream' in named(root[3][5])  # the carousel's
-    root = home(); ipod.ipod_home(root); rows = named(root[3][1])
-    assert 'list_view_homestream' not in named(root) and 'img_services' not in rows and 'img_stream' in rows
 
 
 # Songs' action bar under Classic: a row of the set's action_row, the list and the empty panel under it, and stock's recreated

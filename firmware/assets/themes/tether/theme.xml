@@ -44,7 +44,7 @@
   <!-- A card theme (Q2 Theme Studio) restyles the ipod set alone, so it leaves this one's colours be -->
   <view name="card"><element name="theme" colors="0"/></view>
   <!-- Lists keep stock's coloured icon discs, which Minimal greys: a colour per kind of row reads faster at this size -->
-  <view name="list"><element name="icons" mono="0" badge_muted="0" addon_mono="0"/>
+  <view name="list"><element name="icons" mono="0" badge_muted="0"/>
     <!-- the card a capsule 10 px in from the sides and 2 px from the row's top and bottom, radius 16; titles 16 px,
          second lines 13 px; a quiet 7 x 12 `>` ending 14 px inside the card; a 3 px thumb at x 366 on the glass's
          straight edge, its track y 84 to 236 -->
@@ -73,7 +73,7 @@
        The Shortcut's row (Podcasts) follows the Library's; Folder's is off Home -->
   <view name="home">
     <element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" dark.stops="#161618 0, #161618 100" light_a="0" shadow_w="0"
-             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17" svc_x="46" svc_y="62" svc_px="96"
+             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="17"
              card="1" glass="1"/>
     <element name="rows" glass="1"/>
     <element name="shortcut" after_library="1"/><element name="folder" hidden="1"/>

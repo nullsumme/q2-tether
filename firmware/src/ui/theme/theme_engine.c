@@ -14,16 +14,6 @@ int config_value(const char *section, const char *key, int n, int def) {
     return i && !s[i] && v < n ? v : def;
 }
 
-#define ROCKBOX_BIN "/mnt/mmc/.rockbox/rockbox"
-/* glibc 2.28 MIPS o32 stat v3: st_mode at byte 20, as stock's fs stat reads it. */
-static int bin_available(const char *path) {
-    unsigned info[36];
-    return !__xstat(3, path, info) && (info[5] & 0170000) == 0100000;
-}
-int rockbox_available(void) { return bin_available(ROCKBOX_BIN); }
-/* Shortcut's card app (SHORTCUT_APP): its id, as settings_read found it or the picker set it. */
-static char shortcut_id[16] __attribute__((section(".scratch")));
-
 /* Light Mode (docs/ipod.md#light-mode): a neutral colour, its channels within LIGHT_SPREAD, flipped
  * per channel from black to the light half's paper and white to its ink (LIGHT_PAPER and LIGHT_INK
  * unless the scheme sets them), each channel to the paper's own; any other hue, and the alpha byte,
@@ -197,14 +187,6 @@ __attribute__((noinline)) static void settings_read(void) {
                                                    : i == 11);
     st.minimal_accent =
         config_value("IPOD", "MINIMAL_ACCENT", ACCENT_N, 0); /* Graphite, its preset */
-    /* Shortcut's card app, SHORTCUT_APP's id: an older build's 0 (no key) was Rockbox and its 10
-     * Groovebox, both read as that app */
-    char id[256] = "groovebox";
-    if (st.shortcut == 10)
-        st.shortcut = SHORTCUT_APP;
-    else
-        toolsReadConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", id, "rockbox");
-    tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", valid_id(id) ? id : "rockbox");
     /* the themes' own keys, after the thirteen, in table order */
     for (int k = 0; k < THEME_KEYS; ++k)
         st.own[k] = config_value("IPOD", theme_keys[k].key, theme_keys[k].n, theme_keys[k].def);
@@ -275,22 +257,18 @@ const char *const np_pages[] = { "playing_page", "playing_page_stock" }; /* [NP_
 _Static_assert(sizeof np_pages / sizeof *np_pages == NP_N, "one page per NP_* layout");
 /* The Now Playing page: the theme's layout, which Centred Now Playing forces to NP_CENTRED. */
 int np_layout(void) { return setting(SETTING_NPCENTRED) ? NP_CENTRED : theme()->np_layout; }
-/* Shortcut with no key (or a value this build does not know, such as an old build's reading of a
- * newer one) is Favourites. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
- * (ipod_home_shown); the carousel's card, which cannot leave, takes the default
- * (shortcut_target). SHORTCUT_APP is the card app shortcut_app names. */
+/* Shortcut with no key (or a value this build does not know: an old build's card app, 0 or 10, or
+ * a newer build's) is Favourites. SHORTCUT_NONE is read as it is: the picker and Home's row ask for
+ * it (ipod_home_shown); the carousel's card, which cannot leave, takes the default
+ * (shortcut_target). */
 int shortcut(void) {
     accent();
-    return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut : 3;
+    return st.shortcut > 0 && st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut
+                                                                                    : 3;
 }
-const char *shortcut_app(void) { return accent(), shortcut_id; }
-/* The picker's choice: v, and for SHORTCUT_APP the app's id, saved. */
-void shortcut_set(int v, const char *id) {
+/* The picker's choice, saved. */
+void shortcut_set(int v) {
     accent();
-    if (v == SHORTCUT_APP) {
-        tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", id);
-        toolsWriteConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", shortcut_id);
-    }
     write_int_config(st.shortcut = v, "IPOD", "SHORTCUT");
 }
 /* What the Shortcut opens and names: None's card, in Carousel, is the default's.
@@ -299,14 +277,6 @@ void shortcut_set(int v, const char *id) {
 static int shortcut_target(void) {
     int s = shortcut();
     return s == SHORTCUT_NONE ? 3 : s;
-}
-/* Whether the Shortcut opens a card app (coverflow.c's pane: the Games icon). */
-int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP; }
-/* Whether the Shortcut's card app's binary is on the card, a stat (bar_sync asks it). */
-int shortcut_app_there(void) {
-    char bin[64];
-    tk_snprintf(bin, sizeof bin, "/mnt/mmc/.%s/q2-%s", shortcut_app(), shortcut_app());
-    return bin_available(bin);
 }
 int ipod_home(void) {
     accent();
@@ -343,14 +313,9 @@ int ipod_battery(void) {
     accent();
     return st.battery;
 } /* lockscreen.c's Large clock */
-/* 1 when Home shows its Shortcut row (coverflow_home_layout): any target but None, and a card app
- * while the card has it. */
-int ipod_home_shown(void) {
-    int s = shortcut();
-    st.home_app = s == SHORTCUT_APP && shortcut_app_there();
-    return s == SHORTCUT_NONE ? 0 : s != SHORTCUT_APP || st.home_app;
-}
-/* The Shortcut's values' names, in English, a card app's (SHORTCUT_APP) its own. */
+/* 1 when Home shows its Shortcut row (coverflow_home_layout): any target but None. */
+int ipod_home_shown(void) { return shortcut() != SHORTCUT_NONE; }
+/* The Shortcut's values' names, in English; 0 and 10 were an older build's card app. */
 const char *const shortcut_names[SETTING_N_SHORTCUT] = {
     [1] = N_("Artists"), N_("Albums"),
     N_("Favourites"),    N_("Rated Albums"),
@@ -360,10 +325,7 @@ const char *const shortcut_names[SETTING_N_SHORTCUT] = {
 };
 _Static_assert(SHORTCUT_NONE + 1 == SETTING_N_SHORTCUT, "None is the last");
 /* The Shortcut's name: coverflow.c's pane compares it, and tr() shows it. */
-const char *ipod_home_shortcut(void) {
-    int s = shortcut_target();
-    return s == SHORTCUT_APP ? addon_name_of(shortcut_app()) : shortcut_names[s];
-}
+const char *ipod_home_shortcut(void) { return shortcut_names[shortcut_target()]; }
 /* Podcasts and Audiobooks (docs/internals.md#podcasts-and-audiobooks): the card's top-level
  * folders of these names, case aside, browsed in folder_page from there; Photos opens photos.c.
  * The Library's rows (home.c) show them translated. */
@@ -371,13 +333,6 @@ const char *const MEDIA[] = { N_("Podcasts"), N_("Audiobooks"), N_("Photos") };
 int rated_albums(void *, event_t *);
 int home_shortcut_open(void *ctx, event_t *event) {
     int s = shortcut_target();
-    if (s == SHORTCUT_APP) { /* the app's row pressed, wherever it is */
-        char said[96];
-        if (addon_open_app(shortcut_app()) < 0)
-            tk_snprintf(said, sizeof said, tr("%s is not on the card"), ipod_home_shortcut()),
-                toast(said);
-        return 0;
-    }
     if (s == 4) return rated_albums(ctx, event);
     if (s == 5) return shuffle_menu(ctx, event);
     if (s == 6) return games_open(ctx, event);

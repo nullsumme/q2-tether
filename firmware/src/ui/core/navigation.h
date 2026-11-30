@@ -92,16 +92,7 @@ typedef struct {
     widget_t *ch_page;
     chapters *ch;
     unsigned ch_timer, ch_track, ch_key;
-    int ch_cue, ch_end;            /* the Chapters track's CUE start and end, file seconds */
-    widget_t *sc_page, *sc_row[3]; /* Streaming's Configuration page, its cache rows and Erase's */
-    int sc_armed;                  /* Erase Spotify Data pressed once: the next press erases */
-/* Streaming's services (svc): five fixed, and at most APPS_MAX card apps. */
-#define SVC_FIXED 5
-#define SVC_MAX (SVC_FIXED + APPS_MAX)
-#define SVC_HIDE 260 /* STREAMHIDE, "key,key" */
-#define SVC_PROP "ringnav_svc"
-    widget_t *sc_check[SVC_MAX]; /* the Configuration page's switch labels, by service */
-    int svc_n;                   /* the card apps Streaming listed at its last build */
+    int ch_cue, ch_end; /* the Chapters track's CUE start and end, file seconds */
     /* Ratings (ratings.c keeps the rest): Now Playing's window and the window the picker is up on
      * (0 when down); the page a Ratings list or Long Songs opened, with its tracks (page_tracks).
      */
@@ -120,8 +111,7 @@ typedef struct {
     int pod_read, charge_limit, wake_double, wake_pass, wake_eat,
         wake_down, /* 1: the held Centre press passes; 2: it is dropped */
         charge_held, artist_cf, year_old, resume, lock_clock, artist_az, hold_home, standby_limit,
-        eq_output, smart_wifi, big_library, playlist_cf, scan_durations, cf_position, hide_stream,
-        hide_folder, remind_daily;
+        eq_output, smart_wifi, big_library, playlist_cf, scan_durations, cf_position, hide_folder;
     widget_t *pod_label[POD_COUNT];
     widget_t *art_cf_win;
     void *art_cf_list;     /* the artist page given its Coverflow, the albums pending */
@@ -214,9 +204,6 @@ typedef struct {
     unsigned np_marquee;
     unsigned np_remain_timer; /* remain_due */
     unsigned np_fit_timer;    /* np_fit_due */
-    /* Classic's Spotify or Internet Radio Now Playing (stream_ipod): its slanted art's widget, and
-     * the radio's bar, always full */
-    widget_t *stream_art, *stream_bar;
     /* The info page's Genre line: its label, np_info's copy (genre_fill), and px scrolled. */
     widget_t *genre_label;
     int genre_off;
@@ -239,15 +226,14 @@ typedef struct {
     unsigned lyric_song, lyric_rows_song;
     /* The Display settings, read from config.ini on first use, and the display page's value labels.
      */
-    int settings_read, accent, minimal_accent, home, battery, home_app,
-        theme,                               /* home_app: as last laid out */
-        shortcut, rounded, light, light_day, /* light_day: Auto's answer for now (LIGHT=2) */
-        keep_lit,                            /* Smart Awake (#57, keep_lit_poll) */
-        np_centred,                          /* Centred Now Playing (ringnav_ui_load) */
-        keytone_hp,                          /* Click With Headphones (ringnav_buzzer) */
-        scrub_single,                        /* Single Press Scrub (np_key) */
-        theme_booted,                        /* theme_boot ran (ringnav_ui_load) */
-        raw_ink,                             /* a final colour's draw: ui_ink leaves it alone */
+    int settings_read, accent, minimal_accent, home, battery, theme, shortcut, rounded, light,
+        light_day,       /* light_day: Auto's answer for now (LIGHT=2) */
+        keep_lit,        /* Smart Awake (#57, keep_lit_poll) */
+        np_centred,      /* Centred Now Playing (ringnav_ui_load) */
+        keytone_hp,      /* Click With Headphones (ringnav_buzzer) */
+        scrub_single,    /* Single Press Scrub (np_key) */
+        theme_booted,    /* theme_boot ran (ringnav_ui_load) */
+        raw_ink,         /* a final colour's draw: ui_ink leaves it alone */
         geom;            /* the geometry set theme_boot wrote; 0, SET0, until then */
     int own[THEME_KEYS]; /* the themes' own keys' values (theme_keys[], tools/theme.py), read after
                             the thirteen */
@@ -299,9 +285,6 @@ extern menu_t g_menu;   /* the one row list load() fills */
 /* Outside NAVIGATION: stock's trampolines (tools/build.py) and the other payload files'. */
 extern const char *track_name(char *buf, unsigned size, void *t);
 extern void *staged(int (*query)(void *), void *arg, int *count);
-extern int spot_media(unsigned key), spot_key(widget_t *top, unsigned key),
-    spot_open(void *ctx, event_t *event), spot_hold(widget_t *top);
-extern int radio_media(unsigned key), radio_open(void *ctx, event_t *event);
 extern int games_key(widget_t *top, unsigned key), games_open(void *ctx, event_t *event);
 extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(void *, event_t *),
     stock_output_trampoline(int), stock_write_config_trampoline(int, const char *, const char *),
@@ -319,15 +302,13 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_buzzer_trampoline(int), stock_localclass_trampoline(int),
     stock_detail_trampoline(int, void *), stock_artist_trampoline(int),
     stock_power_trampoline(widget_t *, void *), stock_systemset_trampoline(widget_t *, void *),
-    stock_netservice_trampoline(void *, void *), stock_audioset_trampoline(widget_t *, void *),
-    stock_btrows_trampoline(widget_t *, void *), stock_playlist_trampoline(widget_t *),
-    stock_stream_trampoline(widget_t *, void *), stock_start_player_trampoline(void),
+    stock_audioset_trampoline(widget_t *, void *), stock_btrows_trampoline(widget_t *, void *),
+    stock_playlist_trampoline(widget_t *), stock_start_player_trampoline(void),
     stock_standby_trampoline(void), stock_cardmount_trampoline(void),
     stock_config_write_trampoline(const char *, const char *, const char *, const char *),
     stock_usbmode_trampoline(void *, void *, void *, void *),
     stock_hscroll_start_trampoline(widget_t *), stock_wifi_page_trampoline(widget_t *, void *),
     stock_wifirows_trampoline(widget_t *, void *),
-    stock_stream_row_trampoline(widget_t *, event_t *),
     stock_standby_row_trampoline(widget_t *, event_t *),
     stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
 extern int scrobble_ready(void), scrobble_start(void), scrobble_poll(int *sent),
@@ -373,10 +354,7 @@ widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, e
                         void *ctx, int w, int into);
 int media_find(int kind, char *path);
 void prop(widget_t *w, const char *name, int value);
-char *svc_find(char *hide, int i);
-void svc_hidden(char *s);
 int media_click(void *ctx, event_t *event);
-int stream_config(void *ctx, event_t *event);
 void bar_place(widget_t *w, int y, int h);
 void bar_rect(canvas_t *canvas, unsigned color, int x, int y, int w, int h);
 void dark_bar_rows(canvas_t *canvas, int y, int h);
@@ -636,10 +614,8 @@ int *option_slot(const theme_t *T, int setting);
 unsigned red_map(unsigned c, unsigned tone, unsigned glyph, int light);
 int setting(int i);
 int shortcut(void);
-const char *shortcut_app(void);
 extern const char *const shortcut_names[];
-void shortcut_set(int v, const char *id);
-int shortcut_app_there(void);
+void shortcut_set(int v);
 unsigned tone_of(const unsigned *a, int tone);
 extern const char *const accent_names[];
 extern const char *const np_pages[];
@@ -675,11 +651,6 @@ void vol_paint(widget_t *top, canvas_t *canvas);
 void vol_mark(canvas_t *canvas, unsigned color, int x, int y);
 void limit_mark(canvas_t *canvas, unsigned color, int x, int w, int y, int max);
 
-/* netservice.c: System settings → Network's card app rows */
-int ringnav_netservice(void *win, void *ctx);
-
-/* addon_bar.c: a card app's status bar icon, shown while room (bar_sync) */
-void bar_addon_sync(int room);
 /* samplerate.c: Show Sample Rate's setting (pod_values), its text now, a fresh read, and the bar's
  * label, its right edge at right (the bar's x) and shown only within room px */
 extern int sr_setting;
@@ -841,7 +812,6 @@ void mp_counted(void *r, unsigned key, unsigned evicted);
 int most_played(void *ctx, event_t *event);
 int shuffle_menu(void *ctx, event_t *event);
 int shuffle_play(void *all);
-int tidal_downloads(void *ctx, event_t *event);
 
 /* tags.c */
 int scan_quote(char *sql, unsigned cap, unsigned *n, const char *s);
@@ -854,7 +824,7 @@ int rate_key(widget_t *top, unsigned key);
 int rate_open(void);
 int rate_saved(int k);
 void rate_album_favs(void *album, int on);
-int fav_told(void *r, int on); /* ratings: a My Fav change told to the song's card app */
+void fav_told(void *r, int on); /* ratings.c: a My Fav change told to the journal */
 int rate_show(widget_t *win, int pick, unsigned album);
 void rate_bind(widget_t *win); /* ratings: Now Playing's heart */
 int rated_albums(void *ctx, event_t *event);

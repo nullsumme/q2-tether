@@ -31,7 +31,7 @@
  * - Album art keys and artist pages
  * - Library lists
  * - Toast and page closers
- * - Play counts, Chapters and Streaming
+ * - Play counts and Chapters
  * - Folders, USB mode and About
  * - Long keys, stale touch and shuffle
  * - Resume, play counts and scrobbling
@@ -181,10 +181,7 @@ extern void lockscreen_paint(widget_t *w, canvas_t *canvas);
 extern void coverflow_paint(widget_t *w, canvas_t *canvas),
     photos_paint(widget_t *w, canvas_t *canvas), photos_open(const char *root);
 extern void games_paint(widget_t *w, canvas_t *canvas);
-extern void spot_poll(void), spot_paint(widget_t *w, canvas_t *canvas);
-extern widget_t *spot_art(void);
 extern int un_hold(widget_t *top);
-extern void radio_poll(void);
 extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(widget_t *label),
     mono_row(widget_t *label), swap_row(widget_t *label), night_row(widget_t *label),
     xfade_gapless_row(widget_t *view);
@@ -192,7 +189,6 @@ extern int mono_click(void *ctx, event_t *event), swap_click(void *ctx, event_t 
 extern int xfade_open(void *ctx, event_t *event), xfade_key(widget_t *top, unsigned key),
     resume_min(void);
 extern int eq_key(widget_t *top, unsigned key); /* peq_ui.c */
-extern const char *radio_hold(widget_t *top);
 extern void visualizer_paint(widget_t *w, canvas_t *canvas), visualizer_attach(widget_t *win);
 extern int visualizer_live(void), games_live(void);
 extern unsigned char now_cover(void *r, const char **file);
@@ -230,7 +226,7 @@ menu_t g_menu __attribute__((section(".scratch")));
 /* Audited top windows, each tagged with its content-identity class and its flags
  * (contexts.inc). The index is remembered instead of the name pointer: AWTK owns and frees the
  * window's name string. */
-enum { MORE = 1, DRILL = 2, BUTTONS = 4, CHOICE = 8 };
+enum { DRILL = 2, BUTTONS = 4, CHOICE = 8 };
 const context_t contexts[] = {
 #include "contexts.inc"
 };
@@ -243,13 +239,12 @@ int context_id(const char *name) {
 }
 
 /* One rule for list ends: every list of two rows or more carries over after the pause, but a
- * confirm's buttons (BUTTONS) and a list that loads more at its end (MORE), where the next rows
- * are still to come. By the top window's name, not m->ctx: a dynamic page (the hold menu) has no
- * memory context. */
+ * confirm's buttons (BUTTONS). By the top window's name, not m->ctx: a dynamic page (the hold menu)
+ * has no memory context. */
 static int ring_list(const menu_t *m) {
     widget_t *top = window_manager_get_top_window(window_manager());
     int ctx = context_id(top ? widget_get_prop_str(top, "name", (void *)0) : (void *)0);
-    return m->w && ctx >= 0 && !(contexts[ctx].flags & (BUTTONS | MORE)) && m->rows >= 2;
+    return m->w && ctx >= 0 && !(contexts[ctx].flags & BUTTONS) && m->rows >= 2;
 }
 
 /* The view kinds load() actually navigates: a vertical scroll view, a table client, a slide
@@ -367,14 +362,14 @@ void rearm(unsigned *timer, int (*fn)(const void *), unsigned ms) {
     *timer = timer_add(fn, (void *)0, ms);
 }
 
-/* A page's keyup (Photos, Radio): Return runs its leave from the next loop pass. */
+/* A page's keyup (Photos, Chapters): Return runs its leave from the next loop pass. */
 int return_key(event_t *event, unsigned *timer, int (*leave)(const void *)) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     rearm(timer, leave, 0);
     return 11; /* RET_STOP */
 }
 
-/* A centre press on a page telling single from double presses (Now Playing, Spotify's): 1 the
+/* A centre press on a page telling single from double presses (Now Playing): 1 the
  * first, whose single runs DOUBLE_CLICK_MS on unless a second comes; 2 that second; 0 a press
  * after an overdue first, whose single runs now, and stock takes this one. Scrubbing, a press is
  * 2 at once, and one within DOUBLE_CLICK_MS after it 1 with no single, so ending a scrub with one
@@ -800,7 +795,7 @@ static int context_now(unsigned *scope) {
         *scope = coverflow_scope(top);
         if (!*scope) return -1;
     } else {
-        if (!tk_strcmp(name, "search_dialog") || !tk_strcmp(name, "tidal_search_dialog")) {
+        if (!tk_strcmp(name, "search_dialog")) {
             widget_t *edit = widget_lookup(top, "search_edit", 1);
             row_id_t query = row_id(edit);
             *scope = query.one;
@@ -1064,12 +1059,6 @@ static void stop_scroll(menu_t *m) {
         view_still(m->w);
 }
 
-/* View w's scroll animation stopped, for a touch claimed sideways (addon.c swipe, as pull_event).
- */
-void list_stop_scroll(widget_t *w) {
-    if (load_rows(&g_menu, w)) stop_scroll(&g_menu);
-}
-
 /* Wheel offsets are synchronous; table setters can replace the recycled row pool. Scroll end
  * loads the covers in view, as after a touch scroll. */
 static void wheel_offset(menu_t *m, int top) {
@@ -1163,8 +1152,8 @@ static void glass_settle(menu_t *m) {
 
 /* A payload page's own row: establish its scope and viewport before paint can recall another. */
 static void select_row(widget_t *w, int id, int rows, int show) {
-    /* A list under another window (a card app's pages still arriving) keeps the props alone: its
-     * load would take g_menu and the top list's glide and big letter from under the wheel. */
+    /* A list under another window keeps the props alone: its load would take g_menu and the top
+     * list's glide and big letter from under the wheel. */
     widget_t *win = window_of(w);
     int loaded =
         (!win || win == window_manager_get_top_window(window_manager())) && load(&g_menu, w, 0);
@@ -1385,12 +1374,7 @@ static int pull_event(void *page, event_t *event) {
     int ready = dy >= PULL_SEARCH_PX && dy > dx;
     if (release) {
         pull_cancel(); /* clear before stock search can navigate or destroy anything */
-        if (ready) {
-            if (!tk_strcmp(widget_get_prop_str(page, "name", ""), "radio_page"))
-                radio_search();
-            else
-                stock_search(page, event);
-        }
+        if (ready) stock_search(page, event);
         return STOP;
     }
     widget_t *prompt = widget_lookup(page, PULL_PROMPT, 1);
@@ -1407,11 +1391,11 @@ static void pull_begin(event_t *event) {
     if (!event || I(event, EVENT_Y) < QUICK_EDGE_PX) return;
     widget_t *page = window_manager_get_top_window(window_manager());
     if (!page) return;
-    /* Local Songs' is stock's search; Internet Radio's is its own. A set with home_lib shows the
-     * Library on Home's window, in Split, whose own lists take no pull. */
+    /* Local Songs' is stock's search. A set with home_lib shows the Library on Home's window, in
+     * Split, whose own lists take no pull. */
     const char *name = widget_get_prop_str(page, "name", "");
     int home = !tk_strcmp(name, "home_page");
-    if (!home && tk_strcmp(name, "radio_page") && tk_strcmp(name, "localmusic_page")) return;
+    if (!home && tk_strcmp(name, "localmusic_page")) return;
     widget_t *w = surface((void *)0, (void *)0);
     if (!w) return;
     if (home && tk_strcmp(widget_get_prop_str(w, "name", ""), "scroll_view_localmusic")) return;
@@ -1901,8 +1885,7 @@ int ipod_square_art(void) { return theme()->art_square && !setting(SETTING_ROUND
  * then its edge pixel at the alpha of its uncovered part (1/16 px). */
 static void paint_cover(widget_t *w, canvas_t *canvas) {
     if (!w || !P(canvas, CANVAS_LCD)) return;
-    if ((w == st.np_cover || w == st.stream_art) &&
-        I(w, W_H) > I(w, W_W)) { /* Classic's room for a reflection */
+    if (w == st.np_cover && I(w, W_H) > I(w, W_W)) { /* Classic's room for a reflection */
         coverflow_slant(w, canvas, scheme()->paper & 255);
         return;
     }
@@ -1912,7 +1895,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         w = widget_lookup(w, "img_bigcover", 1);
         if (!w) return;
         x = I(w, W_X), y0 = I(w, W_Y); /* after the title's shade, in the page's canvas */
-    } else if (w != st.np_cover && w != spot_art())
+    } else if (w != st.np_cover)
         return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              page = w == st.np_cover && theme()->np_ground ? RGBA(np_paper) & 0xffffffu : 0;
@@ -2096,11 +2079,6 @@ static widget_t *marq_row(void) {
                         ? g_menu.at[i]
                         : (void *)0;
     return row == st.marq_row ? row : (void *)0;
-}
-/* The row's title was rewritten in place (addon.c relabel): if it is the marquee's, the next paint
- * re-arms it for the new text's width. */
-void marq_restart(widget_t *row) {
-    if (row == st.marq_row) st.marq_row = (void *)0;
 }
 static int marq_moved(const void *info) {
     st.marq_timer = 0;
@@ -2789,8 +2767,8 @@ static void edit_paint(widget_t *w, canvas_t *canvas);
 
 /* Minimal's own accent: stock's white radio
  * images (select, unselect: a 26 px ring, a 12 px dot when checked) vanish on the selected row's
- * off-white card, so they are drawn again over it in the card's ink. So does the Wi-Fi, Bluetooth
- * and Tidal rows' navbar_delete, drawn again as list_delete, its copy in list_into's grey;
+ * off-white card, so they are drawn again over it in the card's ink. So does the Wi-Fi and
+ * Bluetooth rows' navbar_delete, drawn again as list_delete, its copy in list_into's grey;
  * navbar_delete itself stays white for the playlist page's Delete. A set_text theme (Classic)
  * has neither: its rings are emptied and a checked row gets a tick.
  */
@@ -2965,15 +2943,13 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     edit_paint(w, canvas);
     photos_paint(w, canvas);
     rate_fill_paint(w, canvas);
-    spot_paint(w, canvas);
     if (theme()->sb_w) {
         int table = 0;
         widget_t *bar = w ? list_bar(w, &table) : (void *)0;
         if (bar) paint_scrollbar(canvas, bar, table);
     }
-    addon_paint(w, canvas);
     qr_paint(w, canvas);
-    store_paint(w, canvas);
+    page_tabs_paint(w, canvas);
     peq_paint(w, canvas);
     battery_paint(w, canvas);
     visualizer_paint(w, canvas);
@@ -3169,36 +3145,6 @@ void row_label(widget_t *label, const char *text) {
     list_value(label, title, *value ? value + 2 : text);
 }
 
-/* item's place in list, comma separated, or 0; an empty item is never in it. Shared with
- * spotify.c. */
-char *csv_find(char *list, const char *item) {
-    unsigned n = strlen(item);
-    for (char *p = list, *e; n && *p; p = e + !!*e) {
-        for (e = p; *e && *e != ','; ++e) { /* demo imports no strchr */
-        }
-        if ((unsigned)(e - p) == n && !memcmp(p, item, n)) return p;
-    }
-    return 0;
-}
-
-/* item taken out of list, or added within size bytes: 1 added, 0 taken out (or empty, left
- * out), -1 no room. */
-int csv_toggle(char *list, unsigned size, const char *item) {
-    char *p = csv_find(list, item), *from;
-    unsigned n = strlen(item), k = strlen(list);
-    if (!n) return 0;
-    if (p) {
-        from = p + n + (p[n] == ',');
-        if (!p[n] && p != list) --p; /* the last: its comma goes with it */
-        while ((*p++ = *from++)) {}
-        return 0;
-    }
-    if (k + !!k + n >= size) return -1;
-    if (k) list[k++] = ',';
-    memcpy(list + k, item, n + 1);
-    return 1;
-}
-
 /* Stock modes, only with the screen off: 1 locks wheel volume, 2 the buttons, 3 both.
  * KEY_LOCKOUT is the separate, temporary debounce after a button press. */
 const char *const lock_names[] = { N_("Off"), N_("Everything"), N_("Buttons only"),
@@ -3262,9 +3208,9 @@ int ringnav_keylock_rows(widget_t *win) {
 static int bt_vol_link __attribute__((section(".scratch")));
 /* Bluetooth's Receive Audio (BTRECEIVE), on unless the key is 0: headset.c headset_bt_service. */
 static int bt_receive __attribute__((section(".scratch")));
-/* Appearance's Hide Apps, Hide Games, Hide App Store and Hide Hi-Res (HIDEAPPS, HIDEGAMES,
- * HIDESTORE, HIDEHIRES): Library's rows, gone at its next open (home.c ringnav_localmusic). */
-static int hide_lib[4] __attribute__((section(".scratch")));
+/* Appearance's Hide Games and Hide Hi-Res (HIDEGAMES, HIDEHIRES): Library's rows, gone at its next
+ * open (home.c ringnav_localmusic). */
+static int hide_lib[2] __attribute__((section(".scratch")));
 /* Display's Log Failed Artwork (CFARTLOG): coverflow.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
 /* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS): coverflow.c
@@ -3301,14 +3247,10 @@ static const struct {
              { &st.playlist_cf, "PLAYLISTCF" },
              { &st.scan_durations, "SCANDURATIONS" },
              { &st.cf_position, "CFPOSITION" },
-             { &st.hide_stream, "HIDESTREAM" },
              { &st.hide_folder, "HIDEFOLDER" },
-             { &st.remind_daily, "REMINDDAILY" },
              { 0, 0 },
-             { &hide_lib[0], "HIDEAPPS" },
-             { &hide_lib[1], "HIDEGAMES" },
-             { &hide_lib[2], "HIDESTORE" },
-             { &hide_lib[3], "HIDEHIRES" },
+             { &hide_lib[0], "HIDEGAMES" },
+             { &hide_lib[1], "HIDEHIRES" },
              { &bt_receive, "BTRECEIVE" },
              { &cf_art_log, "CFARTLOG" },
              { &cf_dups[0], "CFDUPALBUMS" },
@@ -3328,11 +3270,11 @@ static int pod_choices(unsigned i) {
 void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
-        if (pods[i].key) /* Artist albums defaults to Coverflow, Update Notifications, Receive
-                            Audio and Return Unlocks to On */
-            *pods[i].value = config_value("Q2POD", pods[i].key, pod_choices(i),
-                                          i == POD_ARTIST_CF || i == POD_REMIND_DAILY ||
-                                              i == POD_BT_RECEIVE || i == POD_LOCKRETURN);
+        if (pods[i].key) /* Artist albums defaults to Coverflow, Receive Audio and Return
+                            Unlocks to On */
+            *pods[i].value =
+                config_value("Q2POD", pods[i].key, pod_choices(i),
+                             i == POD_ARTIST_CF || i == POD_BT_RECEIVE || i == POD_LOCKRETURN);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -3354,15 +3296,12 @@ void ringnav_read_artistype(void) {
     I(artist_type, 0) = config_value("PLAYSET", "ARTISTTYPE", 2, 1);
 }
 /* checkBluetoothStatus' player_save_start(0) once a headset's A2DP comes up (tools/build.py
- * BT_CONNECT_START): player_save_stop stopped the local or Tidal queue, and stock restarts it
- * unpaused, so a paused queue plays, and a stopped one starts over whatever owns playback
- * (mclStartPlayer's hook yields Spotify and Internet Radio). Resume on connect off (the default):
- * a queue that was playing goes on, a paused one comes back paused, and nothing else starts. A
- * card game with the sound (addon.c) keeps it either way. */
+ * BT_CONNECT_START): player_save_stop stopped the queue, and stock restarts it unpaused, so a
+ * paused queue plays, and a stopped one starts over. Resume on connect off (the default): a queue
+ * that was playing goes on, a paused one comes back paused, and nothing else starts. */
 int ringnav_bt_connect_start(int pause) {
-    if (addon_game_audio()) return 0;
     if (pod_value(POD_RESUME)) return player_save_start(pause);
-    int saved = media_owner() == 1 ? mclGetSavePlayStatus() : 0; /* 2 playing, 3 paused */
+    int saved = mclGetSavePlayStatus(); /* 2 playing, 3 paused */
     return saved == 2 || saved == 3 ? player_save_start(saved == 3) : 0;
 }
 /* Standby limit's hours per choice: pod_text's row and ringnav_standby (system.c) sleep by it. */
@@ -3394,13 +3333,9 @@ static void pod_text(int i) {
         { N_("Playlist View: List"), N_("Playlist View: Cover Flow") },
         { N_("Scan Song Durations") },
         { N_("Position Bar") },
-        { N_("Hide Streaming") },
         { N_("Hide Folder") },
-        { N_("Update Notifications: Off"), N_("Update Notifications: On") },
         { N_("Album View: List"), N_("Album View: Grid") },
-        { N_("Hide Apps") },
         { N_("Hide Games") },
-        { N_("Hide App Store") },
         { N_("Hide Hi-Res") },
         { N_("Receive Audio") },
         { N_("Log Failed Artwork") },
@@ -3486,7 +3421,7 @@ static int pod_click(void *ctx, event_t *event) {
         write_int_config(*value, "Q2POD", pods[i].key);
         if (i == POD_SCAN_DURATIONS && !*value) durations_cancel();
         if (i == POD_CF_POSITION) coverflow_position_reset();
-        if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
+        if (i == POD_HIDE_FOLDER) coverflow_home_layout();
         if (i == POD_SAMPLERATE) sr_forget(); /* the bar's next paint reads again */
         /* Layout: the Lock Screen page's rows again (Clock is Default's); the next lock window
          * takes it */
@@ -3513,7 +3448,6 @@ void pod_rows(widget_t *win, const char *view_name, int first, int n, const char
 
 /* systemset_powermanager_page_init and playset_playset_page_init: stock builds its rows, then
  * these follow in the same widgets and styles (list_row), with the value in the label. */
-static void boot_row(widget_t *view);
 int ringnav_powermanager(widget_t *win, void *ctx) {
     static const char *const icons[] = { "usb_chargeswitch", "system_powermanager",
                                          "system_carmode", "wifiset_wifi" };
@@ -3529,7 +3463,6 @@ int ringnav_powermanager(widget_t *win, void *ctx) {
     if (view) /* battery.c's page */
         widget_set_text_utf8(list_row_into(view, "system_powermanager", battery_history, 0),
                              tr("Battery History"));
-    boot_row(view);
     return result;
 }
 /* The Bluetooth page's list (stock's local builder, btmenu_rows), rebuilt whole on every search and
@@ -3815,13 +3748,10 @@ static int pct_width(unsigned level) {
     return (level >= 100 ? 3 : level >= 10 ? 2 : 1) * st.pct_digit + st.pct_sign;
 }
 
-/* What the playing source reports: 2 playing, 3 paused. */
-int bar_status(void) {
-    if (media_owner() == 1) return mclGetPlayStatus();
-    return radio_status() ?: spot_status();
-}
-/* img_state follows whichever player plays, stock's, Spotify's or radio's, and
- * label_idle shows when neither it nor label_eq does. Returns whether a state image changed. */
+/* What the player reports: 2 playing, 3 paused. */
+int bar_status(void) { return mclGetPlayStatus(); }
+/* img_state follows the player, and label_idle shows when neither it nor label_eq does. Returns
+ * whether a state image changed. */
 static int bar_state_sync(widget_t *bar) {
     int changed = 0;
     if (!st.bar_bt && bar) {
@@ -3941,7 +3871,6 @@ static void bar_sync(widget_t *bar) {
     accent(); /* reads the settings */
     /* Now Playing's row on Home, as a song loads or the last goes */
     coverflow_home_sync();
-    if (shortcut() == SHORTCUT_APP && st.home_app != shortcut_app_there()) coverflow_home_layout();
     /* Classic's battery: the set's body, which Percent Inside keeps */
     const theme_t *T = theme(), *B = bar_theme();
     /* The look's rows off the row layout's, y 0 in every set's row. A relayout puts them back
@@ -3968,23 +3897,15 @@ static void bar_sync(widget_t *bar) {
     /* Classic: the play state shares the group */
     if (classic_row && st.bar_state && widget_get_visible(st.bar_state))
         others += I(st.bar_state, W_W) + STATUS_GAP;
-    /* the group's reach in each mode (Icon, Percent, Icon + Percent, Percent Inside), and what a
-     * card app's icon adds (addon_bar.c) */
+    /* the group's reach in each mode (Icon, Percent, Icon + Percent, Percent Inside) */
     const int reach[4] = { others + body + BATT_NUB_W, others + full,
                            others + body + BATT_NUB_W + BATT_GAP + full,
                            others + inside + BATT_NUB_W };
-    int app = addon_bar_width() && !st.bar_crown ? addon_bar_width() + STATUS_GAP : 0;
     /* Past the room a number mode drops to the icon, or to Percent Inside from Classic's Icon +
-     * Percent; Classic's Percent Inside is the icon's own width: the icon would win no room. For
-     * the app's icon it drops only when the icon then fits; where it wouldn't, the number stays and
-     * the app's icon hides, as it does in every mode it would push into the clock. */
-    if (mode && !(classic_light && mode == 3) && reach[mode] + app > BATT_ROOM) {
-        int fall = classic_light && mode == 2 ? 3 : 0;
-        if (reach[mode] > BATT_ROOM || reach[fall] + app <= BATT_ROOM) mode = fall;
-    }
-    int app_shown = app && reach[mode] + app <= BATT_ROOM,
-        used = reach[mode] + (app_shown ? app : 0);
-    bar_addon_sync(app_shown);
+     * Percent; Classic's Percent Inside is the icon's own width: the icon would win no room. */
+    if (mode && !(classic_light && mode == 3) && reach[mode] > BATT_ROOM)
+        mode = classic_light && mode == 2 ? 3 : 0;
+    int used = reach[mode];
     /* Show Sample Rate's text: under Minimal and Modern after the play state and EQ on the left, up
      * to the widest clock (RATE_CLOCK_LEFT); under Classic, whose left is the wordmark, left of
      * what the right-hand group uses, in the room after it */
@@ -3993,7 +3914,8 @@ static void bar_sync(widget_t *bar) {
         bar_rate_sync(1, 0, 0);
     else if (!classic_row && st.bar_state) {
         /* the bar's x past whatever the left shows: the play state and EQ in the row, or, with
-         * neither (AirPlay, USB DAC mode), the Q2 mark, which sits on the bar itself */
+         * neither (stock's AirPlay receiver, USB DAC mode), the Q2 mark, which sits on the bar
+         * itself */
         widget_t *l = P(st.bar_state, W_PARENT), *const lefts[] = { st.bar_state, st.bar_eq };
         int end = 0;
         for (unsigned k = 0; k < sizeof lefts / sizeof *lefts; ++k)
@@ -4035,8 +3957,8 @@ static void bar_sync(widget_t *bar) {
 }
 
 /* systembar_showface, each second: stock hides img_state whenever its own player is stopped, so
- * with Spotify or radio playing it went off here and back on at the next paint, two
- * relayouts a second and a frame with EQ drawn in the play icon's place. Correct it before paint,
+ * with another source playing it went off here and back on at the next paint, two relayouts a
+ * second and a frame with EQ drawn in the play icon's place. Correct it before paint,
  * dark or not, so a wake never shows stock's hidden icon; the badge waits for paint. Stock writes
  * the battery into label_battery and img_battery, which bar_sync hides, so their writes repaint
  * nothing and a new level showed only when something else painted the bar: a new level or charge
@@ -4348,13 +4270,6 @@ static void keep_lit_poll(void) {
         reset_poweroptions_timer(1, 1, 1);
 }
 
-/* Smart Awake's setting (accent's, kept current by its switch): addon.c holds a card game open
- * and lit under it */
-int ringnav_smart_awake(void) {
-    accent();
-    return st.keep_lit;
-}
-
 static void np_cancel(void) {
     unsigned settle = st.settle_timer; /* an earlier scrub's wait; the one scrub_end arms stays */
     stop_timer(&st.np_press);
@@ -4491,7 +4406,7 @@ static int np_gone(void *win, event_t *event) {
  * left the page on the last track's art. Each lit pass, the playing track and the player's file it
  * can use (once g_lastcover_url is this track's: 1 embedded, 2 folder image, 4 downloaded, 3 none:
  * stock's placeholder) are compared with the last, with that file's size and time
- * (now_cover_written: a card app's URL queue's songs share both); a change reloads the art as stock
+ * (now_cover_written); a change reloads the art as stock
  * does, the cached bitmap dropped first (the player writes every track's cover to the same file).
  * The page's opening loads it too (ringnav_playing), whatever stock's init showed: its image could
  * be none or another song's, and with the key already this song's nothing loaded it until the
@@ -4583,64 +4498,11 @@ int ringnav_np_tick(widget_t *win, int force) {
     return ret;
 }
 
-/* Classic's Spotify or Internet Radio Now Playing closing: its art's slanted frame goes with it.
- * Only the latest page's art: an old page destroyed after a new one set its own leaves that be. */
-static int stream_gone(void *ctx, event_t *event) {
-    if (ctx != st.stream_art) return 0;
-    st.stream_art = st.stream_bar = (void *)0;
-    coverflow_slant_close();
-    return 0;
-}
-/* Classic's Spotify and Internet Radio Now Playing (spotify.c, radio.c) take the local page's
- * places (NP_IPOD_*): the art, its box taller than wide, so paint_cover slants the image it shows
- * over its reflection (coverflow_slant, whose one frame is keyed by the image's url and pixels, so
- * the local page and this one never show each other's); the title's, artist's, album's and "3 of
- * 12"'s rows (text, any 0 left out); the times in "-9:59"'s boxes beside the bar, in Classic's
- * face, until the page fits them to its track (ipod_times); the bar, which the page paints with
- * ipod_bar, or with none a bar of its own, last so over the art's box, that paint_scrubber paints
- * always full and that takes no touch; the heart. 0 under the other themes, whose pages keep their
- * own layout. */
-int stream_ipod(widget_t *art, widget_t *const text[4], widget_t *elapsed, widget_t *remain,
-                widget_t *bar, widget_t *heart) {
-    static const unsigned char dy[] = { 0, 34, 62, 90 }, h[] = { 28, 22, 22, 20 };
-    if (theme()->np_track[0].n < 2) return 0;
-    int reflect = (NP_IPOD_ART * SLANT_REFLECT_PCT + 99) / 100, bw = 375 - 2 * NP_IPOD_BAR_X;
-    widget_move_resize(art, SPOT_ART_X, NP_IPOD_ART_Y, NP_IPOD_ART, NP_IPOD_ART + reflect);
-    st.stream_art = art, st.stream_bar = (void *)0;
-    widget_on(art, EVT_DESTROY, stream_gone, art);
-    for (unsigned i = 0; i < 4; ++i)
-        if (text[i])
-            widget_move_resize(text[i], NP_IPOD_TEXT_X, NP_IPOD_TEXT_Y + dy[i],
-                               375 - SPOT_ART_X - NP_IPOD_TEXT_X, h[i]);
-    if (text[3]) widget_set_prop_int(text[3], "style:normal:font_size", 16); /* "3 of 12"'s */
-    widget_t *times[] = { elapsed, remain };
-    for (unsigned i = 0; i < 2; ++i) {
-        if (!times[i]) continue;
-        widget_move_resize(times[i],
-                           i ? NP_IPOD_BAR_X + bw + NP_IPOD_TIME_GAP
-                             : NP_IPOD_BAR_X - NP_IPOD_TIME_GAP - NP_IPOD_TIME_W1,
-                           NP_IPOD_BAR_Y - (NP_IPOD_TIME_H - NP_BAR_IPOD + 1) / 2, NP_IPOD_TIME_W1,
-                           NP_IPOD_TIME_H);
-        widget_use_style(times[i], i ? "s_scrlabel_white20l" : "s_scrlabel_white20r");
-        widget_set_prop_str(times[i], "style:normal:font_name", font_faces[FONT_CLASSIC_LIGHT]);
-        widget_set_prop_int(times[i], "style:normal:font_size", NP_IPOD_TIME_PX);
-        widget_set_prop_int(times[i], "style:normal:text_color", (int)0xffffffffu);
-    }
-    if (!bar) {
-        bar = st.stream_bar =
-            widget_factory_create_widget(widget_factory(), "view", P(art, W_PARENT), 0, 0, 0, 0);
-        widget_set_sensitive(bar, 0);
-    }
-    widget_move_resize(bar, NP_IPOD_BAR_X, NP_IPOD_BAR_Y, bw, NP_BAR_IPOD + SCRUB_REFLECT_ROWS);
-    if (heart) widget_move_resize(heart, NP_IPOD_FAV_X, NP_IPOD_FAV_Y, 50, 50); /* local NP's */
-    return 1;
-}
-
 /* playing_page_init: stock builds the page and starts its 250 ms timer, then the iPod labels bind.
  * Require Output with none to play to: stock toasts, closes the window it was given and
  * returns STOP before it builds anything (0x53e4b4), so nothing binds. With no song loaded
  * (queue_loaded) an open that only looks (no context, or class 0xff: Home's row and card, the
- * Return hold, Quick Settings, the lock screen, a card app's "now") closes the window the same way,
+ * Return hold, Quick Settings, the lock screen) closes the window the same way,
  * as an iPod has no Now Playing then; a play (another class) opens as before. ponytail: the window
  * is made before its init, as for stock's refusal; an opener that checked first would skip making
  * it. */
@@ -5426,8 +5288,6 @@ const char *bar_title_of(widget_t *win, widget_t **label) {
     if (!tk_strcmp(name, "coverflow_page")) return tr("Cover Flow");
     if (!tk_strcmp(name, "equalizer_page"))
         return tr("EQ"); /* its 48 px row is the tabs' own label */
-    if (!tk_strcmp(name, "spotify_page")) return "Spotify"; /* they hide their own name's label */
-    if (!tk_strcmp(name, "radionp_page")) return tr("Internet Radio");
     /* no wordmark (bar_title: no clock); the lock screen's date has the bar */
     if (!tk_strcmp(name, "usbmode_page") || !tk_strcmp(name, "saverscreen_page")) return "";
     if (!tk_strcmp(name, "search_dialog")) return tr("Search"); /* stock's toolbar has no label */
@@ -5841,7 +5701,7 @@ static void round_corners(unsigned char *px, int w, int h, int stride, int alpha
 }
 
 /* Stock's disc placeholders where the art follows Corners (ipod_square_art): Now Playing's, the
- * full-screen art's, Cover Flow's and Spotify's (PLACEHOLDER), the album grids' and rows'. Under
+ * full-screen art's, Cover Flow's (PLACEHOLDER), the album grids' and rows'. Under
  * square art their transparent rounded corners are filled with their own top edge's grey, so
  * they are square as the real covers there; the opaque flag set, as nothing shows through. */
 static void square_disc(const char *name, void *bitmap, const unsigned char at[4]) {
@@ -5994,30 +5854,12 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
                (tk_str_start_with(name, "navbar_") || tk_str_start_with(name, "home_") ||
                 tk_str_start_with(name, "img_") || tk_str_start_with(name, "drop_") ||
                 tk_str_start_with(name, "play_") || tk_str_start_with(name, "playlist_") ||
-                tk_str_start_with(name, "stream_") || tk_str_start_with(name, "tidal_") ||
                 tk_str_start_with(name, "btn_") || tk_str_start_with(name, "bt_") ||
                 tk_str_start_with(name, "singer_") || tk_str_start_with(name, "song_") ||
                 tk_str_start_with(name, "album_") || tk_str_start_with(name, "search") ||
                 !tk_strcmp(name, "airplay") || !tk_strcmp(name, "dlna") ||
                 !tk_strcmp(name, "wifitransport")) &&
-               tk_strcmp(name, "play_defaultcover") && tk_strcmp(name, "playlist_default") &&
-               !tk_str_start_with(name, "tidal_shan") && tk_strcmp(name, "tidal_user");
-    /* Baidu's is a white square, the only list icon without a disc: cut to one, its edge a pixel
-     * soft. Minimal greys it inverted below (a grey disc, the logo white), as its neighbours. */
-    int square = s && !*s && !tk_strcmp(name, "list_baidu");
-    unsigned char *cut = square && format < 4 ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
-    if (cut) {
-        int w = I(bitmap, 0), h = I(bitmap, 4), r = (w < h ? w : h) - 2; /* radius x2 */
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x) {
-                unsigned char *a = cut + y * bitmap_get_line_length(bitmap) + 4 * x + at[format][3];
-                int dx = 2 * x + 1 - w, dy = 2 * y + 1 - h, d = dx * dx + dy * dy;
-                int q = r - 2; /* sqrt(d), in the two-pixel band only */
-                while (q < r + 2 && (q + 1) * (q + 1) <= d) ++q;
-                *a = (unsigned char)(*a * (r + 2 - q) / 4);
-            }
-        bitmap_unlock_buffer(bitmap);
-    }
+               tk_strcmp(name, "play_defaultcover") && tk_strcmp(name, "playlist_default");
     unsigned char *px = (icon || into) && format < 4 && T->icons_mono
                             ? bitmap_lock_buffer_for_write(bitmap)
                             : (void *)0;
@@ -6040,9 +5882,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
                     if (icon && !disc) continue; /* already grey: keep the disc/glyph contrast */
                     int ink = disc ? (255 - (sc->chevron & 255)) * sat / disc : 0;
                     p[o[0]] = p[o[1]] = p[o[2]] =
-                        (unsigned char)(!icon    ? sc->chevron & 255
-                                        : square ? (sc->chevron & 255) + ink
-                                                 : 255 - ink);
+                        (unsigned char)(!icon ? sc->chevron & 255 : 255 - ink);
                 }
         bitmap_unlock_buffer(bitmap);
     }
@@ -6087,23 +5927,6 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
             }
         bitmap_unlock_buffer(bitmap);
     }
-    /* Minimal: a card app's Streaming icon (addon.c, a file:// image) greys as Streaming's own
-     * stream_ icons do (mono, above), so its row matches theirs; Classic keeps its colours. */
-    unsigned char *app = format < 4 && T->icons_addon_mono && addon_is_icon(name) &&
-                                 I(bitmap, 0) > 0 && I(bitmap, 0) <= 4096 && I(bitmap, 4) <= 4096 &&
-                                 (int)bitmap_get_line_length(bitmap) >= 4 * I(bitmap, 0)
-                             ? bitmap_lock_buffer_for_write(bitmap)
-                             : (void *)0;
-    if (app) {
-        const unsigned char *o = at[format];
-        for (int y = 0; y < I(bitmap, 4); ++y)
-            for (unsigned char *p = app + y * bitmap_get_line_length(bitmap),
-                               *end = p + 4 * I(bitmap, 0);
-                 p < end; p += 4)
-                p[o[0]] = p[o[1]] = p[o[2]] =
-                    (unsigned char)((p[o[0]] * 299 + p[o[1]] * 587 + p[o[2]] * 114) / 1000);
-        bitmap_unlock_buffer(bitmap);
-    }
     /* An icons_badge_ink theme's codec badges (Classic's monochrome marks) in the half's ink:
      * every pixel that colour, alpha kept, final. */
     int mark = -1;
@@ -6146,10 +5969,8 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
      * light disc under a dark glyph, as the active ones stand out in the accent. Premultiplied
      * pixels (bitmap_t flags @0xc) flip their straight colour. The lock screen's hint lies on a
      * picture or a dark page in a theme's own light half, so it keeps its white there; so does
-     * Gain's switch, whose thumb stays white as the other switches' do. A card app's status bar
-     * icon (a file:// name, addon_is_bar_icon) flips as the bar's own glyphs do. */
-    unsigned char *ink = paper && !mapped && format < 4 &&
-                                 ((s && !*s) || addon_is_bar_icon(name)) &&
+     * Gain's switch, whose thumb stays white as the other switches' do. */
+    unsigned char *ink = paper && !mapped && format < 4 && s && !*s &&
                                  tk_strcmp(name, "switch_off") &&
                                  (T->light == T->schemes ||
                                   (tk_strcmp(name, "scrsaver_slide") &&
@@ -6660,9 +6481,8 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's and the Library's hides */
-        pod_rows(win, "scroll_view_display", POD_HIDE_STREAM, 2, home_icons);
-        pod_rows(win, "scroll_view_display", POD_HIDE_APPS, 2, home_icons);
-        pod_rows(win, "scroll_view_display", POD_HIDE_STORE, 2, home_icons);
+        pod_rows(win, "scroll_view_display", POD_HIDE_FOLDER, 1, home_icons);
+        pod_rows(win, "scroll_view_display", POD_HIDE_GAMES, 2, home_icons);
         return result;
     }
     wheel_row(list_row_into(view, "system_display", xfade_open, (void *)1));
@@ -6679,46 +6499,6 @@ int ringnav_display(widget_t *win, void *ctx) {
     return result;
 }
 
-#define BOOT_TARGET "/mnt/data/boot-target"
-static int boot_rockbox __attribute__((section(".scratch")));
-static void boot_text(widget_t *label) {
-    widget_set_text_utf8(label, boot_rockbox ? tr("Boot to: Rockbox") : tr("Boot to: Q2 Pod"));
-}
-static int boot_click(void *label, event_t *event) {
-    if (!rockbox_available()) {
-        toast(tr("Rockbox is not on the card"));
-        return 0;
-    }
-    const char *value = boot_rockbox ? "q2pod" : "rockbox";
-    if (!blob_io(BOOT_TARGET, BOOT_TARGET ".tmp", (void *)value, strlen(value), 1)) {
-        unlink(BOOT_TARGET ".tmp");
-        toast(tr("Could not save boot choice"));
-        return 0;
-    }
-    boot_rockbox = !boot_rockbox;
-    boot_text(label);
-    return 0;
-}
-static void boot_row(widget_t *view) {
-    if (!view || !rockbox_available()) return;
-    char value[16];
-    void *f = fopen(BOOT_TARGET, "rb");
-    boot_rockbox = 0; /* missing or invalid: Q2 Pod, as S90play reads it */
-    if (f) {
-        unsigned n = fread(value, 1, 7, f);
-        int rockbox = n == 7 && !memcmp(value, "rockbox", 7);
-        /* Shell command substitution strips all trailing newlines. */
-        while (rockbox && (n = fread(value, 1, sizeof value, f)))
-            for (unsigned i = 0; i < n; ++i)
-                if (value[i] != '\n') rockbox = 0;
-        boot_rockbox = rockbox && !ferror(f);
-        fclose(f);
-    }
-    widget_t *label = list_row(view, "system_powermanager", 0, 0);
-    widget_t *button = P(label, W_PARENT);
-    widget_on(button, EVT_CLICK, boot_click, label);
-    boot_text(label);
-}
 int ringnav_systemset(widget_t *win, void *ctx) {
     int result = stock_systemset_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_sysset", 1) : (void *)0;
@@ -6843,8 +6623,7 @@ int ringnav_dispatch(widget_t *target, event_t *event) {
         fx_cancel();
         keep_selected(
             target); /* a tap owns its live row: recall could scroll/rebind it before delivery */
-        /* Now Playing's ⋯: an app's page instead of stock's while the app's queue plays */
-        return target == np_more() && addon_more() ? STOP : time_click(target, event);
+        return time_click(target, event);
     }
     return stock_dispatch_trampoline(target, event);
 }
@@ -7950,7 +7729,7 @@ int page_keyup(void *ctx, event_t *event) {
     return STOP;
 }
 
-/* The close of navigation.c's own pages: Chapters and Streaming's Configuration. */
+/* The close of navigation.c's own page: Chapters. */
 static int page_closed(void *ctx, event_t *event) {
     if (ctx == st.ch_page) {
         st.ch_page = 0;
@@ -7961,12 +7740,11 @@ static int page_closed(void *ctx, event_t *event) {
             st.ch = 0;
         }
     }
-    if (ctx == st.sc_page) st.sc_page = 0, st.sc_armed = 0;
     return 0;
 }
 
 /***************************************************************************************************
- * Play counts, Chapters and Streaming
+ * Play counts and Chapters
  **************************************************************************************************/
 
 #define RESUME_FILE "/mnt/data/ringnav-resume" /* coverflow.c's blob_io */
@@ -8106,152 +7884,6 @@ void chapters_open(void *r) {
         return;
     }
     page_list(st.ch_page, st.ch_page, 0, tr("Loading chapters…"), 0, 64);
-}
-
-/* Streaming's Configuration (docs/internals.md#streaming-configuration): Tidal's and Spotify's
- * cache caps, 512 MB to 8 GB, each kept in its folder's .cache-size as "<MB>M", librespot's
- * --cache-size-limit form, which the card's Spotify launcher reads when it starts librespot. Files,
- * not config.ini: tidal.c's trim reads Tidal's on its download thread, and blob_io renames it into
- * place, so a half-written one is never read. And a row that stops every stream and add-on. */
-static const char *const sc_dirs[] = { TIDAL_DIR, SPOT_DIR };
-
-/* The choice i, the cap being 512 << i MB: 2 (2 GB) when the file is missing or holds another. */
-int stream_cache(int spotify) {
-    char path[48], s[12];
-    tk_snprintf(path, sizeof path, "%s/.cache-size", sc_dirs[spotify]);
-    state_read(path, s, sizeof s);
-    unsigned mb = (unsigned)atoi(s + 1);
-    for (int i = 0; i < 5; ++i)
-        if (mb == 512u << i) return i;
-    return 2;
-}
-
-/* Row i's caption: a cache row's size, or Erase Spotify Data's state. */
-static void sc_text(int i) {
-    static const char *const sizes[] = { "512 MB", "1 GB", "2 GB", "4 GB", "8 GB" };
-    char s[96];
-    if (i < 2)
-        tk_snprintf(s, sizeof s, i ? tr("Spotify Cache: %s") : tr("Tidal Cache: %s"),
-                    sizes[stream_cache(i)]);
-    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): i < 3: the cache rows and Erase's */
-    widget_set_text_utf8(widget_get_child(st.sc_row[i], 0),
-                         i < 2            ? s
-                         : shelf_erase(0) ? tr("Erasing…")
-                         : st.sc_armed    ? tr("Press again to erase login and cache")
-                                          : tr("Erase Spotify Data"));
-}
-
-/* netupdate.c's erase ended: .cache-size went with it, so Spotify's row reads 2 GB again. */
-void stream_erased(void) {
-    if (st.sc_page) sc_text(1), sc_text(2);
-}
-
-/* The services Streaming lists, each shown or hidden by a check row on its Configuration page:
- * 0 stock's Tidal, 1 Spotify, the card apps (addon.c's order), then Tidal Downloads, Internet
- * Radio and AirPlay. Q2POD STREAMHIDE in config.ini holds the hidden ones' keys, comma separated:
- * a fixed row's upper case one, a card app's id (lower case, so never one of those), so a hidden
- * app stays hidden whatever its place. Missing, every row shows. Configuration is never hidden. */
-static const char *const svc_fixed[][2] = { { "TIDAL", "TIDAL" },
-                                            { "SPOTIFY", "Spotify" },
-                                            { "DOWNLOADS", N_("Tidal Downloads") },
-                                            { "RADIO", N_("Internet Radio") },
-                                            { "AIRPLAY", "AirPlay" } };
-/* Service i's key (label 0) or row label (1), as Streaming last listed them. */
-static const char *svc(int i, int label) {
-    if (i >= 2 && i < 2 + st.svc_n) return label ? addon_name(i - 2) : addon_id(i - 2);
-    const char *s = svc_fixed[i < 2 ? i : i - st.svc_n][label];
-    return label ? tr(s) : s;
-}
-void svc_hidden(char *s) {
-    s[0] = 0; /* as root_read: a missing key leaves s alone */
-    toolsReadConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", s, "");
-}
-char *svc_find(char *hide, int i) {
-    const char *key = svc(i, 0);
-    return key ? csv_find(hide, key) : 0;
-}
-/* A switch row's Centre: the service hidden, or shown again, and saved; its switch and its row on
- * Streaming (the page under this one) follow at once. ponytail: an uninstalled app's key stays
- * in STREAMHIDE (hidden again if it comes back); a list full of them (ROOT_MAX) refuses more. */
-static int svc_toggle(int i) {
-    char hide[SVC_HIDE];
-    const char *key = svc(i, 0);
-    if (!key) return 0;
-    svc_hidden(hide);
-    /* ROOT_MAX, not sizeof hide: stock's config line (a 257-byte sprintf, a 255-byte fgets) */
-    int hidden = csv_toggle(hide, ROOT_MAX, key);
-    if (hidden < 0) {
-        toast(tr("Could not save setting"));
-        return 0;
-    }
-    toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", hide);
-    list_toggle(st.sc_check[i], svc(i, 1), !hidden);
-    /* The page's rows, and a set with home_lib's list on Home's window, by window: Home's comes
-     * first and may be the empty one. */
-    widget_t *wm = window_manager();
-    for (unsigned k = 0, windows = widget_count_children(wm); k < windows; ++k) {
-        widget_t *view = widget_lookup(widget_get_child(wm, k), "scroll_view_streamsset", 1);
-        for (unsigned c = 0, rows = view ? widget_count_children(view) : 0; c < rows; ++c)
-            if (widget_get_prop_int(widget_get_child(view, c), SVC_PROP, 0) == i + 1)
-                widget_set_visible(widget_get_child(view, c), !hidden, 0);
-        if (view) widget_layout(view);
-    }
-    return 0;
-}
-
-/* A cache row steps to the next size and saves it: Tidal's applies at the next download's trim,
- * Spotify's when librespot next starts. Erase Spotify Data wants a second press in a row, as the
- * App Store's Remove: any other row's press or leaving the page drops the first. Stop Streaming
- * Services ends librespot and its restart loop, a radio station, the card apps (addon.c) and a
- * stock stream (Tidal's) queue, so the keys and the output are local music's again; local music
- * already stopped is left as it is. */
-static int sc_click(void *ctx, event_t *event) {
-    int i = (int)(long)ctx;
-    st.sc_armed = i == 2 && !st.sc_armed && !shelf_erase(0); /* erasing: says to wait */
-    if (i == 2 && !st.sc_armed) shelf_erase(1);
-    sc_text(2);
-    if (i > 4) return svc_toggle(i - 5);
-    if (i == 2) return 0;
-    if (i == 3) {
-        unsigned type = (unsigned)MCL(MCL_TYPE);
-        spot_stop();
-        radio_stop();
-        addon_stop();
-        tidal_all_stop();
-        if (type != 1 && (type & 0xf000) != 0xf000 && mclGetPlayStatus() != 1) player_stop();
-        toast(tr("Streaming stopped"));
-        return 0;
-    }
-    if (i == 1 && shelf_erase(0))
-        return toast(tr("Wait for the one in progress")), 0; /* it rm -rfs */
-    char path[48], tmp[52], s[8];
-    int n = tk_snprintf(s, sizeof s, "%uM", 512u << (stream_cache(i) + 1) % 5);
-    tk_snprintf(path, sizeof path, "%s/.cache-size", sc_dirs[i]);
-    tk_snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    mkdir(sc_dirs[i], 0755);
-    if (!blob_io(path, tmp, s, (unsigned)n, 1)) toast(tr("Could not save setting"));
-    sc_text(i);
-    return 0;
-}
-
-int stream_config(void *ctx, event_t *event) {
-    if (st.sc_page || !(st.sc_page = page_open("streamconf_page", page_closed, page_keyup)))
-        return 0;
-    int n = SVC_FIXED + st.svc_n;
-    widget_t *view = page_list(st.sc_page, st.sc_page, 0, tr("Configuration"), 5 + n, 48);
-    for (int i = 0; i < 3; ++i)
-        st.sc_row[i] = page_row_detail(view, i, "", 0, sc_click), sc_text(i);
-    page_row_detail(view, 3, tr("Stop Streaming Services"), 0, sc_click);
-    /* a gap before the toggles, clear as the rows (the theme's default list_item fills) */
-    int rh = page_h(48);
-    widget_use_style(list_item_create(view, 0, 4 * rh, 375, rh), "s_listitem_black");
-    char hide[SVC_HIDE];
-    svc_hidden(hide);
-    for (int i = 0; i < n; ++i) {
-        st.sc_check[i] = widget_get_child(page_row_detail(view, 5 + i, "", 0, sc_click), 0);
-        list_toggle(st.sc_check[i], svc(i, 1), !svc_find(hide, i));
-    }
-    return 0;
 }
 
 /***************************************************************************************************
@@ -8421,28 +8053,20 @@ int ringnav_folder_click(void *ctx, event_t *event) {
 }
 
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
- * USB storage: the card apps, which write to it (downloads, uploads), end first, so nothing of
- * theirs keeps it busy (they run from /tmp: addon.c), as do Tidal's downloads (tidal.c), Download
- * Album Lyrics' job, playlist art's worker and the song durations' (durations.c). */
+ * USB storage: what writes to it ends first, so nothing keeps it busy: Download Album Lyrics' job,
+ * playlist art's worker and the song durations' (durations.c). */
 int ringnav_usbmode(void *a, void *b, void *c, void *d) {
-    tidal_card_away();
-    addon_card_away();
     album_lyrics_stop();
     playlist_art_stop();
     durations_shutdown(0);
     return stock_usbmode_trampoline(a, b, c, d);
 }
 
-/* mclStartPlayer, every local track's start: a playing librespot or radio station lets the DAC's
- * PCM go first. A track too long for RAM fails as stock's own checks do, with -1; so, silently,
- * does any start while a card game has the sound (addon.c): a jack or USB DAC change and a
- * Bluetooth drop come here through player_save_start, and the game keeps its PCM. */
+/* mclStartPlayer, every local track's start. A track too long for RAM fails as stock's own checks
+ * do, with -1. */
 int ringnav_start_player(void) {
-    if (addon_game_audio()) return -1;
     if (!playback_start_fits()) return -1;
     headset_manual();
-    spot_yield();
-    radio_stop();
     playback_track_speed();
     return stock_start_player_trampoline();
 }
@@ -8556,10 +8180,8 @@ static int home_cf_hold(widget_t *top) {
     return 1;
 }
 /* Stock long-key callback: everything except a taken Play/Pause hold runs the stock body. On
- * Home's Cover Flow row it opens Cover Flow's settings, on an
- * Internet Radio station it is the favourite toggle, on a Spotify track Add to Queue (its reply
- * toasts), on a card app's row its hold op (addon_hold: a Deezer list downloaded whole), in Quick
- * Settings the wheel's brightness/volume switch, on View Queue's shuffle list
+ * Home's Cover Flow row it opens Cover Flow's settings, in Quick Settings the wheel's
+ * brightness/volume switch, on View Queue's shuffle list
  * Play Next (un_hold), on a Ratings list's row Shuffle (rated_hold), the release latched as the
  * queue menu's. */
 int ringnav_keylong(void *ctx, event_t *event) {
@@ -8568,10 +8190,8 @@ int ringnav_keylong(void *ctx, event_t *event) {
         return STOP;
     if (!event || I(event, EVENT_KEY) != KEY_PLAY) return stock_keylong_trampoline(ctx, event);
     widget_t *top = window_manager_get_top_window(window_manager());
-    const char *fav = radio_hold(top);
-    if (!fav) fav = quick_wheel_toggle(top);
-    int taken = fav || spot_hold(top) || addon_hold(top) || un_hold(top) || home_cf_hold(top) ||
-                rated_hold(top);
+    const char *fav = quick_wheel_toggle(top);
+    int taken = fav || un_hold(top) || home_cf_hold(top) || rated_hold(top);
     if (!taken && qm_hold()) return STOP;
     /* Stock has no Play/Pause hold, so its release would play or pause: Classic's does nothing. */
     if (taken || (usable() && classic_pages())) {
@@ -8703,7 +8323,6 @@ static void scrobble(void *r, int total, int heard) {
     if (!artist || !*artist) return;
     long long now = wall_time();
     if (now < CLOCK_SET) return; /* clock never set: Last.fm would reject the time */
-    if (!addon_scrobbles(P(r, REC_PATH))) return; /* its card app's q2app says scrobble=0 */
     char line[800], name[512], *end = line + sizeof line - 48, *o = line; /* 48: the numbers */
     const char *title = now_tag(r, REC_TITLE);
     if (!title || !*title || !strcmp(title, "(null)")) title = track_name(name, sizeof name, r);
@@ -8856,30 +8475,6 @@ static void resume_poll(void) {
     }
 }
 
-/* A takeover app's row (addon.c takeover, docs/boot.md#apps-that-take-over-the-device), its id in
- * S90play's flag: demo ends for the app. demo cannot start it itself: such an app needs the
- * screen, the keys and ALSA. So demo ends; S90play sees the flag, runs the app and starts demo
- * again when it exits. Bluetooth's daemons are not demo's children and keep the headphones
- * connected, so the app finds them and plays there. The queue is saved as power-off saves it,
- * charging is handed back as at boot, the watchdog (checkappprocess.sh, which reboots once demo is
- * gone) and hciplayer (which holds the DAC's PCM) are stopped, and demo is killed outright, so no
- * exit handler can hang it. */
-void ringnav_hand_over(void) {
-    playback_save();
-    save_memoryplay_info();
-    player_stop();
-    radio_stop();
-    addon_stop(); /* the card apps' loops run on past demo: each asked to end */
-    if (st.charge_held) switch_charge_enable(1);
-    /* An app's software mixer would be capped by the headset's absolute volume, left at the Q2's:
-     * open it to the maximum volume limit. Demo syncs it back on return. */
-    if (pod_value(POD_BT_LINK) && g_bluetoothflag && bt_linkstatus &&
-        (unsigned)btctl_transport_get_volume() <= 127)
-        btctl_transport_set_volume(((g_maxvolume < 100 ? g_maxvolume : 100) * 127 + 50) / 100);
-    ringnav_clean_end(); /* the watchdog would outlive demo's kill; nothing to report */
-    spot_kill("killall checkappprocess.sh; killall -9 hciplayer; ", "; sync; kill -9 $PPID");
-}
-
 /***************************************************************************************************
  * Volume, Bluetooth and the UI loop
  **************************************************************************************************/
@@ -8893,9 +8488,9 @@ static int now_playing(void) {
 /* Now Playing's visualizer repainting, its album marquee moving or its lyrics gliding: their 40 and
  * 50 ms timers and the glide's steps would run late on an idle pass. Its progress and the lyrics'
  * follow tick every 250 ms and keep up. A game's 33 ms frame timer too: Bricks' raw wheel posts no
- * input to stamp, nor does a card game's, whose travel goes once a pass. */
+ * input to stamp. */
 static int np_animating(void) {
-    return games_live() || addon_game_front() ||
+    return games_live() ||
            (now_playing() && (visualizer_live() || st.lyric_glide ||
                               (st.np_marquee && st.np_off > 0 && st.np_off < st.np_over)));
 }
@@ -8906,7 +8501,7 @@ static int np_animating(void) {
  * wheel was a save a tick, and a headset's held key one each bt_volume_poll. One is held, under
  * the key it was routed to as it came; a save for another volume key writes the held one first, so
  * each lands under its own key and in order. volume_save_flush writes it now: before a saved level
- * is read back (ringnav_output, airplay.c), Standby's suspend and a clean end; with no config.ini
+ * is read back (ringnav_output), Standby's suspend and a clean end; with no config.ini
  * (Reset Settings Only removed it before its reboot) it drops it, as stock's writer would make a
  * file of that one key (the full factory reset removes it too). ponytail: the save is written on a
  * UI pass about VOLUME_SAVE_MS after the last change, so a stall of the UI, a crash or the
@@ -8915,7 +8510,7 @@ static int np_animating(void) {
  * whole settings file (a small file of its own) would lift it. */
 #define VOLUME_SAVE_MS 3000 /* over BT_VOLUME_SLOW_MS, so a key held dark is one save too */
 static struct {
-    int key, value; /* key: 0 none held, 1 PLAYSET VOLUME, 2 PLAYSET BT_VOLUME, 3 Q2POD AIRVOL */
+    int key, value; /* key: 0 none held, 1 PLAYSET VOLUME, 2 PLAYSET BT_VOLUME */
     unsigned at;
 } vsave __attribute__((section(".scratch")));
 void volume_save_flush(void) {
@@ -8923,24 +8518,19 @@ void volume_save_flush(void) {
     if (!key) return;
     vsave.key = 0;
     if (access("/mnt/data/config.ini", 0)) return;
-    const char *name = key == 1 ? "VOLUME" : key == 2 ? "BT_VOLUME" : "AIRVOL";
-    stock_write_config_trampoline(vsave.value, key == 3 ? "Q2POD" : "PLAYSET", name);
+    stock_write_config_trampoline(vsave.value, "PLAYSET", key == 1 ? "VOLUME" : "BT_VOLUME");
 }
 static void volume_save_poll(void) {
     if (vsave.key && (unsigned)time_now_ms() - vsave.at >= VOLUME_SAVE_MS) volume_save_flush();
 }
 
-/* Keep stock VOLUME for wired/USB and boot; Bluetooth saves its own level, and an AirPlay speaker
- * its own while it plays (airplay.c). Smart Wi-Fi's own toggles of the Wi-Fi switch save nothing
- * (smart_config). */
+/* Keep stock VOLUME for wired/USB and boot; Bluetooth saves its own level. Smart Wi-Fi's own
+ * toggles of the Wi-Fi switch save nothing (smart_config). */
 int ringnav_write_config(int value, const char *section, const char *key) {
     if (smart_config(section, key)) return 0;
-    int volume = 0; /* vsave's key */
-    if (!tk_strcmp(section, "PLAYSET") && !tk_strcmp(key, "VOLUME"))
-        volume = airplay_on() ? 3 : mclGetOutputWay() == 1 ? 2 : 1;
-    else if (!tk_strcmp(section, "Q2POD") && !tk_strcmp(key, "AIRVOL"))
-        volume = 3; /* airplay.c's own, as a speaker stops */
-    if (!volume) return stock_write_config_trampoline(value, section, key);
+    if (tk_strcmp(section, "PLAYSET") || tk_strcmp(key, "VOLUME"))
+        return stock_write_config_trampoline(value, section, key);
+    int volume = mclGetOutputWay() == 1 ? 2 : 1; /* vsave's key */
     if (vsave.key != volume) volume_save_flush();
     vsave.key = volume, vsave.value = value, vsave.at = (unsigned)time_now_ms();
     return 0;
@@ -8949,8 +8539,7 @@ int ringnav_write_config(int value, const char *section, const char *key) {
 int ringnav_output(int way) {
     int old = mclGetOutputWay();
     int changed = (old == 1) != (way == 1);
-    if (changed &&
-        !airplay_on()) { /* a speaker's level stays its own; airplay.c swaps back at its end */
+    if (changed) {
         write_int_config(g_volume, "PLAYSET", "VOLUME");
         volume_save_flush();
         int v = config_value("PLAYSET", way == 1 ? "BT_VOLUME" : "VOLUME", 101, g_volume);
@@ -9138,11 +8727,6 @@ int ringnav_sleep(void *loop) {
     headset_eq_poll();
     bt_volume_poll();
     volume_save_poll();
-    spot_poll();
-    radio_poll();
-    tidal_poll();
-    addon_poll();
-    airplay_poll();
     playback_poll();
     resume_poll();
     scrobble_auto();
@@ -9255,11 +8839,9 @@ static int wake_gate(event_t *e) {
  * never reaches stock's Centre hold, the Shut Down dialog, nor clicks (centre_rim: ringnav stops
  * its release). Return's hold (Now Playing, Home) can
  * ghost a second press as it lets go: a Return press starting within RETURN_GHOST_MS of a hold's
- * release is dropped whole too. A Centre press that starts while a card game has the keys
- * (addon_game_keys) passes, its repeats and release too: its D-pad and A pressed together.
- * ponytail: CHORD_MS bounds a Return release that never came (Standby while held);
- * RETURN_GHOST_MS is the tuning knob, and only a ghost after the release is caught. Returns 1 to
- * drop the event. */
+ * release is dropped whole too. ponytail: CHORD_MS bounds a Return release that never came (Standby
+ * while held); RETURN_GHOST_MS is the tuning knob, and only a ghost after the release is caught.
+ * Returns 1 to drop the event. */
 #define CHORD_MS 500
 #define RETURN_GHOST_MS 135
 static int chord_gate(event_t *e) {
@@ -9309,8 +8891,8 @@ static int chord_gate(event_t *e) {
     if (key != KEY_CENTER) return 0;
     /* a repeat follows its press within 258 ms; a later down is a new press (a lost release) */
     int fresh = type == EVT_KEY_DOWN && (!st.chord_eat || now - st.chord_at > 300);
-    if (fresh) /* at the press: a hand-off to or from a card game mid-press keeps its fate */
-        st.chord_eat = !addon_game_keys() && st.edge_held && now - st.edge_at < CHORD_MS ? 1 : -1;
+    if (fresh) /* at the press: its fate kept to its release */
+        st.chord_eat = st.edge_held && now - st.edge_at < CHORD_MS ? 1 : -1;
     if (fresh) st.centre_rim = 0;
     st.chord_at = now;
     int eat = st.chord_eat > 0;
@@ -9354,9 +8936,8 @@ static int remote_key(event_t *e) {
     return 0;
 }
 
-/* window_manager_dispatch_input_event: a card game (addon.c) takes every event but the music's
- * keys of one without the sound or gameview=1, and none while Now Playing is over it, nor a key
- * pressed there, to its release. Every event times ringnav_sleep's idle. */
+/* window_manager_dispatch_input_event: the wheel's, the chord's, the wake's and the lock screen's
+ * gates. Every event times ringnav_sleep's idle. */
 int ringnav(void *ctx, event_t *event);
 /* A wheel tick needs a ring frame with pressure within WHEEL_FRESH_MS (wheel_sample stamps it
  * before it posts), and no stop from Return, so a tick with no finger behind it goes no further,
@@ -9403,7 +8984,6 @@ int ringnav_input(widget_t *wm, event_t *e) {
     st.last_input = time_now_ms();
     unsigned type = e ? (unsigned)I(e, EVENT_TYPE) : 0;
     unsigned key = e ? (unsigned)I(e, EVENT_KEY) : 0;
-    if (addon_game_input(e)) return 0;
     if (type >= EVT_POINTER_FIRST && type <= EVT_POINTER_ABORT) { /* a finger (stale_heal) */
         st.touch_at = st.last_input;
         st.touch_type = (int)type;
@@ -9453,16 +9033,15 @@ int ringnav_input(widget_t *wm, event_t *e) {
 }
 
 /* window_manager_paint, a leaf (tools/build.py WM_PAINT_LEAF): the window manager's own paint
- * (vtable +0xc), except while a card game has the framebuffer (its poll repaints after it) and
- * while the screen is off, unless a window animates (AWTK steps it from the paint); the first lit
- * pass repaints the whole screen (ringnav_sleep; docs/internals.md Battery). */
+ * (vtable +0xc), except while the screen is off, unless a window animates (AWTK steps it from the
+ * paint); the first lit pass repaints the whole screen (ringnav_sleep; docs/internals.md Battery).
+ */
 int ringnav_wm_paint(widget_t *wm) {
     if (wm && !g_backlight_status && !window_manager_is_animating(wm)) return 0; /* RET_OK */
     np_update_poll(); /* before the paint, so the frame that shows it is right */
-    int away = addon_game_front();
-    void *vt = wm && !away ? P(wm, 0x94) : (void *)0;
+    void *vt = wm ? P(wm, 0x94) : (void *)0;
     int (*paint)(widget_t *) = vt ? (int (*)(widget_t *))P(vt, 0xc) : (int (*)(widget_t *))0;
-    return paint ? paint(wm) : away ? 0 : 0x10; /* RET_BAD_PARAMS, as stock */
+    return paint ? paint(wm) : 0x10; /* RET_BAD_PARAMS, as stock */
 }
 
 /* buzzeer_switch (0x4fe3f8), every Key Tone click, stock's and ringnav()'s: the MCU's buzzer
@@ -9793,8 +9372,8 @@ int ringnav(void *ctx, event_t *event) {
         return STOP;
     }
     widget_t *front = window_manager_get_top_window(window_manager());
-    if (usable() && field_key(front, key)) return STOP;      /* before stock's track skip */
-    if (usable() && store_tabs_key(front, key)) return STOP; /* the App Store's and Era's tabs */
+    if (usable() && field_key(front, key)) return STOP;     /* before stock's track skip */
+    if (usable() && page_tabs_key(front, key)) return STOP; /* Era's tabs */
     /* The restart toast's msginfo_dialog stops Previous and Next itself (0x49b7c8), for its 2 s of
      * the 3 s: the same key goes on. ponytail: the toast stays up its time; another key is still
      * stopped. */
@@ -9842,12 +9421,6 @@ int ringnav(void *ctx, event_t *event) {
     if (search_key(key)) return STOP;
     int result = usb_prompt() ? 0 : stock_keyup_trampoline(ctx, event);
     if (key == KEY_PLAY && hold_released()) return STOP;
-    /* Media controls follow the active source, including when local Now Playing is visible. */
-    if (!result && (media_focused() || media_owner() != 1) &&
-        (key == KEY_PLAY || key == KEY_FWD_BTN || key == KEY_BACK_BTN)) {
-        media_key(key);
-        return STOP;
-    }
     if (result) {
         cancel_center();
         if (key == KEY_PREV || key == KEY_NEXT) drop_wheel();
@@ -9938,7 +9511,6 @@ int ringnav(void *ctx, event_t *event) {
         return result;
     }
     widget_t *wm = window_manager(), *top = window_manager_get_top_window(wm);
-    if (spot_key(top, key)) return STOP; /* Spotify's page: Centre scrubs */
     if (xfade_key(top, key))
         return STOP; /* Crossfade's page: Centre toggles, the wheel sets the length */
     if (eq_key(top, key))

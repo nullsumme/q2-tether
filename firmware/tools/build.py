@@ -10,7 +10,6 @@ ZIP_SHA = '4e298cab6c12d86cfc55565645f7e3ae11d3fb44677a93ca13991e7184ecec4e'
 DEMO_SHA = 'e65d638d6e70332b4c3193af8ac2044941ec0157d20e41e40233aac5b0c2c59f'
 VERSION = '1.9.5'  # major.minor.patch, single digits, shown as is (About and release tag)
 BETA = 0  # a pre-release's beta number (1-9), 0 for the release itself
-REPO = 'DiamondBond/q2-pod'  # whose releases Network Update fetches (--update-repo) and release.py publishes
 # The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
 # differ from the installed one, so it packs the digits and the beta number: 1.8.0 beta 2 is V1802,
 # 1.8.0 itself V1800, so each installs over the betas before it. Releases up to 1.8.0 BETA ended in I
@@ -86,7 +85,7 @@ HOOKS = {
     # The screen's flush (src/ui/core/rotate.c): each changed rectangle turned into the framebuffer a word a pixel
     'rotate_bgra8888_image': (0x6e11a0, 'ringnav_rotate', 'rotate'),
     'systemset_about_page_init': (0x4c1390, 'ringnav_about', 'about'),
-    # Network Update (src/ui/system/netupdate.c): the latest GitHub release to the card's update.tar
+    # System Update (system.c ringnav_fwupdate): stock's online update, Shanling's firmware, leaves the page
     'systemset_fwupdate_page_init': (0x4c88d0, 'ringnav_fwupdate', 'fwupdate'),
     # Podcasts and Audiobooks: folder_page opened at their folder, and Back there leaving it
     'folder_page_init': (0x533ed0, 'ringnav_folder', 'folder'),
@@ -95,7 +94,7 @@ HOOKS = {
     'folder_load_top': (0x511ff8, 'ringnav_folder_top', 'folder_top'),
     # Folder view's row click: a folder entered pushes its list in (navigation.c)
     'folder_click': (0x532414, 'ringnav_folder_click', 'folder_click'),
-    # Every input event, before the window manager: the wheel, chord and wake gates, a card game's input (navigation.c)
+    # Every input event, before the window manager: the wheel, chord and wake gates (navigation.c)
     'window_manager_dispatch_input_event': (0x680a4c, 'ringnav_input', 'input'),
     # SyncLink's (Eddict Player's) play/pause, previous and next pass the Buttons lock (#113)
     'main_loop_post_key_event': (0x69ebac, 'ringnav_post_key', 'post_key'),
@@ -113,8 +112,6 @@ HOOKS = {
     'locale_info_tr': (0x65c1f4, 'ringnav_locale_tr', 'locale_tr'),
     'systemset_language_page_init': (0x4cadec, 'ringnav_language', 'language'),
     'systemset_display_page_init': (0x4c7168, 'ringnav_display', 'display'),
-    # Network: card apps whose q2app says row=network (a VPN) after stock's rows (addon.c)
-    'systemset_netservice_page_init': (0x4cd50c, 'ringnav_netservice', 'netservice'),
     # Lock screen (src/ui/lockscreen/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
     # page's Clock row and the built-ins' thumbnails, and the lock window's wallpaper and Large clock
     'get_screensaver_image': (0x505698, 'lockscreen_images', 'saverlist'),
@@ -143,8 +140,6 @@ HOOKS = {
     'systemset_sleepshutdown_page_init': (0x4d1224, 'ringnav_sleeptimer', 'sleeptimer'),
     # Classic's Set Date and Set Time: the title and the selectors' changes, after stock's init (clock.c)
     'systemset_manualtime_page_init': (0x4cc83c, 'ringnav_manualtime', 'manualtime'),
-    # any Tidal track asked for, from a queue or Now Playing, wakes its stream thread (tidal.c)
-    'get_tidal_trackurl': (0x483f28, 'ringnav_tidal_track', 'tidaltrack'),
     # its cover match: MusicBrainz/Cover Art Archive and iTunes candidates, then stock's Kugou search
     'kugou_obtaincover': (0x51bf74, 'ringnav_cover_search', 'kugoucover'),
     'mclPrevSong': (0x5c0518, 'ringnav_prev', 'prev'),
@@ -169,21 +164,14 @@ HOOKS = {
     'btmenu_rows': (0x4c3ef8, 'ringnav_btrows', 'btrows'),
     # The Wi-Fi page's list, rebuilt on every scan and switch, gains Set Up from Phone (hotspot_ui.c)
     'wifimenu_rows_build': (0x4d5950, 'ringnav_wifirows', 'wifirows'),
-    # Spotify (src/ui/streaming/spotify.c): Streaming's row, and local music letting librespot go first
-    'stream_page_init': (0x5410cc, 'ringnav_stream', 'stream'),
+    # Every local track's start (navigation.c ringnav_start_player): a track too long for RAM fails
     'mclStartPlayer': (0x5c0118, 'ringnav_start_player', 'start_player'),
     # View Queue's row and Up Next's (navigation.c): a picked queue index, kept in advanced play's order
     'player_start_queue': (0x520df0, 'ringnav_start_queue', 'start_queue'),
     # A list pick of the playing file only asks (playback.c)
     'player_start': (0x520b4c, 'ringnav_player_start', 'player_start'),
-    # Card apps (src/ui/apps/addon.c): USB mode's page, before it unmounts the card, ends them first
+    # USB mode's page, before it unmounts the card: what writes to it ends first (navigation.c ringnav_usbmode)
     'usbmode_page_init': (0x542e68, 'ringnav_usbmode', 'usbmode'),
-    # Tidal cache (src/ui/streaming/tidal.c): the stream URL thread's player start, with its song id in $s2
-    'mcl_tidalStartPlayer': (0x5bf948, 'tidal_start', 'tidal'),
-    # Tidal's playlist, album and favourite-tracks threads: every page, not stock's first 50 (tidal.c)
-    'tidalPlaylistDetailThd': (0x48c178, 'ringnav_tidal_playlist', 'tidalplaylist'),
-    'tidalAlbumDetailThd': (0x48c33c, 'ringnav_tidal_album', 'tidalalbum'),
-    'tidalColTracksThd': (0x489074, 'ringnav_tidal_favs', 'tidalfavs'),
     # Ratings (ratings.c rate_bind): Now Playing's heart, held, opens the picker
     'playing_page_init': (0x53e334, 'ringnav_playing', 'playing'),
     # The Wi-Fi signal (system.c ringnav_wifi_signal): the driver's rx_signal instead of an ioctl
@@ -205,10 +193,8 @@ HOOKS = {
     # Smart Wi-Fi (smart_wifi.c smart_poll): the Wi-Fi page wakes the radio before it reads g_wififlag
     'systemset_wifi_page_init': (0x4d67ac, 'ringnav_wifi_page', 'wifi_page'),
     # Smart Wi-Fi (smart_wifi.c smart_hold): stock actions that check the link once, held while the
-    # radio comes back. Streaming's Tidal row (stream_page_init's row click), Network service's rows
-    # (Wi-Fi transfer only) and Now Playing More's Download Cover & Lyrics (its row's case); none has
-    # a symbol.
-    'stream_row': (0x540f7c, 'ringnav_stream_row', 'stream_row'),
+    # radio comes back. Network service's rows (Wi-Fi transfer only) and Now Playing More's Download Cover & Lyrics
+    # (its row's case); none has a symbol.
     'netservice_row': (0x4cce64, 'ringnav_netservice_row', 'netservice_row'),
     'playermore_online': (0x539614, 'ringnav_online_match', 'online_match'),
     # Scan Folders' row click: a tap on a folder with no folders inside ticks it (scan_folders.c)
@@ -229,7 +215,7 @@ GP = 0xa3aae0
 # and the payload does the whole of it. The third word is pinned too, so the layout is the audited one.
 GRADIENT_LEAF = ('style_get_gradient', 0x65d4ac, 'ringnav_style_gradient', (0x10800009, 0, 0x8c820000))
 # window_manager_paint is a leaf too (null-checks the manager and its vtable at +0x94, then
-# tail-calls paint, +0xc); the payload does the whole of it and skips it while a card game has the screen.
+# tail-calls paint, +0xc); the payload does the whole of it and skips it while the screen is off.
 WM_PAINT_LEAF = ('window_manager_paint', 0x680a1c, 'ringnav_wm_paint', (0x10800009, 0, 0x8c820094))
 # The UI loop's input queue has one way in, main_loop_queue_event, a leaf too (null-checks the loop, its
 # queue_event slot at +0x18 and the request, then tail-calls the slot); the payload does the whole of it
@@ -244,20 +230,9 @@ FONT_GLYPH_LEAF = ('font_get_glyph', 0x6548e0, 'ringnav_font_glyph', (0x10800008
 # has one (font_quotes checks default.ttf), so a language pack's font draws them.
 GLYPH_FALLBACK = ((0x0590, 0x08ff), (0x200b, 0x200f), (0x2066, 0x2069), (0xfb1d, 0xfdff), (0xfe70, 0xfeff))
 GLYPH_FALLBACK_MACRO = '#define GLYPH_FALLBACK_RANGES {' + ','.join(f'0x{u:x}' for r in GLYPH_FALLBACK for u in r) + '}'
-# Internet Radio's player and Spotify's sink (src/helpers/video.c): a separate executable against the
-# rootfs's own libraries, with display_logo's inode metadata.
-HELPER, HELPER_LIKE = 'usr/bin/q2video', 'usr/bin/display_logo'
-HELPER_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libasound.so.2.0.0']
-# Rockbox dual boot (docs/boot.md#rockbox): S90play starts Rockbox when boot-target says rockbox (Power's Boot to)
-# and the card has it. Play/Pause held at power-on (src/helpers/boot.c reads the key) or Rockbox's
-# exit 0x51 (Boot stock OS) starts Q2 Pod for that session only. ponytail: the card's mount is awaited (up to 3 s
-# without a card) once Rockbox was asked for, as the card probe can't tell "no card" from "not yet". Rockbox runs
-# with the launcher contract in its tools/shanlingq2/README; demo starts when it exits, or when the
-# card has none. demo keeps its argv[0], which checkappprocess.sh pgreps for. A takeover card app's row
-# (addon.c takeover, docs/boot.md#apps-that-take-over-the-device) leaves its id in TAKEOVER_FLAG and kills demo:
-# app() runs its .<id>/q2-<id>, the watchdog stopped in case demo's kill was not reached, then demo once more. Any
-# other end of demo ends the loop, so the watchdog reboots as stock's would. Wi-Fi is off while an app runs (WIFI_OFF).
-BOOT = 'usr/bin/q2boot'
+# The payload's helpers (src/helpers/): separate executables against the rootfs's own libc, with display_logo's
+# inode metadata.
+HELPER_LIKE, HELPER_LIBS = 'usr/bin/display_logo', ['lib/libc-2.28.so']
 # The Tether link (src/helpers/link.c, docs/internals.md#tether-link): demo starts it from the Sync tile.
 LINK = 'usr/bin/q2link'
 # Wi-Fi setup from a phone (src/helpers/hotspot.c, docs/internals.md#wi-fi-setup-from-a-phone): hostapd and the
@@ -265,34 +240,21 @@ LINK = 'usr/bin/q2link'
 HOSTAPD, HOTSPOT = 'usr/sbin/hostapd', 'usr/bin/q2hotspot'
 REMOTE = 'usr/bin/q2remote'
 S90PLAY = 'etc/init.d/S90play'
-TAKEOVER_FLAG = '/tmp/q2pod-takeover'
-# An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
-# Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
-# every toggle. That covers a forced reset during the app too, and writing the config here would lose the user's choice.
-# No rmmod 8733bs: that module also holds Bluetooth's power line, and Bluetooth must survive the hand-over.
-# The rest ends as stock's networkStop does. wifi_connect.sh because demo may have just started it. No ifconfig wlan0
-# 0.0.0.0: BusyBox brings a down interface up to set an address, which would wake a cold boot's radio; demo clears it.
-# A takeover pauses first: a shell demo forked for one of these just before it died isn't named yet, and would
-# start Wi-Fi under the app. demo is gone, so nothing new can start and a short wait is enough. Not a wait for Wi-Fi to
-# finish starting: wifi_connect.sh exits before its /tmp/wpasupplicant_initsuccess without a saved network, and demo
-# starts udhcpc later too. A second pass 2 s in, called off if the app has already left and demo is starting Wi-Fi
-# again, catches a shell that took longer. ponytail: 300 ms and 2 s are guesses; a shell slower than 2 s still escapes.
-WIFI_OFF = 'killall -9 wifi_connect.sh udhcpc wpa_supplicant 2>/dev/null; ifconfig wlan0 down 2>/dev/null'
-BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
+BOOT_HOOK = (b'    /release/bin/demo &\n', '''    (
         c=/mnt/data/q2-crash.log
         m=/mnt/data/q2-state
-        [ -f $m ] && {{
-            [ -f $c ] || {{
+        [ -f $m ] && {
+            [ -f $c ] || {
                 echo "== date"; date
                 echo "== demo did not end: a forced restart, or the battery ran out"
-            }} > $c
-            {{ echo "== last state"; ls -l $m; cat $m; }} >> $c
+            } > $c
+            { echo "== last state"; ls -l $m; cat $m; } >> $c
             # Coverflow's open never finished (coverflow.c cf_trace): the phase it reached
-            [ -f /mnt/data/q2-cf-trace ] && {{ echo "== cover flow"; cat /mnt/data/q2-cf-trace; }} >> $c
+            [ -f /mnt/data/q2-cf-trace ] && { echo "== cover flow"; cat /mnt/data/q2-cf-trace; } >> $c
             # The UI loop stalled (system.c stall_write): what its thread was doing
-            [ -f /mnt/data/q2-stall ] && {{ echo "== stall"; cat /mnt/data/q2-stall; }} >> $c
+            [ -f /mnt/data/q2-stall ] && { echo "== stall"; cat /mnt/data/q2-stall; } >> $c
             rm -f $m
-        }}
+        }
         rm -f /mnt/data/q2-cf-trace /mnt/data/q2-stall
         [ -f $c ] && (
             i=0
@@ -306,54 +268,20 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             [ -f $l ] && mv -f $l $l.1
             mv -f $l.new $l && sync && rm -f $c
         ) &
-        # card folder .$1's binary $2 in demo's place, its log $2.log beside it
-        app() {{
-            d=/mnt/mmc/.$1
-            [ -f $d/$2 ] || return
-            /usr/bin/cmd_gpio set_func PE22 output0  # nothing drives the charge pin with demo gone, so the S12 inhibit would stay on
-            # an app only starts here, so power-on and a takeover both lose Wi-Fi (build.py WIFI_OFF)
-            {WIFI_OFF}
-            (cd $d && exec ./$2) > $d/$2.log 2>&1
-            echo "exit $?" >> $d/$2.log
-            # demo starts Bluetooth afresh: stock closeBluetooth's daemon/ready-file cleanup and PD20 low,
-            # without switchBluetooth's settings writes. Keep the radio module loaded: it also supplies Wi-Fi.
-            killall -9 bluetoothd bluealsa rtk_hciattach 2>/dev/null
-            rm -f /tmp/rtk_init_success /tmp/bt_startup
-            /usr/bin/cmd_gpio set_func PD20 output0
-        }}
-        if [ "$(cat /mnt/data/boot-target 2>/dev/null)" = rockbox ] && ! /usr/bin/q2boot; then
-            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-                [ -e /tmp/mmc_add ] && break
-                usleep 200000
-            done
-            app rockbox rockbox
-        fi
         # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise
-        # leaves its address, epc and ra alone; the crash log keeps the log's end (docs/boot.md#apps-that-take-over-the-device)
+        # leaves its address, epc and ra alone; the crash log keeps the log's end
         echo 1 > /proc/sys/kernel/print-fatal-signals
-        # demo's stderr (docs/boot.md#apps-that-take-over-the-device): stock starts its Bluetooth and Wi-Fi helpers from demo,
+        # demo's stderr: stock starts its Bluetooth and Wi-Fi helpers from demo,
         # so they inherit it and their reasons for failing land here, in RAM, instead of on the serial console;
         # emptied once a minute past 512 KB (O_APPEND keeps demo writing at its end), its tail goes in the crash
         # log. stdout stays on the console as stock's; --dev takes both (LOG_HOOK)
-        (while sleep 60; do n=$(wc -c 2>/dev/null </tmp/q2-demo.err); [ "${{n:-0}}" -gt 524288 ] && : >/tmp/q2-demo.err; done) &
-        while :; do
-            /release/bin/demo 2>>/tmp/q2-demo.err
-            s=$?
-            [ -e {TAKEOVER_FLAG} ] || break
-            id=$(cat {TAKEOVER_FLAG})
-            rm -f {TAKEOVER_FLAG}
-            killall checkappprocess.sh 2>/dev/null
-            # demo is gone: what it just launched gets this long to reach a name WIFI_OFF kills (build.py)
-            usleep 300000
-            (usleep 2000000; {WIFI_OFF}) &
-            # an id as valid_id passes it (addon.c), as it goes in a path; else demo again
-            case $id in *[!a-z0-9-]*|'') ;; *) app $id q2-$id ;; esac
-            kill $! 2>/dev/null
-        done
+        (while sleep 60; do n=$(wc -c 2>/dev/null </tmp/q2-demo.err); [ "${n:-0}" -gt 524288 ] && : >/tmp/q2-demo.err; done) &
+        /release/bin/demo 2>>/tmp/q2-demo.err
+        s=$?
         # 0 and 143 are a power-off's, but a clean end (ringnav_clean_end) removes $m first: still there, it wasn't one
         case $s in 0|143) [ -f $m ] || s= ;; esac
         if [ "$s" ]; then
-            {{
+            {
                 echo "== date"; date
                 echo "== demo exit $s"
                 # the OOM killer's own lines from all of dmesg: its task dump can push them out of the tail
@@ -361,13 +289,13 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
                 echo "== dmesg"; dmesg | tail -n 200
                 echo "== meminfo"; cat /proc/meminfo
                 echo "== ps"; ps
-                [ -f /tmp/q2-scan-file ] && {{ echo "== last scanned"; cat /tmp/q2-scan-file; }}
-                [ -f /tmp/q2-scan.log ] && {{ echo "== scan"; tail -n 60 /tmp/q2-scan.log; }}
-                [ -f /tmp/q2-art-file ] && {{ echo "== last art"; cat /tmp/q2-art-file; }}
-                [ -f /tmp/q2-art.log ] && {{ echo "== art"; tail -n 60 /tmp/q2-art.log; }}
-                [ -f /tmp/q2-demo.err ] && {{ echo "== stderr"; tail -n 60 /tmp/q2-demo.err; }}
-                [ -f /tmp/q2-demo.log ] && {{ echo "== q2-demo.log"; tail -n 200 /tmp/q2-demo.log; }}
-            }} > $c.tmp 2>&1; mv $c.tmp $c
+                [ -f /tmp/q2-scan-file ] && { echo "== last scanned"; cat /tmp/q2-scan-file; }
+                [ -f /tmp/q2-scan.log ] && { echo "== scan"; tail -n 60 /tmp/q2-scan.log; }
+                [ -f /tmp/q2-art-file ] && { echo "== last art"; cat /tmp/q2-art-file; }
+                [ -f /tmp/q2-art.log ] && { echo "== art"; tail -n 60 /tmp/q2-art.log; }
+                [ -f /tmp/q2-demo.err ] && { echo "== stderr"; tail -n 60 /tmp/q2-demo.err; }
+                [ -f /tmp/q2-demo.log ] && { echo "== q2-demo.log"; tail -n 200 /tmp/q2-demo.log; }
+            } > $c.tmp 2>&1; mv $c.tmp $c
             sync
         fi
     ) &
@@ -384,13 +312,13 @@ REMOTE_HOOK = (b'/usr/bin/dbus-daemon --config-file=/etc/dbus-1/system.conf\n',
 # file and its cap. In BOOT_HOOK's start path. The log is a link into an 8 MB tmpfs of its own, twice the trim, so a
 # flood between trims fills that and not /tmp; a failed mkdir, mount or ln leaves no link and the file is /tmp's.
 LOG_HOOK = (b'        (while sleep 60; do n=$(wc -c 2>/dev/null </tmp/q2-demo.err); [ "${n:-0}" -gt 524288 ] && : >/tmp/q2-demo.err; done) &\n'
-            b'        while :; do\n            /release/bin/demo 2>>/tmp/q2-demo.err\n',
+            b'        /release/bin/demo 2>>/tmp/q2-demo.err\n',
             b'        mkdir /tmp/q2-log && mount -t tmpfs -o size=8m q2-log /tmp/q2-log && ln -s /tmp/q2-log/demo.log /tmp/q2-demo.log\n'
             b'        (while sleep 60; do n=$(wc -c 2>/dev/null </tmp/q2-demo.log); [ "${n:-0}" -gt 4000000 ] && : >/tmp/q2-demo.log; done) &\n'
-            b'        while :; do\n            /release/bin/demo >>/tmp/q2-demo.log 2>&1\n')
+            b'        /release/bin/demo >>/tmp/q2-demo.log 2>&1\n')
 # --dev only: the wheel's frame log (playback.c wl_flush) and stale-press notes (navigation.c stale_note) go to the
 # card's q2-wheel.log, appended, when the card is up, up to 256 KB. In BOOT_HOOK's start path.
-WHEEL_LOG_HOOK = (b'        # card folder .$1\'s binary $2 in demo\'s place, its log $2.log beside it\n',
+WHEEL_LOG_HOOK = (b'        # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise\n',
                   b'        w=/mnt/data/q2-wheel.log\n'
                   b'        [ -f $w ] && (\n'
                   b'            i=0\n'
@@ -402,7 +330,7 @@ WHEEL_LOG_HOOK = (b'        # card folder .$1\'s binary $2 in demo\'s place, its
                   # renamed first: a flush after this makes a new file for the next boot
                   b'            mv -f $w $w.m && cat $w.m >> $c && sync && rm -f $w.m\n'
                   b'        ) &\n'
-                  b'        # card folder .$1\'s binary $2 in demo\'s place, its log $2.log beside it\n')
+                  b'        # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise\n')
 # The byte in bluealsa's AAC capability holding the 44.1 kHz bit; see docs/internals.md.
 BLUEALSA = 'usr/bin/bluealsa'
 # Its launcher: keep the A2DP transport open 5 s after hciplayer closes the PCM (a stop, a skip, a cold start), so
@@ -420,35 +348,11 @@ BLUETOOTHD = 'usr/bin/bluetoothd'
 BT_GRACE = tuple(bytes.fromhex(f'5c0403ae {li} 25300002 180002ae 25202002 0c82998f d4393927 b2fe1104 580403ae')
                  for li in ('1e000324', '01000324'))
 SCROBBLE_CA = 'etc/scrobble-ca.pem'
-# Card apps without root (src/ui/apps/app_user.c, docs/internals.md#card-apps): APP_UID runs them, and the card is mounted for
-# it so they can still write it. q2mount mounts it for the mdev script (boot, a card put in, Standby's resume) and for USB
-# storage's end; a mount that refuses the option is done as stock does it, ntfs-3g then mount, without one.
-APP_UID = 1000
-Q2MOUNT = 'usr/bin/q2mount'
-Q2MOUNT_SH = f'''#!/bin/sh
-# The card at /mnt/mmc for card apps (uid {APP_UID}: tools/build.py), else as stock mounts it
-o=uid={APP_UID},gid={APP_UID}
-ntfs-3g -o $o "$1" /mnt/mmc 2>/dev/null || ntfs-3g "$1" /mnt/mmc 2>/dev/null ||
-    mount -o $o "$1" /mnt/mmc 2>/dev/null || mount "$1" /mnt/mmc
-'''.encode()
-# The mdev script: q2mount first, then stock's own lines if it fails (its $? the ntfs-3g's, as before).
-SD_MOUNT = 'etc/mdev/add_removesd.sh'
-SD_MOUNT_HOOK = (b'\tntfs-3g /dev/$MDEV /mnt/mmc\n', b'\t/usr/bin/q2mount /dev/$MDEV || ntfs-3g /dev/$MDEV /mnt/mmc\n')
-# usbmode_exit snprintfs this ntfs-3g line (the addiu at CARD_MOUNT_REF) for system(), and its own plain mount only
-# when that fails: q2mount's line takes the same 20 bytes. Its tail "mnt/mmc" (0x7870f4) is also the folder the TF card
-# update unpacks update.tar into (the addiu at 0x499574), so q2mount's line keeps it and runs q2mount by name (PATH has
-# /usr/bin, as for stock's ntfs-3g); q2mount reads only $1.
-CARD_MOUNT_FMT, CARD_MOUNT_REF = 0x7870e8, (0x5429dc, 0x24a570e8)  # addiu $a1, $a1, 0x70e8
-CARD_MOUNT_LINE = (b'ntfs-3g %s /mnt/mmc\0', b'q2mount %s /mnt/mmc\0')
 # Stock's Wi-Fi passwords, root's alone: wpa_supplicant (v2.9, update_config=1) saves each join as a .tmp it renames,
 # so the file takes its launcher's umask. wifi_connect.sh, the only one (demo runs it at each link-up), gives it 077 and
 # tightens the file a Reset's template copy left.
 WIFI_CONNECT = 'usr/bin/wifi_connect.sh'
 WPA_HOOK = (b'\twpa_supplicant -Dnl80211', b'\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211')
-# APP_UID's name, in video and audio: dbus-daemon (libdbus 1.12) takes a peer's groups from getpwuid and getgrouplist,
-# not from the socket, so bluealsa.conf's group="audio" lets a card app play over Bluetooth only with these.
-PASSWD, PASSWD_HOOK = 'etc/passwd', (b'/var/run/dbus:/bin/sh\n', f'/var/run/dbus:/bin/sh\napp:x:{APP_UID}:{APP_UID}:card apps:/tmp:/bin/false\n'.encode())
-GROUP, GROUP_HOOK = 'etc/group', (b'\nvideo:x:28:\naudio:x:29:\n', b'\nvideo:x:28:app\naudio:x:29:app\n')
 AAC_44K1 = 0x317b8
 # After its options, stock's main turns both A2DP profiles on whatever -p said: sh 0x101 over a2dp_source and a2dp_sink.
 # sb leaves a2dp_source on and a2dp_sink to -p, which the launcher passes unless Receive Audio is off.
@@ -673,7 +577,7 @@ PNG_GRAY_WORDS = ((0x5cb93c, (0xafa20054,)), (0x5cba0c, (0xafa2004c,)),
 # Chinese and other-language sorts); they become jal ringnav_sort_key, which also drops a leading article.
 SCAN_REFRESH = (0x5dc4d8, 0x0411fd8d)  # toolsLoadAllFile's existing-song check, folder scans only
 AUDIO_EXTENSION_CALLS = (0x5d4cac, 0x5d69fc)  # toolsLoadDirectory and recursive scan
-M3U_DIR_CALL = 0x518768  # importPlayList's toolsGetDirectoryM3u8 listing (card apps' own imports)
+M3U_DIR_CALL = 0x518768  # importPlayList's toolsGetDirectoryM3u8 listing (the Tether link's own imports)
 SORT_TRIMS = (0x5cc968, 0x5cc9d4, 0x5cd280, 0x5cd2ec)
 # Tag text as tagged (docs/internals.md#tag-text): toolsFixId3ErrorCode (0x5d8950), which toolsGetMusicInfo
 # runs on each of its six fields, took any field whose every character TagLib decoded below U+0100 ("Lo que
@@ -694,8 +598,8 @@ CUE_TEXT = (0x5d3328, 0x5d33ec, 0x5d34a4, 0x5d3560, 0x5d3820, 0x5d3bdc, 0x5d3f64
 DIALOG_CLOSE = 0x652874
 # The library scan's folder walk (the unnamed recursive function toolsLoadAllFile runs, 0x5d67bc) skips
 # ".", "..", .LOST.DIR, lost+found and the like by name; its first strcmp (jalr, with "." in its delay
-# slot) becomes jal ringnav_scan_dir, which skips every hidden folder, as Folder view's list does: a card
-# app's own (q2-deezer's stream cache) never joins the Library.
+# slot) becomes jal ringnav_scan_dir, which skips every hidden folder, as Folder view's list does: a dot
+# folder's songs never join the Library.
 SCAN_DIRS = (0x5d6864, 0x0320f809)
 # Library Albums' cover cache names (navigation.c art_key): the row renderer's snprintf of the name,
 # with a2 the row (addiu a2,"%s" becomes move a2,s3), the Albums page's albumcoverinfo_init calls
@@ -713,16 +617,6 @@ COVER_PUSH = ((0x4f79c4, 0x4f79b8), (0x4f7b6c, 0x4f7b64))  # the jalr, the lw t9
 CLASS_ICON = 0x4b37e4
 # Album grids' and Songs' scroll start no longer pauses the cover worker (sw $3,0($2) -> nop); see docs/internals.md.
 COVER_PAUSE = ((0x4ace50, 0xac430000, 0), (0x4a3930, 0xac430000, 0), (0x4a9c20, 0xac430000, 0))
-# The playlist, album and favourite-tracks threads' done store (sb $3,0($2) -> nop): their hooks
-# (tidal.c tidal_pages) run them once per page and set the page's flag after the last.
-TIDAL_PAGE_DONE = ((0x48c31c, 0xa0430000, 0), (0x48c4ac, 0xa0430000, 0), (0x4891d4, 0xa0430000, 0))
-# The stream-URL thread calls mcl_tidalStartPlayer, so tidal.c's tidal_start, even with no URL (beqz $2 past the
-# call -> nop): Download All's song (tidal.c tidal_poll) has its answer either way. tidal_play starts nothing then.
-TIDAL_NO_URL = (0x487b20, 0x10400006, 0)
-# The words at TIDAL_ALL_RET (stock/demo/offsets.inc), where tidal_start sends the thread after a song Download All asked
-# for: its id's free and its loop (lw $t9, free's slot; jalr; move $a0, $s2; b the poll; lw $gp), past the ending
-# for a song started.
-TIDAL_ALL_RET_WORDS = (0x8f99f790, 0x0320f809, 0x02402025, 0x1000fd83, 0x8fbc0020)
 # An artist's albums scroll end divides yoffset by its 160 px rows, not 256; see docs/internals.md.
 ARTIST_COVER_ROW = ((0x4b0adc, 0x244400ff, 0x240400a0),   # addiu $4,$2,0xff -> li $4,160
                     (0x4b0ae4, 0x28430000, 0x0044001a),   # slti $3,$2,0 -> div $zero,$2,$4
@@ -747,20 +641,12 @@ DROP_CACHES = ((0x51cd00, 0x3c1c0052, 0x03e00008), (0x51cd04, 0x279cdde0, 0x0000
 # does, which its caller (0x6357b0) takes as no such device: the thread never starts.
 BT_INPUT = ((0x639320, 0x3c1c0040, 0x03e00008), (0x639324, 0x279c17c0, 0x00001025))
 # Two threads started at boot polled a start flag with usleep(10000) for the life of the player: Baidu
-# Pan's (baidu_pthread_playurl) and Tidal's URL worker (after tidalGetFavoritesIdsThd). Each poll call
-# (jalr $25) becomes jal to its payload function (tidal.c), which parks the thread: Tidal's wakes once
-# per track URL asked for, Baidu's never.
-STREAM_POLL_CALLS = ((0x4805b8, 'ringnav_baidu_poll'), (0x4871a4, 'ringnav_tidal_poll'))
+# Pan's (baidu_pthread_playurl) and Tidal's URL worker (after tidalGetFavoritesIdsThd), for pages Tether
+# never opens. Each poll call (jalr $25) becomes jal ringnav_stream_park (system.c), which parks the thread for good.
+STREAM_POLL_CALLS = ((0x4805b8, 'ringnav_stream_park'), (0x4871a4, 'ringnav_stream_park'))
 # device_standby's system("umount /mnt/mmc"), whose result stock ignores before rmmod soc_msc: its
 # jalr goes to system.c's ringnav_standby_umount, the command still in $a0 from the delay slot.
 STANDBY_UMOUNT = 0x502438
-# get_onlineid3info's player_set_coverinfo(REC_COVER, REC_NAME, type) for a 0xf1 record: its jalr, the
-# REC_COVER load in its delay slot, and the stub that adds the record ($s1) for tidal.c app_coverinfo
-COVERINFO_CALL = (0x493708, 0x8e240028, 'app_coverinfo_call')
-# Stock routines tidal.c's URL queues call at their addresses (not FUNCTIONS, whose names test/patch.py
-# stands in for everywhere: these run as stock's in its scenarios). Checked against the ELF's symbols.
-APP_URL_CALLS = {'mclSetPause': 0x5bd7c4, 'tidal_playurl': 0x5bc914, 'curl_stop_httpget': 0x506168,
-                 'toolsFreeStSongInfo': 0x5d2e10, 'player_set_coverinfo': 0x51d7fc}
 # The jalr usleep (lw $t9,-0x4e4($gp)) of mclSyncPlayerStatus' 200 ms loop becomes jal ringnav_dark_usleep
 # (its argument set in the delay slot): at least DARK_POLL_US while ringnav_sleep finds the Q2 dark, quiet and
 # the DAC off, else stock's. parse_albumcovertask_thd's 50 ms and player_parsecover_thd's 100 ms waits become
@@ -791,7 +677,7 @@ WHEEL_TS_READ = (0x638a4c, 0x0320f809)
 NET_TYPE_READS = ((0x5c1d6c, 0x8c4300d4), (0x5c1d70, 0x24020002), (0x5c2078, 0x8c4300d4), (0x5c207c, 0x24020002))
 # English labels renamed, as an iPod words them: Now Playing More's queue, which stock calls "Playlists"
 # (player_playlist, used nowhere else); the Library's plural categories; settings rows in title case
-# and plain words; the Lock screen help; and Baidu without its (BETA).
+# and plain words; and the Lock screen help.
 LABELS = tuple((k.encode(), o.encode(), n.encode()) for k, o, n in (
     ('msg_playlistfull', 'Playlist Is Full', 'Could not create playlist'),
     ('player_playlist', 'Playlists', 'Queue'), ('system_powermanager', 'Idle', 'Power'),
@@ -821,7 +707,7 @@ LABELS = tuple((k.encode(), o.encode(), n.encode()) for k, o, n in (
      '2. PNG or JPG, exactly 375 x 320 pixels, under 1 MB each.'),
     ('screenlock_info3', '3.Maximum of 5 images in folder.', '3. Up to 5 pictures.'),
     ('about_sn', 'Serial number', 'Serial Number'), ('about_version', 'FW. Version', 'Version'),
-    ('list_baidu', 'Baidu Netdisk(BETA)', 'Baidu Netdisk'), ('msg_poweroff', 'Confirm Shutdown?', 'Shut Down?'),
+    ('msg_poweroff', 'Confirm Shutdown?', 'Shut Down?'),
     ('msg_lowarn', 'Line Out sets max volume,continue?', 'Line Out sets max volume, continue?'),
     ('msg_noheadset', 'Playback is disabled without headphones.Please insert headphones.',
      'Playback is disabled without headphones. Please insert headphones.'),
@@ -1529,9 +1415,6 @@ FUNCTIONS = {
  'idle_add': ('unsigned', 'int (*)(const void *), void *'),
  'timer_remove': ('int', 'unsigned'),
  'tk_strcmp': ('int', 'const char *, const char *'),
- 'tk_sha256_init': ('int', 'void *'),
- 'tk_sha256_hash': ('int', 'void *, const void *, unsigned'),
- 'tk_sha256_done': ('int', 'void *, unsigned char *'),
  'slide_menu_scroll_to_next': ('int', 'widget_t *'),
  'slide_menu_scroll_to_prev': ('int', 'widget_t *'),
  'table_client_stop_animator_scroll': ('int', 'widget_t *'),
@@ -1544,7 +1427,7 @@ FUNCTIONS = {
  'table_client_get_virtual_h': ('int', 'widget_t *'),
  'scroll_view_scroll_delta_to': ('int', 'widget_t *, int, int, int'),
  'widget_destroy_children': ('int', 'widget_t *'),
- 'widget_destroy': ('int', 'widget_t *'),  # Streaming's Baidu Netdisk row (home.c ringnav_stream)
+ 'widget_destroy': ('int', 'widget_t *'),
  'list_item_create': ('widget_t *', 'widget_t *, int, int, int, int'),
  'hscroll_label_create': ('widget_t *', 'widget_t *, int, int, int, int'),
  'set_hscroll_label_attribute': ('void', 'widget_t *'),
@@ -1559,7 +1442,6 @@ FUNCTIONS = {
  'widget_off_by_func': ('int', 'widget_t *, unsigned, void *, void *'),
  'widget_off_by_ctx': ('int', 'widget_t *, void *'),  # Home's Library list (home.c library_rows)
  'on_home_music_onclick': ('int', 'void *, event_t *'),  # stock's Library card, which Home's Full keeps (coverflow.c home_library)
- 'on_home_stream_onclick': ('int', 'void *, event_t *'),  # stock's Streaming card, the same (coverflow.c home_streaming)
  'window_close': ('int', 'widget_t *'),
  'dialog_quit': ('int', 'widget_t *, unsigned'),  # quick settings' close, as its swipe up ends (0x4a1fd8)
  'window_manager_close_window_force': ('int', 'widget_t *, widget_t *'),
@@ -1699,8 +1581,7 @@ FUNCTIONS = {
  'folder_reinit_navbarname': ('int', 'void'),
  'folder_refresh': ('int', 'widget_t *'),
  'album_covermode': ('int', 'void *, event_t *'),  # album_page's list/grid switch's click (library_lists.c album_view_toggle)
- # q2video's start (radio.c radio_start): the output in use, the music stopped, the DAC's power, and the standby timeouts held off
- 'mclGetOutputWay': ('int', 'void'),
+ 'mclGetOutputWay': ('int', 'void'),  # the output in use: 1 Bluetooth
  'mclGetLyricSize': ('int', 'void'),  # the playing track's lyric lines, 0 without
  'player_play_pause': ('int', 'void'),
  'player_next_music': ('int', 'void'), 'player_prev_music': ('int', 'void'),
@@ -1719,18 +1600,12 @@ FUNCTIONS = {
  'player_stop': ('int', 'void'),
  'player_save_stop': ('int', 'void'),  # a playing or paused queue stopped, its status and place kept for player_save_start; nothing when stopped
  'player_save_start': ('int', 'int'),  # pause: mclStartPlayer at the saved seek, then paused if set
- 'mclSetSavePlayStatus': ('int', 'int'),  # what player_save_start resumes: 2 playing, 3 paused, 1 nothing (0x5be924)
  'mclGetSavePlayStatus': ('int', 'void'),  # player_save_stop's mclGetPlayStatus, unless that was 1
  'save_memoryplay_info': ('int', 'void'),  # Memory playback's queue and position, as into_poweroff saves them
- 'mclSetDacPwr': ('int', 'int'),
  'reset_poweroptions_timer': ('int', 'int, int, int'),
- 'toolSetBackLight': ('int', 'int'),  # the panel's level, 1 its lowest; config_lightness gives it g_lightness + 1
  'btctl_transport_get_volume': ('int', 'void'),
  'btctl_transport_set_volume': ('int', 'int'),
  'device_set_volume': ('int', 'int, int'),  # volume, notify: the DAC's or hciplayer's, as the volume dialog
- # Spotify (spotify.c): the headphone output as a headset insert sets it, then PCM mode and unmuted, as AirPlay's page
- 'config_outputchannel': ('int', 'int, int'),  # g_headset_output, 2
- 'mclSetPcmMode': ('int', 'void'),
  'mclSetMute': ('int', 'int'),
  'mclSetGaplessMode': ('int', 'int'),  # Crossfade turns stock's Gapless on as its row does (crossfade.c gapless_on)
  'toolsTrimLeft': ('void', 'char *'),
@@ -1753,10 +1628,7 @@ FUNCTIONS = {
  'online_getkeyword_info': ('void', 'char *'),  # stock's lyric keywords (0x600 bytes), copied under its lock
  # the cover match's candidate URLs (onlinematching_page shows each), under the same lock
  'online_addcoverlist': ('void', 'const char *'), 'online_getsize_coverlist': ('int', 'void'),
- # Tidal's list replies (tidal.c tidal_pages): /tmp/tidal_<thread> parsed into stTidalTracks
- 'parseTidalPlaylistDetailJson': ('int', 'const char *'), 'parseTidalAlbumDetailJson': ('int', 'const char *'),
- 'parseTidalColTracksJson': ('int', 'const char *'),
- # A card app's library update (addon_library.c): stock's Import Playlists, and its folder listing
+ # The Tether link's playlists (playlist_import.c): stock's Import Playlists, and its folder listing
  'importPlayList': ('int', 'void'), 'toolsGetDirectoryM3u8': ('int', 'const char *, void *'),
  'mclSetSeek': ('int', 'int'),  # the player's seek in file seconds; it plays on from there, or on Play once paused
  # Smart Wi-Fi (smart_wifi.c smart_poll): stock's Wi-Fi switch, a toggle of g_wififlag (its callers pass 1,
@@ -1797,18 +1669,14 @@ PRIVATE_FUNCTIONS = {
     "ab_x": 0x53b9d8,  # an A-B marker's x, on the boot set's np_bar_x and np_bar_w (AB_X_CALLS)
     "fwupdate_tf": 0x4c7eb4,  # systemset_fwupdate_page's row 0 click (0x4c84cc): stock's TF card update
     # Smart Wi-Fi's held stock actions (smart_wifi.c smart_hold)
-    "stream_row": HOOKS['stream_row'][0],  # Streaming's Tidal row: atoi of the button's name
     "netservice_row": HOOKS['netservice_row'][0],  # Network service's DLNA, AirPlay and Wi-Fi transfer
     "playermore_online": HOOKS['playermore_online'][0],  # More's Download Cover & Lyrics: (window)
     "specfolder_click": HOOKS['specfolder_click'][0],  # Scan Folders' row click
     "specfolder_scan": HOOKS['specfolder_scan'][0],  # ... and its Scan button's (btn_startscan)
     "standby_row": HOOKS['standby_row'][0],  # the Standby page's row click: the hook's address check reads it here
 }
-GLOBALS = ['tidal_albuminfo_thread_run', 'tidal_collection_thread_run',  # 2: a Tidal list loaded
-           'savestartbt', 'transposition', 'tidalfurlstart',  # a stream to start paused; 1 arms Now Playing's online tick (tidal.c app_start)
-           'isFav_playing',  # Now Playing's heart on a 0xf1 track: 1 a favourite (tidal.c app_fav)
-           'g_time_zone','g_playspeed_mode', 'g_time24h_flag', 'g_backlight_status', 'g_lockscreen_pageflag', 'g_testmode_flag',
-           'g_keylock_flag', 'g_keylock_mode', 'g_screensaver_mode', 'g_lightness',
+GLOBALS = ['g_time_zone','g_playspeed_mode', 'g_time24h_flag', 'g_backlight_status', 'g_lockscreen_pageflag', 'g_testmode_flag',
+           'g_keylock_flag', 'g_keylock_mode', 'g_screensaver_mode',
            'g_bluetoothflag', 'bt_linkstatus', 'g_guideflag', 'g_poweroff_state', 'g_usblink_status', 'bt__recv_pageflag',
            'g_power_longkey', 'g_ingore_bootkey_flag', 'g_equalizer_flag', 'g_navbar_status', 'g_playcover_type',
            'g_keytone_flag', 'g_folder_layer', 'g_otg_status', 'g_delete_flag', 'g_volume', 'g_maxvolume',
@@ -1817,13 +1685,11 @@ GLOBALS = ['tidal_albuminfo_thread_run', 'tidal_collection_thread_run',  # 2: a 
            'g_po_status', 'g_bal_status',  # 3.5 mm and 4.4 mm jacks: 1 plugged (check_headset_status)
            # one-shot flags Now Playing's update consumes: a track change, a forced refresh, the cover parsed (ringnav_np_tick)
            'g_autochange_flag', 'g_forcerefresh_flag', 'g_playcover_finishflag',
-           'g_usbvol_mode',  # USB DAC volume: 0 fixed, else the volume (config_usbvolmode, device_set_volume)
            'g_usbdac_chargeflag',  # USB mode's charge choice, which switch_charge_enable gets there
            'g_savepower_mode',  # Auto-shutdown's time: 0 off, 1 to 4 (system.c ringnav_standby_row)
            'g_memory_play', 'g_carmode', 'g_carmode_state',  # In-Vehicle Mode (pod_click)
-           'g_block_withoutphone_flag',  # Require Output (check_forbid_play_no_headset's switch)
            'g_bigcovermode', 'g_foldercover_flag',  # Enlarged Album Art (1 on) and Folder Album Cover (pod_click)
-           'g_headset_output',  # the output config_outputchannel sets: 0, 1 the jacks, 2 Bluetooth
+           'g_headset_output',  # the output stock's config_outputchannel sets: 0, 1 the jacks, 2 Bluetooth
            'g_usbmode',  # USB mode: 1 Audio and DAC, else USB Storage (usbmode_page_init)
            'g_usbdet_value',  # 1 while a USB cable is in (USB mode's scan prompt outlives it)
            'g_last_otgid',  # 1 while check_otg_status powers a USB device (PE22 off, PC20's 5 V out on)
@@ -1848,11 +1714,6 @@ CONTEXT_DATA = {'bt_showcoding': 4, 'g_memory_info': 3476, 'g_folder_path': 1024
                 # the battery level (0-100) and the charger's state (1, 2 charging), get_battery_capacity's
                 'artist_type': 4, 'g_power_capacity': 4, 'g_power_chargestate': 4,
                 'pdeq_albumcoverlist': 4, 'aclist_mutex': 24,
-                'tidalStreamingLevelNow': 4,  # the quality the Tidal URL thread asked for
-                # Download All (tidal.c tidal_poll) asks the thread for a song as get_tidal_trackurl does: the
-                # Streaming quality it will ask at, the id it copies and the mutex it copies it under
-                'tidalStreamingLevelNext': 4, 'tidalsongid': 1024, 'tidalmutex': 24,
-                'stTidalTracks': 16,  # a Tidal track list: total, limit, offset, its deque
                 'g_pressdown_y': 4,  # the touch's start, the window manager's pointer-down writes it
                 'g_dropdown_menu_state': 4,  # Quick Settings: 1, 2 while it slides or follows a swipe, 3 open
                 # the lock screen's picture (SYSSET SCREENSAVERPATH) and the picker's list
@@ -1861,10 +1722,10 @@ CONTEXT_DATA = {'bt_showcoding': 4, 'g_memory_info': 3476, 'g_folder_path': 1024
                 'bt_initstatus': 4,  # Bluetooth's start-up status: -102 is stock's "Bluetooth abnormal" (system.c reboot_record)
                 'g_sleep_time': 4}  # the Sleep Timer's seconds left: OK sets it, check_to_poweroption counts it down
 # Windows the payload creates at runtime (window_create), so no rootfs asset names them.
-PAYLOAD_WINDOWS = {'playlistedit_page', 'chapters_page', 'coverflow_page', 'photos_page', 'games_page', 'cardapps_page', 'mostplayed_page', 'shuffle_page', 'upnext_page', 'ratings_page', 'era_page', 'era_albums_page', 'rated_page', 'longsongs_page', 'spotify_page',
-                   'spotbrowse_page', 'radio_page', 'radionp_page', 'streamconf_page', 'tidal_downloads', 'apps_page',
-                   'addon_page', 'app_songs', 'qrcode_page', 'battery_page', 'podcasts_page', 'podshow_page'}
-ICONS = [f'menu_{c}{s}.png' for c in ('coverflow', 'rockbox') for s in ('', 'down')]
+PAYLOAD_WINDOWS = {'playlistedit_page', 'chapters_page', 'coverflow_page', 'photos_page', 'games_page', 'mostplayed_page', 'shuffle_page',
+                   'upnext_page', 'ratings_page', 'era_page', 'era_albums_page', 'rated_page', 'longsongs_page', 'qrcode_page',
+                   'battery_page', 'podcasts_page', 'podshow_page'}
+ICONS = [f'menu_{c}{s}.png' for c in ('coverflow', 'shortcut') for s in ('', 'down')]
 # The stock EQ preset page and the images only it and the stock equalizer page show: the PEQ
 # editor clears that page's widgets on init and never binds the preset button, so none can load.
 STOCK_EQ = ['release/assets/default/raw/ui/playset/preseteq_page.bin'] + [
@@ -1898,7 +1759,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'window_split.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
+NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'window_split.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
 
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
@@ -1921,7 +1782,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'src/ui/core/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
-        '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=addon_m3u_dir', f'--undefined={COVERINFO_CALL[2]}',
+        '--undefined=ringnav_stream_park', '--undefined=playlist_m3u_dir',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
@@ -2032,7 +1893,7 @@ def patch_bluealsa(raw):
 
 STOCK_VERSION = 'V1.36'
 
-def stock_header(context, ranges, themes, dev=0, repo=REPO, default='tether'):
+def stock_header(context, ranges, themes, dev=0, default='tether'):
     """stock.h, which the payload's C includes: context maps each CONTEXT_DATA name to the C address of
     its data (demo's symbol on the Q2; test/fw/host.py's own array), ranges are the fonts' range macros
     (subset_font) and themes theme.builtins()'s; default is the id of the theme a fresh Q2 boots."""
@@ -2046,14 +1907,10 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO, default='tether'):
     # iPod's image hook leaves the settings icons' category colours alone (navigation.c settings_icon).
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
-    header.append(f'#define TAKEOVER_FLAG "{TAKEOVER_FLAG}"')  # a takeover app's id, for S90play
-    header.append(f'#define APP_UID {APP_UID}')  # card apps' uid (app_user.c), the card's at each mount
     # About: the stock firmware's version on its own row, and this build's on the CFW. Version row.
     header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else f" beta {BETA}" if BETA else ""}"',
-               f'#define Q2POD_TAG "{"" if dev else VERSION}"',  # netupdate.c: the release tag, none when --dev
                f'#define Q2POD_ID "{dev_tag(dev) if dev else TAG}"',  # link_ui.c: the updater identity, firmware_v20.info's second line
                f'#define Q2POD_DEV {1 if dev else 0}',  # navigation.c stale_note
-               f'#define Q2POD_REPO "{repo}"',  # netupdate.c: the repo whose latest release it fetches
                f'#define Q2POD_UA "Q2Pod/{VERSION} (https://github.com/DiamondBond/q2-pod)"']  # onlinematch.c, as MusicBrainz asks
     header.append(f'#define THEME_N {len(themes)}')  # theme_engine.c setting_counts[]
     header.append(f'#define THEME_DEFAULT {next(t["index"] for t in themes if t["id"] == default)}')  # theme_engine.c: a fresh Q2's theme
@@ -2063,10 +1920,9 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO, default='tether'):
     header.append(f'#define QS_LIT "{qs_lit()}"')  # quick_settings.c quick_page: Classic's buttons that are on
     return '\n'.join(header)+'\n'
 
-def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
+def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutate block
     check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
     version = TAG
-    check(re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9._-]+', repo), f'{repo}: not a GitHub owner/name')  # a C string
     out.mkdir(parents=True, exist_ok=True)
     check(not (out/'update.tar').exists(), 'Output already exists; use a fresh --out directory')
     if dev:
@@ -2100,7 +1956,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # a prefix-trimmed typo cannot silently disable a screen this way.
     from ipod import (AUDIT, ARTIST_ALBUMS, SETTINGS_ICONS, inc, UI_ASSETS, patch_asset,
                       QUIET_ICONS, quiet_icon, imagemagick, patch_code, CLOSE_LOAD, DUMMY_LOAD, patch_style, patch_word, branch, settings_icon,
-                      STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_PAGE, playing_stock,
+                      STATUS_ICONS, status_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_PAGE, playing_stock,
                       set_assets)
     contexts = re.findall(r'"([^"]+)"', (ROOT/'src/ui/core/contexts.inc').read_text())
     check(contexts, 'No navigation contexts audited')
@@ -2124,8 +1980,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     demo = out/'stock-demo'; demo.write_bytes(raw_demo)
     symbol_table = run('readelf', '-Ws', demo)
     syms = symbols(demo, symbol_table)
-    for name, address in APP_URL_CALLS.items():
-        check(syms.get(name) == address, f'{name}: not at {address:#x} in the stock demo')
     syms.update(PRIVATE_FUNCTIONS)
     bold, bold_ranges = bold_font()
     classic_light, classic_light_ranges = classic_light_font()
@@ -2138,7 +1992,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     from theme import builtins, emit, geometry_sets
     themes = builtins()
     (out/'stock.h').write_text(stock_header({name: f'0x{syms[name]:x}u' for name in CONTEXT_DATA},
-                                            [bold_ranges, classic_light_ranges, GLYPH_FALLBACK_MACRO], themes, dev, repo))
+                                            [bold_ranges, classic_light_ranges, GLYPH_FALLBACK_MACRO], themes, dev))
     set_pages, redirects = {}, {}
     ui = 'release/assets/default/raw/ui/'
     for i, g in enumerate(geometry_sets(themes)[1:], 1):
@@ -2173,17 +2027,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     ret = inc('STYLE_COLOR_GRADIENT_RET')
     check(word(patched, ret - 8) == branch(0x04110000, ret - 8, GRADIENT_LEAF[1]),
           'style_get_color: unexpected gradient call')
-    # tidal_start reads the song id from $s2: set to the thread's own copy at 0x48721c, freed after
-    # its only mcl_tidalStartPlayer call (lw t9; jalr; move a0, s7).
-    check(word(patched, 0x48721c) == 0x00409025 and
-          struct.unpack_from('<III', patched, fileoff(patched, 0x487b28)) == (0x8f99ab18, 0x0320f809, 0x02e02025),
-          'Tidal URL thread: unexpected song id register')
-    # tidal_start goes back to TIDAL_ALL_RET with $gp from the thread's frame (0x20($sp), as 0x487b34 reloads it)
-    # and passes the first reply's file from $s4 (0x4872fc: addiu $s4, $sp, 0x1ae8).
-    check(struct.unpack_from('<5I', patched, fileoff(patched, inc('TIDAL_ALL_RET'))) == TIDAL_ALL_RET_WORDS and
-          word(patched, 0x487b34) == 0x8fbc0020 and
-          word(patched, 0x4872fc) == 0x27b41ae8,
-          'Tidal URL thread: unexpected ending')
     # ringnav_mode leaves advanced play on for player_initconfig's call, which returns to INITCONFIG_MODE_RET.
     ret = inc('INITCONFIG_MODE_RET')
     check(struct.unpack_from('<II', patched, fileoff(patched, ret - 12)) == (0x8f99b80c, 0x0320f809),  # 0x51e0c4: lw $t9, mclSetPlayMode's slot
@@ -2298,9 +2141,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'stream threads park while idle')
     patch_word(patched, STANDBY_UMOUNT, 0x0320f809, jal(ps['ringnav_standby_umount']),
                "Standby's unmount waits for the card")
-    check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
-          "online id3: expected the REC_COVER load in the cover call's delay slot")
-    patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")
     for address, name in DARK_POLLS:
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'stock polls idle while dark')
     check(word(patched, LYRIC_SAVE_FMT[0]) == LYRIC_SAVE_FMT[1],
@@ -2315,12 +2155,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(patched, FOLDER_RM_FMT[0]) == FOLDER_RM_FMT[1],
           'Unexpected folder delete')
     patch_word(patched, FOLDER_RM_CALL, 0x0320f809, jal(ps['ringnav_folder_rm']), "a folder's delete quotes its path")
-    check(word(patched, CARD_MOUNT_REF[0]) == CARD_MOUNT_REF[1],
-          "Unexpected USB storage's card mount")
-    at = fileoff(patched, CARD_MOUNT_FMT)
-    check(patched[at:at+20] == CARD_MOUNT_LINE[0], "Unexpected USB storage's card mount line")
-    patched[at:at+20] = CARD_MOUNT_LINE[1]  # the card mounted for card apps (q2mount)
-    check(patched[at+12:at+20] == b'mnt/mmc\0', "the TF card update's folder (0x7870f4) overwritten")
     check(word(raw_demo, SONG_UNKNOWN_CALL-8) == 0x8f99a924,
           "song bind: expected getFormatString import")  # lw t9, -0x56f8(gp)
     patch_word(patched, SONG_UNKNOWN_CALL, 0x0320f809, jal(ps['ringnav_song_unknown']), "a song row's empty artist")
@@ -2354,7 +2188,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                    'recognize M4B alongside existing audio extensions')
     check(word(raw_demo, M3U_DIR_CALL-4) == 0x8f99bb64,
           'playlist import: expected toolsGetDirectoryM3u8 call')  # lw t9, -0x452c(gp)
-    patch_word(patched, M3U_DIR_CALL, 0x0320f809, jal(ps['addon_m3u_dir']), "card apps import only their own playlists")
+    patch_word(patched, M3U_DIR_CALL, 0x0320f809, jal(ps['playlist_m3u_dir']), "the link imports only its own playlists")
     for address in SORT_TRIMS:
         patch_word(patched, address, branch(0x04110000, address, syms['toolsTrimLeft']),
                    jal(ps['ringnav_sort_key']), 'sort without a leading article')
@@ -2370,9 +2204,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                jal(ps['ringnav_class_icon']), 'Artists rows without the head picture')
     for entry in COVER_PAUSE:
         patch_word(patched, *entry, 'album grids never pause the cover worker')
-    for entry in TIDAL_PAGE_DONE:
-        patch_word(patched, *entry, 'Tidal lists load every page')
-    patch_word(patched, *TIDAL_NO_URL, 'the Tidal URL thread answers without a URL too')
     for entry in ARTIST_COVER_ROW:
         patch_word(patched, *entry, "an artist's albums request the covers in view")
     # Local art completion: pass the worker's copied key, then validate the row under aclist_mutex.
@@ -2444,7 +2275,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     bluetoothd = cat(BLUETOOTHD)
     check(bluetoothd.count(BT_GRACE[0]) == 1, 'Unexpected bluetoothd')
     (out/'bluetoothd').write_bytes(zero_pdr(bluetoothd.replace(*BT_GRACE), BLUETOOTHD))
-    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
+    for path, hook in ((WIFI_CONNECT, WPA_HOOK),):
         script = cat(path)
         check(script.count(hook[0]) == 1, f'Unexpected {path}')
         (out/path.rsplit('/', 1)[-1]).write_bytes(script.replace(*hook))
@@ -2460,13 +2291,12 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       (BLUEALSA.encode(), out/'bluealsa'), (WATCHDOG.encode(), out/'watchdog'),
                       (S90PLAY.encode(), out/'S90play'), (S11LOGO.encode(), out/'S11logo'),
                       (BLUEALSA2.encode(), out/'bluealsa2'), (BLUETOOTHD.encode(), out/'bluetoothd'), (DEFAULT_CONFIG.encode(), out/'config.ini'),
-                      (SD_MOUNT.encode(), out/'add_removesd.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
-                      (PASSWD.encode(), out/'passwd'), (GROUP.encode(), out/'group'),
+                      (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
                       (LOGO.encode(), logo)):
         p = swap_inode(p, path, src)
     # New inodes, each with its stock image's metadata: Home's Coverflow and Shortcut card icons (menu_music's,
-    # in their own colours like stock's cards), the Local Music and Spotify rows' icons, drawn in assets/icons/ (stock's
-    # 52px style) or else a copy of the stock image named (not the copies iPod pre-sizes for Settings), and q2video.
+    # in their own colours like stock's cards), the Local Music rows' icons, drawn in assets/icons/ (stock's
+    # 52px style) or else a copy of the stock image named (not the copies iPod pre-sizes for Settings).
     xx = 'release/assets/default/raw/images/xx/'
     icons = {n: ('menu_musicdown.png' if n.endswith('down.png') else 'menu_music.png',
                  (ROOT/'assets/icons'/n).read_bytes()) for n in ICONS}
@@ -2475,24 +2305,13 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                      else cat(xx+like)) for n, like in dict(
         shuffle='playset_playmode.png', scrobble='wifiset_wifi.png', podcasts='netservice_dlna.png',
         audiobooks='playset_foldercover.png', photos='playset_covermode.png',
-        longsongs='system_time.png', era='local_genre.png',
-        store='system_update.png').items()})
+        longsongs='system_time.png', era='local_genre.png').items()})
     icons['local_games.png'] = ('system_language.png', (ROOT/'assets/icons/local_games.png').read_bytes())
-    icons['local_apps.png'] = ('system_language.png', (ROOT/'assets/icons/stream_app.png').read_bytes())  # 52 px, Library's Apps
     # Minimal's selected Wi-Fi and Bluetooth rows draw this grey copy over stock's white delete mark
     icons['list_delete.png'] = ('navbar_delete.png', cat(xx+'navbar_delete.png'))
-    for n in ('spotify', 'radio', 'app', 'config'):  # Streaming's Spotify, Internet Radio, card app and Configuration rows
-        icons[f'stream_{n}.png'] = ('list_tidal.png', (ROOT/'assets/icons'/f'stream_{n}.png').read_bytes())
-    icons['stream_airplay.png'] = ('list_tidal.png', cat(xx+'netservice_airplay.png'))  # iPod resizes stock's
     art = (ROOT/'assets/icons/default_album_home.png').read_bytes()
-    # Streaming's rows draw them at SET_ICON; Home's placeholder at the art panel's 290px
+    # Home's placeholder at the art panel's 290px
     from theme import builtins as builtin_themes
-    pane = max(t['pane_svc_px'] for t in builtin_themes())  # Home's pane on Streaming's list, 1:1 (coverflow.c pane_service)
-    for n in ('spotify', 'radio', 'app', 'airplay', 'config'):
-        like, data = icons[f'stream_{n}.png']
-        icons[f'classic_light_stream_{n}.png'] = (like, pane_icon(data, pane))
-        icons[f'stream_{n}.png'] = (like, row_icon(data, sharp=True))
-    icons['classic_light_list_tidal.png'] = ('list_tidal.png', pane_icon(cat(xx+'list_tidal.png'), pane))
     icons['default_album_home.png'] = ('default_album_big.png', art)
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
     pages = {ui+PLAYING_STOCK: (ui+'playing_page.bin', english_ui(PLAYING_PAGE, playing_stock(cat(ui+'playing_page.bin')))), **set_pages}
@@ -2505,10 +2324,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
             check(drawn.setdefault(xx+n+'.png', (xx+'list_tidal.png', d))[1] == d, f'{t["id"]}: {n} is another theme\'s, drawn otherwise')
     for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn,
                                'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'src/rootfs/usb_charge.sh').read_bytes()),
-                               HELPER: (HELPER_LIKE, compile_helper(out, cat, 'video', 'q2video', HELPER_LIBS)),
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
-                               Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
-                               BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
                                LINK: (HELPER_LIKE, compile_helper(out, cat, 'link', 'q2link', HELPER_LIBS[:1], ('link_core', 'sha256'))),
                                **hotspot_binaries(out),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
@@ -2518,7 +2334,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                **({REMOTE: (HELPER_LIKE, compile_helper(out, cat, 'remote', 'q2remote', HELPER_LIBS[:1]))} if dev else {})}.items():
         stock = need(inode(p, like.encode()), f'Missing stock inode for {path}')
         name = path.rsplit('/', 1)[-1]
-        if path not in (HELPER, BOOT, LINK, REMOTE): (out/name).write_bytes(data)  # package the hashed bytes, as the logo
+        if path not in (LINK, REMOTE): (out/name).write_bytes(data)  # package the hashed bytes, as the logo
         if inode(p, path.encode()):  # stock has a file of that name (V1.36's own menu_coverflow*.png): ours takes its inode
             changed_assets[path] = dict(original_sha256=sha(cat(path)), sha256=sha(data))
             p = swap_inode(p, path.encode(), out/name)
@@ -2606,7 +2422,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         rootfs_sha256=sha(newsq.read_bytes()), kernel_sha256=sha(blobs['recovery-update/xImage']),
         patch_bytes=len(payload), ring_step_pixels=RING_STEP,
         audio_extension_calls=[dict(address=hex(a), original='0x0320f809', replacement=hex(jal(ps['ringnav_audio_extension']))) for a in AUDIO_EXTENSION_CALLS],
-        version=version, dev=dev, update_repo=repo, peq=audio, bluealsa_sha256=sha(bluealsa), q2video_sha256=sha((out/'q2video').read_bytes()), q2boot_sha256=sha((out/'q2boot').read_bytes()), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
+        version=version, dev=dev, peq=audio, bluealsa_sha256=sha(bluealsa), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
         patch_symbols={n:hex(v) for n,v in ps.items() if n.startswith('stock_')},
         tools={t:run(t,'--version').splitlines()[0] for t in ['clang','ld.lld','llvm-objcopy']} |
               {'imagemagick': imagemagick('-version', data=b'').decode().splitlines()[0]})
@@ -2622,10 +2438,8 @@ if __name__ == '__main__':
     ap.add_argument('--dev', action='store_true',
                     help='development build: tag from the next build number (V001i, V002i...); never a release input')
     ap.add_argument('--stock-flac', action='store_true', help="stock FLAC decoder paths, not the fast paths")
-    ap.add_argument('--update-repo', default=REPO, metavar='OWNER/NAME',
-                    help="GitHub repo whose latest release Network Update fetches (default: %(default)s), for a fork's test builds")
     a=ap.parse_args()
     try:
-        build(a.zip,a.out.resolve(),a.logo,a.dev,a.update_repo,a.stock_flac)
+        build(a.zip,a.out.resolve(),a.logo,a.dev,a.stock_flac)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
         ap.error(str(exc))

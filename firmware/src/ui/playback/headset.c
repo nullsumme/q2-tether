@@ -55,10 +55,10 @@ int headset_bt_init(void *thread) {
 static struct {
     volatile unsigned generation, running, head, tail, report;
     volatile int keys[16];
-    unsigned worker_generation, checked, epoch, paused_epoch, paused_at, recent_at, recent_owner,
+    unsigned worker_generation, checked, epoch, paused_epoch, paused_at, recent_at, recent,
         recent_session;
     unsigned last_at, session, linked_at, eq_checked;
-    int linked, known, ears, want, paused, owner, automatic, last_key;
+    int linked, known, ears, want, paused, automatic, last_key;
     unsigned char address[14];
     int airpods;
 } hs __attribute__((section(".scratch")));
@@ -66,13 +66,11 @@ static struct {
 void headset_manual(void) {
     if (!hs.automatic) {
         ++hs.epoch;
-        hs.recent_owner = 0;
+        hs.recent = 0;
     }
 }
 /* player_play_pause. Require Output with none to play to: nothing starts, as stock's own
- * Play key (playpause_quick_click, 0x4f2fc8), which toasts so; a pause always goes through.
- * ponytail: a card app's own player and a card app's song through player_start aren't asked
- * (docs/internals.md, Require Output); gate addon.c's starts if that matters. */
+ * Play key (playpause_quick_click, 0x4f2fc8), which toasts so; a pause always goes through. */
 int ringnav_play_pause(void) {
     headset_manual();
     int status = mclGetPlayStatus();
@@ -81,54 +79,20 @@ int ringnav_play_pause(void) {
     if (status == 2) mute_stamp();  /* stock's next step is mclSetMute(2), then a pause */
     return stock_pause_trampoline();
 }
-int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : 1; }
-int media_playing(void) { return (radio_status() ?: spot_status() ?: mclGetPlayStatus()) == 2; }
+int media_playing(void) { return mclGetPlayStatus() == 2; }
+/* Changing the queue or its position ends this session. */
 static unsigned media_session(void) {
-    int owner = media_owner();
-    if (owner == 3) return radio_session();
-    if (owner == 2) return spot_session();
-    /* Both local and stock Tidal queues: changing the queue or its position ends this session. */
     return *(volatile unsigned *)MCL_POS ^ *(volatile unsigned *)MCL_TYPE ^
            *(volatile unsigned *)mcl_pdeqplaylist;
 }
 void media_set_playing(int playing) {
-    if (playing && addon_game_audio())
-        return; /* a card game with the sound: nothing of stock's
-                   starts over its PCM; media_key too */
     hs.automatic = 1;
-    int owner = media_owner();
-    if (owner == 3)
-        radio_set_playing(playing);
-    else if (owner == 2)
-        spot_set_playing(playing);
-    else if (media_playing() != playing)
-        player_play_pause();
+    if (media_playing() != playing) player_play_pause();
     hs.automatic = 0;
 }
-/* The streaming page on top, which owns the playback keys: 1 Spotify, 2 radio, 3 Tidal; 0 none. */
-static int focus(void) {
-    widget_t *top = window_manager_get_top_window(window_manager());
-    const char *name = top ? widget_get_prop_str(top, "name", "") : "";
-    return !tk_strcmp(name, "spotify_page") || !tk_strcmp(name, "spotbrowse_page") ? 1
-           : !tk_strcmp(name, "radio_page") || !tk_strcmp(name, "radionp_page")    ? 2
-           : tk_str_start_with(name, "tidal_")                                     ? 3
-                                                                                   : 0;
-}
-int media_focused(void) { return focus() != 0; }
 void media_key(unsigned key) {
     headset_manual();
-    if (addon_game_audio()) { /* a card game with the sound: stock's player must not retake it;
-                                 Play/Pause still pauses what plays (a Spotify a phone resumed) */
-        if (key == KEY_PLAY && media_playing()) media_set_playing(0);
-        return;
-    }
-    int f = focus(); /* a focused Spotify or radio that isn't running leaves them to the owner */
-    if ((f == 1 && spot_media(key)) || (f == 2 && radio_media(key))) return;
-    if (f != 3 && radio_status())
-        radio_media(key);
-    else if (f != 3 && spot_status())
-        spot_media(key);
-    else if (key == KEY_PLAY)
+    if (key == KEY_PLAY)
         player_play_pause();
     else if (check_forbid_play_no_headset(0)) /* Require Output: as stock's skip keys */
         ;
@@ -317,18 +281,16 @@ static void headset_start(void) {
  * as a removal. A worn bud coming out pauses, as on iOS; as many buds back as were worn resume. */
 void headset_ears(unsigned report) {
     unsigned now = time_now_ms();
-    int owner = media_owner();
     unsigned session = media_session();
-    if (hs.paused && (hs.epoch != hs.paused_epoch || owner != hs.owner || session != hs.session ||
+    if (hs.paused && (hs.epoch != hs.paused_epoch || session != hs.session ||
                       (media_playing() && now - hs.paused_at > 1500)))
         hs.paused = 0;
     if (report & 4) {
         int ears = report & 3, in = (ears & 1) + (ears >> 1), was = (hs.ears & 1) + (hs.ears >> 1);
         if (hs.known && in < was &&
-            (media_playing() || (hs.recent_owner == (unsigned)owner &&
-                                 hs.recent_session == session && now - hs.recent_at < 1500))) {
+            (media_playing() ||
+             (hs.recent && hs.recent_session == session && now - hs.recent_at < 1500))) {
             if (!hs.paused) hs.want = was;
-            hs.owner = owner;
             hs.session = session;
             hs.paused = 1;
             hs.paused_epoch = hs.epoch;
@@ -370,7 +332,7 @@ void headset_command(int code) {
         headset_manual();
         if (media_playing()) {
             hs.recent_at = now;
-            hs.recent_owner = media_owner();
+            hs.recent = 1;
             hs.recent_session = media_session();
             media_set_playing(0);
         }
@@ -409,7 +371,7 @@ void headset_poll(void) {
     if (on != hs.linked) {
         ++hs.generation;
         headset_volume_reset();
-        hs.known = hs.paused = hs.recent_owner = 0;
+        hs.known = hs.paused = hs.recent = 0;
         hs.linked = on;
         hs.linked_at = now;
         if (!on && media_playing()) media_set_playing(0);

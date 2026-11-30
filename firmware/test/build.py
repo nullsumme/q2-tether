@@ -15,17 +15,17 @@ assert re.fullmatch(r'V\d{4}', TAG), TAG  # a release's V1800, its beta 2's V180
 print('Dev build tag checks passed.')
 
 def boot_check():
-    """S90play's dual boot (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
+    """S90play's demo start (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
     import os, subprocess, tempfile, pathlib, shutil
-    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF
+    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK
     with tempfile.TemporaryDirectory(prefix='q2-boot-') as tmp:
         r = pathlib.Path(tmp)
         def host(hook):
             script = hook.decode().replace(' &\n', '\n')
-            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2boot', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
-                        '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
+            for old in ('/mnt/', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
+                        '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log'):
                 script = script.replace(old, f'{r}{old}')
-            script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
+            script = script.replace('usleep 500000', ':')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
@@ -35,144 +35,56 @@ def boot_check():
             assert 'mount -t' not in script
             assert script.count('while sleep 60; do') == 1
             script = script.replace('while sleep 60; do', f'while [ -f {r}/minute ] && rm -f {r}/minute; do')
-        # This script runs under the PC's own sh: the real killall -9 and ifconfig would take down the PC's network,
-        # not a Q2's. So they never run here: a log line stands in, and the text must be gone before anything starts.
-            assert script.count(WIFI_OFF) == 2  # before Rockbox, and the hand-over's late pass
-            script = script.replace(WIFI_OFF, f'echo wifi >> {r}/order')
-            script = script.replace('killall -9 bluetoothd bluealsa rtk_hciattach', 'kill_bluetooth')
-            script = script.replace('/usr/bin/cmd_gpio set_func PD20 output0', 'reset_bluetooth')
-            assert script.count('/usr/bin/cmd_gpio set_func PE22 output0') == 1  # Rockbox starts with charging allowed (S12 inhibits it)
-            script = script.replace('/usr/bin/cmd_gpio', 'echo gpio >> ' + str(r) + '/order; : ')
-            assert 'usleep 300000' in script  # Home's hand-over pauses before Rockbox: logged, its place is the point
-            script = script.replace('usleep 300000', f'echo settle >> {r}/order')
-            assert 'usleep 2000000' in script and ' ;; esac\n            kill $! 2>/dev/null\n' in script  # called off once the app is gone
-            script = script.replace('usleep 2000000', f'echo late >> {r}/order')  # runs in line here: & is stripped above
-            for real in ('killall -9', 'ifconfig', 'wlan0', 'wpa_supplicant', 'udhcpc', 'wifi_connect'): assert real not in script, real
+            # This script runs under the PC's own sh: nothing in it may touch the PC's network or Bluetooth
+            for real in ('killall', 'ifconfig', 'wlan0', 'wpa_supplicant', 'udhcpc', 'wifi_connect', 'cmd_gpio'): assert real not in script, real
             return script
         script = host(BOOT_HOOK[1])
-        for d in ('proc', 'mnt/data', 'mnt/mmc/.rockbox', 'tmp', 'usr/bin', 'release/bin', 'bin'): (r/d).mkdir(parents=True)
+        for d in ('proc', 'mnt/data', 'mnt/mmc', 'tmp', 'release/bin', 'bin'): (r/d).mkdir(parents=True)
         def exe(path, body): (r/path).write_text('#!/bin/sh\n' + body + '\n'); (r/path).chmod(0o755)
-        # Real host processes/GPIO must never be touched. A failed stand-in also checks that cleanup
-        # cannot prevent demo from starting; reset observes whether both stale readiness files are gone.
-        ready = (r/'tmp/rtk_init_success', r/'tmp/bt_startup')
-        config = r/'mnt/data/config.ini'
-        config.write_text('BT=1\nBTAUTOLINK=1\nBTLINKMAC=12:34:56:78:9A:BC\n')
-        saved_config = config.read_bytes()
-        exe('bin/kill_bluetooth', f'echo bt-stop >> {r}/order; [ ! -f {r}/bt-fail ]')
-        exe('bin/reset_bluetooth', f'[ ! -e {ready[0]} ] && [ ! -e {ready[1]} ] || exit 2; echo bt-reset >> {r}/order; [ ! -f {r}/bt-fail ]')
-        # demo takes a takeover app's row (leaves the flag, holding the takeover file's id) as many times as the
-        # shortcuts file says
-        flag, shortcuts, takeover = f'{r}{TAKEOVER_FLAG}', r/'shortcuts', r/'takeover'
-        takeover.write_text('rockbox')
         # a demo that leaves q2-state (r/keep): it ended without ringnav_clean_end
-        demo = (f'echo demo >> {r}/ran; echo demo >> {r}/order; n=$(cat {shortcuts}); '
-                f'[ -f {r}/keep ] && echo running > {r}/mnt/data/q2-state; '
-                f'[ "$n" -gt 0 ] && echo $((n - 1)) > {shortcuts} && cat {takeover} > {flag}; '
-                f's=$(head -n1 {r}/code); [ $(wc -l < {r}/code) -gt 1 ] && sed -i 1d {r}/code; exit $s')  # one status per run, the last repeats
+        demo = (f'echo demo >> {r}/ran; [ -f {r}/keep ] && echo running > {r}/mnt/data/q2-state; exit $(cat {r}/code)')
         exe('release/bin/demo', demo)
-        # Rockbox's binary, which power-on runs, and its card app's launcher, which a takeover runs
-        rb, launcher, target = r/'mnt/mmc/.rockbox/rockbox', r/'mnt/mmc/.rockbox/q2-rockbox', r/'mnt/data/boot-target'
-        def boot(held, card, code=81, shortcut=0, status=137):
-            shortcuts.write_text(f'{shortcut}\n')
-            (r/'code').write_text(''.join(f'{c}\n' for c in (status if isinstance(status, (list, tuple)) else [status])))
-            exe('usr/bin/q2boot', 'exit ' + ('0' if held else '1'))
-            for f in (rb, launcher):
-                if card: exe(f, f'pwd >> {r}/ran; echo rockbox >> {r}/order; exit {code}')
-                else: f.unlink(missing_ok=True)
-            (r/'ran').write_text(''); (r/'order').write_text('')
-            for marker in ready: marker.write_text('left by the preceding Bluetooth helpers\n')
+        def boot(status=137):
+            (r/'code').write_text(f'{status}\n'); (r/'ran').write_text('')
             subprocess.run(['sh', '-c', script], check=True, env=dict(os.environ, PATH=f'{r}/bin:' + os.environ['PATH']))
-            assert config.read_bytes() == saved_config
-            ran = (r/'ran').read_text().split()
-            assert all(not marker.exists() if str(rb.parent) in ran else marker.exists() for marker in ready)
-            return ran, target.exists() and target.read_text().strip()
+            assert (r/'ran').read_text().split() == ['demo']  # once, whatever its status
         (r/'proc/mounts').write_text('')
-        rockbox = [str(rb.parent), 'demo']
-        assert boot(False, True, 1) == (['demo'], False)        # Rockbox on the card, no Boot to: Q2 Pod
-        target.write_text('rockbox')
-        assert boot(False, False) == (['demo'], 'rockbox')      # Boot to: Rockbox, none on the card: Q2 Pod
-        assert boot(False, True, 1) == (rockbox, 'rockbox')     # Boot to: Rockbox; a crash starts Q2 Pod
-        assert (r/'mnt/mmc/.rockbox/rockbox.log').read_text() == 'exit 1\n'
-        assert boot(False, True) == (rockbox, 'rockbox')        # Boot stock OS (0x51): Q2 Pod starts, nothing saved
-        assert boot(True, True, 1) == (['demo'], 'rockbox')     # Play/Pause held: Q2 Pod, this session
-        assert boot(False, True, 1) == (rockbox, 'rockbox')     # the next power-on is Rockbox again
-        for value in ('q2pod', 'rockbox', 'bad', '', 'q2pod\n', 'rockbox\n', 'rockbox-extra', 'stock\n'):
-            target.write_text(value)
-            expected = rockbox if value.rstrip('\n') == 'rockbox' else ['demo']
-            assert boot(False, True, 0) == (expected, value.strip())
-            assert boot(False, True, 1) == (expected, value.strip())  # restart preserves choice
-            assert boot(True, True) == (['demo'], value.strip())
-            assert boot(False, False) == (['demo'], value.strip())
-            assert boot(True, True, 81, 1) == (['demo', *rockbox], value.strip())
-        target.unlink()
-        # a takeover app's row: the app, then Q2 Pod again, as often as it is taken; the flag is gone after
-        assert boot(True, True, 81, 1) == (['demo', *rockbox], False)
-        assert (r/'mnt/mmc/.rockbox/q2-rockbox.log').read_text() == 'exit 81\n'  # the launcher's log, beside it
-        assert boot(False, True, 81, 2) == (['demo', *rockbox * 2], False) and not pathlib.Path(flag).exists()
-        assert boot(True, False, 81, 1) == (['demo', 'demo'], False)  # not on the card: Q2 Pod again
-        for bad in ('', 'x/../rockbox', 'Rockbox', 'a b'):  # an id valid_id would refuse runs nothing: Q2 Pod again
-            takeover.write_text(bad)
-            assert boot(True, True, 81, 1) == (['demo', 'demo'], False) and not pathlib.Path(flag).exists()
-        takeover.write_text('rockbox')
-        # Wi-Fi goes off before every start of Rockbox and at no other time; demo follows Rockbox whatever its status
-        def order(*args): boot(*args); return (r/'order').read_text().split()
-        session = ['gpio', 'wifi', 'rockbox', 'bt-stop', 'bt-reset', 'demo']  # Bluetooth goes off only after Rockbox
-        target.write_text('rockbox')
-        for code in (0, 1, 81, 137, 255): assert order(False, True, code) == session
-        handover = ['settle', 'late', 'wifi']
-        assert order(False, True, 81, 2) == session + [*handover, *session] * 2  # power-on doesn't wait, the row twice does
-        target.unlink()
-        assert order(True, True, 81, 1) == ['demo', *handover, *session]  # a takeover waits for what demo launched
-        assert order(False, False) == ['demo']                  # no Rockbox on the card
-        assert order(True, False, 81, 1) == ['demo', *handover, 'demo']  # nor when the row is taken
-        assert order(True, True) == ['demo']                    # Play/Pause held
-        target.write_text('q2pod'); assert order(False, True) == ['demo']; target.unlink()
-        assert all(marker.exists() for marker in ready)  # no actual Rockbox execution: leave Bluetooth alone
-        (r/'bt-fail').touch()
-        for held, shortcut_count in ((False, 0), (True, 1)):
-            target.write_text('rockbox')  # power-on's Rockbox, or a takeover's
-            assert order(held, True, 137, shortcut_count) == (['demo', *handover, *session] if held else session)
-            assert all(not marker.exists() for marker in ready)
-            assert (r/f'mnt/mmc/.rockbox/{"q2-rockbox" if held else "rockbox"}.log').read_text() == 'exit 137\n'
-        target.unlink()
-        (r/'bt-fail').unlink()
         # an abnormal end of demo leaves its status on /mnt/data, which the next boot copies to a mounted card;
-        # 0, 143 and a takeover's hand-over leave nothing
+        # 0 and 143 leave nothing
         crash, copy, mounts = r/'mnt/data/q2-crash.log', r/'mnt/mmc/q2-crash.log', r/'proc/mounts'
-        def logged(status, card, shortcut=0):
+        def logged(status, card):
             for f in (crash, copy): f.unlink(missing_ok=True)
             mounts.write_text(f'tmpfs /tmp tmpfs rw 0 0\n/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n' if card else '')
-            boot(True, False, shortcut=shortcut, status=status)
+            boot(status)
             return crash.exists() and crash.read_text(), copy.exists() and copy.read_text()
         out, cp = logged(137, True)
         assert 'demo exit 137' in out and '== dmesg' in out and '== meminfo' in out and '== ps' in out and cp is False  # no card write while dying
         assert not crash.with_name('q2-crash.log.tmp').exists()  # written whole, then renamed
-        mounts.write_text(''); boot(True, False, status=0); assert not copy.exists() and crash.exists()  # no card: kept for a later boot
-        mounts.write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n'); boot(True, False, status=0)
+        mounts.write_text(''); boot(0); assert not copy.exists() and crash.exists()  # no card: kept for a later boot
+        mounts.write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n'); boot(0)
         assert copy.read_text() == out and not crash.exists()  # the next boot with a card moves it there
-        copy.write_text('kept'); boot(True, False, status=0); assert copy.read_text() == 'kept'  # and never brings it back
+        copy.write_text('kept'); boot(0); assert copy.read_text() == 'kept'  # and never brings it back
         # a crash before anyone reads the card keeps the one there as q2-crash.log.1, and that one as .2
         logs = copy, copy.with_name('q2-crash.log.1'), copy.with_name('q2-crash.log.2')
         def card(): return [f.exists() and f.read_text() for f in logs]
-        def crashed(status): boot(True, False, status=status); return crash.read_text()
+        def crashed(status): boot(status); return crash.read_text()
         for f in (crash, *logs): f.unlink(missing_ok=True)
         first, second = crashed(134), crashed(137)  # the second boot moves the first to the card
-        boot(True, False, status=0)  # and this one the second
+        boot(0)  # and this one the second
         assert card() == [second, first, False] and not crash.exists()
         third, fourth = crashed(138), crashed(139)
-        boot(True, False, status=0)
+        boot(0)
         assert card() == [fourth, third, second]  # two kept before the newest, the oldest dropped
-        boot(True, False, status=0); assert card() == [fourth, third, second]  # nothing new: nothing moves
+        boot(0); assert card() == [fourth, third, second]  # nothing new: nothing moves
         # a full card: the copy fails, so nothing moves and the log stays on /mnt/data for the next boot
         fifth = crashed(140); exe('bin/cp', 'exit 1')
-        boot(True, False, status=0); assert card() == [fourth, third, second] and crash.read_text() == fifth
+        boot(0); assert card() == [fourth, third, second] and crash.read_text() == fifth
         (r/'bin/cp').unlink(); copy.with_name('q2-crash.log.new').unlink(missing_ok=True)
-        boot(True, False, status=0); assert card() == [fifth, fourth, third] and not crash.exists()
+        boot(0); assert card() == [fifth, fourth, third] and not crash.exists()
         for f in logs: f.unlink()
         out, cp = logged(139, False)
         assert 'demo exit 139' in out and cp is False
         assert logged(0, True) == (False, False) and logged(143, True) == (False, False)
-        assert logged([137, 0], True, 1) == (False, False)  # a takeover's kill, then a clean demo
         # 0 or 143 with q2-state still there was no clean end (ringnav_clean_end removes it first): logged as a crash
         keep, state = r/'keep', r/'mnt/data/q2-state'
         keep.write_text('')
@@ -203,9 +115,9 @@ def boot_check():
         assert len(lines) == 60 and lines[0] == 'err 11' and lines[-1] == 'err 70' and err.read_text() == noise
         out, cp = logged(137, False)
         assert err.read_text() == noise * 2 and out.split('== stderr\n')[1].splitlines() == lines  # appended across demo's runs
-        err.write_bytes(b'x' * 524289); minute.write_text(''); boot(True, False, status=0)
+        err.write_bytes(b'x' * 524289); minute.write_text(''); boot(0)
         assert not minute.exists() and err.read_text() == noise  # past the cap: emptied before demo ran again
-        err.write_bytes(b'x' * 524288); minute.write_text(''); boot(True, False, status=0)
+        err.write_bytes(b'x' * 524288); minute.write_text(''); boot(0)
         assert not minute.exists() and err.read_bytes() == b'x' * 524288 + noise.encode()  # at the cap: kept
         exe('release/bin/demo', demo); err.unlink(); out, cp = logged(137, False)
         assert out.endswith('== stderr\n') and err.read_text() == ''  # the shell makes the file as demo starts: an empty section says so
@@ -245,7 +157,7 @@ def boot_check():
         stall.write_text('stale\n'); out, cp = logged(0, False)
         assert out is False and not stall.exists()  # no forced restart: dropped, not reported
         for f in (crash, copy): f.unlink(missing_ok=True)
-        crash.write_text('== demo exit 137\n'); state.write_text(line); boot(True, False, status=0)
+        crash.write_text('== demo exit 137\n'); state.write_text(line); boot(0)
         assert crash.read_text().startswith('== demo exit 137\n== last state\n') and line in crash.read_text() and not state.exists()
         for f in (crash, copy): f.unlink(missing_ok=True)
         # the wheel's stale-press notes (navigation.c stale_note): a release build leaves them alone, and a --dev one
@@ -253,15 +165,15 @@ def boot_check():
         assert 'wheel' not in script
         wheel, wcopy = r/'mnt/data/q2-wheel.log', r/'mnt/mmc/q2-wheel.log'
         script = host(BOOT_HOOK[1].replace(*WHEEL_LOG_HOOK))
-        wheel.write_text('== wheel: one\n'); mounts.write_text(''); boot(True, False, status=0)
+        wheel.write_text('== wheel: one\n'); mounts.write_text(''); boot(0)
         assert wheel.exists() and not wcopy.exists() and not copy.exists()  # no card: kept
-        mounts.write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n'); wcopy.write_text('== wheel: earlier\n'); boot(True, False, status=0)
+        mounts.write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n'); wcopy.write_text('== wheel: earlier\n'); boot(0)
         assert wcopy.read_text() == '== wheel: earlier\n== wheel: one\n' and not wheel.exists() and not copy.exists()
-        wheel.write_text('== wheel: two\n'); crash.write_text('== demo exit 137\n'); boot(True, False, status=0)
+        wheel.write_text('== wheel: two\n'); crash.write_text('== demo exit 137\n'); boot(0)
         assert wcopy.read_text().endswith('== wheel: two\n') and copy.read_text() == '== demo exit 137\n' and not wheel.exists() and not crash.exists()
-        wcopy.write_bytes(b'x' * 262144); wheel.write_text('== wheel: three\n'); boot(True, False, status=0)
+        wcopy.write_bytes(b'x' * 262144); wheel.write_text('== wheel: three\n'); boot(0)
         assert wcopy.stat().st_size == 262144 and not wheel.exists()  # the card's file stops growing
-        wcopy.write_bytes(b'x' * 262143); wheel.write_text('== wheel: four\n'); boot(True, False, status=0)
+        wcopy.write_bytes(b'x' * 262143); wheel.write_text('== wheel: four\n'); boot(0)
         assert wcopy.read_bytes().endswith(b'== wheel: four\n') and not wheel.exists() and not (r/'mnt/data/q2-wheel.log.m').exists()
         for f in (crash, copy, wheel, wcopy): f.unlink(missing_ok=True)
         # a release build mounts nothing for its log; a --dev one links q2-demo.log into a tmpfs of its own (LOG_HOOK),
@@ -277,7 +189,7 @@ def boot_check():
         out, cp = logged(137, False)  # a second start's mkdir fails: the link stays, nothing else is made
         assert dlog.is_symlink() and capped.read_text() == 'out 1\n' * 2
         exe('release/bin/demo', demo); dlog.unlink(); shutil.rmtree(r/'tmp/q2-log'); (r/'capfs-ok').unlink(); crash.unlink(missing_ok=True)
-    print('Dual boot: Q2 Pod unless Boot to says Rockbox, one-session Q2 Pod, card fallback, takeover apps by id and Wi-Fi off before an app passed.')
+    print('Boot: demo once, its crash, state and wheel logs to the card, passed.')
 boot_check()
 
 def logo_check():
@@ -317,45 +229,9 @@ def logo_check():
     print('Boot logo: the saved card logo, else the light splash under Light Mode, else the built-in one, passed.')
 logo_check()
 
-def mount_check():
-    """q2mount (build.py Q2MOUNT_SH) and the mdev script's line before stock's under the host sh, ntfs-3g and mount
-    stand-ins on PATH: the card for APP_UID, else as stock mounts it, and a failure that leaves stock's lines to run."""
-    import os, subprocess, tempfile, pathlib
-    from build import Q2MOUNT_SH, SD_MOUNT_HOOK, APP_UID
-    with tempfile.TemporaryDirectory(prefix='q2-mount-') as tmp:
-        tmp = pathlib.Path(tmp)
-        (tmp/'bin').mkdir()
-        log = tmp/'log'
-        for name, takes in (('ntfs-3g', '$NTFS'), ('mount', '$FAT')):  # the card's kind; OPT=0: the driver refuses -o
-            (tmp/'bin'/name).write_text(f'#!/bin/sh\necho "{name} $*" >> {log}\n[ "$1" = -o ] && [ "$OPT" = 0 ] && exit 1\n[ "{takes}" = 1 ]\n')
-            (tmp/'bin'/name).chmod(0o755)
-        (tmp/'q2mount').write_bytes(Q2MOUNT_SH)
-        (tmp/'q2mount').chmod(0o755)
-        def mounted(script, **card):
-            log.write_text('')
-            env = {**os.environ, 'PATH': f'{tmp}/bin:{os.environ["PATH"]}', 'NTFS': '0', 'FAT': '0', 'OPT': '1', **card}
-            status = subprocess.run(['sh', '-c', script], env=env).returncode
-            return status, log.read_text().splitlines()
-        o, dev = f'-o uid={APP_UID},gid={APP_UID}', '/dev/mmcblk0p1'
-        q2mount = f'{tmp}/q2mount {dev}'
-        assert mounted(q2mount, NTFS='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc'])
-        assert mounted(q2mount, NTFS='1', OPT='0') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {dev} /mnt/mmc'])
-        assert mounted(q2mount, FAT='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {dev} /mnt/mmc', f'mount {o} {dev} /mnt/mmc'])
-        assert mounted(q2mount, FAT='1', OPT='0')[1][-2:] == [f'mount {o} {dev} /mnt/mmc', f'mount {dev} /mnt/mmc']
-        status, tried = mounted(q2mount)  # nothing mounts: nonzero, so stock's own lines run after it
-        assert status and len(tried) == 4
-        # The mdev script's add: q2mount, then stock's ntfs-3g and mount only if it failed, its $? the ntfs-3g's
-        stock = '\tntfs-3g /dev/$MDEV /mnt/mmc\n\tif [ $? -ne 0 ];then\n\t\tmount /dev/$MDEV /mnt/mmc\n\tfi\n'
-        hooked = 'MDEV=mmcblk0p1\n' + stock.replace(*(h.decode() for h in SD_MOUNT_HOOK)).replace('/usr/bin/q2mount', f'{tmp}/q2mount')
-        assert mounted(hooked, FAT='1')[1] == mounted(q2mount, FAT='1')[1]  # q2mount mounted it: stock's lines don't run
-        (tmp/'q2mount').write_text('#!/bin/sh\nexit 1\n')  # one that can't mount: stock's lines, as before
-        assert mounted(hooked, FAT='1')[1] == [f'ntfs-3g {dev} /mnt/mmc', f'mount {dev} /mnt/mmc']
-    print('Card mount: for the card apps\' uid, else as stock mounts it, and stock\'s own lines after a failed q2mount, passed.')
-mount_check()
-
 def validate_assets(directory):
     import functools, json, re, struct, subprocess
-    from build import sha, run, fileoff, symbols, BLUEALSA, AAC_44K1, GRADIENT_LEAF, WM_PAINT_LEAF, QUEUE_LEAF, HELPER, HELPER_LIKE, BOOT, BOOT_HOOK, LINK, REMOTE, REMOTE_HOOK, LOG_HOOK, WHEEL_LOG_HOOK, S90PLAY, S11LOGO, LOGO_HOOK, LOGO_LIGHT, BLUEALSA2, BT_KEEPALIVE, BLUETOOTHD, BT_GRACE, RTC_WRITE, WIFI_LPS, HOOKS, LOCK_CLOCK_12H, WATCHDOG, WATCHDOG_SLEEP, DROP_CACHES, STREAM_POLL_CALLS, DARK_POLLS, WHEEL_TS_READ, PDR
+    from build import sha, run, fileoff, symbols, BLUEALSA, AAC_44K1, GRADIENT_LEAF, WM_PAINT_LEAF, QUEUE_LEAF, HELPER_LIKE, BOOT_HOOK, LINK, REMOTE, REMOTE_HOOK, LOG_HOOK, WHEEL_LOG_HOOK, S90PLAY, S11LOGO, LOGO_HOOK, LOGO_LIGHT, BLUEALSA2, BT_KEEPALIVE, BLUETOOTHD, BT_GRACE, RTC_WRITE, WIFI_LPS, HOOKS, LOCK_CLOCK_12H, WATCHDOG, WATCHDOG_SLEEP, DROP_CACHES, STREAM_POLL_CALLS, DARK_POLLS, WHEEL_TS_READ, PDR
     from ipod import (ART_PLACEHOLDERS, sized_art, AUDIT, TOOLBAR_SWITCHES, BOTTOM, CONFIRM, VOLUME, BIGCOVER, BC_ART, BC_TITLE_PAD, QUICK_SETTINGS, QS_TOP, QS_LABEL_GAP, QS_LABEL_H,
                       QS_LABEL_W, QS_ROW_GAP, QS_PITCH, QS_BAR, QS_TOUCH, QS_EDGE, QS_SUN, HOME_LABEL_END, HOME_LIST_W, HOME_TEXT_X, HOME_TOP, PITCH, ARTIST_PAGE, HOME_OURS, HOME_PAGE, HOME_ROWS, NAVBAR_ONLY, PLAYING_PAGE, SET_ROW, SET_ROWS, SET_TOP, UI_ASSETS,
                       NP_BAR, NP_TOUCH, NP_MARGIN, NP_POS_X, NP_TOP, STATUS_BAR, STATUS_HIDDEN, STATUS_LEFT, STATUS_MARGIN, STATUS_RIGHT, CLOCK_MIN, CLOCK_TEXT, corner_inset, corner_x,
@@ -450,9 +326,6 @@ def validate_assets(directory):
     assert games == (ROOT/'assets/icons/local_games.png').read_bytes()
     assert png_header(games) == (52, 52, 8, 6)
     assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=games) == b'0'
-    # Library's Apps and App Store rows: the card app's 52 px square disc, stock's System Update icon
-    assert read('rootfs.squashfs', xx+'local_apps.png') == (ROOT/'assets/icons/stream_app.png').read_bytes()
-    assert read('rootfs.squashfs', xx+'local_store.png') == read('stock.squashfs', xx+'system_update.png')
     # Now Playing's heart: the rating fill (ratings.c) cuts play_fav's rows FAV_HEART_TOP for FAV_HEART_ROWS
     heart = imagemagick('png:-', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'play_fav.png'))
     rows = {k: int(re.search(rf'#define {k} (\d+)', (ROOT/'src/ui/library/ratings.c').read_text())[1]) for k in ('FAV_HEART_TOP', 'FAV_HEART_ROWS')}
@@ -518,20 +391,15 @@ def validate_assets(directory):
         runtime = imagemagick('-size', f'{SET_ICON}x{SET_ICON}', '-depth', '8', 'rgba:-', '-define', 'png:color-type=6', 'png:-', data=bytes(px))
         values = mean(runtime, '#000000')  # Minimal's black list: neutral grey
         assert max(values) - min(values) < 0.001, name
-    # q2video: an ELF with the stock binaries' ABI flags (nan2008, o32, mips32r2).
-    helper = read('rootfs.squashfs', HELPER)
-    assert sha(helper) == manifest['q2video_sha256'] and helper[:4] == b'\x7fELF'
-    assert helper[36:40] == read('stock.squashfs', HELPER_LIKE)[36:40]
-    # Rockbox's dual boot: q2boot likewise, and S90play differs from stock only in starting demo.
-    boot = read('rootfs.squashfs', BOOT)
-    assert sha(boot) == manifest['q2boot_sha256'] and boot[:4] == b'\x7fELF' and boot[36:40] == helper[36:40]
-    link = read('rootfs.squashfs', LINK)  # the Tether link likewise
-    assert sha(link) == manifest['q2link_sha256'] and link[:4] == b'\x7fELF' and link[36:40] == helper[36:40]
+    # The Tether link: an ELF with the stock binaries' ABI flags (nan2008, o32, mips32r2); S90play differs from
+    # stock only in how it starts demo.
+    link, flags = read('rootfs.squashfs', LINK), read('stock.squashfs', HELPER_LIKE)[36:40]
+    assert sha(link) == manifest['q2link_sha256'] and link[:4] == b'\x7fELF' and link[36:40] == flags
     expected_start = read('stock.squashfs', S90PLAY).replace(*BOOT_HOOK)
     if manifest['dev']:
         remote = read('rootfs.squashfs', REMOTE)
         assert sha(remote) == manifest['q2remote_sha256'] and remote[:4] == b'\x7fELF'
-        assert remote[36:40] == helper[36:40]
+        assert remote[36:40] == flags
         expected_start = expected_start.replace(*REMOTE_HOOK).replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK)
         assert b'q2-wheel.log' in demo
     else:
@@ -543,17 +411,9 @@ def validate_assets(directory):
         assert absent.returncode != 0, 'release rootfs contains q2remote'
     assert read('rootfs.squashfs', S90PLAY) == expected_start
     assert read('rootfs.squashfs', S11LOGO) == read('stock.squashfs', S11LOGO).replace(*LOGO_HOOK)  # the card's logo, if saved
-    # Card apps without root (build.py APP_UID): q2mount, executable, from the mdev script and USB storage's end, and
     # wpa_supplicant's saves 600
-    from build import SD_MOUNT, SD_MOUNT_HOOK, WIFI_CONNECT, WPA_HOOK, PASSWD, PASSWD_HOOK, GROUP, GROUP_HOOK, Q2MOUNT, Q2MOUNT_SH, CARD_MOUNT_FMT, CARD_MOUNT_LINE
-    assert read('rootfs.squashfs', SD_MOUNT) == read('stock.squashfs', SD_MOUNT).replace(*SD_MOUNT_HOOK)
+    from build import WIFI_CONNECT, WPA_HOOK
     assert read('rootfs.squashfs', WIFI_CONNECT) == read('stock.squashfs', WIFI_CONNECT).replace(*WPA_HOOK)
-    for path, hook in ((PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):  # APP_UID in audio for bluealsa's dbus policy
-        assert read('rootfs.squashfs', path) == read('stock.squashfs', path).replace(*hook)
-    assert read('rootfs.squashfs', Q2MOUNT) == Q2MOUNT_SH
-    mode = next(l for l in run('unsquashfs', '-lls', directory/'rootfs.squashfs', Q2MOUNT).splitlines() if l.endswith('/'+Q2MOUNT)).split()[0]
-    assert mode.startswith('-rwx') and mode[9] == 'x', mode
-    assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
     assert read('rootfs.squashfs', BLUETOOTHD) == zero_pdr(daemon.replace(*BT_GRACE), BLUETOOTHD) != zero_pdr(daemon, BLUETOOTHD)
@@ -618,7 +478,7 @@ def validate_assets(directory):
     for address, word, patched in DROP_CACHES:
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == word and struct.unpack_from('<I', demo, off)[0] == patched
-    # The stream threads' idle polls (usleep, jalr $25) park in tidal.c instead, which is the only way out of them.
+    # The stream threads' idle polls (usleep, jalr $25) park in system.c instead: they never wake again.
     for address, name in STREAM_POLL_CALLS:
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
@@ -877,7 +737,7 @@ def validate_assets(directory):
             assert shade[1] == [x, y + BC_ART - 50, BC_ART, 50] and shade[2] == decode(original)[3][1][2]
             assert title[1] == [x + BC_TITLE_PAD, y + BC_ART - 50 + 11, BC_ART - 2 * BC_TITLE_PAD, 28] and title[2] == decode(original)[3][2][2]
             continue
-        if short == HOME_PAGE:  # seven rows with the stock names, beside the art; bytes equal patch_asset above
+        if short == HOME_PAGE:  # six rows with the stock names, beside the art; bytes equal patch_asset above
             art, (lv, lg, _, [sv]), (sl, sg, sp, [ss]), *carousel = root[3]
             assert lv == 'list_view' and sv[0] == 'scroll_view' and art[2]['name'] == 'img_homeart'
             # The Settings list: stock's Playback and System setting rows (stock binds them; their
@@ -896,8 +756,8 @@ def validate_assets(directory):
                 # Labels end before the chevron's glyph; longer ones scroll (only_focus) or end in an ellipsis.
                 assert label[1][0] + label[1][2] == image[1][2] - HOME_LABEL_END and label[1][2] >= 100
                 assert label[2]['only_focus'] == 'true' and label[2]['ellipses'] == 'true'
-            assert [r[3][0][2].get('text') for r in sv[3]] == [None, 'Library', 'Cover Flow', None, 'Rockbox', None, 'Settings']
-            assert lg == [0, HOME_TOP, HOME_LIST_W, 7*SET0.home_row] and HOME_TOP + 7*SET0.home_row <= BOTTOM - HOME_TOP
+            assert [r[3][0][2].get('text') for r in sv[3]] == [None, 'Library', 'Cover Flow', None, 'Shortcut', 'Settings']
+            assert lg == [0, HOME_TOP, HOME_LIST_W, 6*SET0.home_row] and HOME_TOP + 6*SET0.home_row <= BOTTOM - HOME_TOP
             # Home: Carousel's: stock's carousel and arrows after the lists, hidden and taking no taps
             # until chosen (coverflow_home_layout); its cards stock's in their places, Library's label
             # literal, Coverflow's after it and the Shortcut's after Folder on their own images.
@@ -906,8 +766,8 @@ def validate_assets(directory):
             for n, old in zip(carousel, stock_root[3]):
                 assert n[:2] == old[:2] and n[2] == {**old[2], 'visible': 'false', 'sensitive': 'false'}
             slide = carousel[0]
-            assert [c[2]['name'] for c in slide[3]] == ['btn_'+n for n in ('playing', 'localmusic', 'coverflow', 'folder', 'rockbox', 'stream', 'playset', 'sysset')]
-            assert [c[3][1][2].get('text') for c in slide[3]] == [stock_root[3][0][3][0][3][1][2]['text'], 'Library', 'Cover Flow', None, 'Rockbox', None, None, None]
+            assert [c[2]['name'] for c in slide[3]] == ['btn_'+n for n in ('playing', 'localmusic', 'coverflow', 'folder', 'shortcut', 'playset', 'sysset')]
+            assert [c[3][1][2].get('text') for c in slide[3]] == [stock_root[3][0][3][0][3][1][2]['text'], 'Library', 'Cover Flow', None, 'Shortcut', None, None]
             for card in slide[3]:
                 image, icon = card[3][0][2], 'menu_' + card[2]['name'][4:].replace('localmusic', 'music')
                 assert image['name'] == 'img_' + HOME_OURS.get(card[2]['name'][4:], card[2]['name'][4:])

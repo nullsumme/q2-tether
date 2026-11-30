@@ -28,7 +28,7 @@ int playback_resumed(void *r);
 void playback_save(void);
 void playback_flush(void); /* a held save, now: clean ends and Standby (system.c) */
 void playback_clear(void);
-/* mclLoadPlayList's loads so far: a queue loaded later is another one (addon.c stream_queue) */
+/* mclLoadPlayList's loads so far: a queue loaded later is another one */
 extern unsigned playback_loads;
 #define WHEEL_PCT_MIN 10 /* the slowest: 140 units a tick, 0.7 of a turn */
 int wheel_pct(void);     /* Wheel sensitivity, WHEEL_PCT_MIN-200%, 50 unless set */

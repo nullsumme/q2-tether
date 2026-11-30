@@ -174,7 +174,7 @@ void (*signal(int, void (*)(int)))(int);
 int *__errno_location(void);
 #define ERRNO (*__errno_location())
 static int stat_of(const char *path, unsigned *mode, long long *mtime) {
-    unsigned st[36] = { 0 }; /* o32 struct stat: st_mode word 5, st_mtime 16 (app_user.c) */
+    unsigned st[36] = { 0 }; /* o32 struct stat: st_mode word 5, st_mtime 16 */
     if (__xstat(3, path, st)) return -1;
     *mode = st[5], *mtime = (long)st[16];
     return 0;

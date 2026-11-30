@@ -8,7 +8,7 @@ import struct
 import pytest
 
 import host
-from conftest import POD, text, Game, opus, pod_value, stock_stub
+from conftest import POD, text, opus, pod_value, stock_stub
 from test_nav_painters import strings
 from conftest import FNV_PRIME, O, Deques, Files, channels_low_first, claim, fnv1a, in_fork, rgba  # noqa: F401
 
@@ -379,9 +379,7 @@ def test_display_settings(fw, clock, st, values, theme, home, light):
 
 
 @pytest.mark.parametrize('values, name', [
-    ({}, b'Favourites'), (dict(SHORTCUT=b'0'), b'rockbox'), (dict(SHORTCUT=b'0', SHORTCUT_APP=b'mixtape'), b'mixtape'),
-    (dict(SHORTCUT=b'0', SHORTCUT_APP=b'Bad id'), b'rockbox'),  # an older build's 0, no key: the app it was
-    (dict(SHORTCUT=b'10', SHORTCUT_APP=b'mixtape'), b'groovebox'),  # an older build's 10
+    ({}, b'Favourites'), (dict(SHORTCUT=b'0'), b'Favourites'), (dict(SHORTCUT=b'10'), b'Favourites'),  # an older build's card app
     (dict(SHORTCUT=b'1'), b'Artists'), (dict(SHORTCUT=b'2'), b'Albums'), (dict(SHORTCUT=b'3'), b'Favourites'),
     (dict(SHORTCUT=b'4'), b'Rated Albums'), (dict(SHORTCUT=b'5'), b'Shuffle'), (dict(SHORTCUT=b'6'), b'Games'),
     (dict(SHORTCUT=b'7'), b'Playlists'), (dict(SHORTCUT=b'8'), b'Podcasts'), (dict(SHORTCUT=b'9'), b'Audiobooks'),
@@ -389,33 +387,14 @@ def test_display_settings(fw, clock, st, values, theme, home, light):
     (dict(SHORTCUT=b'12'), b'Favourites'), (dict(SHORTCUT=b'1x'), b'Favourites'),
 ])
 def test_shortcut(fw, clock, values, name):
-    """A card app not on the card is named by its id (no slot has its name)."""
     Config(fw, **values)
-    fw.mock('fw___xstat', lambda *_: -1)
     assert fw.fn('ipod_home_shortcut', C.c_char_p)() == name
 
 
-@pytest.mark.parametrize('value, there, shown', [
-    (b'0', 1, 1), (b'0', 0, 0), (b'3', 0, 1), (b'11', 1, 0), (b'12', 0, 1),  # None hides it, an unknown value is the default
-])
-def test_the_shortcut_row_hides_without_its_app(fw, clock, st, value, there, shown):
-    Config(fw, SHORTCUT=value, SHORTCUT_APP=b'mixtape')
-    def stat(version, path, info, *_):
-        struct.pack_into('<I', (C.c_char * 144).from_address(info), 20, 0o100755)
-        return 0 if there and C.string_at(path) == b'/mnt/mmc/.mixtape/q2-mixtape' else -1
-    fw.mock('fw___xstat', stat)
+@pytest.mark.parametrize('value, shown', [(b'3', 1), (b'0', 1), (b'11', 0), (b'12', 1)])  # None hides it, else the default
+def test_the_shortcut_row_hides_only_for_none(fw, clock, value, shown):
+    Config(fw, SHORTCUT=value)
     assert fw.fn('ipod_home_shown', C.c_int)() == shown
-    assert st('home_app').value == (there and value == b'0')
-
-
-@pytest.mark.parametrize('result, mode, available', [(0, 0o100755, 1), (0, 0o040755, 0), (-1, 0o100755, 0)])
-def test_rockbox_is_a_file_on_the_card(fw, result, mode, available):
-    def stat(version, p, info, *_):
-        assert version == 3 and C.string_at(p) == b'/mnt/mmc/.rockbox/rockbox'
-        C.c_uint.from_address(info + 20).value = mode
-        return result
-    fw.mock('fw___xstat', stat)
-    assert fw.fn('rockbox_available', C.c_int)() == available
 
 
 @pytest.mark.parametrize('flag, mode, choice', [(0, 1, 0), (1, 3, 1), (1, 2, 2), (1, 1, 3)])
@@ -566,89 +545,6 @@ def test_folder_root_of_the_longest_name_fits(fw):
     path = C.create_string_buffer(265)
     fw.fn('navigation__root_dir', C.c_int, C.c_void_p)(path)
     assert len(path.value) == 264 and path.raw[264] == 0
-
-
-# Comma lists.
-@pytest.mark.parametrize('items, item, tail', [
-    (b'a,bc,d', b'bc', b'bc,d'), (b'a,bc,d', b'b', None), (b'a,bc,d', b'd', b'd'), (b'a,bc,d', b'a', b'a,bc,d'), (b'', b'a', None),
-    (b'a', b'', None), (b'', b'', None), (b'a,,b', b'', None), (b'a,,b', b'b', b'b'), (b',a', b'a', b'a'), (b'a,', b'a', b'a,'),
-    (b'ab', b'a', None), (b'ab', b'b', None), (b'abc,bc', b'bc', b'bc'),
-])
-def test_csv_find(fw, items, item, tail):
-    assert fw.fn('csv_find', C.c_char_p, C.c_char_p, C.c_char_p)(items, item) == tail
-
-
-@pytest.mark.parametrize('before, size, item, result, after', [
-    (b'', 2, b'a', 1, b'a'), (b'', 1, b'a', -1, b''),                 # exact fit, one short
-    (b'a', 4, b'b', 1, b'a,b'), (b'a', 3, b'b', -1, b'a'),
-    (b'a,b', 8, b'b', 0, b'a'), (b'a,b', 8, b'a', 0, b'b'), (b'a', 8, b'a', 0, b''), (b'a,b,c', 8, b'b', 0, b'a,c'),
-    (b'ab,a', 8, b'a', 0, b'ab'), (b'a,b', 8, b'', 0, b'a,b'),
-    (b'a,a', 8, b'a', 0, b'a'),                                       # the first of two
-    (b'abc', 4, b'abc', 0, b''),                                      # taking out needs no room
-])
-def test_csv_toggle(fw, heap, before, size, item, result, after):
-    items = heap.string(before, size)
-    assert fw.fn('csv_toggle', C.c_int, C.c_void_p, C.c_uint, C.c_char_p)(items, size, item) == result
-    assert C.string_at(items) == after
-
-
-def test_csv_any_list_against_a_model(fw, heap):
-    toggle = fw.fn('csv_toggle', C.c_int, C.c_void_p, C.c_uint, C.c_void_p)
-    find = fw.fn('csv_find', C.c_void_p, C.c_void_p, C.c_void_p)
-    rng = random.Random(0xc5f)
-    for _ in range(3000):
-        size = rng.randrange(1, 48)
-        body = bytes(rng.choice(b'ab,,\xff') for _ in range(rng.randrange(size)))
-        item = bytes(rng.choice(b'ab\xff') for _ in range(rng.randrange(4)))
-        if rng.random() < .1:
-            item += b','
-        items, needle = heap.string(body, size), heap.string(item)
-        entries = body.split(b',') if body else []
-        at = entries.index(item) if item and item in entries else -1
-        assert (find(items, needle) is not None) == (at >= 0)
-        got = toggle(items, size, needle)
-        if not item:
-            assert got == 0 and C.string_at(items) == body
-        elif at >= 0:
-            assert got == 0 and C.string_at(items) == b','.join(entries[:at] + entries[at + 1:])
-        elif len(body) + (len(body) > 0) + len(item) >= size:
-            assert got == -1 and C.string_at(items) == body
-        else:
-            assert got == 1 and C.string_at(items) == (body + b',' + item if body else item)
-        heap.free(items), heap.free(needle)
-
-
-def test_csv_toggle_round_trip(fw, heap):
-    toggle = fw.fn('csv_toggle', C.c_int, C.c_void_p, C.c_uint, C.c_char_p)
-    items = heap.string(b'', 32)
-    for key in (b'TIDAL', b'deezer', b'RADIO'):
-        assert toggle(items, 32, key) == 1
-    assert C.string_at(items) == b'TIDAL,deezer,RADIO'
-    for key in (b'deezer', b'RADIO', b'TIDAL'):
-        assert toggle(items, 32, key) == 0
-    assert C.string_at(items) == b''
-
-
-# Streaming's services.
-@pytest.mark.parametrize('i, key, label', [(0, b'TIDAL', b'TIDAL'), (1, b'SPOTIFY', b'Spotify'), (2, b'DOWNLOADS', b'Tidal Downloads'),
-                                           (3, b'RADIO', b'Internet Radio'), (4, b'AIRPLAY', b'AirPlay')])
-def test_fixed_services(fw, i, key, label):
-    svc = fw.fn('navigation__svc', C.c_char_p, C.c_int, C.c_int)
-    assert svc(i, 0) == key and svc(i, 1) == label
-
-
-def test_card_apps_sit_between_spotify_and_the_rest(fw, st):
-    svc = fw.fn('navigation__svc', C.c_char_p, C.c_int, C.c_int)
-    st('svc_n').value = 2
-    assert svc(1, 0) == b'SPOTIFY' and svc(2, 0) is None and svc(3, 0) is None  # no apps on this card
-    assert svc(4, 0) == b'DOWNLOADS' and svc(6, 0) == b'AIRPLAY'
-
-
-def test_svc_find(fw, st):
-    find = fw.fn('svc_find', C.c_char_p, C.c_char_p, C.c_int)
-    assert find(b'TIDAL,RADIO', 3) == b'RADIO' and find(b'TIDAL,RADIO', 1) is None
-    st('svc_n').value = 1
-    assert find(b'TIDAL', 2) is None  # an app gone from the card has no key
 
 
 # Tag text.
@@ -965,40 +861,6 @@ def test_ple_has_any_text(fw, heap):
         heap.free(a), heap.free(b)
 
 
-@pytest.mark.parametrize('name, tidal, label', [
-    (b'123-LOSSLESS Some Song.flac', 1, b'Some Song'),
-    (b'123-LOSSLESS Mr. Big.flac', 1, b'Mr. Big'),
-    (b'nospace.flac', 1, b'nospace'),
-    (b'01 - Title [987].flac', 0, b'01 - Title'),
-    (b'Title [not an id.flac', 0, b'Title [not an id'),
-    (b'Title[987].flac', 0, b'Title[987]'),
-    (b'[987].flac', 0, b'[987]'),
-    (b' [987].flac', 0, b' [987]'),
-    (b'a [987].flac', 0, b'a'),
-    (b'a [1] [2].mp3', 0, b'a [1]'),
-    (b'.hidden', 0, b'.hidden'),
-    (b'noext', 0, b'noext'),
-    (b'', 0, b''),
-    (None, 0, b''),
-    (None, 1, b''),
-])
-def test_song_label(fw, heap, name, tidal, label):
-    out = heap.string(b'', 64)
-    fw.fn('library_lists__song_label', None, C.c_char_p, C.c_int, C.c_void_p, C.c_uint)(name, tidal, out, 64)
-    assert C.string_at(out) == label
-
-
-def test_song_label_any_name_in_any_room(fw, heap):
-    label = fw.fn('library_lists__song_label', None, C.c_void_p, C.c_int, C.c_void_p, C.c_uint)
-    rng = random.Random(0x50)
-    for data in hostile(rng, [b'123-Q Song.flac', b'01 - Title [987].flac', b'[', b' [', b'.', b' ]'], 2500):
-        size = rng.randrange(1, 40)
-        name, out = heap.string(data), heap.string(b'', size)
-        label(name, rng.randrange(2), out, size)
-        assert len(C.string_at(out)) < size
-        heap.free(name), heap.free(out)
-
-
 def test_scrobble_tag_keeps_a_line_one_line(fw):
     line = C.create_string_buffer(32)
     tag = fw.fn('scrobble_tag', C.c_void_p, C.c_void_p, C.c_void_p, C.c_char_p)
@@ -1263,36 +1125,6 @@ def test_rec_index_of_nothing(fw, heap):
     heap.free(slot)
 
 
-class TdRow(C.Structure):
-    _fields_ = [('mtime', C.c_long), ('r', C.c_void_p)]
-
-
-def test_td_newer_sorts_newest_first(fw):
-    newer = fw.fn('library_lists__td_newer', C.c_int, C.POINTER(TdRow), C.POINTER(TdRow))
-    a, b = TdRow(5, None), TdRow(9, None)
-    assert newer(a, b) == 1 and newer(b, a) == -1 and newer(a, a) == 0
-
-
-def test_td_named_sorts_by_name_and_no_name_first(fw):
-    keep = []
-    named = fw.fn('library_lists__td_named', C.c_int, C.POINTER(TdRow), C.POINTER(TdRow))
-    a, b, none = TdRow(0, record(keep, name=b'01')), TdRow(0, record(keep, name=b'02')), TdRow(0, record(keep))
-    assert named(a, b) < 0 and named(b, a) > 0 and named(a, a) == 0 and named(none, a) < 0
-
-
-def test_card_songs_newest_first(fw):
-    keep = []
-    deques = Deques(fw)
-    rows = [record(keep, b'/m/%d' % i, kind=8 if i < 2 else 4) for i in range(3)]
-    fw.mock('toolsLoadDirectory', lambda *_: deques[directory(fw)].extend(rows) and 0)
-    def stat(version, path, info, *_):
-        C.c_uint.from_address(info + 64).value = {b'/m/0': 5, b'/m/1': 9}[C.string_at(path)]
-        return 0
-    fw.mock('fw___xstat', stat)
-    out = fw.fn('library_lists__card_songs', C.c_long, C.c_char_p, C.c_int)(b'/m', 0)
-    assert deques[out] == [rows[1], rows[0]]  # a row that isn't a song is left out
-
-
 def directory(fw):
     """The deque stock's queries fill: staged() puts its own there for each query (Deques masks the high half)."""
     return fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value
@@ -1316,8 +1148,8 @@ def folder_tracks(fw, tree, path):
 
 
 def test_a_folder_queues_its_songs_and_its_subfolders(fw):
-    tree = Tree(fw, {b'/m': [(b'a.flac', 8), (b'sub', 4), (b'.tidal', 4), (b'b.flac', 8)],
-                     b'/m/sub': [(b'c.flac', 8)], b'/m/.tidal': [(b'no.flac', 8)]})
+    tree = Tree(fw, {b'/m': [(b'a.flac', 8), (b'sub', 4), (b'.cache', 4), (b'b.flac', 8)],
+                     b'/m/sub': [(b'c.flac', 8)], b'/m/.cache': [(b'no.flac', 8)]})
     assert folder_tracks(fw, tree, b'/m') == [b'/m/a.flac', b'/m/sub/c.flac', b'/m/b.flac']
 
 
@@ -1624,8 +1456,8 @@ def test_stall_record_goes_when_the_ui_passes(fw, power):
 
 
 def test_a_clean_end_removes_a_stall_record_the_thread_hadn_t_yet(fw, power):
-    """The UI recovers and Rockbox opens before the thread's next wake: S90play's loop starts demo again with no boot
-    between, so nothing else would remove it, and a later forced restart would report this stall."""
+    """The UI recovers and ends cleanly (a power-off, Restart) before the thread's next wake: nothing else would remove
+    it, and a later forced restart would report this stall."""
     s = Stall(fw, power)
     s.step()
     s.wait(STALL_MS)
@@ -1804,53 +1636,6 @@ def test_auto_light_mode_turns_with_the_clock(fw, clock):
     label.time = (0, 1, 19)
     label.show()
     assert len(fw.calls('image_manager_unload_all')) == 1
-
-
-# Hidden services.
-class Services:
-    def __init__(self, fw, st, scratch, **config):
-        self.keep, self.written = [C.create_string_buffer(0x60) for _ in range(2)], []
-        struct.pack_into('<Q', self.keep[0], O['W_PARENT'], C.addressof(self.keep[1]))
-        base = C.addressof(fw.var('st', C.c_char)) + scratch['sc_check']
-        for i in range(13):
-            C.c_void_p.from_address(base + 8 * i).value = C.addressof(self.keep[0])
-        self.config = Config(fw, **config)
-        fw.mock('toolsWriteConfig', lambda path, section, key, value, *_: self.written.append(C.string_at(value)) and 0)
-        self.toggle = fw.fn('navigation__svc_toggle', C.c_int, C.c_int)
-
-
-def test_a_service_hides_and_shows_again(fw, st, scratch):
-    services = Services(fw, st, scratch, STREAMHIDE=b'TIDAL')
-    services.toggle(3)
-    assert services.written == [b'TIDAL,RADIO']
-    services.config.values[b'STREAMHIDE'] = b'TIDAL,RADIO'
-    services.toggle(0)
-    assert services.written[-1] == b'RADIO'
-
-
-def test_a_full_list_refuses_with_a_toast(fw, st, scratch):
-    services = Services(fw, st, scratch, STREAMHIDE=b'x' * 194)
-    seen = []
-    fw.mock('navigator_to_with_context', lambda name, *_: seen.append(C.string_at(name)) and 0)
-    services.toggle(3)  # 194 + , + RADIO is ROOT_MAX: stock's config line can't keep more
-    assert not services.written and seen == [b'dialog/msginfo_dialog']
-
-
-def test_a_gone_app_has_nothing_to_toggle(fw, st, scratch):
-    services = Services(fw, st, scratch, STREAMHIDE=b'x')
-    st('svc_n').value = 1
-    services.toggle(2)
-    assert not services.written
-
-
-def test_no_streamhide_key_hides_nothing(fw):
-    """Stock leaves out alone for a missing key with an empty default (root_read's note): svc_hidden
-    empties it first, whatever the stack held."""
-    seen = []
-    fw.mock('toolsReadConfig', lambda path, section, key, out, *_: seen.append(C.string_at(out)))  # no key: out kept
-    hide = text(b'stale')
-    fw.fn('svc_hidden', None, C.c_char_p)(hide)
-    assert seen == [b''] and hide.value == b''
 
 
 def test_root_click_saves_the_next_folder(fw):
@@ -3000,27 +2785,3 @@ def test_scan_refresh_keeps_a_row_without_a_path(fw):
     assert not fw.calls('toolsUpdateDbTable')
 
 
-
-@pytest.mark.parametrize('resume', [b'0', b'1'])
-def test_a_headsets_link_starts_nothing_over_a_card_game_with_the_sound(fw, resume):
-    """checkBluetoothStatus' restart once A2DP is up, Resume on Connect either way; without the game it restarts."""
-    Config(fw, RESUME=resume)
-    fw.mock('mclGetSavePlayStatus', lambda *_: 2)
-    start = fw.fn('ringnav_bt_connect_start', C.c_int, C.c_int)
-    gm = fw.var('addon__gm', Game)
-    gm.pid, gm.audio = 4321, 1
-    assert start(0) == 0 and not fw.calls('player_save_start')
-    gm.pid = 0
-    start(0)
-    assert len(fw.calls('player_save_start')) == 1
-
-
-def test_a_card_game_with_the_sound_fails_every_start_of_stocks_player(fw):
-    """mclStartPlayer's hook: a jack or USB DAC change, a Bluetooth drop, a card app's stream all start here; -1 as a too-long track."""
-    start = fw.fn('ringnav_start_player', C.c_int)
-    gm = fw.var('addon__gm', Game)
-    gm.pid, gm.audio = 4321, 1
-    assert start() == -1 and not fw.calls('stock_start_player_trampoline')
-    gm.audio = 0  # a game without the sound: stock's start runs
-    start()
-    assert len(fw.calls('stock_start_player_trampoline')) == 1

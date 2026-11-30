@@ -249,9 +249,6 @@ PANE_ICONS = {
     'stack': 'M246 94h60v60h-60ZM228 104l14-4v48l-14-4ZM324 104l-14-4v48l14-4Z',
     'game': 'M251 96h44c16 0 25 15 27 35 2 17-3 28-11 28-7 0-11-6-16-13-3-4-6-6-11-6h-22c-5 0-8 2-11 6-5 7-9 13-16 13-8 0-13-11-11-28 2-20 11-35 27-35Z'
             'M243 109v9h-9v8h9v9h8v-9h9v-8h-9v-9ZM296 108a6 6 0 1 0 .01 0ZM284 120a6 6 0 1 0 .01 0Z',
-    'wave': 'M273 113a11 11 0 1 0 .01 0ZM293.1 105.9A27 27 0 0 1 293.1 142.1L287.9 137.4A20 20 0 0 0 287.9 110.6Z'
-            'M304.2 95.9A42 42 0 0 1 304.2 152.1L299.0 147.4A35 35 0 0 0 299.0 100.6ZM252.9 142.1A27 27 0 0 1 252.9 105.9L258.1 110.6A20 20 0 0 0 258.1 137.4Z'
-            'M241.8 152.1A42 42 0 0 1 241.8 95.9L247.0 100.6A35 35 0 0 0 247.0 147.4Z',
     'gear': 'M313.7 140.8L309.6 148.4L296.3 147.3L291.3 151.4L289.8 164.7L281.6 167.2L273.0 157.0L266.6 156.4L256.2 164.7L248.6 160.6L249.7 147.3'
             'L245.6 142.3L232.3 140.8L229.8 132.6L240.0 124.0L240.6 117.6L232.3 107.2L236.4 99.6L249.7 100.7L254.7 96.6L256.2 83.3L264.4 80.8L273.0 91.0'
             'L279.4 91.6L289.8 83.3L297.4 87.4L296.3 100.7L300.4 105.7L313.7 107.2L316.2 115.4L306.0 124.0L305.4 130.4ZM273 108a16 16 0 1 0 .01 0Z'}
@@ -287,30 +284,6 @@ def icon(d, fit, rgb=None):
 
 
 NOTE_BOX = (222, 66, 100, 115)  # the drawing's viewBox
-# Internet Radio's cover under Classic (playing.station, #204's generic cover's family), an original drawing on a 320 px
-# square, drawn at the size it fills: its rows' gradient, a light band across its top, and a mast over its soft shadow.
-# The mast's gradient and the shadow are stated at 160 px.
-STATION_BAND = 'M0 0H320V64L240 80 0 120Z'
-STATION_MAST = ('M96 86a90 90 0 0 0 0 110l18-14a66 66 0 0 1 0-82ZM224 86a90 90 0 0 1 0 110l-18-14a66 66 0 0 0 0-82Z'
-                'M126 108a50 50 0 0 0 0 66l16-13a28 28 0 0 1 0-40ZM194 108a50 50 0 0 1 0 66l-16-13a28 28 0 0 0 0-40Z'
-                'M160 118a23 23 0 1 1-.1 0ZM150 170h20l28 100h-76Z')
-STATION_MAST_Y = (19, 134)  # the mast's gradient's ends, in the image's rows
-STATION_SHADOW = (1.5, 2.5)  # the shadow: rows down, and its blur's standard deviation in px
-@functools.cache
-def station(stops, mast_stops, band_a, shadow_a, size):
-    """The station cover's RGBA bytes, size px square."""
-    scale = size / 160
-    placed = lambda d: [[(x * scale / 2, y * scale / 2) for x, y in poly] for poly in path(d)]
-    box = (0, 0, size, size)
-    mast, down, sd = placed(STATION_MAST), STATION_SHADOW[0] * scale, STATION_SHADOW[1] * scale
-    held = coverage([[(x, y + down) for x, y in poly] for poly in mast], box)
-    shadow = blurred(held, size, size, sd)
-    whole = [[(0, 0), (size, 0), (size, size), (0, size)]]
-    fill, ink = gradient(stops, 0, size), gradient(mast_stops, *(y * scale for y in STATION_MAST_Y))
-    return compose(box, [(whole, lambda x, y: (fill(y), 1)),
-                         (placed(STATION_BAND), lambda x, y: (0xffffff, band_a / 255)),
-                         (whole, lambda x, y: (0, shadow[int(y) * size + int(x)] * shadow_a / 255)),
-                         (mast, lambda x, y: (ink(y), 1))])
 STATE = {'play': 'M270.5 4.5 282.5 11.5 270.5 18.5Z', 'pause': 'M270.5 4.5H275V18.5H270.5ZM278 4.5H282.5V18.5H278Z'}
 STATE_BOX = (266, 0, STATE_W, 22)  # the frame the state art is drawn in, on the bar's rows; the art itself is position-free
 STATE_Y = (4, 19)  # the fill's and edge's first and last rows
@@ -921,7 +894,6 @@ CARD_ICONS = {
                 'M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5',),
     'folder': ('M3.5 7V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9a1.5 1.5 0 0 0-1.5-1.5h-7L10 5H5A1.5 1.5 0 0 0 3.5 6.5z',),
     'coverflow': (rounded_path(8, 5, 8, 14, 1.5), 'M5 7v10M2.5 8.5v7M19 7v10M21.5 8.5v7'),
-    'stream': (circle(12, 12, 2), 'M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8'),
     'gear': (circle(12, 12, 3), 'M12 3.5l1.6 2.3 2.7-.6.6 2.7 2.3 1.6-1.4 2.5 1.4 2.5-2.3 1.6-.6 2.7-2.7-.6L12 20.5l-1.6-2.3-2.7.6'
                                 '-.6-2.7-2.3-1.6L6.2 12 4.8 9.5l2.3-1.6.6-2.7 2.7.6z'),
     'games': (rounded_path(3, 7, 18, 11, 5.5), 'M8 10.5v4M6 12.5h4', circle(15.5, 11.5, .4), circle(17.5, 13.5, .4)),
@@ -1134,7 +1106,4 @@ def images(t):
         out |= {f'{prefix}_tile': tile(), f'{prefix}_clock_chrome': clock_chrome(), f'{prefix}_clock_shadow': clock_shadow(), f'{prefix}_hint_shadow': hint_shadow()}
     if t['painter[PAINT_CONFIRM]'] & list(CHOICES['dialog.confirm.painter']).index('classic-light'):
         out[f'{prefix}_confirm_shadow'] = png(*TRAY_SHADOW_BOX[2:], tray_shadow())
-    if t['station_stops']:  # Internet Radio's Now Playing art, as large as the slanted art (navigation.c stream_ipod)
-        px = inc('NP_IPOD_ART')
-        out[f'{prefix}_station'] = png(px, px, station(t['station_stops'], t['station_mast'], t['station_band_a'], t['station_shadow_a'], px))
     return out

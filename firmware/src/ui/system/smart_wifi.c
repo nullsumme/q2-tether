@@ -46,7 +46,7 @@ static void smart_switch(unsigned now) {
     sw.lone = 0;
 }
 
-/* Streaming's page and the Wi-Fi page: Smart Wi-Fi's radio back at once. */
+/* The Wi-Fi page: Smart Wi-Fi's radio back at once. */
 void smart_wake(void) {
     if (sw.off && smart_ready()) smart_switch(time_now_ms());
 }
@@ -71,24 +71,18 @@ int ringnav_wifi_page(widget_t *win, void *ctx) {
     return stock_wifi_page_trampoline(win, ctx);
 }
 
-/* A page that uses the network, open anywhere in the window stack: Streaming and its services'
- * pages (Spotify's, Internet Radio's, a card app's and its QR code, Tidal's but Tidal Downloads),
- * Library's App Store, AirPlay's, Network service, SyncLink, the Wi-Fi page, Wi-Fi transfer and
- * their dialogs, and the online lyrics and cover search. */
+/* A page that uses the network, open anywhere in the window stack: Wi-Fi setup's QR code,
+ * AirPlay's, Network service, SyncLink, the Wi-Fi page, Wi-Fi transfer and their dialogs, and the
+ * online lyrics and cover search. */
 static int net_page_open(void) {
-    static const char *const pages[] = {
-        "stream_page",         "spotify_page",    "spotbrowse_page",  "radio_page",
-        "radionp_page",        "addon_page",      "qrcode_page",      "apps_page",
-        "airplay_page",        "netservice_page", "synclink_page",    "wifi_page",
-        "wifitransport_page",  "editwifi_dialog", "kbwifiadd_dialog", "kbwifipass_dialog",
-        "onlinematching_page", "tidal_"
-    };
+    static const char *const pages[] = { "qrcode_page",       "airplay_page",
+                                         "netservice_page",   "synclink_page",
+                                         "wifi_page",         "wifitransport_page",
+                                         "editwifi_dialog",   "kbwifiadd_dialog",
+                                         "kbwifipass_dialog", "onlinematching_page" };
     widget_t *wm = window_manager();
     for (unsigned i = 0, n = widget_count_children(wm); i < n; ++i) {
         const char *name = widget_get_prop_str(widget_get_child(wm, i), "name", "");
-        if (!tk_strcmp(name, "tidal_downloads")) continue; /* the card's tracks */
-        /* a card app's page whose q2app says wifi=0 */
-        if (!tk_strcmp(name, "addon_page") && addon_offline()) continue;
         for (unsigned k = 0; k < sizeof pages / sizeof *pages; ++k)
             if (tk_str_start_with(name, pages[k])) return 1;
     }
@@ -96,21 +90,17 @@ static int net_page_open(void) {
 }
 
 /* Something needs the network: a USB cable in; AirPlay or DLNA on (Network service), SyncLink over
- * Wi-Fi or a SyncLink session, Wi-Fi transfer; a stock stream queue (Tidal's: the types
+ * Wi-Fi or a SyncLink session, Wi-Fi transfer; a stock stream queue (the types
  * on_wm_timer_networkstatus stops once offline, whatever it is doing, as Play must fetch its URL at
- * once), Spotify's librespot running or waiting to start (it never retries a Connect login or mDNS
- * that failed), a station playing, a card app running, Network Update's download or an Apps job,
- * Download Album Lyrics, a Tidal download, the Tether link (link_ui.c), the Wi-Fi setup hotspot
- * (hotspot_ui.c) or an action held for the link (smart_hold); or a page
- * above. A scrobble upload and a time sync pending on a link need it too (smart_poll), and are an
- * automatic upload's own. */
+ * once), Download Album Lyrics, the Tether link (link_ui.c), the Wi-Fi setup hotspot (hotspot_ui.c)
+ * or an action held for the link (smart_hold); or a page above. A scrobble upload and a time sync
+ * pending on a link need it too (smart_poll), and are an automatic upload's own. */
 static int smart_needed(void) {
     unsigned type = (unsigned)mclGetPlayType();
     return g_usbdet_value || g_airplayflag || g_dlnaflag || g_synclinkflag == 2 ||
            g_syncLink_status || g_wifitransport_flag || airplayGetFlag() == 2 || type - 2 < 2 ||
-           type - 0xf1 < 2 || spot_running() || radio_status() == 2 || addon_running() ||
-           netupdate_busy() || album_lyrics_busy() || tidal_busy() || link_running() ||
-           hotspot_running() || sw.hold_timer || net_page_open();
+           type - 0xf1 < 2 || album_lyrics_busy() || link_running() || hotspot_running() ||
+           sw.hold_timer || net_page_open();
 }
 
 /* power_poll, every SMART_POLL_MS. The row off, or the user's Wi-Fi off: stock's, and a radio Smart
@@ -148,8 +138,8 @@ void smart_poll(void) {
 /* Smart Wi-Fi has the radio off (the user's switch is on). */
 int smart_wifi_off(void) { return sw.off; }
 
-/* Something that needs the link starting (Spotify's launch, a radio list or station, a press held
- * for it, an automatic scrobble upload through smart_wifi_auto): Smart Wi-Fi's radio woken now if
+/* Something that needs the link starting (a press held for it, an automatic scrobble upload through
+ * smart_wifi_auto): Smart Wi-Fi's radio woken now if
  * it is off, and 1 while that wake's link is not up yet, SMART_CONNECT_MS at most, so the caller
  * waits for it; then, or with the radio as the user left it, 0, and the caller goes on as stock's
  * would. Up is both the status bar's bars, which the payload's own actions check (get_wifisignal),
@@ -248,8 +238,8 @@ int need_link(int (*fn)(void *, event_t *), void *ctx) {
 }
 
 /* Stock actions that check the link once (networkGetConnectStatus) and say msg_notnetwork without
- * it, held the same way: Streaming's Tidal row, Network service's Wi-Fi transfer and Now Playing
- * More's online lyrics and cover match. None reads its event, and the rows are found again by name
+ * it, held the same way: Network service's Wi-Fi transfer and Now Playing More's online lyrics and
+ * cover match. None reads its event, and the rows are found again by name
  * (stock names each row's list_item and button by its index and reads only that name), so nothing
  * pressed is kept but the page. */
 static int row_of(widget_t *button) {
@@ -260,30 +250,12 @@ static widget_t *held_row(widget_t *view, void *ctx) {
     char name[2] = { (char)('0' + (int)(long)ctx), 0 };
     return view ? widget_lookup(view, name, 1) : (void *)0; /* its list_item */
 }
-static int stream_row_again(void *ctx, event_t *unused) {
-    /* in the rows' own view: Home's Library list, beside its Streaming list, names its rows so too
-     */
-    widget_t *row = held_row(widget_lookup(sw.hold_win, "scroll_view_streamsset", 1), ctx);
-    return row ? stock_stream_row_trampoline(row, (void *)0) : 0;
-}
 static int netservice_row_again(void *ctx, event_t *unused) {
     widget_t *row = held_row(sw.hold_win, ctx);
     return row ? stock_netservice_row_trampoline(row, (void *)0) : 0;
 }
 static int online_match_again(void *win, event_t *unused) {
     return stock_online_match_trampoline(win);
-}
-
-/* Streaming's stock row (stream_page_init binds 0x540f7c): Tidal (0), a login page with the link
- * and msg_notnetwork without; on Streaming's page or Home's Split Streaming list (home.c
- * stream_rows), both waking the radio. ponytail: on Home it runs while Home is still the page in
- * use, as Spotify's row does, the Streaming list gone to another of Home's lists or not; drop it
- * there too if that surprises. */
-int ringnav_stream_row(widget_t *button, event_t *event) {
-    int row = row_of(button);
-    return row >= 0 && smart_hold(stream_row_again, (void *)(long)row, 0)
-               ? 0
-               : stock_stream_row_trampoline(button, event);
 }
 
 /* Network service's rows (0x4cce64): DLNA (0) and AirPlay (1) switch at once (stock starts their

@@ -98,7 +98,7 @@ jobs:
     # src/'s C, a file at a time against its own tests, in test/cmut's sandbox (docs/building.md#c).
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 * * 0'
     runs-on: ubuntu-24.04
-    # A runner a file: all eight in turn took 38 to 45 minutes on four desktop threads on two cores,
+    # A runner a file: all eight (radio.c too, since removed) in turn took 38 to 45 minutes on four desktop threads on two cores,
     # as a runner has, and a runner is slower, so one runner could pass the hour. Alone, the longest
     # took 7 to 11 minutes (docs/building.md#c).
     timeout-minutes: 60
@@ -114,7 +114,6 @@ jobs:
           - {file: lockscreen, dir: ui/lockscreen, floor: 77}
           - {file: photos, dir: ui/media, floor: 86}
           - {file: headset, dir: ui/playback, floor: 92}
-          - {file: radio, dir: ui/streaming, floor: 87}
           - {file: visualizer, dir: ui/nowplaying, floor: 89}
     env:
       FILE: ${{ matrix.file }}

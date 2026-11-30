@@ -108,7 +108,6 @@ SCHEMA = {k.path: k for k in (
     key('playing.album.caps', 'caps_np', 'bool'),
     key('list.icons.mono', 'icons_mono', 'bool'),
     key('list.icons.badge_muted', 'icons_badge_muted', 'bool'),
-    key('list.icons.addon_mono', 'icons_addon_mono', 'bool'),
     key('list.icons.badge_ink', 'icons_badge_ink', 'bool'),  # the codec badges in the half's ink, final
     key('playing.title.font', 'font[ROLE_NP]', 'enum'),
     key('playing.title.font_px', 'font_px[ROLE_NP]', 'int', 64),
@@ -136,9 +135,6 @@ SCHEMA = {k.path: k for k in (
     key('home.pane.count_y', 'pane_count_y', 'int', 320),
     key('home.pane.count_w', 'pane_count_w', 'int', 375),
     key('home.pane.count_px', 'pane_count_px', 'int', 64),
-    key('home.pane.svc_x', 'pane_svc_x', 'int', 375),  # Streaming's list: a service's icon, svc_px square
-    key('home.pane.svc_y', 'pane_svc_y', 'int', 320),
-    key('home.pane.svc_px', 'pane_svc_px', 'int', 188),
     key('settings.rows.top', 'set_top', 'int', 375),
     key('settings.values.text', 'set_text', 'bool'),
     key('playing.scrubber.painter', 'painter[PAINT_SCRUB]', 'enum'),
@@ -150,7 +146,7 @@ SCHEMA = {k.path: k for k in (
     key('pages.quick.light_ground', 'qs_ground', 'color'),  # the flat Quick Settings' ground round its cards in the light half; 0: the paper
     key('pages.date.gap', 'date_gap', 'int', 20),  # the flat Set Date's px between its fields, the day where Classic's is; 0: Classic's places
     # the rows painter's pixel rows, top to bottom (final colours): the track, the played part over it; the volume
-    # panel away from Now Playing and a card app's progress (paint_rows_bar)
+    # panel away from Now Playing (paint_rows_bar)
     Key('playing.scrubber.dark_track', 'np_rows[0]', 'rows', 0, 0, (), 'live'),
     Key('playing.scrubber.dark_fill', 'np_rows[1]', 'rows', 0, 0, (), 'live'),
     Key('playing.scrubber.light_track', 'np_rows[2]', 'rows', 0, 0, (), 'live'),
@@ -264,10 +260,6 @@ SCHEMA = {k.path: k for k in (
     Key('bar.state.edge', 'state_edge', 'stops', 0, 0, (), 'art'),
     Key('bar.state.halo_light', 'state_halo_light', 'int', 0, 255, 0, 'art'),
     Key('bar.state.halo_dark', 'state_halo_dark', 'int', 0, 255, 0, 'art'),
-    Key('playing.station.stops', 'station_stops', 'stops', 0, 0, (), 'art'),  # Internet Radio's cover (tools/art.py station)
-    Key('playing.station.mast', 'station_mast', 'stops', 0, 0, (), 'art'),
-    Key('playing.station.band_a', 'station_band_a', 'int', 0, 255, 0, 'art'),
-    Key('playing.station.shadow_a', 'station_shadow_a', 'int', 0, 255, 0, 'art'),
     Key('geometry.set', 'geom_set', 'set', 0, 0, 'ipod', 'boot'),
     *(Key(f'motion.{k}.{a}', f'motion.{k}.{a}', t, 0, hi, 0, 'motion')
       for k in (*MOTION_WINDOW, *MOTION_WIDGET) for a, t, hi in (('ms', 'int', 2000), ('easing', 'easing', len(EASINGS) - 1))),

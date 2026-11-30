@@ -160,7 +160,7 @@ typedef struct {
     unsigned char bump_px;    /* the wheel's bump at a list's end */
     unsigned char painter[PAINTER_N];
     unsigned char chevron_home, chevron_sel, set_text, caps_mark, caps_home, caps_np, icons_mono,
-        icons_badge_muted, icons_addon_mono, icons_badge_ink, art_final, np_album_op, np_state_op,
+        icons_badge_muted, icons_badge_ink, art_final, np_album_op, np_state_op,
         card_colors; /* flags 0/1; *_op 0/255; card_colors: takes a card theme's */
     unsigned char font[ROLE_N], font_px[ROLE_N]; /* FONT_*; px 0: the style's size */
     stops_t batt;       /* BATT_CLASSIC_LIGHT: the level's stops, a hue in both halves */
@@ -212,8 +212,6 @@ typedef struct {
     unsigned char pane_shadow_a[32];
     short pane_shadow_w, pane_light_a, pane_icon_x, pane_icon_y, pane_note_x, pane_note_y,
         pane_count_y, pane_count_w, pane_count_px;
-    /* Streaming's list in the pane (coverflow.c pane_service): a service's icon's place and size */
-    short pane_svc_x, pane_svc_y, pane_svc_px;
     int *accent_slot;
     const char *accent_key;  /* &st.accent,"ACCENT" | &st.minimal_accent,"MINIMAL_ACCENT" */
     const scheme_t *schemes; /* [n_schemes], indexed by accent value: each scheme's dark half */
@@ -280,7 +278,7 @@ int bar_geom_val(int v); /* geom_val for what bar_theme() paints: V_BATT_W, V_BA
 int client_h(void);      /* the window under the bar of the set theme_boot wrote (theme_engine.c) */
 void paint_stops(canvas_t *canvas, int x, int y, int w, int h, const stops_t *s); /* navigation.c */
 /* The rows painter: the track across w, the played part over its first fill_w px; final colours
- * (the volume panel away from Now Playing, a card app's progress). */
+ * (the volume panel away from Now Playing). */
 void paint_rows_bar(canvas_t *canvas, int x, int y, int w, int h, int fill_w);
 /* 0xRRGGBB to an opaque color_t, whose bytes are r, g, b, a. */
 static inline unsigned RGBA(unsigned c) {

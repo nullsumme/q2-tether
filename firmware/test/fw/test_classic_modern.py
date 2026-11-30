@@ -43,12 +43,9 @@ def test_the_flat_look_s_words_are_in_the_theme_s_face(fw, number, face):
 @pytest.mark.parametrize('number, own', [(CLASSIC_MODERN, 1), (CLASSIC, 1), (MODERN, 0)])
 def test_classic_modern_keeps_classic_s_other_pages_and_dialogs(fw, number, own):
     """Its QR page, lock screen, ratings, T9, flip and toast are Classic's (classic_pages, classic_dialogs), the
-    flip's panel and the hold menu the flat card, and a card game is told Classic's pop-up."""
+    flip's panel and the hold menu the flat card."""
     theme(fw, number)
     assert fw.fn('qr_page__qr_light', C.c_int)() == own
-    popup = C.create_string_buffer(512)
-    fw.fn('popup_env', None, C.c_char_p, C.c_uint)(popup, 512)
-    assert popup.value.split()[0] == (b'classic' if own else b'modern')
 
 
 @LIGHTS

@@ -1,5 +1,5 @@
-/* Tag reads and tag text: toolsGetMusicInfo (the library scan and the player), a card app's song's
- * tags and a CUE track's, GBK or Latin-1 tag text, CUE sheet text and the folder scan's refresh. */
+/* Tag reads and tag text: toolsGetMusicInfo (the library scan and the player), a CUE track's tags,
+ * GBK or Latin-1 tag text, CUE sheet text and the folder scan's refresh. */
 #include "ui/core/navigation.h"
 
 extern int stock_music_info_trampoline(int, char *, const char *);
@@ -98,38 +98,6 @@ int ringnav_music_info(int a, char *info, const char *path) {
         flac_album_artist(path, info + MUSIC_INFO_ALBUM_ARTIST);
     return r;
 }
-/* A card app's song (its folder's listing, or an .m3u, reads no tags) in a library queue: stock
- * parses only a folder play's file (player_get_id3info, MCL_TYPE 1) and copies any other queue's
- * record, so its title was its file's name and its artist Unknown. As it starts, the playing
- * record and the parsed tags take its file's, read as the library scan reads them
- * (toolsGetMusicInfo): title, artist, album, album artist, track and disc. A record with an album
- * is left, so a card app's song is read once a queue (a card song without an album tag, played from
- * a list, at each start, as stock reads every folder play's); one without tags keeps its record's,
- * and a CUE track its sheet's (ringnav_id3_path). ponytail: Up Next and an app's lists show the
- * songs not yet played by their file names, and an app's list has no Go to rows (Now Playing's
- * has). */
-static void card_tags(char *id3, const char *path) {
-    static const unsigned from[] = { 0x280, 0x100, 0, MUSIC_INFO_ALBUM_ARTIST };
-    static const unsigned to[] = { REC_TITLE, REC_ARTIST, REC_ALBUM, REC_ALBUM_ARTIST };
-    unsigned pos, n;
-    void *r = queue_now(&pos, &n);
-    const char *album = r ? P(r, REC_ALBUM) : 0;
-    char info[0x698] = { 0 };
-    if (I(MCL_TYPE, 0) == 1 || mclGetCueFlag() || !r || !P(r, REC_PATH) ||
-        strcmp(P(r, REC_PATH), path) || (album && *album) ||
-        !tk_str_start_with(path, "/mnt/mmc/") || toolsGetMusicInfo(0, info, path) != 1)
-        return;
-    for (unsigned k = 0; k < sizeof to / sizeof *to; k++) {
-        char *t, **field = (char **)((char *)r + to[k]);
-        info[from[k] + 0xff] = 0;
-        if (!info[from[k]] || !(t = strdup(info + from[k]))) continue;
-        free(*field), *field = t;
-        tk_snprintf(id3 + ID3_ALBUM + from[k], 0x100, "%s", t);
-    }
-    /* stock's layout, as ogg_music_info fills it: the disc at +0x684, the track at +0x688 */
-    if (I(info, 0x688) > 0) I(r, REC_TRACK) = I(info, 0x688);
-    if (I(info, 0x684) > 0) I(r, REC_DISC) = I(info, 0x684);
-}
 /* player_get_id3info's copy of the parsed path (ID3_PATH in tools/build.py), after the tags and
  * before Now Playing's lines. A CUE track's tags are its record's, the stock parser's TITLE and
  * PERFORMER (the track's, else the sheet's); a sheet without them takes the file's (issue #59).
@@ -146,14 +114,13 @@ char *ringnav_id3_path(char *id3, const char *path) {
                 toolsTrimLeft(f); /* as stock did to its fields before this copy */
             }
     }
-    card_tags(id3, path);
     /* last: now_tag and marked_empty read a matching path as the tags being complete */
     tk_snprintf(id3, 0x400, "%s", path); /* +0x400: the CUE start */
     return id3;
 }
 /* The library scan's folder walk (SCAN_DIRS in tools/build.py): its first exclusion, strcmp(name,
- * "."), here skips every hidden folder, as Folder view's list does, so a card app's own
- * (q2-deezer's stream cache in .deezer/stream) never joins the Library. */
+ * "."), here skips every hidden folder, as Folder view's list does, so a dot folder's songs never
+ * join the Library. */
 int ringnav_scan_dir(const char *name, const char *dot) {
     return name[0] == '.' ? 0 : strcmp(name, dot);
 }

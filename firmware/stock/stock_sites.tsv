@@ -1,23 +1,7 @@
 # How to find each stock code address our files name again, at stock V1.36's addresses. docs/rebasing.md
 binary	address	size	function	where in it; what uses it
 demo	0x4805b8	0x4	baidu_pthread_playurl	the only call to usleep; tools/build.py STREAM_POLL_CALLS
-demo	0x483f54	0x4	get_tidal_trackurl	`blez $2, +50 words`, before the only call to curl_stop_httpget; src/ui/streaming/tidal.c app_track
-demo	0x483f5c	0x4	get_tidal_trackurl	`lw $16, GOT[a page]`, before the only call to curl_stop_httpget; src/ui/streaming/tidal.c app_track
-demo	0x483fdc	0x4	get_tidal_trackurl	`lw $5, 0x4($17)`, the delay slot of the only call to strcpy; stock/demo/offsets.inc REC_TIDAL_ID
-demo	0x483ff8	0x4	get_tidal_trackurl	the load of $25 for the only call to tidal_playurl; src/ui/streaming/tidal.c app_track
-demo	0x484018	0x4	get_tidal_trackurl	`sb $2, 0x0($16), forming tidalfurlstart`; src/ui/streaming/tidal.c ringnav_tidal_track
 demo	0x4871a4	0x4	tidal_stream_url_thread	the only call to usleep, after "Authorization:%s %s"; tools/build.py STREAM_POLL_CALLS
-demo	0x48721c	0x4	tidal_stream_url_thread	`move $18, $2`, the delay slot of 2nd of 11 calls to strlen, after "Authorization:%s %s"; src/ui/streaming/tidal.c TIDAL_TAG, tools/build.py build
-demo	0x4872fc	0x4	tidal_stream_url_thread	`addiu $20, $sp, 0x1ae8`, before 1st of 5 calls to snprintf, after "TRACK"; tools/build.py build
-demo	0x4873f4	0x4	tidal_stream_url_thread	the only call to tidalCheckIsUserFavorites, after "TRACK"; src/ui/streaming/tidal.c tidal_play
-demo	0x487b20	0x4	tidal_stream_url_thread	`beqz $2, +7 words` (9th of 9 such), before the only call to mcl_tidalStartPlayer, after "urls"; tools/build.py TIDAL_NO_URL
-demo	0x487b28	0x4	tidal_stream_url_thread	the load of $25 for the only call to mcl_tidalStartPlayer, after "urls"; src/ui/streaming/tidal.c TIDAL_TAG, src/ui/streaming/tidal.c app_lyrics, tools/build.py build
-demo	0x487b34	0x4	tidal_stream_url_thread	`lw $gp, 0x20($sp)` (91st of 94 such), before the only call to mclSetPause, after "urls"; tools/build.py build
-demo	0x487b7c	0x4	tidal_stream_url_thread	the load of $25 for 8th of 8 calls to free, after "urls"; stock/demo/offsets.inc TIDAL_ALL_RET
-demo	0x4891d4	0x4	tidalColTracksThd	`sb $3, 0x0($2), forming tidal_collection_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
-demo	0x48c31c	0x4	tidalPlaylistDetailThd	`sb $3, 0x0($2), forming tidal_albuminfo_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
-demo	0x48c4ac	0x4	tidalAlbumDetailThd	`sb $3, 0x0($2), forming tidal_albuminfo_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
-demo	0x493708	0x4	get_onlineid3info	the only call to player_set_coverinfo; tools/build.py COVERINFO_CALL
 demo	0x49798c	0x4	baidu_netdiskfolder_page_init	the load of $25 for the only call to widget_move_resize, after "tableview_folder"; src/ui/theme/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x499bdc	0x4	confirminfo_dialog_on_keyup	the load of $25 for the only call to dialog_quit; src/ui/core/navigation.c compact_now_playing
 demo	0x49cdd8	0x4	search_row_image_create	`addiu $2, $zero, 0x46`; src/ui/theme/ipod.json immediates search_body (Search's rows: the button and its full-height children)
@@ -275,7 +259,6 @@ demo	0x51e0c8	0x4	player_initconfig	the only call to mclSetPlayMode; stock/demo/
 demo	0x51e0d0	0x4	player_initconfig	`lw $gp, 0x10($sp)` (8th of 9 such), before the only call to mclGetDsdMode; stock/demo/offsets.inc INITCONFIG_MODE_RET
 demo	0x51f5c8	0x4	player_get_id3info	the load of $25 for 1st of 2 calls to strcpy; tools/build.py ID3_PATH, tools/build.py build
 demo	0x51f5d0	0x4	player_get_id3info	1st of 2 calls to strcpy; tools/build.py ID3_PATH
-demo	0x51f6c0	0x4	player_get_id3info	`lw $4, 0x28($16)` (2nd of 4 such), before 2nd of 4 calls to player_set_coverinfo; stock/demo/offsets.inc REC_COVER
 demo	0x5264c4	0x4	startPlayFolderSong	`addiu $18, $zero, 0x1`, before 2nd of 2 calls to getFormatString, after "stSongInfo"; src/ui/playback/playback.c ringnav_player_start
 demo	0x5266b4	0x4	startPlayClassSong	`addiu $18, $zero, 0x1`, before 2nd of 2 calls to getFormatString, after "stSongInfo"; src/ui/playback/playback.c ringnav_player_start
 demo	0x531f60	0x4	folder_refresh	the load of $25 for the only call to widget_move_resize, after "tableview_folder"; src/ui/theme/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
@@ -361,7 +344,7 @@ demo	0x5bc304	0x4	mcl_parse_lrc_file	the load of $25 for 2nd of 2 calls to fopen
 demo	0x5bc30c	0x4	mcl_parse_lrc_file	2nd of 2 calls to fopen, after "cp "%s" %s"; tools/build.py LYRIC_OPEN
 demo	0x5bd98c	0x4	mclSetPlayMode	`move $16, $2`; src/ui/playback/playback.c playback_queue_insert
 demo	0x5bf8c4	0x4	mcl_send_play_url	3rd of 4 calls to mclSetMute, after "killall -9 hciplayer"; src/ui/playback/crossfade.c press_stamp, src/player/peq_player.c NEXT_FLAG, tools/build.py START_MUTE_CALL
-demo	0x5bf8dc	0x4	mcl_send_play_url	3rd of 3 calls to usleep, after "killall -9 hciplayer"; src/ui/playback/crossfade.c press_stamp, src/ui/streaming/tidal.c app_track, tools/build.py START_SLEEP_CALL
+demo	0x5bf8dc	0x4	mcl_send_play_url	3rd of 3 calls to usleep, after "killall -9 hciplayer"; src/ui/playback/crossfade.c press_stamp, tools/build.py START_SLEEP_CALL
 demo	0x5c0870	0x4	mclNextSong	the only call to mcl_shuffle_pick, after "{mcl-orderstop\null}"; tools/build.py SHUFFLE_CALL
 demo	0x5c1d6c	0x4	networkStart	`lw $3, 0xd4($2)`, before the only call to toolsSystemd; tools/build.py NET_TYPE_READS
 demo	0x5c1d70	0x4	networkStart	`addiu $2, $zero, 0x2`, before the only call to toolsSystemd; tools/build.py NET_TYPE_READS

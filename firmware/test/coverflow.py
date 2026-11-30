@@ -85,7 +85,7 @@ timer_add timer_remove navigator_back_to_home navigator_back navigator_window_is
 bitmap_lock_buffer_for_read bitmap_lock_buffer_for_write bitmap_get_line_length
 canvas_draw_image slide_menu_set_spacer window_manager window_manager_get_top_window window_manager_is_animating time_now_ms sleep_ms
 widget_to_local widget_animator_pause window_manager_get_pointer_pressed image_manager image_manager_unload_bitmap_by_name image_manager_unload_all
-on_home_music_onclick on_home_stream_onclick widget_layout widget_destroy widget_paint canvas_translate widget_set_prop_str
+on_home_music_onclick widget_layout widget_destroy widget_paint canvas_translate widget_set_prop_str
 canvas_offline_create canvas_offline_begin_draw canvas_offline_end_draw canvas_offline_destroy
 sqlite3_open sqlite3_exec sqlite3_close reset_poweroptions_timer getMusicByPlayList getAllPlayList mclGetPlayTime
 """.split() for r, a in [PROTOTYPES[n]]) + r"""
@@ -354,8 +354,6 @@ int row_preview_on(void) { return 1; }
 int show_q2pod(void) { return 1; }
 int library_search(void) { return 1; }
 void library_rows(void *list) {}
-int addon_apps_sync(void *win, void *event) { return 0; }
-void stream_rows(void *list) {}
 int tk_str_start_with(const char *s, const char *p) { return !strncmp(s, p, strlen(p)); }
 const unsigned *widget_get_text(void *w) { return 0; }
 int canvas_set_font(void *c, const char *f, unsigned px) { return 0; }
@@ -370,7 +368,7 @@ void face_states(void *w, const char *f, int px) {
     }
 }
 void font_weight_mark(void *w, int bold) {}
-void home_pane_read(int *services, int *games, int *free_tenths) { *services = 5; *games = 4; *free_tenths = 412; }
+void home_pane_read(int *games, int *free_tenths) { *games = 4; *free_tenths = 412; }
 extern volatile unsigned library_gen;
 static int count_calls, count_answer = 704;
 static pthread_t count_thread_seen;
@@ -379,7 +377,6 @@ int library_count(const char *sql) {
     return strstr(sql, "sum(e=0)") ? count_answer == 704 ? 312 : count_answer : count_answer;
 }
 int on_home_music_onclick(void *ctx, void *e) { return 0; }
-int on_home_stream_onclick(void *ctx, void *e) { return 0; }
 int widget_layout(void *w) { return 0; }
 void list_row_show(void *row, int on) {}
 int widget_paint(void *w, void *c) { return 0; }
@@ -474,11 +471,10 @@ void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over) {} /* flat
 static int square_art;
 int ipod_square_art(void) { return square_art; }
 int ipod_home_shown(void) { return 0; }
-int shortcut_is_app(void) { return 1; }
 int card_home; /* card_rules.c's: no card theme here */
 void card_rules_home(void *list) {}
 unsigned card_rules_art(const char **cover, unsigned key) { return key; }
-const char *ipod_home_shortcut(void) { return "Rockbox"; }
+const char *ipod_home_shortcut(void) { return "Favourites"; }
 /* a card theme's pane (home_card): no theme here takes it */
 void round_fill(canvas_t *c, const rect_t *r, unsigned rgb, int R) {}
 void corners_fill(canvas_t *c, const rect_t *r, unsigned rgb, const unsigned char R[4]) {}
@@ -8425,14 +8421,14 @@ int main(void) {
                fr[49 * S] == 0xffffffffu);
 #undef CH
     }
-    /* Its one frame (coverflow_slant) serves local Now Playing and Classic's Spotify and Internet Radio
-       pages: keyed by the cover's url and pixels, so local, Spotify, local each show their own, drawn
+    /* Its one frame (coverflow_slant) serves Now Playing: keyed by the cover's url and pixels, so one
+       cover, another and the first again each show their own, drawn
        again at each change of page and not while one stays; a new size closes it. */
     extern void coverflow_slant(void *, void *, unsigned), coverflow_slant_close(void);
     {
         enum { S = 40, R = 50 };
         static unsigned seen[3][S * R];
-        static const char *const files[] = { PEQ_ROOT "/tmp/coverpic.jpg", PEQ_ROOT "/tmp/q2spot.jpg" };
+        static const char *const files[] = { PEQ_ROOT "/tmp/coverpic.jpg", PEQ_ROOT "/tmp/other.jpg" };
         void *art[2];
         mkdir(PEQ_ROOT "/tmp", 0755);
         for (int i = 0; i < 2; ++i) {
@@ -8440,7 +8436,7 @@ int main(void) {
             art[i] = placed(make(0, "image"), 0, 0, S, R);
             snprintf(W(art[i])->image, sizeof W(art[i])->image, "file://%s", files[i]);
         }
-        static const int order[] = { 0, 0, 1, 0 }; /* local, again, Spotify, local */
+        static const int order[] = { 0, 0, 1, 0 }; /* one, again, another, the first */
         int before = frames, loaded = loads; /* coverflow_slant keeps stock's copy loaded: no unload to match */
         for (int k = 0, was = locks, drew = draws; k < 4; ++k) {
             coverflow_slant(art[order[k]], (void *)1, 255);

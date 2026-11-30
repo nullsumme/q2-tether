@@ -648,7 +648,7 @@ def test_only_split_shows_modern_s_pane(fw, mode, shown):
 
 # Classic Modern's pane: Classic's, which follows the rows, in the flat look's colours, icons and caption.
 
-PANE_ICON = ['note', 'note', 'note', 'icon_stack', 'icon_folder', 'icon_game', 'icon_game', 'icon_wave', 'icon_gear']  # pane_icons
+PANE_ICON = ['note', 'note', 'note', 'icon_stack', 'icon_folder', 'icon_game', 'icon_gear']  # pane_icons
 
 
 @pytest.mark.parametrize('light, pane, k, quiet', [('0', 0x1c1c1c, '', 0x98989d), ('1', 0xf2f2f7, '_l', 0x6e6e73)])
@@ -673,24 +673,6 @@ def test_classic_modern_s_pane_is_flat_each_row_s_icon_the_half_s(fw, mcl, light
         if kind == cf.PANE_NOW:
             assert canvas.texts == [('3 Songs', (5, -3 + t['pane_count_y'], t['pane_count_w'], 24), 17)]
             assert canvas.fonts[-1][0] == '' and rgba(quiet) in inks
-
-
-@pytest.mark.parametrize('light, k', [('0', ''), ('1', '_l')])
-def test_classic_modern_s_service_pane_keeps_its_icon_and_names_it_quiet(fw, light, k):
-    import test_coverflow as cf
-    t, ui, h, home = cf.home_open(fw, 3, LIGHT=light)
-    row = ui.make(0, 'view')
-    image, label = ui.make(row, 'image'), ui.make(row, 'hscroll_label')
-    ui[image].image, ui[label].text = 'stream_radio', 'Internet Radio Stations'
-    home.kind, home.row, home.row_image, home.row_label = cf.PANE_SERVICE, row, image, label
-    side = t['pane_svc_px']
-    bitmaps = cf.Bitmaps(fw, {'classic_light_stream_radio': (side, side, cf.rgba(1, 1, lambda x, y: (0, 0, 0, 0)))})
-    canvas = cf.Canvas(fw)
-    fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 5, -3, cf.HOME_PW, 294)
-    assert bitmaps.loads == ['classic_light_stream_radio']  # the service's own icon, as Classic's
-    (text, box, px), = canvas.texts
-    assert box == (5, -3 + t['pane_count_y'], t['pane_count_w'], 24) and 17 * 3 // 4 <= px <= 17 and text.endswith('…')
-    assert all(face == '' for face, _ in canvas.fonts[1:])  # the system's face
 
 
 @pytest.mark.parametrize('index, light, fill', [(3, 0, 0x1c1c1c), (3, 1, 0x63717b), (1, 1, 0x63717b), (2, 1, 0xf2f2f7)],

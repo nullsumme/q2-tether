@@ -13,9 +13,8 @@ def test_a_static_is_reachable(fw):
 
 
 def test_a_global_is_reachable(fw):
-    find = fw.fn('csv_find', C.c_char_p, C.c_char_p, C.c_char_p)
-    assert find(b'a,bc,d', b'bc') == b'bc,d'
-    assert find(b'a,bc,d', b'b') is None
+    digit = fw.fn('hex', C.c_int, C.c_char)
+    assert digit(b'b') == 11 and digit(b'g') == -1
 
 
 def test_each_load_starts_clean(library, tmp_path):
@@ -37,7 +36,7 @@ def test_every_load_shares_one_parse_of_the_tables_and_none_can_write_to_it(libr
 def test_stubs_cover_everything_with_effects(library):
     stubs = set(json.loads((library.parent/'stubs.json').read_text()))
     # What the firmware reaches for that would change this machine: never the real thing.
-    assert {'fw_system', 'fw_fork', 'fw_unlink', 'fw_rename', 'fw_mkdir', 'fw_rmdir', 'fw_fopen', 'fw_execl'} <= stubs
+    assert {'fw_system', 'fw_fork', 'fw_unlink', 'fw_rename', 'fw_mkdir', 'fw_fopen', 'fw_execl'} <= stubs
     assert not stubs & host.PURE
 
 

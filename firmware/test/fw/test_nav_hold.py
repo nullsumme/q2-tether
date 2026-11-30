@@ -10,7 +10,7 @@ import pytest
 
 import host
 import test_nav_loop as NL  # Now Playing's update (NP_UPDATE) and the window manager's paint (Wm)
-from conftest import O, Deques, Files, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
+from conftest import O, Deques, Files, Rows, claim, fnv1a, high_halves, in_fork, libc, ui_name
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_navigation import directory
 from test_coverflow import Cf  # coverflow.c's state
@@ -1687,18 +1687,6 @@ def test_now_playings_heart_is_drawn_after_a_favourite_from_its_menu(hold, recs,
         assert not NL.libc.mprotect(NL.NP_UPDATE & ~0xfff, 0x2000, 3)
 
 
-@pytest.mark.parametrize('row, state', [('Add to Favourites', b'1'), ('Remove from Favourites', b'0')])
-def test_a_favourite_from_the_menu_is_told_to_the_song_s_card_app(hold, recs, fw, row, state):
-    """A song in a card app's favdir (q2-jellyfin's synced Jellyfin): the row's My Fav change goes to its fav.log."""
-    hold.now_playing([recs(path=f'/mnt/mmc/Jellyfin/{i}.flac', title=f'Song {i}') for i in range(3)])
-    fw.mock('checkFavExist', lambda *_: row.startswith('Remove'))
-    favdir_card(fw, hold.card.files)
-    hold.hold()
-    hold.menu()
-    hold.pick(row)
-    assert hold.card.files['/mnt/mmc/.jf/fav.log'] == b'\npath\t' + state + b'\t/mnt/mmc/Jellyfin/1.flac\n'
-
-
 def test_view_queue_opens_stocks_queue_in_order(hold, recs, ui):
     hold.now_playing([song(recs, i) for i in range(3)])
     hold.hold()
@@ -1905,24 +1893,6 @@ def test_more_clicks_now_playings_own_more(hold, recs, ui, st):
     hold.menu()
     hold.pick('More…')
     assert ui.dispatched == [(more, EVT_CLICK)]
-
-
-def test_more_opens_the_apps_page_while_its_queue_plays(hold, recs, ui, st):
-    # addon.c addon_more: an app's q2app said more=, and the queue playing is the one its .play started.
-    from test_addon import Ap, Qa
-    hold.now_playing([song(recs, i) for i in range(3)])
-    st('np_win', C.c_void_p).value = hold.page
-    ui.nodes[ui.child(hold.page, 'image')].name = 'img_more'
-    ap = hold.fw.var('addon__ap', Ap)
-    ap.n, a = 1, ap.a[0]
-    a.id, a.name, a.more, a.bin, a.pid, a.launched = b'foo', b'Foo', b'playlists', b'/mnt/mmc/.foo/q2-foo', b'/tmp/q2-foo', 1
-    hold.card.files.update({'/mnt/mmc/.foo/q2-foo': b'', '/tmp/q2-foo': b'1'})
-    qa = hold.fw.var('addon__qa', Qa)
-    qa.app, qa.loads = C.addressof(a), hold.fw.var('playback_loads', C.c_uint).value
-    hold.hold()
-    hold.menu()
-    hold.pick('More…')
-    assert ui.dispatched == [] and ui.nodes[ui.top()].name == 'addon_page'
 
 
 def test_now_playings_rate_opens_the_picker_over_it(hold, recs, ui, st, rates):

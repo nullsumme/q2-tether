@@ -38,23 +38,20 @@ GATE = 0.005
 FLAKY = {'T1.branch_missed': 1}  # one branch of playlist_art.c is taken on some runs and not on others
 HOST_SUITES = 'library_scope mp3 peq coverflow coverflow_position chapters mp3_gapless remote build'.split()  # firmware.yml's
 PARSERS = ('id3', 'mp4_chapters', 'lrc', 'cue', 'm3u', 'flac_frame', 'mp3_gapless', 'ogg_tags', 'config_ini', 'ratings_tsv',
-    'durations_cache', 'lyrics_response', 'scrobble_response', 'radio_response', 'release_list')
+    'durations_cache', 'lyrics_response', 'scrobble_response')
 FUZZ_SECONDS = 10
 SINKS = r'\b(?:system|popen|execl|execlp|execle|execv|execvp|execve|posix_spawn|posix_spawnp)\s*\('
 # src/'s shell-outs by function, each read once (S1). These, and this many in each, take no outside value, so no
 # hostile one can be fed; remote.c's is q2remote's shell, a command by design once the card's key is given
 # (test/remote.py). Any other shell-out is fed a file name, tag, URL or response and wants its test: one more in
 # a function here, or one in a function this table doesn't name, counts as fed, so a new one can't arrive unread.
-CONST = {'netupdate.c:install': 3, 'netupdate.c:sh_worker': 2, 'addon.c:game_kill': 1, 'spotify.c:spot_launch': 1,
-    'spotify.c:spot_stop': 1, 'spotify.c:spot_poll': 1, 'navigation.c:ringnav_hand_over': 1, 'radio.c:radio_halt': 1,
-    'system.c:reboot_record': 1, 'system.c:logo_sync': 1, 'remote.c:serve': 1}
+CONST = {'system.c:reboot_record': 1, 'system.c:logo_sync': 1, 'remote.c:serve': 1}
 # Stock's own system() calls whose command a hook here builds: no sink in the source to find.
 HOOKS = ('folder_delete.c:ringnav_folder_rm', 'onlinematch.c:ringnav_lyric_save', 'onlinematch.c:ringnav_lyric_drop',
     'onlinematch.c:ringnav_cover_copy')
-# Each install path's refusals (S2): Network Update, and the Apps list's install (both netupdate.c). update:traversal
-# is left out: update.tar goes to one fixed path and only stock's updater unpacks it.
-REFUSALS = ('update:hash', 'update:truncated', 'update:oversize', 'update:changed',
-    'addon:hash', 'addon:truncated', 'addon:oversize', 'addon:traversal', 'addon:changed')
+# Each install path's refusals (S2). None is left: Network Update and the Apps list's install went with q2-pod's
+# card apps; the Tether link's update is the hub's (link_ui.c).
+REFUSALS: tuple[str, ...] = ()
 
 
 def run(name, cmd, env=None, private_tmp=False):

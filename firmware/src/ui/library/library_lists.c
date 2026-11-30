@@ -1,17 +1,9 @@
-/* The Library's own list pages: Shuffle, Most Played, the card's songs (Tidal Downloads and a card
- * app's local rows), Era and Long Songs. */
+/* The Library's own list pages: Shuffle, Most Played, Era and Long Songs. */
 #include "ui/core/navigation.h"
 
-/* Tidal Downloads' (or a card app's) songs page and its songs, its timer, and whether it shows
- * Clear All Downloads' confirmation; Tidal Downloads' first row's caption while its list shows;
- * the library generation Most Played's kept tracks are of (~library_gen once stale); the Library
+/* The library generation Most Played's kept tracks are of (~library_gen once stale); the Library
  * Shuffle menu's page, kept across picks. */
 static struct {
-    widget_t *td_page;
-    void *td_list;
-    widget_t *td_all;
-    unsigned td_timer;
-    int td_asking;
     unsigned mp_gen;
     widget_t *sp_page;
 } ll __attribute__((section(".scratch")));
@@ -291,182 +283,6 @@ int most_played(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Songs on the card, played from it as a folder queue, without Wi-Fi: Tidal Downloads
- * (docs/internals.md#tidal-cache), Streaming's row listing tidal.c's complete downloads, and an
- * add-on's local rows (songs_open: q2-deezer's downloads). A folder lists its songs newest first,
- * or, an album's (q2-deezer's Artist/Album folders, their files "01 - Title [id].flac"), by name:
- * in track order. ponytail: newest download first, not last played; demo imports no utime to touch
- * a replay. */
-typedef struct {
-    long mtime;
-    void *r;
-} td_row;
-static int td_newer(const void *a, const void *b) {
-    long x = ((const td_row *)a)->mtime, y = ((const td_row *)b)->mtime;
-    return (y > x) - (y < x);
-}
-static int td_named(const void *a, const void *b) {
-    const char *x = P(((const td_row *)a)->r, REC_NAME), *y = P(((const td_row *)b)->r, REC_NAME);
-    return strcmp(x ? x : "", y ? y : "");
-}
-/* A song's row: on Tidal Downloads the songs follow Download All's row. */
-static int td_play(void *ctx, event_t *event) {
-    int i = (int)(long)ctx - (ll.td_all != 0);
-    void *t = deque_at(ll.td_list, (unsigned)i);
-    if (t && !access(P(t, REC_PATH), 0)) play_folder(ll.td_list, i, 0xf001);
-    return 0;
-}
-/* Tidal Downloads' first row, Download All (docs/internals.md#tidal-download-all): its caption is
- * tidal.c's, written again after a press, which starts or ends it, and as it moves on
- * (tidal_poll). The press may toast, and the page close under that. */
-static void td_all_text(int press) {
-    char s[160]; /* tidal.c's sentence, in any language */
-    tidal_all(press, s, sizeof s);
-    if (ll.td_all) widget_set_text_utf8(ll.td_all, s);
-}
-static int td_all(void *ctx, event_t *event) {
-    td_all_text(1);
-    return 0;
-}
-void tidal_all_show(void) { td_all_text(0); }
-/* dir's songs, newest first (or, album, by name), a deque the caller destroys. */
-static void *card_songs(const char *dir, int album) {
-    int n = 0;
-    void *rows = staged(directory, (void *)dir, &n);
-    unsigned size = deque_size(rows), info[36];
-    td_row *v = calloc(size + 1, sizeof *v);
-    n = 0;
-    for (unsigned i = 0; v && i < size; i++) { /* songs only: .tmp, .part, folders aren't audio */
-        void *r = deque_at(rows, i);
-        if (I(r, REC_TYPE) == 8 && P(r, REC_PATH) && !__xstat(3, P(r, REC_PATH), info))
-            v[n++] = (td_row){ (long)info[16], r };
-    }
-    if (n) qsort(v, (unsigned)n, sizeof *v, album ? td_named : td_newer);
-    void *songs = song_list();
-    for (int i = 0; i < n; i++) _deque_push_back(songs, v[i].r);
-    free(v);
-    deque_destroy(rows);
-    return songs;
-}
-/* A card app's stream folder's songs in play order (addon.c stream_poll), a deque the caller
- * destroys. */
-void *app_album_songs(const char *dir) { return card_songs(dir, 1); }
-
-/* A song's label from its file: Tidal's after its "<id>-<quality> ", a card app's before a
- * trailing " [<id>]" (q2-deezer's, as OpenDeezer names them), either less its extension. */
-static void song_label(const char *f, int tidal, char *out, unsigned size) {
-    const char *sp = tidal && f ? strstr(f, " ") : 0;
-    tk_snprintf(out, size, "%s", sp ? sp + 1 : f ? f : "");
-    char *dot = strrchr(out, '.'), *id;
-    if (dot && dot != out) *dot = 0;
-    if (!tidal && (id = strrchr(out, '[')) && id > out + 1 && id[-1] == ' ' &&
-        id[strlen(id) - 1] == ']')
-        id[-1] = 0;
-}
-static int td_show(const void *unused);
-/* Clear All Downloads…, then on its confirmation Cancel or Remove (row 2: tidal_clear), each
- * through td_show, from a timer, as a row's click may not rebuild the list it is in. */
-static int td_clear(void *ctx, event_t *event) {
-    if (ll.td_asking && (long)ctx == 2) tidal_clear();
-    ll.td_asking = !ll.td_asking;
-    rearm(&ll.td_timer, td_show, 0);
-    return 0;
-}
-/* The page's songs, read again; Tidal's (tidal 1) start with Download All's row and end with Clear
- * All Downloads…, as Spotify's Storage Management does. Returns the list. */
-static widget_t *songs_rows(const char *dir, const char *title, int tidal, int album) {
-    if (ll.td_list) deque_destroy(ll.td_list);
-    ll.td_list = card_songs(dir, album);
-    int n = (int)deque_size(ll.td_list);
-    widget_t *view = page_list_or(ll.td_page, ll.td_page, title, tr("No downloads yet"),
-                                  n + tidal + (tidal && n), 48);
-    char name[256];
-    if (tidal) {
-        ll.td_all = widget_get_child(page_row_detail(view, 0, "", 0, td_all), 0);
-        tidal_all_show();
-    }
-    for (int i = 0; i < n; i++) {
-        song_label(P(deque_at(ll.td_list, (unsigned)i), REC_NAME), tidal, name, sizeof name);
-        page_row_detail(view, i + tidal, name, 0, td_play);
-    }
-    if (tidal && n) page_row_detail(view, n + 1, tr("Clear All Downloads…"), 0, td_clear);
-    return view;
-}
-/* Clear All Downloads' confirmation in the list's place, as Spotify's Remove Downloads?, on Cancel;
- * or the list again, on its Clear row. */
-static int td_show(const void *unused) {
-    ll.td_timer = 0;
-    if (!ll.td_page) return 0;
-    unsigned n = deque_size(ll.td_list);
-    if (!ll.td_asking) {
-        widget_t *view = songs_rows(TIDAL_DIR, tr("Tidal Downloads"), 1, 0);
-        if ((n = deque_size(ll.td_list))) ringnav_select(view, (int)n + 1, (int)n + 2);
-        return 0;
-    }
-    char note[64];
-    ll.td_all = 0; /* its row goes with the list */
-    tk_snprintf(note, sizeof note, n == 1 ? tr("%u track") : tr("%u tracks"), n);
-    widget_t *view = page_list(ll.td_page, ll.td_page, 0, tr("Remove Downloads?"), 3, 64);
-    page_row_detail(view, 0, note, tr("Keeps settings"), 0);
-    page_row_detail(view, 1, tr("Cancel"), "", td_clear);
-    page_row_detail(view, 2, tr("Remove"), "", td_clear);
-    ringnav_select(view, 1, 3);
-    return 0;
-}
-static int td_closed(void *ctx, event_t *event) {
-    ll.td_page = 0;
-    ll.td_all = 0;
-    ll.td_asking = 0;
-    stop_timer(&ll.td_timer);
-    if (ll.td_list) deque_destroy(ll.td_list);
-    ll.td_list = 0;
-    return 0;
-}
-/* Return on the confirmation is its Cancel. */
-static int td_keyup(void *ctx, event_t *event) {
-    if (!ll.td_asking || I(event, EVENT_KEY) != KEY_RETURN) return page_keyup(ctx, event);
-    td_clear((void *)1, event);
-    return STOP;
-}
-static int songs_page(const char *window, const char *dir, const char *title, int tidal,
-                      int album) {
-    if (ll.td_page || !(ll.td_page = page_open(window, td_closed, tidal ? td_keyup : page_keyup)))
-        return 0;
-    songs_rows(dir, title, tidal, album);
-    return 0;
-}
-int tidal_downloads(void *ctx, event_t *event) {
-    return songs_page("tidal_downloads", TIDAL_DIR, tr("Tidal Downloads"), 1, 0);
-}
-/* A card app's local row (addon.c): a folder ("/" last) lists its songs; a song plays its folder
- * from it, as Tidal Downloads does. album: the folder is an album's, listed and played in track
- * order. */
-int songs_open(const char *path, const char *title, int album) {
-    char dir[256];
-    unsigned k = strlen(path);
-    if (!k || k >= sizeof dir) return 0;
-    tk_snprintf(dir, sizeof dir, "%s", path);
-    if (dir[k - 1] == '/') {
-        if (k > 1) dir[k - 1] = 0;
-        return songs_page("app_songs", dir, title, 0, album);
-    }
-    char *slash = strrchr(dir, '/');
-    if (!slash || slash == dir) return 0;
-    *slash = 0;
-    void *songs = card_songs(dir, album);
-    int at = -1;
-    for (unsigned i = 0; at < 0 && i < deque_size(songs); i++) {
-        const char *p = P(deque_at(songs, i), REC_PATH);
-        if (p && !strcmp(p, path)) at = (int)i;
-    }
-    if (at >= 0)
-        play_folder(songs, at, 0xf001); /* playing_page copies the queue at once */
-    else
-        toast(tr("It isn't on the card any more"));
-    deque_destroy(songs);
-    return 0;
-}
-
 /* Era (docs/internals.md#era): a row per decade with dated music, oldest first, or on its Years
  * tab a row per year, newest first, and a decade's or year's albums by year. An album's year is its
  * tracks' latest, as Coverflow's Year sort; undated albums and the untagged have none. ponytail: no
@@ -557,7 +373,7 @@ static void era_free(void) {
     era.v = 0, era.m = era.cap = 0;
 }
 static int era_closed(void *ctx, event_t *event) {
-    if (ctx == era.page) era.page = store_tabs(0, 0, 0, 0);
+    if (ctx == era.page) era.page = page_tabs(0, 0, 0, 0);
     if (ctx == era.albums) era.albums = 0, era_free();
     return 0;
 }
@@ -699,8 +515,7 @@ static void era_tab(int tab);
 static void era_rows(void) {
     const era_rows_t *r = &era.rows[era.tab];
     widget_t *view = page_list(era.page, era.page, 0, tr("Era"), r->n, 64);
-    static const int no_badges[2];
-    store_tabs_set(store_tabs(era.page, view, era_tabs, era_tab), era.tab, no_badges);
+    page_tabs_set(page_tabs(era.page, view, era_tabs, era_tab), era.tab);
     char name[48], detail[64];
     for (int i = 0; i < r->n; ++i) {
         unsigned count = (unsigned)r->count[i];
@@ -708,7 +523,7 @@ static void era_rows(void) {
         page_row_detail_into(view, i, era_name(name, sizeof name, r->at[i]), detail, era_open_row);
     }
 }
-/* 0 Decades, 1 Years: the tab's tap or Previous and Next (app_store.c). The years are read at the
+/* 0 Decades, 1 Years: the tab's tap or Previous and Next (page_tabs.c). The years are read at the
  * Years tab's first open, so Era opens as fast as before. */
 static void era_tab(int tab) {
     if (!era.page || tab == era.tab) return;

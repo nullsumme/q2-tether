@@ -46,7 +46,6 @@ def c_enum(first):
     return {name.strip(): k for k, name in enumerate(body.split(',')) if name.strip()}
 
 
-SPOT_OK, SPOT_NOSOCK, SPOT_FAIL = c_enum('SPOT_OK').values()  # spot_exchange's results
 POD = c_enum('POD_CHARGE')  # pod_rows' rows, by name
 
 
@@ -68,6 +67,19 @@ libc.qsort.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p]
 if libc.mmap(0x400000, 0x800000, 3, 0x100022, -1, 0) != 0x400000:  # read/write, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE
     pytest.exit('test/fw needs a position-independent python: 0x400000-0xc00000, stock\'s addresses, is taken '
                             '(a non-PIE python lives there); use one built with -pie, e.g. actions/setup-python\'s or a venv of a PIE build', returncode=4)
+
+
+class Mallinfo2(C.Structure):
+    _fields_ = [(n, C.c_size_t) for n in 'arena ordblks smblks hblks hblkhd usmblks fsmblks uordblks fordblks keepcost'.split()]
+
+
+def heap():
+    """The bytes malloc has handed out and not had back (glibc's mallinfo2: its arena's and its mmapped blocks'). Under
+    ASan, whose allocator glibc doesn't see, it stays put."""
+    mallinfo2 = C.CDLL(None).mallinfo2
+    mallinfo2.restype = Mallinfo2
+    m = mallinfo2()
+    return m.uordblks + m.hblkhd
 
 
 # Strings at chosen addresses: stock's records hold 4-byte pointers a word apart and P() reads 8 here, so a test puts
@@ -108,11 +120,6 @@ def fw(library, tmp_path):
     # page_list sizes its rows by its title label's fields (I(t, W_H)): a zeroed widget to read
     label = C.create_string_buffer(0x400)
     loaded.mock('hscroll_label_create', lambda *_: C.addressof(label))
-    # stock's tk_sha256_* (the Q2's own code, not here), as hashlib: one hash per context address
-    sums = {}
-    loaded.mock('tk_sha256_init', lambda ctx, *_: sums.__setitem__(ctx, hashlib.sha256()))
-    loaded.mock('tk_sha256_hash', lambda ctx, data, n, *_: sums[ctx].update(C.string_at(data, n)))
-    loaded.mock('tk_sha256_done', lambda ctx, out, *_: C.memmove(out, sums.pop(ctx).digest(), 32) and 0)
     if os.environ.get('Q2_FW_PSEUDO'):
         pseudo(loaded)
     yield loaded
@@ -161,31 +168,6 @@ def block(fw, data=b'', size=None):
     C.memmove(p, data, len(data))
     return p
 
-def fake_lists(ui, fw):
-    """A list page's widgets on ui (test_streaming's Browser, test_addon's Page): ui.page and ui.view as every
-    widget, ui.timers counted, ui.drawn the rows since the last list, toasts' texts in ui.toasts, ui.sel the
-    selected row and ui.y, if it has one, the scroll. No worker pthread starts."""
-    def timer(*_):
-        ui.timers += 1
-        return ui.timers
-    def lists(*_):
-        ui.drawn = 0
-        return ui.view
-    def row(*_):
-        ui.drawn += 1
-        return ui.view
-    def prop(w, name, default, *_):
-        key = C.string_at(name)
-        return ui.sel if key == b'_ringnav_index' else getattr(ui, 'y', default) if key == b'yoffset' else default
-    fw.mock('fw_pthread_create', lambda *_: 0)
-    fw.mock('timer_add', timer)
-    fw.mock('window_create', lambda *_: ui.page)
-    fw.mock('scroll_view_create', lists)
-    fw.mock('list_item_create', row)
-    fw.mock('widget_get_child', lambda *_: ui.view)
-    fw.mock('widget_lookup', lambda *_: ui.view)
-    fw.mock('navigator_to_with_context', lambda path, info, *_: ui.toasts.append(C.string_at(info + 8)))
-    fw.mock('widget_get_prop_int', prop)
 
 def claim(address):
     """A page at one of stock's fixed addresses, mapped if free, made writable and executable (a test's
@@ -195,18 +177,10 @@ def claim(address):
         assert not libc.mprotect(page, 0x2000, 7)
 
 def ask_cover(fw):
-    """A card app's song asks for its cover, as get_onlineid3info does (build.py COVERINFO_CALL, tidal.c
-    app_coverinfo): stock's player_set_coverinfo sets g_playcover_type to 0 for its cover thread, here before the
-    call, as its stand-in at tidal.c's own define only returns. The stand-in outlives the test: call it in_fork."""
-    at = int(re.findall(r'#define player_set_coverinfo \(\(.*\)(0x[0-9a-f]+)u\)', (ROOT/'src/ui/streaming/tidal.c').read_text())[0], 16)
-    claim(at)
-    C.memmove(at, b'\xc3', 1)  # ret
-    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
-    rec, id_ = C.create_string_buffer(0x60), C.create_string_buffer(b'app:1:0')  # a card app's record
-    C.c_void_p.from_address(C.addressof(rec) + O['REC_TIDAL_ID']).value = C.addressof(id_)
+    """A stream's song asks for its cover, as get_onlineid3info does: stock's player_set_coverinfo sets
+    g_playcover_type to 0 for its cover thread."""
     fw.var('g_playcover_type', C.c_ubyte).value = 0
-    fw.fn('app_coverinfo', C.c_int, C.c_char_p, C.c_char_p, C.c_int, C.c_void_p)(b'https://srv/cover.jpg', b'Song', 4,
-                                                                                  C.addressof(rec))
+
 
 class Externpic:
     """/tmp/externpic.jpg as stock's cover thread writes it, seen through __xstat (o32: st_size word 12, st_mtime
@@ -498,36 +472,6 @@ class Card:
         self.unlinked.append(self.name(path))
         self.files.pop(self.unlinked[-1], None)
         return 0
-
-def favdir_card(fw, files, app='jf', folder='Jellyfin'):
-    """A card app .<app> whose q2app names favdir=<folder> (addon.c addon_fav_path): its q2app in files (a Files
-    dict, by str path) and the card's root listing it, as opendir and readdir (host.py's struct dirent: d_name at
-    11) give it; tk_str_start_with as libc's."""
-    files[f'/mnt/mmc/.{app}/q2app'] = f'name=Jellyfin\nfavdir={folder}\n'.encode()
-    names, keep = [], []
-
-    def opendir(path, *_):
-        names[:] = [f'.{app}'.encode(), folder.encode()] if C.string_at(path) == b'/mnt/mmc' else []
-        return 0x77 if names else 0
-
-    def readdir(d, *_):
-        if not names:
-            return 0
-        name = names.pop(0)
-        ent = C.create_string_buffer(268)
-        C.memmove(C.addressof(ent) + 11, name, len(name))
-        keep.append(ent)
-        return C.addressof(ent)
-    fw.mock('fw_opendir', opendir)
-    fw.mock('fw_readdir', readdir)
-    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
-
-
-class Game(C.Structure):
-    """addon.c's gm: the running card game."""
-    _fields_ = [*((k, C.c_int) for k in 'pid sock eat audio'.split()), *((k, C.c_uint) for k in 'seen held term'.split()),
-                ('path', C.c_char * 48), ('swap', C.c_int), ('back', C.c_int), ('seek', C.c_int), ('dim', C.c_int), ('polled', C.c_uint), ('id', C.c_char * 16),
-                *((k, C.c_int) for k in 'view down native stock screen'.split()), ('vreq', C.c_char * 8), ('vsent', C.c_char * 16)]
 
 
 # Fixtures and fakes the navigation, playback and player tests share.

@@ -1,4 +1,4 @@
-/* The helpers' entry point (video.c, boot.c). glibc's MIPS __start: main, argc, argv, no init or
+/* The helpers' entry point (link.c, remote.c). glibc's MIPS __start: main, argc, argv, no init or
  * fini, the loader's rtld_fini, stack_end. */
 __asm__(".set noreorder\n.globl __start\n__start:\n"
         "lui $28, %hi(_gp)\naddiu $28, $28, %lo(_gp)\n"

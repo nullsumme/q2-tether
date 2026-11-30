@@ -39,7 +39,7 @@
        outline and a gloss green level, a hue in both halves -->
   <view name="list">
     <element name="selection" painter="stops"/>
-    <element name="icons" mono="0" badge_muted="0" addon_mono="0" badge_ink="1"/>
+    <element name="icons" mono="0" badge_muted="0" badge_ink="1"/>
     <element name="row" font="classic-light" title_px="27" meta_px="17" text_end="350" tall_font="classic-light" tall_px="28"/>
     <!-- Songs' rows and Play All's end on these three rows, each row its stop; none on the selected row -->
     <element name="separator" light.stops="#fcfcfc 0, #e2e3e2 50, #f7f7f7 100" dark.stops="#000000 0, #2c2c2c 50, #000000 100"/>
@@ -107,20 +107,18 @@
     <!-- The theme's face at a small size: the QR pages', the Time Zone caption, page notes, and Now Playing's info rows,
          their names in the ink and their values in this grey, final in each half -->
     <element name="info" font="classic-light" font_size="17" light.value="#8e9196" dark.value="#8a8a8a"/>
-    <!-- Internet Radio's cover under the slanted art (tools/art.py station): a slate gradient, a light band, a white mast -->
-    <element name="station" stops="#94a2a5 0, #6b7584 100" mast="#ffffff 0, #f3f5f8 45, #c0c8ca 100" band_a="13" shadow_a="85"/>
   </view>
   <!-- Home's rows: the text 20 px in, the white chevron. Where no cover shows, Split's pane: one flat colour (no light
        across it, no shadow down its left edge), slate on paper, and on black the dark bar's #1c1c1c, the note (note.svg, at note_x, note_y in the pane) and the queue's count in white,
        centred on the pane's first count_w columns, its 24 px line box at count_y. The pane follows the highlighted row:
-       a row's icon (tools/art.py) at icon_x, icon_y, its caption where the count is; on Streaming's list the service's icon, svc_px square at svc_x, svc_y. Its colour is stated at 0 and 100,
+       a row's icon (tools/art.py) at icon_x, icon_y, its caption where the count is. Its colour is stated at 0 and 100,
        as a stops list must end at 100. Its first stop also fills Classic's own full-screen pages (navigation.c paint_page) -->
   <view name="home">
     <element name="rows" top="0" text_x="20" font="classic-light" font_px="27" full_row="375" label_end_split="20" label_end_full="33" caps="0"/>
     <element name="chevron" visible="1" x="168"/>
     <element name="pane" light.stops="#63717b 0, #63717b 100" dark.stops="#1c1c1c 0, #1c1c1c 100" light_a="0" shadow="#000000" shadow_w="0"
              shadow_a="116 100 93 86 79 73 68 62 56 50 44 39 34 28 24 19 16 13 10 8 6 4 3 2 1"
-             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="27" svc_x="46" svc_y="62" svc_px="96"/>
+             icon_x="43" icon_y="67" note_x="40" note_y="57" count_y="185" count_w="182" count_px="27"/>
   </view>
   <!-- page_list's rows (the Library's Shuffle, Most Played, Era, card apps...): 32 px, or Songs' two lines at 52 with a
        detail, their boxes holding the fonts and centring them where Songs' do; the bar holds the title, so no title row -->

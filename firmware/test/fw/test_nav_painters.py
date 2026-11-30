@@ -1325,7 +1325,7 @@ def test_v134s_wrapping_label_gets_the_box_its_wrapped_lines_need(fw, st):
     ui = classic(fw, st)
     win = ui.window('msginfo_dialog', kind='dialog')
     label = ui.add('label', win, (10, 100, 355, 120))
-    ui.set_text(label, 'Rockbox Themes are ready in Rockbox\'s Theme Settings')
+    ui.set_text(label, 'Playlists are ready in Library\'s Playlists page')
     fw.mock('label_resize_to_content', lambda w, lo, hi, lo_h, hi_h, *_: ui.nodes[w].move(*ui.nodes[w].box[:2], hi, 3 * lo_h))
     canvas = Canvas(fw)
     paint_bg(fw, win, canvas)
@@ -1703,7 +1703,7 @@ def settings_page(fw, which, win_name, view_name, stock_rows=0, row_h=70, **conf
             item = ui.add('list_item', view, (0, 0, 375, row_h), f's{i}')
             ui.add('button', item, (20, 0, 335, row_h), str(i)).clickable()
         return 3
-    fw.mock('fw___xstat', lambda *_: -1)  # no Rockbox on the card
+    fw.mock('fw___xstat', lambda *_: -1)  # no card
     return ui, win, view, settings, build
 
 
@@ -2194,7 +2194,6 @@ def test_cover_flow_sort_steps_and_refresh_says_when(fw):
     click(ui, refresh)
     assert ui.text(label_of(refresh)) == action and fw.calls('image_manager_unload_all')
     assert len(toasts) == 1 and toasts[0]  # nothing in view changes: a toast says when
-
 
 
 def test_scan_song_durations_turned_off_cancels_a_pass(fw):
@@ -2756,73 +2755,6 @@ def test_a_small_ogg_header_is_taglibs(fw):
     info = (C.c_char * 0x698)()
     fw.fn('ringnav_music_info', C.c_int, C.c_int, C.c_void_p, C.c_char_p)(0, info, b'/mnt/mmc/a.opus')
     assert len(fw.calls('stock_music_info_trampoline')) == 1
-
-
-# A card app's song in a library queue takes its file's tags as it starts.
-@pytest.fixture
-def low():
-    """A page under 4 GB: strings whose addresses fit the Q2's 4-byte record fields."""
-    at = 0x10000000
-    used = [at]
-
-    def string(s):
-        here = used[0]
-        C.memmove(here, s + b'\0', len(s) + 1)
-        used[0] += (len(s) + 16) & ~7
-        return here
-    with mapped((at, 0x10000)):
-        yield string
-
-
-@pytest.fixture
-def playing(fw, mcl, low):
-    """The queue's playing record: its path a 4-byte field, as the Q2's, and no album."""
-    deques = Deques(fw)
-    record = C.create_string_buffer(0x60)
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = deques.new([C.addressof(record)])
-    mcl.pos, mcl.type = 0, 0xf001
-    path = low(b'/mnt/mmc/Deezer/a.flac')
-    struct.pack_into('<I', record, O['REC_PATH'], path)
-    strings(fw)
-    fw.mock('toolsGetMusicInfo', lambda a, out, p, *_: card_info(out))
-    return record, path
-
-
-def card_info(out):
-    for at, value in ((0x280, b'Song'), (0x100, b'Band'), (O['MUSIC_INFO_ALBUM_ARTIST'], b'The Band')):
-        C.memmove(out + at, value + b'\0', len(value) + 1)
-    C.memmove(out + 0x684, struct.pack('<ii', 2, 4), 8)  # disc, track
-    return 1
-
-
-def id3_path(fw, path):
-    id3 = (C.c_char * 0xa84)()
-    fw.fn('ringnav_id3_path', C.c_void_p, C.c_void_p, C.c_char_p)(id3, path)
-    return id3
-
-
-def test_a_card_apps_song_takes_its_files_tags_as_it_starts(fw, playing):
-    record, path = playing
-    id3 = id3_path(fw, C.string_at(path))
-    field = lambda o: C.string_at(struct.unpack_from('<Q', record, o)[0])
-    assert [field(O[k]) for k in ('REC_TITLE', 'REC_ARTIST', 'REC_ALBUM_ARTIST')] == [b'Song', b'Band', b'The Band']
-    assert struct.unpack_from('<ii', record, O['REC_TRACK']) == (4, 2)
-    album = O['ID3_ALBUM']
-    assert [C.string_at(C.addressof(id3) + album + o) for o in (0x280, 0x100, O['MUSIC_INFO_ALBUM_ARTIST'])] == [b'Song', b'Band', b'The Band']
-    assert C.string_at(id3) == C.string_at(path)
-
-
-@pytest.mark.parametrize('case', ['album', 'folder', 'other', 'off card'])
-def test_a_song_that_has_its_tags_or_isnt_a_card_apps_is_left(fw, playing, low, mcl, case):
-    record, path = playing
-    if case == 'album':
-        struct.pack_into('<I', record, O['REC_ALBUM'], low(b'Record'))
-    elif case == 'folder':
-        mcl.type = 1  # stock parses a folder play's file itself
-    elif case == 'off card':
-        struct.pack_into('<I', record, O['REC_PATH'], low(b'/mnt/usb/a.flac'))
-    id3_path(fw, b'/mnt/usb/a.flac' if case == 'off card' else C.string_at(path) + (b'x' if case == 'other' else b''))
-    assert struct.unpack_from('<I', record, O['REC_TITLE'])[0] == 0 and struct.unpack_from('<i', record, O['REC_TRACK'])[0] == 0
 
 
 # The paused seek, and Bluetooth's start on connect.

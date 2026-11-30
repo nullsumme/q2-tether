@@ -255,15 +255,6 @@ int ringnav_lyric(void) {
             ret = 1;
         }
     }
-    /* A card app's streamed track (a 0xf1 queue, which stock and the tags above skip): the .lrc the
-     * app left for it (tidal.c app_lyrics), its server's lyrics, synced or plain. */
-    char lp[96];
-    if (I(MCL_TYPE, 0) == 0xf1 && q && pos < deque_size(q) && (r = deque_at(q, pos)) &&
-        app_lyrics(P(r, REC_TIDAL_ID), lp, sizeof lp) && (file = file_text(lp)) &&
-        (n = lrc_parse(file + 3 * !memcmp(file, "\xef\xbb\xbf", 3), &l, &m)) > 0) {
-        lrc_push(l, n, 0);
-        ret = 1;
-    }
     /* every load sends its synced lines, or none (the rows hold unsynced ones): never the last's */
     lyrics_publish(l, n > 0 && l[0].time != LRC_FAR ? n : 0, m);
     if (v) ((void (*)(char **))(lib + TAGLIB_PROPERTY_FREE))(v);
@@ -489,8 +480,6 @@ int lyrics_fit(widget_t *lrc) {
  * second. */
 #define LYRIC_POLL_MS 250
 int lyrics_now(void) {
-    int air;
-    if (airplay_lyrics(&air)) return air; /* a speaker plays it, behind the Q2 */
     int sec = -1, total = 0, playing = mclGetPlayStatus() == 2;
     unsigned now = (unsigned)time_now_ms();
     player_playtime_and_length(&sec, &total);

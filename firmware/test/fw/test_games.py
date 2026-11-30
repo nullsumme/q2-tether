@@ -82,7 +82,6 @@ def seed(fw, n):
     fw.var('playback__rng', C.c_uint).value = n or 1
 
 
-
 def solve(grid, limit=2):
     """grid's solutions, at most limit, by candidates: most constrained cell first."""
     g = list(grid)
@@ -1885,35 +1884,13 @@ def press(handler, event=None):
     return C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, event)
 
 
-def card_apps(fw, apps):
-    """The card's folders, one .<id> a card app with its q2app as given ({id: text}), and a music folder: the
-    files for Card."""
-    listing = [Dirent(d_name=b'.' + k.encode()) for k in apps] + [Dirent(d_name=b'Music')]
-    at = [0]
-
-    def readdir(d, *_):
-        at[0] += 1
-        return C.addressof(listing[at[0] - 1]) if at[0] <= len(listing) else 0
-    fw.mock('fw_opendir', lambda path, *_: 0x6000 if C.string_at(path) == b'/mnt/mmc' else 0)
-    fw.mock('fw_readdir', readdir)
-    return {f'/mnt/mmc/.{k}/q2app': v for k, v in apps.items()}
-
-
-def test_the_chooser_lists_its_games_then_the_card_s_by_name_and_each_row_opens_its_own(fw):
-    files = card_apps(fw, {'zork': b'name=Zork\ngame=1\n', 'tunes': b'name=Tunes\n', 'blocks': b'name=Blocks\ngame=1\n'})
+def test_the_chooser_lists_its_games_and_each_row_opens_its_own(fw):
     texts = []
     fw.mock('widget_set_text_utf8', lambda w, s, *_: texts.append(C.string_at(s).decode()))
-    p = Page(fw, files)
-    assert texts[-6:] == ['Sudoku', 'Bricks', 'Solitaire', 'Snake', 'Blocks', 'Zork']  # Tunes isn't a game
+    p = Page(fw)
+    assert texts[-4:] == ['Sudoku', 'Bricks', 'Solitaire', 'Snake']
     rows = handlers(fw, EVT_CLICK)
-    assert len(rows) == 6
-    fw.mock('fw_fork', lambda *_: 4242)
-    toasts, tried = heard(fw), []
-    fw.mock('fw_access', lambda path, *_: tried.append(C.string_at(path)) or len(tried) == 1)  # Blocks' isn't there
-    press(rows[4])  # Blocks, the card's first by name
-    assert tried == [b'/mnt/mmc/.blocks/q2-blocks'] and not fw.fn('addon_game_front', C.c_int)() and len(toasts) == 1
-    press(rows[5])  # Zork, its second, over the whole screen
-    assert fw.fn('addon_game_front', C.c_int)() == 1 and tried[-1] == b'/mnt/mmc/.zork/q2-zork'
+    assert len(rows) == 4
     assert p.s.screen == CHOOSER and not p.timers
     for row, game in zip(rows, (SUDOKU, BRICKS, SOLITAIRE, SNAKE)):
         press(row)  # from the next loop pass
@@ -1924,24 +1901,18 @@ def test_the_chooser_lists_its_games_then_the_card_s_by_name_and_each_row_opens_
 
 
 def test_a_game_on_screen_takes_no_tap_for_the_chooser_hidden_under_it(fw):
-    files = card_apps(fw, {'zork': b'name=Zork\ngame=1\n'})
     sensitive = {}
     fw.mock('widget_set_sensitive', lambda w, on, *_: sensitive.update({w: on}))
-    p = Page(fw, files)
+    p = Page(fw)
     rows, chooser = handlers(fw, EVT_CLICK), 0x7301  # the sheet is 0x7300
-    fw.mock('fw_fork', lambda *_: 4242)
-    fw.mock('fw_access', lambda *_: 0)
     p.go(SUDOKU)
     assert sensitive == {chooser: 0}  # stock's hit test skips only the insensitive, hidden or not
     timers = len(p.timers)
     for row in rows:  # and a tap that reached a row anyway starts nothing
         press(row)
     assert p.s.screen == p.s.target == SUDOKU and len(p.timers) == timers
-    assert not fw.fn('addon_game_front', C.c_int)()
     p.go(CHOOSER)
     assert sensitive == {chooser: 1}
-    press(rows[4])
-    assert fw.fn('addon_game_front', C.c_int)() == 1
 
 
 def test_return_in_the_chooser_goes_back_to_the_library_from_the_next_pass(fw):
@@ -2438,46 +2409,6 @@ def test_arcade_paint_return_s_menu_is_classic_s_panel_the_choice_on_its_band(fw
     p.key(NEXT)
     band = [y for y, o in panel_rows(popup_ops(paint(p))).items() if coloured(o)]
     assert min(band) > ra[1] + ra[3] - 2 and max(band) >= rb[1] + rb[3] // 2  # its last rows are the rounded ones
-
-
-def popup_env(fw):
-    """games.c's Q2_POPUP: the style and its colours as (r, g, b)."""
-    out = C.create_string_buffer(512)
-    fw.fn('popup_env', None, C.c_char_p, C.c_uint)(out, 512)
-    style, *hexes = out.value.decode().split()
-    assert all(len(h) == 6 for h in hexes)
-    return style, [(int(h, 16) >> 16, int(h, 16) >> 8 & 255, int(h, 16) & 255) for h in hexes]
-
-
-@pytest.mark.parametrize('light_mode', (b'0', b'1'))
-@pytest.mark.parametrize('theme, accent', ((MINIMAL, b'0'), (MODERN, b'4'), (CLASSIC, b'0')))
-def test_a_card_game_s_q2_popup_is_the_pop_up_as_it_is_drawn(fw, theme, accent, light_mode):
-    p = themed(fw, theme, ACCENT=accent, LIGHT=light_mode)
-    p.go(BRICKS)
-    p.key(RETURN)
-    ops = popup_ops(paint(p))
-    (_, ct, _), (_, ca, _), (_, cb, _) = words(ops)
-    style, c = popup_env(fw)
-    box, frame, title, text, pick, pick_text = c[:6]
-    assert (title, text, pick_text) == (rgb(ct), rgb(cb), rgb(ca))
-    if theme == CLASSIC:
-        assert style == 'classic' and len(c) == 6 + 2 * 32
-        head, band = c[6:38], c[38:]
-        fills = [o for o in ops if o.kind == 'fill' and o.rect[3] == 1 and o.rect[2] > 200]
-        wide = sorted({o.rect[2] for o in fills})[-2]
-        top = bounds(fills)[1] + 1  # inside the ring
-        sel = 33  # Continue: under the title strip and its line
-        want = [head[i] if i < 32 else frame if i == 32 else band[i - sel] if i < sel + 32 else box for i in range(200)]
-        last = {o.rect[1]: o for o in fills}  # each row's panel, over the ring's
-        rows = {y: o for y, o in last.items() if o.rect[2] == wide}  # but the rounded ones
-        assert len(rows) > 70 and all(rgb(o.color) == want[y - top] for y, o in rows.items())
-        assert pick == band[16]
-    else:
-        assert style == ('modern' if theme == MODERN else 'minimal')
-        rounds = sorted((o for o in ops if o.kind == 'round'), key=lambda o: o.rect[2])
-        assert rgb(rounds[-1].color) == box and rgb(rounds[0].color) == pick  # the box, then the bar or the dot
-        assert {rgb(o.color) for o in ops if o.kind == 'frame'} == {frame}
-        assert light(rgba(box[0] << 16 | box[1] << 8 | box[2])) == (light_mode == b'1')
 
 
 @pytest.mark.parametrize('screen', (BRICKS, SNAKE))

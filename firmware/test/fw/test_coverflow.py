@@ -41,11 +41,11 @@ class Touch(C.Structure):
 
 
 class Home(C.Structure):
-    _fields_ = [*((k, C.c_void_p) for k in 'win art list sets lib stream'.split()), ('carousel', C.c_void_p * 3),
+    _fields_ = [*((k, C.c_void_p) for k in 'win art list sets lib'.split()), ('carousel', C.c_void_p * 3),
                 *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()),
                 ('tex', C.c_void_p), ('frame', C.c_void_p), *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
-                *((k, C.c_void_p) for k in 'row row_image row_label svc'.split()), ('svc_name', C.c_char * 72),
-                *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
+                ('row', C.c_void_p),
+                *((k, C.c_int) for k in 'kind songs albums games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
                 ('newest', C.c_uint * 4), ('got_newest', C.c_uint * 4), ('have', C.c_uint),
@@ -93,8 +93,6 @@ def api(fw):
            'album_ident': (u, C.c_char_p, C.c_char_p, C.c_char_p)}
     fw.fn('cf_restyle', None)()  # the theme's Cover Flow values, as the page's open copies them
     return SimpleNamespace(**{k.replace('coverflow__', ''): fw.fn(k, v[0], *v[1:]) for k, v in fns.items()})
-
-
 
 
 def exact(ctype, n):
@@ -1468,7 +1466,6 @@ def test_ff_run_a_signal_mid_wait_waits_again(fw):
     assert g.ff_run(b'/s', b'/d', 160, 160, r(C.c_int()), budget()) == 1 and len(tries) == 2
 
 
-
 def budget(ms=FF_WAIT_MS):
     """A request's ffmpeg time, as ff_run takes it."""
     return r(C.c_uint(ms))
@@ -2690,8 +2687,7 @@ def test_a_tap_in_the_flat_fallback_opens_the_centre_cover_alone(fw):
 THEMES = host.tools_theme.builtins()
 MINIMAL, CLASSIC, MODERN = range(3)
 EVT_CLICK, EVT_WINDOW_FOREGROUND = O['EVT_CLICK'], O['EVT_WINDOW_FOREGROUND']
-PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_ROCKBOX, PANE_STREAM, PANE_SETTINGS, \
-    PANE_SERVICE, PANE_SHORTCUT = range(11)
+PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_SETTINGS, PANE_SHORTCUT = range(8)
 TETHER = 4
 SPLIT_W, BACK_W = 187, 294
 
@@ -2699,7 +2695,7 @@ SPLIT_W, BACK_W = 187, 294
 def themed(fw, theme, **keys):
     """config.ini's [IPOD] keys as navigation.c reads them at its first theme(): Theme, and any others."""
     Config(fw, THEME=theme, **keys)
-    fw.mock('fw___xstat', lambda *_: -1)  # no Rockbox on the card
+    fw.mock('fw___xstat', lambda *_: -1)  # no card
     fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
     return THEMES[theme]
 
@@ -2868,22 +2864,23 @@ class Ui:
 
 
 class Homes:
-    """A Home window as the asset lays it out: the art, the main list's rows, the Settings, Library and Streaming lists
-    (hidden, two rows each: a button with its label and icon), and Carousel's slide_menu and arrows."""
-    ROWS = ('img_playing', 'img_library', 'img_cover_flow', 'img_folder', 'img_rockbox', 'img_services', 'img_settings')
+    """A Home window as the asset lays it out: the art, the main list's rows, the Settings and Library lists (hidden,
+    two rows each: a button with its label and icon), and Carousel's slide_menu and arrows. shortcut: the Shortcut row
+    named as the layout finds it, with its label."""
+    ROWS = ('img_playing', 'img_library', 'img_cover_flow', 'img_folder', 'img_shortcut', 'img_settings')
 
-    def __init__(self, ui, carousel=False, rockbox=False):
+    def __init__(self, ui, carousel=False, shortcut=False):
         self.ui = ui
         self.win = ui.make(0, 'window', 0, 30, 375, 290)
         self.art = ui.make(self.win, 'image', 0, 0, 375, 290, name='img_homeart')
         self.main = ui.make(self.win, 'list_view', 0, 0, 375, 290, name='list_view_home')
         self.view = ui.make(self.main, 'scroll_view', 0, 0, 375, 290)
         self.rows = {name: ui.make(self.view, 'image', 0, 70 * i, 375, 70, name=name) for i, name in enumerate(self.ROWS)}
-        if rockbox:
-            ui[self.rows['img_rockbox']].name = 'btn_rockbox'
-            ui.make(self.rows['img_rockbox'], 'label', name='label_rockbox')
+        if shortcut:
+            ui[self.rows['img_shortcut']].name = 'btn_shortcut'
+            ui.make(self.rows['img_shortcut'], 'label', name='label_shortcut')
         self.lists = {}
-        for k in ('homeset', 'homelib', 'homestream'):
+        for k in ('homeset', 'homelib'):
             self.lists[k] = ui.make(self.win, 'list_view', 0, 0, 375, 290, name='list_view_' + k)
             ui[self.lists[k]].visible = 0
             view = ui.make(self.lists[k], 'scroll_view', 0, 0, 375, 290)
@@ -2891,13 +2888,13 @@ class Homes:
                 row = ui.make(view, 'view', 0, 60 * i, 375, 60)
                 b = ui.make(row, 'button', 10, 60 * i, 355, 60)
                 ui.make(b, 'hscroll_label', 80, 10, 200, 40)
-                ui[ui.make(b, 'image', 10, 10, 50, 50)].image = ('stream_radio', 'file:///mnt/mmc/apps/x/icon.png')[i]
-        self.sets, self.lib, self.stream = self.lists['homeset'], self.lists['homelib'], self.lists['homestream']
+                ui[ui.make(b, 'image', 10, 10, 50, 50)].image = 'local_games'
+        self.sets, self.lib = self.lists['homeset'], self.lists['homelib']
         self.carousel = []
         if carousel:
             self.carousel = [ui.make(self.win, 'slide_menu', name='slide_menu'), ui.make(self.win, 'image', name='img_left'),
                              ui.make(self.win, 'image', name='img_right')]
-            for name in ('img_cover_flow', 'img_rockbox', 'label_rockbox'):
+            for name in ('img_cover_flow', 'img_shortcut', 'label_shortcut'):
                 ui.make(self.carousel[0], 'image', name=name)
             for w in self.carousel:
                 ui[w].visible = 0
@@ -2908,10 +2905,10 @@ class Homes:
         return fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(self.win, 0)
 
 
-def home_open(fw, theme=CLASSIC, carousel=False, rockbox=False, **keys):
+def home_open(fw, theme=CLASSIC, carousel=False, shortcut=False, **keys):
     t = themed(fw, theme, **keys)
     ui = Ui(fw)
-    h = Homes(ui, carousel, rockbox)
+    h = Homes(ui, carousel, shortcut)
     h.open(fw)
     return t, ui, h, fw.var('coverflow__home', Home)
 
@@ -2922,25 +2919,23 @@ def test_home_binds_its_cards_and_lists_and_asks_the_pane_s_counts_after_boot(fw
     h = Homes(ui, carousel=True)
     assert h.open(fw, 5) == 5  # stock's answer
     home = fw.var('coverflow__home', Home)
-    assert (home.win, home.art, home.list, home.sets, home.lib, home.stream) == (h.win, h.art, h.main, h.sets, h.lib, h.stream)
+    assert (home.win, home.art, home.list, home.sets, home.lib) == (h.win, h.art, h.main, h.sets, h.lib)
     assert list(home.carousel) == h.carousel
-    assert not any(ui[w].sensitive for w in (h.art, h.sets, h.lib, h.stream))  # taps find the shown list's rows
-    want = {'img_cover_flow': ('coverflow__coverflow_open', 0), 'img_rockbox': ('home_shortcut_open', 0),
-            'img_settings': ('coverflow__home_settings', 0), 'img_library': ('coverflow__home_library', h.win),
-            'img_services': ('coverflow__home_streaming', h.win)}
+    assert not any(ui[w].sensitive for w in (h.art, h.sets, h.lib))  # taps find the shown list's rows
+    want = {'img_cover_flow': ('coverflow__coverflow_open', 0), 'img_shortcut': ('home_shortcut_open', 0),
+            'img_settings': ('coverflow__home_settings', 0), 'img_library': ('coverflow__home_library', h.win)}
     for row, (fn, ctx) in want.items():
         assert ui.handlers(h.rows[row]) == [(address(fw, fn), ctx)], row
-    on_card = [ui.handlers(ui.lookup(h.carousel[0], n)) for n in ('img_cover_flow', 'img_rockbox')]
+    on_card = [ui.handlers(ui.lookup(h.carousel[0], n)) for n in ('img_cover_flow', 'img_shortcut')]
     assert on_card == [[(address(fw, 'coverflow__coverflow_open'), 0)], [(address(fw, 'home_shortcut_open'), 0)]]
-    # the Library list's Apps row after an App Store install or remove, then the pane's counts
-    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'addon_apps_sync'), h.win),
-                                                          (address(fw, 'coverflow__home_foreground'), 0)]
+    # the pane's counts
+    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'coverflow__home_foreground'), 0)]
     assert ui.timer(address(fw, 'coverflow__home_counts'))[1] > 0  # not in boot's first paints: later
 
 
 def test_a_theme_without_the_pane_asks_no_counts(fw):
     _, ui, h, _ = home_open(fw, MINIMAL)
-    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == [(address(fw, 'addon_apps_sync'), h.win)]  # the Library list's
+    assert ui.handlers(h.win, EVT_WINDOW_FOREGROUND) == []
     assert not ui.timer(address(fw, 'coverflow__home_counts'))
 
 
@@ -2988,7 +2983,7 @@ def test_a_hold_going_home_shows_the_main_list_at_once(fw, bar):
     assert ui[h.main].visible
 
 
-def test_home_owns_its_four_lists_rows(fw):
+def test_home_owns_its_three_lists_rows(fw):
     themed(fw, CLASSIC)
     ui = Ui(fw)
     h = Homes(ui)
@@ -3002,12 +2997,11 @@ def test_home_owns_its_four_lists_rows(fw):
 
 @pytest.fixture
 def stock_bg():
-    """Stock's background handlers library_rows and stream_rows call by address (LOCALMUSIC_BG, STREAM_BG): each a
-    stand-in counting its calls. Unlike test_navigation's stock_stub and test_playback's Wheel, which run only in
+    """Stock's background handler library_rows calls by address (LOCALMUSIC_BG): a stand-in counting its calls. Unlike test_navigation's stock_stub and test_playback's Wheel, which run only in
     in_fork's child, these run in this process, so the gcov counts of the C they reach are kept (a forked child's
     are lost); the teardown after the yield puts the original bytes back whether or not the test passed."""
-    counts, saved = (C.c_long * 2)(), []
-    for k, name in enumerate(('LOCALMUSIC_BG', 'STREAM_BG')):
+    counts, saved = (C.c_long * 1)(), []
+    for k, name in enumerate(('LOCALMUSIC_BG',)):
         at = O[name]
         claim(at)
         code = b'\x48\xb8' + struct.pack('<Q', C.addressof(counts) + 8 * k) + b'\x48\xff\x00\x31\xc0\xc3'  # ++*counter; return 0
@@ -3042,46 +3036,24 @@ def test_the_library_row_opens_the_page_in_full_or_without_library_on_home(fw, s
     assert ui.click(h.rows['img_library']) == [7] and stock_bg[0] == 0 and not ui[h.lib].visible
 
 
-def test_the_streaming_row_takes_home_s_row_height_and_decodes_the_build_s_icons(fw, stock_bg):
-    _, ui, h, home = home_open(fw)
-    home.kind, home.row = PANE_SERVICE, 0x1234
-    loads = []
-    fw.mock('widget_load_image', lambda owner, url, *_: loads.append((owner, C.string_at(url))) or 1)
-    ui.click(h.rows['img_services'])
-    assert stock_bg[1] == 1 and ui[h.stream].visible and fw.fn('coverflow_home_title', C.c_char_p)() == b'Streaming'
-    assert home.kind == PANE_STREAM and not home.row  # the rows the pane read are rebuilt
-    for b in rows_of(ui, h.stream):
-        assert ui.at(b) == (0, 0, SPLIT_W, 70)  # the main list's row height
-        assert ui.at(ui.of('hscroll_label', b)[0])[1::2] == (0, 70)
-    assert loads == [(h.art, b'classic_light_stream_radio')]  # a card app's own file waits for the pane
-    ui.click(h.rows['img_services'])
-    assert stock_bg[1] == 1
-
-
-def test_the_streaming_row_opens_the_page_in_full(fw, stock_bg):
-    _, ui, h, _ = home_open(fw, HOME='1')
-    fw.mock('on_home_stream_onclick', lambda *_: 9)
-    assert ui.click(h.rows['img_services']) == [9] and stock_bg[1] == 0
-
-
 @pytest.mark.parametrize('home', ('0', '1', '2'))
 @pytest.mark.parametrize('theme', (MINIMAL, CLASSIC, MODERN))
-@pytest.mark.parametrize('shortcut, shown, label', (('0', 0, 'rockbox'), ('6', 1, 'Games'), ('11', 0, 'Favourites'),
+@pytest.mark.parametrize('shortcut, shown, label', (('0', 1, 'Favourites'), ('6', 1, 'Games'), ('11', 0, 'Favourites'),
                                                     ('12', 1, 'Favourites')))
-def test_the_shortcut_row_sits_after_folder_unless_rockbox_is_missing_or_none(fw, theme, home, shortcut, shown, label):
-    # None hides the row in every layout and theme; the carousel's card stays, naming the default as with no choice. A
-    # card app not on the card hides it too, named by its id
+def test_the_shortcut_row_sits_after_folder_unless_none(fw, theme, home, shortcut, shown, label):
+    # None hides the row in every layout and theme; the carousel's card stays, naming the default as with no choice. An
+    # older build's card app (0) reads as the default
     themed(fw, theme, SHORTCUT=shortcut, HOME=home)
     ui = Ui(fw)
-    h = Homes(ui, carousel=True, rockbox=True)
-    rockbox = h.rows['img_rockbox']
-    ui.restack(rockbox, 0)
+    h = Homes(ui, carousel=True, shortcut=True)
+    row = h.rows['img_shortcut']
+    ui.restack(row, 0)
     h.open(fw)
     rows = ui[h.view].kids
-    assert rows.index(rockbox) == (rows.index(h.rows['img_folder']) + 1 if shown else len(rows) - 1)  # else last
-    assert [r for r in rows if r != rockbox] == [h.rows[n] for n in h.ROWS if n != 'img_rockbox']  # the others keep their order
-    assert ui[rockbox].visible == shown and ui[rockbox].sensitive == shown
-    assert ui[ui.named('label_rockbox')].text == label and ui[ui.lookup(h.carousel[0], 'label_rockbox')].text == label
+    assert rows.index(row) == (rows.index(h.rows['img_folder']) + 1 if shown else len(rows) - 1)  # else last
+    assert [r for r in rows if r != row] == [h.rows[n] for n in h.ROWS if n != 'img_shortcut']  # the others keep their order
+    assert ui[row].visible == shown and ui[row].sensitive == shown
+    assert ui[ui.named('label_shortcut')].text == label and ui[ui.lookup(h.carousel[0], 'label_shortcut')].text == label
 
 
 @pytest.mark.parametrize('shortcut, shown', (('8', 1), ('11', 0)))
@@ -3090,21 +3062,20 @@ def test_tether_s_shortcut_row_follows_the_library_s_and_folder_s_is_off_home(fw
     last and taking no taps, whatever Hide Folder says."""
     themed(fw, TETHER, SHORTCUT=shortcut, HOME='0')
     ui = Ui(fw)
-    h = Homes(ui, rockbox=True)
-    ui[h.rows['img_folder']].name, ui[h.rows['img_services']].name = 'btn_folder', 'btn_stream'
+    h = Homes(ui, shortcut=True)
+    ui[h.rows['img_folder']].name = 'btn_folder'
     h.open(fw)
-    rockbox, folder = h.rows['img_rockbox'], h.rows['img_folder']
-    order = ['img_playing', 'img_library', 'img_rockbox', 'img_cover_flow', 'img_services', 'img_settings']
-    want = [h.rows[n] for n in order if shown or n != 'img_rockbox'] + [folder] + ([] if shown else [rockbox])
+    row, folder = h.rows['img_shortcut'], h.rows['img_folder']
+    order = ['img_playing', 'img_library', 'img_shortcut', 'img_cover_flow', 'img_settings']
+    want = [h.rows[n] for n in order if shown or n != 'img_shortcut'] + [folder] + ([] if shown else [row])
     assert ui[h.view].kids == want
-    assert not ui[folder].visible and not ui[folder].sensitive and ui[rockbox].visible == shown
-    ui[rockbox].name = 'img_rockbox'  # the pane knows rows by their images' names, the layout by btn_
-    assert home_row(fw, h.view, rockbox) == PANE_SHORTCUT  # the card shows what the Shortcut opens
+    assert not ui[folder].visible and not ui[folder].sensitive and ui[row].visible == shown
+    ui[row].name = 'img_shortcut'  # the pane knows rows by their images' names, the layout by btn_
+    assert home_row(fw, h.view, row) == PANE_SHORTCUT  # the card shows what the Shortcut opens
 
 
 # Tether's Home on the glass (home_menu.c, home.rows.glass): 38 px rows centred on the screen's y 160, each row's dot on
 # the curve 18 px inside the r 80 glass, its label 16 px after it.
-CURVE7 = [28, 18, 18, 18, 18, 18, 28]
 
 
 @pytest.mark.parametrize('y, x', ((46, 28), (65, 20), (84, 18), (160, 18), (274, 28), (0, 80), (18, 80), (19, 69),
@@ -3117,7 +3088,7 @@ def test_a_dot_sits_on_the_curve_18_px_inside_the_glass(fw, y, x):
     assert fw.fn('home_menu_curve', C.c_int, C.c_int)(y) == x
 
 
-def tether_menu(fw, n=7):
+def tether_menu(fw, n=6):
     """Tether's Home in Split with the first n of its rows shown, each a 38 px row of its label and its tap target, as
     the asset has them; the rows' tap targets."""
     themed(fw, TETHER, HOME='0')
@@ -3138,7 +3109,7 @@ def label_xs(ui, rows):
     return [rect(ui[r].kids[0]) for r in rows]
 
 
-@pytest.mark.parametrize('n, dots', ((7, CURVE7), (6, [20, 18, 18, 18, 18, 20]), (5, [18] * 5)))
+@pytest.mark.parametrize('n, dots', ((6, [20, 18, 18, 18, 18, 20]), (5, [18] * 5)))
 def test_curve_centres_the_shown_rows_and_puts_each_label_after_its_dot(fw, n, dots):
     """The window 30 px down: the list's rows from 160 - 19 n on the screen, in their places; each label from its
     dot + 16 to x 176, before the pane's D, whichever row is selected."""
@@ -3163,20 +3134,19 @@ def test_without_home_rows_glass_home_keeps_its_layout(fw):
     assert fw.fn('home_menu_dot_x', C.c_int, C.c_void_p, C.c_int, C.c_int)(h.view, 19, 25) == 25
 
 
-# Appearance → Hide's Hide Streaming / Hide Folder: the row goes last, as Rockbox's does, and takes no taps; the
-# others keep their order, Rockbox after Folder's place.
-@pytest.mark.parametrize('folder, stream', ((0, 0), (1, 0), (0, 1), (1, 1)))
-def test_hidden_folder_and_streaming_rows_go_last_and_take_no_taps(fw, folder, stream):
-    themed(fw, CLASSIC, HOME='1', HIDEFOLDER=str(folder), HIDESTREAM=str(stream))
+# Appearance → Hide's Hide Folder: the row goes last, as a Shortcut of None does, and takes no taps; the others keep
+# their order, the Shortcut after Folder's place.
+@pytest.mark.parametrize('folder', (0, 1))
+def test_a_hidden_folder_row_goes_last_and_takes_no_taps(fw, folder):
+    themed(fw, CLASSIC, HOME='1', HIDEFOLDER=str(folder))
     ui = Ui(fw)
-    h = Homes(ui, rockbox=True)
-    ui[h.rows['img_folder']].name, ui[h.rows['img_services']].name = 'btn_folder', 'btn_stream'
-    ui.restack(h.rows['img_folder'], 6)  # from anywhere: a row shown again goes back to its place
+    h = Homes(ui, shortcut=True)
+    ui[h.rows['img_folder']].name = 'btn_folder'
+    ui.restack(h.rows['img_folder'], 5)  # from anywhere: a row shown again goes back to its place
     h.open(fw)
-    hidden = [h.rows[n] for n, off in (('img_folder', folder), ('img_services', stream)) if off]
+    hidden = [h.rows['img_folder']] if folder else []
     assert ui[h.view].kids == [h.rows[n] for n in h.ROWS if h.rows[n] not in hidden] + hidden
-    for n in ('img_folder', 'img_services'):
-        assert ui[h.rows[n]].visible == ui[h.rows[n]].sensitive == (h.rows[n] not in hidden)
+    assert ui[h.rows['img_folder']].visible == ui[h.rows['img_folder']].sensitive == (not folder)
 
 
 # Now Playing's row shows only while a song is loaded (queue_loaded), as an iPod's: with none it goes last, as a hidden
@@ -3185,7 +3155,7 @@ def now_playing_home(fw, loaded, home='1', theme=CLASSIC):
     themed(fw, theme, HOME=home)
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = Deques(fw).new([1]) if loaded else 0
     ui = Ui(fw)
-    h = Homes(ui, rockbox=True)
+    h = Homes(ui, shortcut=True)
     ui[h.rows['img_playing']].name = 'btn_playing'
     return ui, h
 
@@ -3195,7 +3165,7 @@ def now_playing_home(fw, loaded, home='1', theme=CLASSIC):
 def test_now_playing_s_row_shows_only_while_a_song_is_loaded(fw, mcl, loaded, home):
     ui, h = now_playing_home(fw, loaded, home)
     row = h.rows['img_playing']
-    ui.restack(row, 6)  # from anywhere: shown again, it goes back first
+    ui.restack(row, 5)  # from anywhere: shown again, it goes back first
     h.open(fw)
     others = [h.rows[n] for n in h.ROWS if n != 'img_playing']
     assert ui[h.view].kids == ([row] + others if loaded else others + [row])
@@ -3292,7 +3262,7 @@ def pane_rect(fw, h):
 
 
 @pytest.mark.parametrize('name, kind', (('img_library', PANE_LIBRARY), ('img_cover_flow', PANE_COVERFLOW), ('img_folder', PANE_FOLDER),
-                                        ('img_services', PANE_STREAM), ('img_stream', PANE_STREAM), ('img_settings', PANE_SETTINGS),
+                                        ('img_settings', PANE_SETTINGS),
                                         ('img_unknown', PANE_LIBRARY)))
 def test_the_pane_follows_the_highlighted_row(fw, name, kind):
     _, ui, h, _ = home_open(fw)
@@ -3305,11 +3275,11 @@ def test_the_pane_follows_the_highlighted_row(fw, name, kind):
     assert not ui.dirty  # the same row: nothing compared or drawn again
 
 
-@pytest.mark.parametrize('shortcut, kind', (('6', PANE_GAMES), ('0', PANE_ROCKBOX), ('5', PANE_SHUFFLE), ('8', PANE_FOLDER),
+@pytest.mark.parametrize('shortcut, kind', (('6', PANE_GAMES), ('0', PANE_LIBRARY), ('5', PANE_SHUFFLE), ('8', PANE_FOLDER),
                                             ('9', PANE_FOLDER), ('1', PANE_LIBRARY), ('4', PANE_LIBRARY)))
 def test_the_shortcut_row_shows_what_its_shortcut_opens(fw, shortcut, kind):
     _, ui, h, _ = home_open(fw, SHORTCUT=shortcut)
-    assert home_row(fw, h.view, h.rows['img_rockbox']) == kind
+    assert home_row(fw, h.view, h.rows['img_shortcut']) == kind
 
 
 def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
@@ -3326,23 +3296,10 @@ def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
 def test_the_pane_in_home_s_other_lists(fw):
     _, ui, h, _ = home_open(fw)
     search = fw.fn('library_search', C.c_int)()
-    sets_view, lib_view, stream_view = (ui[lst].kids[0] for lst in (h.sets, h.lib, h.stream))
+    sets_view, lib_view = (ui[lst].kids[0] for lst in (h.sets, h.lib))
     assert home_row(fw, sets_view, ui[sets_view].kids[0]) == PANE_SETTINGS
     assert home_row(fw, lib_view, ui[lib_view].kids[0], id=search) == PANE_SHUFFLE  # Search's row: Shuffle's count, the songs
     assert home_row(fw, lib_view, ui[lib_view].kids[1], id=search + 1) == PANE_LIBRARY
-    assert home_row(fw, stream_view, ui[stream_view].kids[0]) == PANE_SERVICE
-    ui.dirty.clear()
-    home_row(fw, stream_view, ui[stream_view].kids[1])
-    assert ui.dirty == [pane_rect(fw, h)]  # another service: drawn again though the kind stays
-
-
-def test_the_pane_finds_a_service_row_s_icon_and_name(fw):
-    _, ui, h, home = home_open(fw)
-    stream_view = ui[h.stream].kids[0]
-    row = ui.make(stream_view, 'view')
-    label, icon = ui.make(row, 'hscroll_label'), ui.make(row, 'image')
-    home_row(fw, stream_view, row)
-    assert (home.row, home.row_image, home.row_label) == (row, icon, label)
 
 
 @pytest.mark.parametrize('theme, keys, follows', ((CLASSIC, {'ROWPREVIEW': '0'}, True), (MINIMAL, {}, False),
@@ -3359,10 +3316,9 @@ def test_without_row_preview_the_pane_is_now_playing_s_and_without_the_pane_rows
 @pytest.mark.parametrize('kind, counts, want', (
     (PANE_SHUFFLE, dict(songs=1), b'1 Song'), (PANE_LIBRARY, dict(songs=12), b'12 Songs'), (PANE_COVERFLOW, dict(albums=1), b'1 Album'),
     (PANE_COVERFLOW, dict(albums=704), b'704 Albums'), (PANE_GAMES, dict(games=4), b'4 Games'), (PANE_GAMES, dict(games=1), b'1 Game'),
-    (PANE_STREAM, dict(services=5), b'5 Services'), (PANE_STREAM, dict(services=1), b'1 Service'),
     (PANE_SETTINGS, dict(free_tenths=412), b'41.2 GB Free'), (PANE_SETTINGS, dict(free_tenths=5), b'0.5 GB Free'),
     (PANE_LIBRARY, {}, b''), (PANE_COVERFLOW, dict(songs=3), b''), (PANE_SETTINGS, {}, b''), (PANE_FOLDER, dict(songs=9), b''),
-    (PANE_ROCKBOX, dict(games=9), b'')))
+    (PANE_SHORTCUT, dict(games=9), b'')))
 def test_the_pane_s_caption_counts_what_its_row_opens(fw, kind, counts, want):
     home = fw.var('coverflow__home', Home)
     home.kind = kind
@@ -3586,66 +3542,6 @@ class Bitmaps:
         return C.addressof(block)
 
 
-ICON = 'file:///mnt/mmc/apps/x/icon.png'
-
-
-def scaled(fw, bitmaps, w, h, colour, px, name=ICON, fmt=1):
-    src = (C.c_uint * 64)()
-    bitmaps.put(C.addressof(src), w, h, rgba(w, h, colour), fmt)
-    bitmaps.keep.append(src)
-    return fw.fn('coverflow__pane_scaled', C.c_void_p, C.c_void_p, C.c_char_p, C.c_uint)(C.addressof(src), name.encode(), px), \
-        C.addressof(src)
-
-
-def pixels_of(bitmaps, b):
-    pixels, line = bitmaps.data[b]
-    return [list((C.c_uint * (line // 4)).from_buffer(pixels, y * line)) for y in range(len(pixels) // line)]
-
-
-def test_pane_scaled_keeps_a_flat_icon_flat_at_the_theme_s_size(fw):
-    b = Bitmaps(fw)
-    out, src = scaled(fw, b, 2, 2, lambda x, y: (200, 100, 50, 255), 7)
-    assert out != src and rect(out)[:2] == (7, 7)
-    assert all(p == 0xff3264c8 for row in pixels_of(b, out) for p in row)  # RGBA8888, its bytes r, g, b, a
-    assert fw.var('coverflow__home', Home).svc_name == ICON.encode()
-
-
-def test_pane_scaled_weighs_by_alpha_so_a_transparent_pixel_lends_no_colour(fw):
-    b = Bitmaps(fw)
-    out, _ = scaled(fw, b, 2, 1, lambda x, y: (0, 0, 255, 255) if x == 0 else (255, 0, 0, 0), 8)
-    for row in pixels_of(b, out):
-        assert all(p & 255 == 0 for p in row)  # no red from the transparent pixel
-        alphas = [p >> 24 for p in row]
-        assert alphas[0] == 255 and alphas[-1] == 0 and alphas == sorted(alphas, reverse=True)
-        assert all(p >> 16 & 255 == 255 for p in row if p >> 24)  # what shows is the opaque pixel's blue, whole
-        assert row[-1] == 0
-
-
-def test_pane_scaled_stretches_an_edge_over_one_pixel_not_the_stretch(fw):
-    """#303: a card app's 52 px icon at 96 px was soft, plain bilinear blending every edge over two pixels."""
-    b = Bitmaps(fw)
-    out, _ = scaled(fw, b, 2, 1, lambda x, y: (0, 0, 0, 255) if x == 0 else (255, 255, 255, 255), 8)
-    for row in pixels_of(b, out):
-        reds = [p & 255 for p in row]
-        assert reds == sorted(reds) and len([r for r in reds if 0 < r < 255]) <= 1, reds
-
-
-def test_pane_scaled_scales_an_app_once(fw):
-    b = Bitmaps(fw)
-    out, _ = scaled(fw, b, 4, 4, lambda x, y: (9, 9, 9, 255), 6)
-    reads = b.reads
-    again, _ = scaled(fw, b, 4, 4, lambda x, y: (1, 2, 3, 255), 6)
-    assert again == out and b.reads == reads and len(b.made) == 1
-
-
-@pytest.mark.parametrize('w, h, fmt, create', ((513, 4, 1, True), (4, 513, 1, True), (0, 4, 1, True), (4, 4, 5, True), (4, 4, 0, True),
-                                               (4, 4, 1, False)))
-def test_pane_scaled_leaves_what_it_can_t_scale_as_it_is(fw, w, h, fmt, create):
-    b = Bitmaps(fw, create=create)
-    out, src = scaled(fw, b, w, h, lambda x, y: (1, 2, 3, 255), 6, fmt=fmt)
-    assert out == src and not fw.var('coverflow__home', Home).svc_name
-
-
 class Canvas:
     """A canvas whose LCD holds a fill colour: the images, texts (in the last font's px), fonts and filled rects drawn."""
     def __init__(self, fw):
@@ -3661,79 +3557,6 @@ class Canvas:
         fw.mock('canvas_measure_text', lambda c, s, n, *_: n * self.fonts[-1][1] * .75)
         fw.mock('canvas_set_fill_color', lambda c, colour, *_: self.fills.append(colour & 0xffffffff))
         fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: self.rects.append((self.fills[-1], *(C.c_int(v).value for v in (x, y, w, h)))))
-
-
-def service_rig(fw, icon, name='Spotify', images=None):
-    t, ui, h, home = home_open(fw)
-    row = ui.make(0, 'view')
-    image, label = ui.make(row, 'image'), ui.make(row, 'hscroll_label')
-    ui[image].image, ui[label].text = icon, name
-    home.kind, home.row, home.row_image, home.row_label = PANE_SERVICE, row, image, label
-    bitmaps, canvas = Bitmaps(fw, images), Canvas(fw)
-
-    def paint():
-        canvas.images.clear(), canvas.texts.clear()
-        fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 5, -3, HOME_PW, 294)
-        assert canvas.fills[-1] == 0x12345678  # the LCD's fill back
-    return t, ui, home, bitmaps, canvas, paint
-
-
-def icon_at(t, side):
-    return (0, 0, side, side), (5 + t['pane_svc_x'], -3 + t['pane_svc_y'], side, side)
-
-
-def name_at(t):
-    return 5, -3 + t['pane_count_y'], t['pane_count_w'], 24
-
-
-def test_a_built_in_service_s_pane_is_its_icon_and_name(fw):
-    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_radio')
-    side = t['pane_svc_px']
-    b.images['classic_light_stream_radio'] = (side, side, rgba(1, 1, lambda x, y: (0, 0, 0, 0)))  # the build's, made at it
-    paint()
-    assert b.loads == ['classic_light_stream_radio'] and not b.unloads  # the build's copy, at the pane's size
-    assert [i[1:] for i in canvas.images] == [icon_at(t, side)] and not b.made  # drawn as it is: nothing scaled
-    assert canvas.texts == [('Spotify', name_at(t), t['pane_count_px'])]
-
-
-def test_a_card_app_s_icon_is_scaled_to_the_pane_once_and_its_file_let_go(fw):
-    t, ui, home, b, canvas, paint = service_rig(fw, ICON, images={ICON: (64, 64, rgba(64, 64, lambda x, y: (5, 6, 7, 255)))})
-    side = t['pane_svc_px']
-    paint()
-    assert canvas.images == [(home.svc, *icon_at(t, side))] and rect(home.svc)[:2] == (side, side)
-    assert len(b.unloads) == 1  # the app's file leaves the image cache
-    paint()
-    assert canvas.images == [(home.svc, *icon_at(t, side))] and b.loads == [ICON] and len(b.made) == 1
-
-
-def test_a_service_icon_that_won_t_load_shows_the_card_apps_own(fw):
-    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_gone', images={'classic_light_stream_app': (90, 80, rgba(1, 1, lambda x, y: (0, 0, 0, 0)))})
-    paint()
-    assert b.loads == ['classic_light_stream_gone', 'classic_light_stream_app'] and not b.unloads
-    assert [i[1:] for i in canvas.images] == [((0, 0, 90, 80), icon_at(t, 0)[1][:2] + (t['pane_svc_px'],) * 2)]
-    b.images.clear()
-    paint()
-    assert not canvas.images and canvas.texts  # no icon at all: the name still shows
-
-
-def test_a_long_service_name_shrinks_to_three_quarters_then_loses_its_end(fw):
-    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_radio', name='Internet Radio Stations')
-    paint()
-    (text, box, px), = canvas.texts
-    px0 = t['pane_count_px']
-    assert box == name_at(t) and px <= px0 * 3 // 4
-    assert text.endswith('…') and 'Internet Radio Stations'.startswith(text[:-1])
-    assert len(text) * (px0 * 3 // 4) * .75 <= box[2] < (len(text) + 1) * (px0 * 3 // 4) * .75  # as much as fits
-
-
-def test_no_service_row_or_name_draws_no_service(fw):
-    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_radio', name='')
-    ui[home.row_label].text = None
-    paint()
-    assert not canvas.texts
-    home.row = 0
-    paint()
-    assert not canvas.images and not canvas.texts
 
 
 # The pages' pieces, shared with photos.c and navigation.c

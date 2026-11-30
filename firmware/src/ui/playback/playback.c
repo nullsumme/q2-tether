@@ -463,7 +463,7 @@ int ringnav_speed(int mode) {
         playback_speed_start();
         return stock_speed_trampoline(g_playspeed_mode);
     }
-    if (!speed_folder(M(MCL_POS), saved.folder)) { /* no folder (a Tidal stream): this track only */
+    if (!speed_folder(M(MCL_POS), saved.folder)) { /* no folder (a stream): this track only */
         g_playspeed_mode = (unsigned char)mode;
         close_preload();
         return stock_speed_trampoline(mode);
@@ -1006,7 +1006,6 @@ static int keep_drawn(void) {
 }
 int ringnav_load(void *q, int at, int type) {
     ++playback_loads;
-    app_fav_load(); /* tidal.c: an app song's heart isn't the new queue's */
     if (s.restoring == 2) type = M(MCL_TYPE);
     close_preload();
     /* After Shuffle Songs, before stock loads; ringnav_mode's playback_clear ends its shuffle. */
@@ -1927,8 +1926,8 @@ int ringnav_savequeue(void) {
 
 /* into_poweroff is stock's only save_memoryplay_info call, so a reboot (device_reboot: Restart, a
  * Bluetooth recovery) or a firmware update came back to the queue and second of the last power-off.
- * Both save first. The update's dialog (dialog_checkfw_dialog_init, the TF card update's and
- * Network Update's) stops the player before its thread flashes and reboots, so it saves on open.
+ * Both save first. The update's dialog (dialog_checkfw_dialog_init, the TF card update's) stops
+ * the player before its thread flashes and reboots, so it saves on open.
  * Stopped, nothing is saved: stock's save skips it and the snapshot keeps its second. */
 static void reboot_save(void) {
     ringnav_clean_end();

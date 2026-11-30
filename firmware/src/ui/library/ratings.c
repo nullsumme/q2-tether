@@ -98,14 +98,10 @@ int rate_saved(int k) {
     return k > 0;
 }
 
-/* r's My Fav changed to on: the card app whose favdir holds it is told (addon_fav_path), as for
- * Now Playing's heart and the queue menu's Favourites rows, and the Tether journal (a managed
- * file's). 0 when it wasn't, said in a toast. */
-int fav_told(void *r, int on) {
+/* r's My Fav changed to on (Now Playing's heart, the queue menu's Favourites rows, the ratings),
+ * told to the Tether journal (a managed file's). */
+void fav_told(void *r, int on) {
     if (r) journal_add("favourite", P(r, REC_PATH), on ? ", \"on\": true" : ", \"on\": false");
-    if (!r || addon_fav_path(P(r, REC_PATH), on)) return 1;
-    toast(tr("Favourite not sent to the app"));
-    return 0;
 }
 
 /* Five hearts is a favourite, so an album's are its songs' too: the queue menu's album's tracks
@@ -119,14 +115,12 @@ void rate_album_favs(void *album, int on) {
         for (unsigned i = 0; i < n; i++) batch_set_selectitem((int)i);
         batch_add_file(0xf001, 0xf00a, t, P(p_vector_select_record, 0), 0);
     }
-    /* Off tells the app only of songs that were in My Fav: a song liked on its server, never
-     * hearted here, is not the Q2's to unlike. The notices stop at the first the card refuses. */
-    int told = 1;
+    /* Off tells the journal only of songs that were in My Fav. */
     for (unsigned i = 0; i < n; i++) {
         void *r = deque_at(t, i);
         int was = on || checkFavExist(r) != 0;
         if (!on) deleteMusicFromFav(r);
-        if (was && told) told = fav_told(r, on);
+        if (was) fav_told(r, on);
     }
     deque_destroy(t);
     ratings_copy_due();
@@ -403,21 +397,13 @@ static int rate_down(void *ctx, event_t *event) {
     rearm(&ra.rate_hold, rate_long, RATE_HOLD_MS);
     return 0;
 }
-/* Returns 0 as stock's does: a STOP skips the slide_view's own release, and it keeps its grab.
- * A card app's streamed song with an item has the app's heart instead (tidal.c app_fav), flipped
- * at once in stock's Tidal images, as stock's own click draws a 0xf1 track's. */
+/* Returns 0 as stock's does: a STOP skips the slide_view's own release, and it keeps its grab. */
 static int rate_fav_click(void *ctx, event_t *event) {
     stop_timer(&ra.rate_hold);
     if (ra.rate_held || st.rate_on) {
         ra.rate_held = 0;
         return 0;
     }
-    int app = app_fav();
-    if (app >= 0) image_base_set_image(ra.rate_fav, app ? "tidal_fav_add" : "tidal_fav_rm");
-    if (app == -2) toast(tr("Favourite not saved"));
-    if (app == -3)
-        toast(tr("This app has no favourites")); /* an app's song without an item: not Tidal's */
-    if (app != -1) return 0;
     FAV_CLICK(ctx, event);
     ratings_copy_due();
     void *r = rate_track();

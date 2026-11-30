@@ -315,30 +315,6 @@ def test_another_minimal_accent_keeps_the_list_marks_white(fw, bitmaps):
     assert bm.rows() == [[WHITE]]
 
 
-def test_baidu_s_square_is_cut_to_a_disc(fw, bitmaps):
-    """Cut to one as wide as the square, its edge soft at the square's sides."""
-    theme(fw, MODERN, ACCENT=str(TIDAL))
-    bm = bitmaps(fw, fill(12, 12, WHITE))
-    image_add(fw, b'list_baidu', bm)
-    alpha = [[p[3] for p in row] for row in bm.rows()]
-    assert alpha[0][0] == alpha[0][11] == alpha[11][0] == alpha[11][11] == 0  # its corners gone
-    assert alpha[5][5] == alpha[6][6] == 255 and 0 < alpha[6][0] < 255  # its middle kept, its edge soft
-    assert alpha[6][6:] == sorted(alpha[6][6:], reverse=True)  # falling outwards
-    assert all(row == row[::-1] for row in alpha) and alpha == [list(r) for r in zip(*alpha)]  # round
-    assert all(p[:3] == (255, 255, 255) for row in bm.rows() for p in row)
-
-
-def test_minimal_greys_baidu_inverted(fw, bitmaps, scheme):
-    """Its white square becomes the grey disc and the blue logo white, as its neighbours' discs and glyphs."""
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
-    rows = fill(12, 12, WHITE)
-    rows[6][6] = (0x20, 0x60, 0xff, 255)
-    bm = bitmaps(fw, rows)
-    image_add(fw, b'list_baidu', bm)
-    grey = scheme('chevron') & 255
-    assert bm.get(6, 6) == WHITE and bm.get(3, 6) == (grey, grey, grey, 255) and bm.get(0, 0)[3] == 0
-
-
 def test_minimal_s_navigation_icons_are_grey_after_the_accent(fw, bitmaps):
     theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
     bm = bitmaps(fw, [[RED_PX, px(0x2040c0)]])
@@ -364,17 +340,7 @@ def test_minimal_s_codec_badges_take_the_muted_grey(fw, bitmaps, scheme):
     assert delete.get(0, 0) == (luma(ACCENTS[TIDAL][RED]),) * 3 + (255,)  # an action, not a badge
 
 
-@pytest.mark.parametrize('number, grey', [(MINIMAL, 1), (CLASSIC, 0)])
-def test_a_card_app_s_streaming_icon_greys_under_minimal_alone(fw, bitmaps, number, grey):
-    theme(fw, number, MINIMAL_ACCENT=str(TIDAL))
-    bm = bitmaps(fw, [[px(0x2040c0), (0x80, 0x40, 0x20, 0x80)]])
-    image_add(fw, b'file:///mnt/mmc/.q2apps/radio/icon.png', bm)
-    want = [[(luma(0x2040c0),) * 3 + (255,), (luma(0x804020),) * 3 + (0x80,)]] if grey else \
-           [[px(0x2040c0), (0x80, 0x40, 0x20, 0x80)]]
-    assert bm.rows() == want
-
-
-def test_a_card_app_s_other_files_keep_their_colours(fw, bitmaps):
+def test_a_card_s_files_keep_their_colours(fw, bitmaps):
     theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
     bm = bitmaps(fw, [[px(0x2040c0)]])
     image_add(fw, b'file:///mnt/mmc/.q2apps/radio/cover.png', bm)
@@ -570,17 +536,6 @@ def test_light_mode_flips_a_glyph_image(fw, bitmaps, premul):
     image_add(fw, b'list_more', bm)
     flipped = (INK * 0x80 // 255,) * 3 if premul else (INK,) * 3
     assert bm.rows() == [[(INK, INK, INK, 255), (*flipped, 0x80), CLEAR]]
-
-
-@pytest.mark.parametrize('light', ['0', '1'])
-def test_a_card_app_s_white_bar_icon_takes_the_bar_s_ink_in_light_mode(fw, bitmaps, light):
-    """Classic's light bar: a white icon left white would vanish there. Its Streaming icon keeps its colours."""
-    theme(fw, CLASSIC, LIGHT=light)
-    icon, row = bitmaps(fw, [[WHITE, CLEAR]]), bitmaps(fw, [[WHITE, CLEAR]])
-    image_add(fw, b'file:///mnt/mmc/.vpn/bar-on.png', icon)
-    image_add(fw, b'file:///mnt/mmc/.vpn/icon.png', row)
-    assert (icon.get(0, 0)[:3] != (255, 255, 255)) == (light == '1') and icon.get(1, 0) == CLEAR
-    assert row.rows() == [[WHITE, CLEAR]]
 
 
 def test_light_mode_keeps_a_dark_disc_s_white_glyph(fw, bitmaps):
@@ -1516,7 +1471,6 @@ def sync(fw, win):
 
 @pytest.mark.parametrize('name, title', [('playing_page', 'Now Playing'), ('playing_page_stock', 'Now Playing'),
                                          ('coverflow_page', 'Cover Flow'), ('equalizer_page', 'EQ'),
-                                         ('spotify_page', 'Spotify'), ('radionp_page', 'Internet Radio'),
                                          ('usbmode_page', ''),  # USB mode's: no wordmark
                                          ('saverscreen_page', '')])  # the lock screen's date has the bar
 def test_a_page_known_by_name_titles_the_bar(fw, world, st, name, title):

@@ -1,8 +1,7 @@
-"""The payload's own Library pages, end to end on a fake AWTK: library_lists.c's Shuffle, Most Played, Long Songs, Era
-and Tidal Downloads, ratings.c's Ratings and Now Playing's heart, navigation.c's Chapters and Streaming's
-Configuration, scrobble_ui.c's Upload Scrobbles, the Library and Streaming pages (home.c) and the About page stock
-builds and the payload rearranges, Folder view's hooks, the queue menu's tracks and the playlist editor's records
-(playlists.c)."""
+"""The payload's own Library pages, end to end on a fake AWTK: library_lists.c's Shuffle, Most Played, Long Songs and
+Era, ratings.c's Ratings and Now Playing's heart, navigation.c's Chapters, scrobble_ui.c's Upload Scrobbles, the
+Library page (home.c) and the About page stock builds and the payload rearranges, Folder view's hooks, the queue
+menu's tracks and the playlist editor's records (playlists.c)."""
 import ctypes as C
 import random
 import re
@@ -12,14 +11,12 @@ import struct
 import pytest
 
 import host
-from conftest import FNV_PRIME, O, Deques, Files, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, rgba, ui_name, stock_stub
+from conftest import FNV_PRIME, O, Deques, Files, dir_readdir, fnv1a, high_halves, in_fork, libc, rgba, ui_name, stock_stub
 from conftest import Rows as HeldRows  # Rows here is Folder view's list
-from test_addon import Pg  # test_addon.py keeps the mirror
 from test_coverflow import SONGTABLE
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_nav_painters import i32 as signed
 from test_navigation import Sa, listen_key  # test_navigation.py keeps the mirror
-from test_tidal import HEARTS, urls_play
 
 KEY_RETURN, KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY = (O[k] for k in ('KEY_RETURN', 'KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY'))
 EVT_CLICK, EVT_DESTROY, EVT_KEY_UP, EVT_POINTER_DOWN, EVT_POINTER_ABORT = (
@@ -33,7 +30,6 @@ STOP, REPEAT = 11, 8  # a handler's RET_STOP; a timer's RET_REPEAT
 PLAYS_FILE, RESUME_FILE = '/mnt/data/ringnav-plays', '/mnt/data/ringnav-resume'
 RATINGS, ALBUM_RATINGS, LENGTHS = '/mnt/data/ringnav-ratings', '/mnt/data/ringnav-album-ratings', '/mnt/data/ringnav-durations-v1'
 FAV_CLICK = 0x53c968  # Now Playing's heart: stock's My Fav toggle
-TIDAL_DIR, SPOT_DIR = '/mnt/mmc/.tidal', '/mnt/mmc/.spotify'
 DOT = '·'
 HEART, NO_HEART = '♥', '♡'
 CLICK = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
@@ -1467,20 +1463,6 @@ def test_fewer_hearts_on_a_my_fav_take_it_out(fw, ui, song, mcl):
 
 
 @in_fork
-@pytest.mark.parametrize('fav, kept, key, told', [(False, 4, KEY_NEXT, b'1'), (True, 0, KEY_PREV, b'0')])
-def test_five_hearts_or_none_on_an_app_synced_song_are_told_to_the_app(fw, ui, song, mcl, fav, kept, key, told):
-    path = b'/mnt/mmc/Jellyfin/A/now.flac'
-    heart = Heart(fw, ui, song, mcl, fav=fav, path=path, table=ratings((listen_key(path), kept)) if kept else None)
-    log = (C.c_long * 3)()  # kept: the stand-in writes to it at the press
-    stock_stub(FAV_CLICK, 0, log)
-    favdir_card(fw, heart.files.files)
-    heart.hold()
-    heart.key(key)
-    heart.key(KEY_CENTER)
-    assert heart.files.files['/mnt/mmc/.jf/fav.log'] == b'\npath\t' + told + b'\t' + path + b'\n'
-
-
-@in_fork
 def test_a_tap_is_stock_s_toggle_and_forgets_the_kept_hearts(fw, ui, song, mcl):
     heart = Heart(fw, ui, song, mcl, kept=3)
     log = (C.c_long * 3)()
@@ -1489,65 +1471,6 @@ def test_a_tap_is_stock_s_toggle_and_forgets_the_kept_hearts(fw, ui, song, mcl):
     ui.handler(heart.heart, EVT_CLICK)(C.addressof(event))
     assert list(log[:2]) == [Heart.CTX, C.addressof(event)]
     assert heart.kept() == 0 and heart.copy_due() and heart.badge() is None
-
-
-@in_fork
-def test_the_heart_on_a_card_app_s_streamed_song_is_the_app_s(fw, ui, song, mcl):
-    """A song of an app's URL queue whose line named an item (tidal.c app_fav): the press goes to the app's
-    fav.log and the heart flips at once in stock's Tidal images, stock's click (Tidal's API) never run."""
-    heart = Heart(fw, ui, song, mcl)
-    log = (C.c_long * 3)()
-    stock_stub(FAV_CLICK, 0, log)
-    assert urls_play(fw, heart.files, HEARTS) == 1
-    tidal_id = C.create_string_buffer(b'app:1:0')  # its line said a favourite
-    C.c_void_p.from_address(heart.track + O['REC_TIDAL_ID']).value = C.addressof(tidal_id)
-    mcl.type = 0xf1
-    assert ui.handler(heart.heart, EVT_CLICK)() == 0 and ui.image[heart.heart] == 'tidal_fav_rm'
-    assert ui.handler(heart.heart, EVT_CLICK)() == 0 and ui.image[heart.heart] == 'tidal_fav_add'
-    assert heart.files.files['/mnt/mmc/.a/fav.log'] == b'\nitem\t0\tid-a\n\nitem\t1\tid-a\n'
-    assert not log[0] and not ui.toasts
-
-
-@in_fork
-def test_an_app_s_streamed_song_without_an_item_has_no_heart(fw, ui, song, mcl):
-    """Its line named no item: the press says so and never reaches stock's click, which would call Tidal."""
-    heart = Heart(fw, ui, song, mcl)
-    log = (C.c_long * 3)()
-    stock_stub(FAV_CLICK, 0, log)
-    urls_play(fw, heart.files, HEARTS)
-    tidal_id = C.create_string_buffer(b'app:1:2')
-    C.c_void_p.from_address(heart.track + O['REC_TIDAL_ID']).value = C.addressof(tidal_id)
-    mcl.type = 0xf1
-    assert ui.handler(heart.heart, EVT_CLICK)() == 0
-    assert not log[0] and ui.toasts == ['This app has no favourites'] and ui.image[heart.heart] == 'play_unfav'
-    assert '/mnt/mmc/.a/fav.log' not in heart.files.files
-
-
-@in_fork
-def test_a_streamed_song_s_press_the_card_wont_take_says_so(fw, ui, song, mcl):
-    heart = Heart(fw, ui, song, mcl)
-    urls_play(fw, heart.files, HEARTS)
-    tidal_id = C.create_string_buffer(b'app:1:1')
-    C.c_void_p.from_address(heart.track + O['REC_TIDAL_ID']).value = C.addressof(tidal_id)
-    mcl.type = 0xf1
-    fw.mock('fw_fopen', lambda *_: 0)
-    assert ui.handler(heart.heart, EVT_CLICK)() == 0
-    assert ui.image[heart.heart] == 'play_unfav' and ui.toasts == ['Favourite not saved']
-
-
-@in_fork
-@pytest.mark.parametrize('fav, told', [(True, b'1'), (False, b'0')])
-def test_the_heart_on_a_song_an_app_synced_is_stock_s_and_told_to_the_app(fw, ui, song, mcl, fav, told):
-    """A song in a card app's favdir (q2-jellyfin's Jellyfin): stock's My Fav toggle as ever, then the
-    favourite as it now is goes to the app's fav.log."""
-    path = b'/mnt/mmc/Jellyfin/A/now.flac'
-    heart = Heart(fw, ui, song, mcl, path=path)
-    log = (C.c_long * 3)()
-    stock_stub(FAV_CLICK, 0, log)
-    favdir_card(fw, heart.files.files)
-    heart.fav = fav  # stock's toggle has made it so
-    assert ui.handler(heart.heart, EVT_CLICK)() == 0 and log[0] == Heart.CTX
-    assert heart.files.files['/mnt/mmc/.jf/fav.log'] == b'\npath\t' + told + b'\t' + path + b'\n'
 
 
 def test_a_full_ratings_table_says_so(fw, ui, song, mcl):
@@ -1843,241 +1766,6 @@ def test_a_chapter_row_only_goes_back_once_the_book_is_not_playing(fw, ui, song,
     assert ui.backs == 1 and not fw.calls('player_seek_time') and not fw.calls('mclSetSeek')
 
 
-# Tidal Downloads, and a card app's local songs.
-class Card(Files):
-    """The card: files with their mtimes, its listings as stock's toolsLoadDirectory gives them (audio files, and
-    a folder in Tidal's), and access. Its records come from the test's own song, so none shares another's room."""
-    def __init__(self, fw, ui, song, songs):
-        super().__init__(fw, {p.decode(): b'x' for p in songs})
-        self.fw, self.ui, self.mtime = fw, ui, dict(songs)
-        self.records = {p: song(p) for p in songs if p.endswith((b'.flac', b'.m4a'))}
-        self.folder = song(b'/mnt/mmc/.tidal/old', kind=4)
-        fw.mock('toolsLoadDirectory', self.listing)
-        fw.mock('fw___xstat', self.stat)
-        fw.mock('fw_access', lambda p, *_: 0 if C.string_at(p).decode() in self.files else -1)
-        self.ents, self.dirs = [], {}
-        fw.mock('fw_opendir', self.opendir)
-        fw.mock('fw_readdir', self.readdir)
-        fw.mock('fw_closedir', lambda d, *_: self.dirs.pop(d) and 0)
-
-    def listing(self, path, *_):
-        path = C.string_at(path)
-        rows = [r for p, r in self.records.items() if (p.rsplit(b'/', 1)[0] or b'/') == path and p.decode() in self.files]
-        rows += [self.folder] if path == TIDAL_DIR.encode() else []
-        self.ui.deques[self.fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value].extend(rows)
-        return len(rows)
-
-    def stat(self, version, path, info, *_):
-        path = C.string_at(path)
-        if path not in self.mtime or path.decode() not in self.files:
-            return -1
-        C.c_uint.from_address(info + 64).value = self.mtime[path]
-        return 0
-
-    def opendir(self, path, *_):
-        path = C.string_at(path).decode()
-        names = [p[len(path) + 1:] for p in self.files if p.startswith(path + '/')]
-        self.dirs[0x3100 + len(self.ents)] = names
-        return 0x3100 + len(self.ents)
-
-    readdir = dir_readdir
-
-    def paths(self, queue):
-        return [field(r, 'path') for r in queue]
-
-
-DOWNLOAD_ALL = 'Download Playing Songs'  # Tidal Downloads' first row, while Download All isn't running
-TIDAL_SONGS = {b'/mnt/mmc/.tidal/111-LOSSLESS Old One.flac': 100, b'/mnt/mmc/.tidal/222-HI_RES New One.flac': 300,
-               b'/mnt/mmc/.tidal/333-HIGH Middle.m4a': 200}
-
-
-def test_tidal_downloads_lists_newest_first_then_clear(fw, ui, song):
-    card = Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    assert ui.name[page] == 'tidal_downloads'
-    assert ui.captions(page) == [DOWNLOAD_ALL, 'New One', 'Middle', 'Old One', 'Clear All Downloads…']  # no folder
-    ui.click(page, 2)
-    (queue, at, cls), = ui.played
-    assert card.paths(queue) == sorted(TIDAL_SONGS, key=lambda p: -TIDAL_SONGS[p]) and at == 1 and cls == LIBRARY
-
-
-def test_a_download_gone_from_the_card_does_not_play(fw, ui, song):
-    card = Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    del card.files['/mnt/mmc/.tidal/333-HIGH Middle.m4a']
-    ui.click(ui.top(), 2)
-    assert not ui.played
-
-
-def test_no_downloads_leaves_download_all_s_row(fw, ui, song):
-    Card(fw, ui, song, {})
-    call(fw, 'tidal_downloads')
-    assert ui.captions(ui.top()) == [DOWNLOAD_ALL] and 'Tidal Downloads' in ui.shown(ui.top())
-
-
-def tidal_queue(fw, ui, song, mcl, ids):
-    """The queue playing as a Tidal page loads it (0xf1): a row an id."""
-    rows, keep = [], []
-    for tidal_id in ids:
-        rows.append(song())
-        keep.append(C.create_string_buffer(tidal_id))
-        C.c_void_p.from_address(rows[-1] + O['REC_TIDAL_ID']).value = C.addressof(keep[-1])
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = ui.deques.new(rows)
-    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # AWTK's
-    mcl.type = 0xf1
-    return keep
-
-
-def test_download_all_s_row_starts_on_the_tidal_songs_playing_and_a_second_press_ends_it(fw, ui, song, mcl):
-    Card(fw, ui, song, TIDAL_SONGS)
-    keep = tidal_queue(fw, ui, song, mcl, [b'11', b'app:1:0', b'22', b''])  # a card app's song and a row with no id aren't Tidal's
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    ui.click(page, 0)
-    assert ui.captions(page)[0] == 'Downloading 1 of 2. Press to stop' and not ui.toasts
-    assert fw.fn('tidal_busy', C.c_int)() == 1  # Smart Wi-Fi keeps the radio on between two songs
-    ui.click(page, 0)
-    assert ui.captions(page)[0] == DOWNLOAD_ALL and fw.fn('tidal_busy', C.c_int)() == 0
-
-
-@pytest.mark.parametrize('kind, ids', [(0xf1, [b'app:1:0']), (0xf1, []), (LIBRARY, [b'11']), (1, [b'11'])])
-def test_download_all_with_no_tidal_song_playing_says_what_to_do(fw, ui, song, mcl, kind, ids):
-    Card(fw, ui, song, {})
-    keep = tidal_queue(fw, ui, song, mcl, ids)
-    mcl.type = kind
-    call(fw, 'tidal_downloads')
-    ui.click(ui.top(), 0)
-    assert ui.toasts == ['Play a Tidal album or playlist first'] and ui.captions(ui.top()) == [DOWNLOAD_ALL]
-    assert fw.fn('tidal_busy', C.c_int)() == 0
-
-
-def test_download_all_s_row_goes_with_the_question_and_the_page(fw, ui, song, mcl, lists):
-    Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    assert lists('td_all', C.c_void_p).value
-    ui.click(page, 4)
-    ui.fire('td_show')
-    assert not lists('td_all', C.c_void_p).value
-    fw.fn('tidal_all_show', None)()  # Download All moving on meanwhile writes no row
-    assert ui.rows(page)[0] == ('3 tracks', 'Keeps settings')
-    ui.click(page, 1)
-    ui.fire('td_show')
-    assert ui.captions(page)[0] == DOWNLOAD_ALL and lists('td_all', C.c_void_p).value
-    ui.close(page)
-    assert not lists('td_all', C.c_void_p).value
-
-
-def test_clear_all_asks_first_and_cancel_keeps_them(fw, ui, song):
-    card = Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    ui.click(page, 4)
-    ui.fire('td_show')  # from a timer: the click's own list isn't rebuilt under it
-    assert ui.rows(page) == [('3 tracks', 'Keeps settings'), ('Cancel', ''), ('Remove', '')]
-    assert ui.props[(ui.view(page), '_ringnav_index')] == 1  # on Cancel
-    ui.click(page, 1)
-    ui.fire('td_show')
-    assert ui.captions(page)[-1] == 'Clear All Downloads…' and len(card.files) == 3
-    assert ui.props[(ui.view(page), '_ringnav_index')] == 4  # back on Clear
-
-
-def test_return_on_the_question_is_cancel(fw, ui, song):
-    Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    ui.click(page, 4)
-    ui.fire('td_show')
-    assert ui.key(page, KEY_RETURN) == STOP and ui.backs == 0
-    ui.fire('td_show')
-    assert len(ui.rows(page)) == 5
-    assert ui.key(page, KEY_RETURN) == STOP and ui.backs == 1  # on the list it leaves
-
-
-def test_remove_clears_every_download(fw, ui, song):
-    card = Card(fw, ui, song, {**TIDAL_SONGS, b'/mnt/mmc/.tidal/.cache-size': 1})
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    ui.click(page, 4)
-    ui.fire('td_show')
-    ui.click(page, 2)
-    ui.fire('td_show')
-    assert list(card.files) == ['/mnt/mmc/.tidal/.cache-size']  # Keeps settings
-    assert ui.captions(page) == [DOWNLOAD_ALL]
-
-
-def test_one_download_is_a_track(fw, ui, song):
-    Card(fw, ui, song, {b'/mnt/mmc/.tidal/1-HIGH A.flac': 5})
-    call(fw, 'tidal_downloads')
-    ui.click(ui.top(), 2)
-    ui.fire('td_show')
-    assert ui.rows(ui.top())[0] == ('1 track', 'Keeps settings')
-
-
-def test_leaving_the_page_drops_the_question(fw, ui, lists, song):
-    Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    page = ui.top()
-    ui.click(page, 4)
-    ui.close(page)
-    assert not ui.pending('td_show') and not lists('td_asking').value and not lists('td_list', C.c_void_p).value
-    call(fw, 'tidal_downloads')
-    assert ui.captions(ui.top())[-1] == 'Clear All Downloads…'
-
-
-APP = b'/mnt/mmc/Deezer/Artist/Album'
-APP_SONGS = {APP + b'/02 - Second [22].flac': 300, APP + b'/01 - First [11].flac': 100, APP + b'/03 - Third.flac': 200}
-
-
-def test_a_card_app_s_album_lists_in_track_order(fw, ui, song):
-    card = Card(fw, ui, song, APP_SONGS)
-    assert fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(APP + b'/', b'Album', 1) == 0
-    page = ui.top()
-    assert ui.name[page] == 'app_songs' and ui.captions(page) == ['01 - First', '02 - Second', '03 - Third']
-    ui.click(page, 2)
-    assert card.paths(ui.played[0][0]) == sorted(APP_SONGS) and ui.played[0][1:] == (2, LIBRARY)
-
-
-def test_a_card_app_s_folder_lists_newest_first(fw, ui, song):
-    Card(fw, ui, song, APP_SONGS)
-    fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(APP + b'/', b'Downloads', 0)
-    assert ui.captions(ui.top()) == ['02 - Second', '03 - Third', '01 - First']
-
-
-def test_a_card_app_s_song_plays_its_folder_from_it(fw, ui, song):
-    card = Card(fw, ui, song, APP_SONGS)
-    fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(APP + b'/03 - Third.flac', b'', 1)
-    (queue, at, cls), = ui.played
-    assert card.paths(queue) == sorted(APP_SONGS) and at == 2 and cls == LIBRARY and not ui.windows
-
-
-def test_a_card_app_s_song_no_longer_there_says_so(fw, ui, song):
-    Card(fw, ui, song, APP_SONGS)
-    fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(APP + b'/04 - Gone.flac', b'', 1)
-    assert ui.toasts == ["It isn't on the card any more"] and not ui.played
-
-
-@pytest.mark.parametrize('path', [b'', b'song.flac', b'/song.flac', b'/m/' + b'x' * 300])
-def test_a_card_app_s_odd_path_opens_nothing(fw, ui, song, path):
-    Card(fw, ui, song, {})
-    assert fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(path, b'', 1) == 0
-    assert not ui.windows and not ui.played and not ui.toasts
-
-
-def test_the_card_root_lists_as_a_folder(fw, ui, song):
-    Card(fw, ui, song, {b'/a.flac': 1})
-    fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'/', b'Card', 0)
-    assert ui.captions(ui.top()) == ['a']
-
-
-def test_downloads_open_once(fw, ui, song):
-    Card(fw, ui, song, TIDAL_SONGS)
-    call(fw, 'tidal_downloads')
-    fw.fn('songs_open', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(APP + b'/', b'Album', 1)
-    assert len(ui.windows) == 1
-
-
 # The card as a tree of folders, for the pages that look at it.
 class Disk(Files):
     """Files by path (a folder is what holds one, or one of folders); opendir lists a folder's names, a folder's
@@ -2116,134 +1804,7 @@ class Disk(Files):
         return C.addressof(ent)
 
 
-# Streaming's Configuration.
-def configuration(fw, ui, files=None, hide=None):
-    disk = Disk(fw, files)
-    config = Config(fw, **({} if hide is None else {'STREAMHIDE': hide}))
-    call(fw, 'stream_config')
-    return ui.top(), disk, config, config.written
-
-
-def switches(ui, page):
-    """The service rows' captions and switches."""
-    out = []
-    for item in ui.kids[ui.view(page)][5:]:
-        label, switch = ui.kids[item][0], ui.lookup(item, '_setting_switch', 0)
-        out.append((ui.text[label], ui.image[switch] == 'switch_on'))
-    return out
-
-
-SERVICES = ['TIDAL', 'Spotify', 'Tidal Downloads', 'Internet Radio', 'AirPlay']
-
-
-def test_configuration_lists_the_caches_erase_stop_and_each_service(fw, ui):
-    page, *_ = configuration(fw, ui, {f'{SPOT_DIR}/.cache-size': b'1024M'}, hide=b'RADIO')
-    assert ui.name[page] == 'streamconf_page'
-    assert ui.captions(page)[:5] == ['Tidal Cache: 2 GB', 'Spotify Cache: 1 GB', 'Erase Spotify Data', 'Stop Streaming Services', None]
-    assert switches(ui, page) == [(s, s != 'Internet Radio') for s in SERVICES]
-    call(fw, 'stream_config')
-    assert ui.windows == [page]
-
-
-@pytest.mark.parametrize('saved, shown', [(b'512M', '512 MB'), (b'8192M', '8 GB'), (b'3000M', '2 GB'), (b'', '2 GB')])
-def test_a_cache_size_reads_back(fw, ui, saved, shown):
-    page, *_ = configuration(fw, ui, {f'{TIDAL_DIR}/.cache-size': saved})
-    assert ui.captions(page)[0] == f'Tidal Cache: {shown}'
-
-
-@pytest.mark.parametrize('row, folder, saved, after, shown', [
-    (0, TIDAL_DIR, None, b'4096M', '4 GB'), (1, SPOT_DIR, b'4096M', b'8192M', '8 GB'), (0, TIDAL_DIR, b'8192M', b'512M', '512 MB')])
-def test_a_cache_row_steps_to_the_next_size_and_keeps_it(fw, ui, row, folder, saved, after, shown):
-    page, disk, *_ = configuration(fw, ui, {} if saved is None else {f'{folder}/.cache-size': saved})
-    ui.click(page, row)
-    assert disk.files[f'{folder}/.cache-size'] == after  # librespot's --cache-size-limit form
-    assert ui.captions(page)[row].endswith(shown) and [C.string_at(c[1][0]).decode() for c in fw.calls('fw_mkdir')] == [folder]
-
-
-def test_a_cache_size_that_cannot_be_kept_says_so(fw, ui):
-    page, disk, *_ = configuration(fw, ui)
-    disk.fail_rename = True
-    ui.click(page, 0)
-    assert ui.toasts == ['Could not save setting'] and ui.captions(page)[0] == 'Tidal Cache: 2 GB'
-
-
-def erasing(fw):
-    """netupdate.c's erase: its thread only starts."""
-    fw.mock('fw_pthread_create', lambda *_: 0)
-
-
-def test_erase_wants_a_second_press(fw, ui):
-    erasing(fw)
-    page, *_ = configuration(fw, ui)
-    ui.click(page, 2)
-    assert ui.captions(page)[2] == 'Press again to erase login and cache' and not fw.calls('fw_system')
-    ui.click(page, 2)
-    assert ui.captions(page)[2] == 'Erasing…' and fw.calls('fw_system')  # librespot stopped first
-
-
-def test_another_row_drops_the_first_press(fw, ui):
-    page, *_ = configuration(fw, ui)
-    ui.click(page, 2)
-    ui.click(page, 0)
-    assert ui.captions(page)[2] == 'Erase Spotify Data'
-    ui.click(page, 2)
-    assert ui.captions(page)[2] == 'Press again to erase login and cache'
-
-
-def test_leaving_drops_the_first_press(fw, ui, st):
-    page, *_ = configuration(fw, ui)
-    ui.click(page, 2)
-    ui.close(page)
-    assert not st('sc_armed').value and not st('sc_page', C.c_void_p).value
-    page, *_ = configuration(fw, ui)
-    assert ui.captions(page)[2] == 'Erase Spotify Data'
-
-
-def test_while_erasing_spotify_s_cache_waits(fw, ui):
-    erasing(fw)
-    page, disk, *_ = configuration(fw, ui)
-    ui.click(page, 2), ui.click(page, 2)
-    ui.click(page, 1)
-    assert ui.toasts == ['Wait for the one in progress'] and f'{SPOT_DIR}/.cache-size' not in disk.files
-    ui.click(page, 2)
-    assert ui.toasts[-1] == 'Wait for the one in progress' and ui.captions(page)[2] == 'Erasing…'
-
-
-def test_an_erase_s_end_shows_on_the_page(fw, ui):
-    page, disk, *_ = configuration(fw, ui, {f'{SPOT_DIR}/.cache-size': b'1024M'})
-    ui.click(page, 2)
-    del disk.files[f'{SPOT_DIR}/.cache-size']  # netupdate.c's erase took it, and calls back
-    fw.fn('stream_erased', None)()
-    assert ui.captions(page)[1:3] == ['Spotify Cache: 2 GB', 'Press again to erase login and cache']
-
-
-def test_an_erase_s_end_with_the_page_gone_writes_nothing(fw, ui):
-    page, *_ = configuration(fw, ui)
-    ui.close(page)
-    writes = len(fw.calls('widget_set_text_utf8'))
-    fw.fn('stream_erased', None)()
-    assert len(fw.calls('widget_set_text_utf8')) == writes
-
-
-@pytest.mark.parametrize('kind, status, stops', [(0x2000, 2, 1), (0x2000, 1, 0), (LIBRARY, 2, 0), (FOLDER, 2, 0)])
-def test_stop_streaming_ends_streams_and_leaves_local_music(fw, ui, mcl, kind, status, stops):
-    page, *_ = configuration(fw, ui)
-    mcl.type = kind
-    fw.mock('mclGetPlayStatus', lambda *_: status)
-    ui.click(page, 3)
-    assert ui.toasts == ['Streaming stopped'] and len(fw.calls('player_stop')) == stops
-    assert fw.calls('fw_system')  # librespot's loop ended whatever played
-
-
-def test_a_service_row_hides_it(fw, ui):
-    page, _, config, written = configuration(fw, ui, hide=b'TIDAL')
-    ui.click(page, 5 + 3)
-    assert written == [b'TIDAL,RADIO'] and switches(ui, page)[3] == ('Internet Radio', False)
-    ui.click(page, 5)
-    assert written[-1] == b'RADIO' and switches(ui, page)[0] == ('TIDAL', True)
-
-
-# Stock's pages the payload rearranges: Streaming, the Library and About.
+# Stock's pages the payload rearranges: the Library and About.
 def stock_row(ui, view, caption, image=None, name=None):
     """A stock list row: a list_item holding a button with its icon and its label."""
     item = ui.new('list_item_create', view, 0, 0, 375, 70)
@@ -2274,95 +1835,20 @@ def page_rows(ui, view):
     return [(row_text(ui, item), item not in ui.hidden) for item in ui.kids[view]]
 
 
-STREAM_STOCK = [('TIDAL', 'list_tidal'), ('Baidu Netdisk', 'list_baidu'), ('Qobuz', 'list_qobuz')]
-
-
-def streaming(fw, ui, hide=None, files=None):
-    Disk(fw, files)
-    Config(fw, **({} if hide is None else {'STREAMHIDE': hide}))
-    fw.mock('stock_stream_trampoline', lambda *_: 7)
-    win, view = stock_page(ui, 'scroll_view_streamsset', *STREAM_STOCK)
-    assert fw.fn('ringnav_stream', C.c_int, C.c_void_p, C.c_void_p)(win, None) == 7  # stock's own result
-    return win, view
-
-
-def deezer(name=b'Deezer'):
-    return {'/mnt/mmc/.deez/q2app': b'name=%s\n' % name, '/mnt/mmc/.deez/q2-deez': b'ELF'}
-
-
-def test_streaming_drops_baidu_and_adds_the_payload_s_services(fw, ui):
-    win, view = streaming(fw, ui)
-    assert page_rows(ui, view) == [(c, True) for c in ('TIDAL', 'Qobuz', 'Spotify', 'Tidal Downloads', 'Internet Radio',
-                                                       'AirPlay', 'Configuration')]
-
-
-def test_streaming_lists_the_card_s_apps_after_spotify(fw, ui):
-    win, view = streaming(fw, ui, files=deezer())
-    assert [c for c, _ in page_rows(ui, view)][2:5] == ['Spotify', 'Deezer', 'Tidal Downloads']
-
-
-def test_streaming_hides_what_configuration_hid(fw, ui):
-    win, view = streaming(fw, ui, hide=b'TIDAL,deez,AIRPLAY', files=deezer())
-    assert [c for c, shown in page_rows(ui, view) if not shown] == ['TIDAL', 'Deezer', 'AirPlay']
-
-
-def test_streaming_s_airplay_opens_its_switch(fw, ui):
-    win, view = streaming(fw, ui)
-    item = ui.kids[view][-2]
-    button, = ui.kids[item]
-    ui.handler(button, EVT_CLICK)()
-    assert ui.went == ['systemset/netservice_page']
-
-
-def test_a_service_hidden_on_configuration_goes_from_streaming_at_once(fw, ui):
-    win, view = streaming(fw, ui, hide=b'')
-    button, = ui.kids[ui.kids[view][-1]]
-    ui.handler(button, EVT_CLICK)()  # Configuration
-    config = ui.top()
-    assert ui.name[config] == 'streamconf_page'
-    ui.click(config, 5 + 3)  # Internet Radio's switch
-    assert dict(page_rows(ui, view))['Internet Radio'] is False
-    ui.click(config, 5 + 3)
-    assert dict(page_rows(ui, view))['Internet Radio'] is True
-    ui.click(config, 5 + 0)  # stock's own TIDAL row too
-    assert dict(page_rows(ui, view))['TIDAL'] is False
-
-
-def test_streaming_without_its_list_is_stock_s(fw, ui):
-    Disk(fw)
-    win = ui.new('window_create', 0, 0, 0, 0, 0)
-    fw.fn('ringnav_stream', C.c_int, C.c_void_p, C.c_void_p)(win, None)
-    assert ui.kids[win] == [] and not fw.calls('fw_opendir')
-
-
-BLOCKS = {'/mnt/mmc/.blocks/q2app': b'name=Blocks\ngame=1\n', '/mnt/mmc/.blocks/q2-blocks': b'ELF'}  # a card game
-
-
 def home_pane(fw):
-    """home_pane_read's services, games and the card's free tenths of a GB."""
-    out = (C.c_int * 3)()
-    fw.fn('home_pane_read', None, C.c_void_p, C.c_void_p, C.c_void_p)(C.byref(out, 0), C.byref(out, 4), C.byref(out, 8))
+    """home_pane_read's games and the card's free tenths of a GB."""
+    out = (C.c_int * 2)()
+    fw.fn('home_pane_read', None, C.c_void_p, C.c_void_p)(C.byref(out, 0), C.byref(out, 4))
     return list(out)
 
 
-@pytest.mark.parametrize('hide, services', [(b'', 6), (b'RADIO,deez', 4)])
-def test_home_counts_the_shown_services(fw, hide, services):
-    Disk(fw, {**deezer(), **BLOCKS})
-    Config(fw, STREAMHIDE=hide)
-    assert home_pane(fw)[0] == services  # less Configuration; a card game is in Games, not Streaming
-
-
 def test_home_counts_the_games_page_s_rows(fw, ui):
-    """Home's Games caption is what Games lists: its own games and the card's, one fewer once a card game goes."""
-    disk = Disk(fw, {**deezer(), **BLOCKS})
+    """Home's Games caption is what Games lists."""
+    Disk(fw, {})
     Config(fw)
     fw.fn('games_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     rows = ui.captions(ui.top())
-    assert rows[-1] == 'Blocks' and 'Deezer' not in rows and home_pane(fw)[1] == len(rows)
-    ui.close(ui.top())
-    for path in BLOCKS:
-        del disk.files[path]
-    assert home_pane(fw)[1] == len(rows) - 1
+    assert home_pane(fw)[0] == len(rows) == 4
 
 
 def statfs(fw, device=(1, 2), bsize=4096, bavail=0):
@@ -2387,7 +1873,7 @@ def test_home_shows_the_card_s_free_space_in_tenths_of_a_gb(fw, device, bsize, b
     Disk(fw)
     Config(fw)
     statfs(fw, device, bsize, bavail)
-    assert home_pane(fw)[2] == tenths
+    assert home_pane(fw)[1] == tenths
 
 
 LIBRARY_STOCK = ['Update Library', 'All Songs', 'Album', 'Artist', 'Genre', 'Hi-Res', 'My Fav', 'Frequent', 'Recent',
@@ -2419,172 +1905,36 @@ LEADS = [(None, []), (b'1', ['Search'])]
 def test_the_library_s_rows_in_their_order(fw, ui, st, theme, lead):
     boot(fw, st, theme)
     win, view = library(fw, ui)
-    # My Fav and Frequent hidden, kept in the page for stock's index: Ratings and Most Played list theirs; Apps
-    # hidden with no app for it
-    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent', 'Apps')) for c in lead + [
+    # My Fav and Frequent hidden, kept in the page for stock's index: Ratings and Most Played list theirs
+    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent')) for c in lead + [
         'Shuffle', 'Artist', 'Album', 'All Songs', 'Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added', 'Recent',
-        'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Apps', 'Games', 'App Store', 'Update Library']]
+        'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Games', 'Update Library']]
 
 
 def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
-    # Books is a card app's: its folder is a folder like any other, with no row
+    # Books is no media folder: a folder like any other, with no row
     win, view = library(fw, ui, folders=['/mnt/mmc/podcasts', '/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Books', '/mnt/mmc/Music'],
                         token=b'x')
     rows = [c for c, _ in page_rows(ui, view)]
-    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Podcasts', 'Audiobooks', 'Apps', 'Games', 'App Store',
-                                               'Upload Scrobbles', 'Update Library']
+    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Podcasts', 'Audiobooks', 'Games', 'Upload Scrobbles',
+                                               'Update Library']
 
 
-TAPE = {'/mnt/mmc/.tape/q2app': b'name=Mixtape\nrow=library\n', '/mnt/mmc/.tape/q2-tape': b'ELF'}
-TOOLS = {'/mnt/mmc/.tools/q2app': b'name=Utilities\nrow=library\n', '/mnt/mmc/.tools/q2-tools': b'ELF'}
-
-
-def row_click(ui, view, caption):
-    """The (function, ctx) of the view's row titled caption."""
-    item, = [item for item in ui.kids[view] if row_text(ui, item) == caption]
-    return [(fn, ctx) for w, e, fn, ctx in ui.handlers if w == ui.kids[item][0] and e == EVT_CLICK]
-
-
-def test_apps_lists_the_card_apps_whose_row_is_the_library_s_by_name_above_games(fw, ui):
-    """row=library puts an app on Library's Apps page, not at the Library's root; each row presses as the app's
-    Library row did."""
-    win, view = library(fw, ui, folders=['/mnt/mmc/Podcasts'], token=b'x', files={**deezer(), **BLOCKS, **TOOLS, **TAPE})
-    assert page_rows(ui, view)[-7:] == [(c, True) for c in ('Long Songs', 'Podcasts', 'Apps', 'Games', 'App Store',
-                                                             'Upload Scrobbles', 'Update Library')]
-    item, = [item for item in ui.kids[view] if row_text(ui, item) == 'Apps']
-    assert [ui.image[w] for w in ui.subtree(item) if w in ui.image] == ['local_apps', 'list_into']
-    assert row_click(ui, view, 'Apps') == [(ui.fn('addon_apps'), 0)]
-    CLICK(ui.fn('addon_apps'))(0, 0)
-    page = ui.top()
-    assert ui.name[page] == 'cardapps_page' and ui.captions(page) == ['Mixtape', 'Utilities']
-    assert fw.fn('allowed_top', C.c_int, C.c_void_p)(page) == 1  # the wheel moves on it (contexts.inc)
-    assert [(fn, ctx) for item in ui.kids[ui.view(page)] for w, e, fn, ctx in ui.handlers
-            if w == item and e == EVT_CLICK] == [(ui.fn('addon_lib_open'), 0), (ui.fn('addon_lib_open'), 1)]
-    assert ui.key(page, KEY_RETURN) == STOP and ui.backs == 1  # back to the Library
-
-
-def test_apps_shows_once_an_app_is_there_and_its_page_follows_the_card(fw, ui):
-    """The Apps row and page follow the card as each comes back on top, or an App Store job ends on them."""
-    disk = Disk(fw, deezer()).files
-    Config(fw)
-    fw.mock('stock_localmusic_trampoline', lambda *_: 9)
-    win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
-    fw.fn('ringnav_localmusic', C.c_int, C.c_void_p, C.c_void_p)(win, None)
-    sync = lambda w: CLICK(ui.fn('addon_apps_sync'))(w, 0)
-    assert ('Apps', False) in page_rows(ui, view)
-    assert [ctx for w, e, fn, ctx in ui.handlers if w == win and e == EVT_WINDOW_FOREGROUND and fn == ui.fn('addon_apps_sync')] == [win]
-    disk.update(TAPE)
-    sync(0)  # an App Store job's end on the Library
-    assert ('Apps', True) in page_rows(ui, view)
-    CLICK(ui.fn('addon_apps'))(0, 0)
-    page = ui.top()
-    assert ui.captions(page) == ['Mixtape']
-    disk.update(TOOLS)
-    sync(0)  # an App Store job's end: the top window, the page
-    assert ui.captions(page) == ['Mixtape', 'Utilities']
-    for path in [*TAPE, *TOOLS]:
-        del disk[path]
-    sync(0)
-    assert 'No apps' in ui.shown(page)  # its last app removed while it is open
-    ui.close(page)
-    sync(win)  # back on the Library after it: the card read then
-    assert ('Apps', False) in page_rows(ui, view)
-
-
-def apps_library(fw, ui, files):
-    """The Library page over a Disk of files: (disk's files, window, view)."""
-    disk = Disk(fw, files).files
-    Config(fw)
-    fw.mock('stock_localmusic_trampoline', lambda *_: 9)
-    win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
-    fw.fn('ringnav_localmusic', C.c_int, C.c_void_p, C.c_void_p)(win, None)
-    return disk, win, view
-
-
-def test_the_apps_page_opens_once_and_again_after_return(fw, ui):
-    apps_library(fw, ui, TAPE)
-    press = lambda: CLICK(ui.fn('addon_apps'))(0, 0)
-    press()
-    press()  # a second press while it is open opens nothing more
-    pages = [w for w in ui.windows if ui.name.get(w) == 'cardapps_page']
-    assert len(pages) == 1
-    page, = pages
-    assert [ctx for w, e, fn, ctx in ui.handlers if w == page and e == EVT_WINDOW_FOREGROUND and fn == ui.fn('addon_apps_sync')] == [page]
-    ui.close(page)  # Return
-    press()
-    assert ui.name[ui.top()] == 'cardapps_page' and ui.top() != page and ui.captions(ui.top()) == ['Mixtape']
-
-
-def test_a_return_to_the_library_reads_the_card_only_after_a_store_job_or_usb_storage(fw, ui):
-    disk, win, view = apps_library(fw, ui, deezer())
-    sync = lambda w: CLICK(ui.fn('addon_apps_sync'))(w, 0)
-    opened = lambda: len(fw.calls('fw_opendir'))
-    disk.update(TAPE)
-    before = opened()
-    sync(win)  # back from Artists: the last scan's count, no read
-    assert opened() == before and ('Apps', False) in page_rows(ui, view)
-    store = ui.new('window_create', 0, 0, 0, 0, 0)  # an install's end with the App Store on top: no row there
-    sync(0)
-    assert opened() == before
-    ui.close(store)
-    sync(win)  # back on the Library: read again, once
-    assert opened() == before + 1 and ('Apps', True) in page_rows(ui, view)
-    sync(win)
-    assert opened() == before + 1
-    for path in TAPE:
-        del disk[path]
-    fw.fn('addon_card_away', None)()  # USB storage: the card may have changed
-    sync(win)
-    assert opened() == before + 2 and ('Apps', False) in page_rows(ui, view)
-
-
-@pytest.mark.parametrize('sel, shown, after', [(14, True, 15), (3, True, 3), (13, True, 14), (15, False, 14), (13, False, 13)])
-def test_the_library_s_highlight_stays_on_its_row_as_apps_shows_or_goes(fw, ui, sel, shown, after):
-    """navigation.c's load drops a live list's selection when its count changes: the index and count it keeps move
-    with Apps. Shown rows before it: Shuffle to Long Songs, 13 (My Fav and Frequent hidden); App Store is 14 or 15,
-    and Apps' own highlight goes to Games."""
-    disk, win, view = apps_library(fw, ui, {} if shown else TAPE)
-    count = len([1 for _, v in page_rows(ui, view) if v])
-    ui.props[(view, '_ringnav_index')], ui.props[(view, '_ringnav_count')] = sel, count
-    disk.update(TAPE) if shown else [disk.pop(p) for p in TAPE]
-    fw.fn('addon_card_away', None)()
-    CLICK(ui.fn('addon_apps_sync'))(win, 0)
-    assert ('Apps', shown) in page_rows(ui, view)
-    assert ui.props[(view, '_ringnav_count')] == count + (1 if shown else -1) == len([1 for _, v in page_rows(ui, view) if v])
-    assert ui.props[(view, '_ringnav_index')] == after
-
-
-def test_the_library_s_apps_handler_is_set_once(fw, ui):
-    _, win, _ = apps_library(fw, ui, {})
-    assert (win, EVT_WINDOW_FOREGROUND, ui.fn('addon_apps_sync'), win) in ui.offs  # one handler if built twice
-
-
-@pytest.mark.parametrize('key, gone', [('HIDEAPPS', 'Apps'), ('HIDEGAMES', 'Games'), ('HIDESTORE', 'App Store')])
-def test_each_hide_switch_takes_its_row_off_the_library(fw, ui, key, gone):
-    win, view = library(fw, ui, files=TAPE, **{key: b'1'})
+def test_hide_games_takes_its_row_off_the_library(fw, ui):
+    win, view = library(fw, ui, HIDEGAMES=b'1')
     rows = [c for c, shown in page_rows(ui, view) if shown]
-    assert rows[rows.index('Long Songs'):] == [c for c in ('Long Songs', 'Apps', 'Games', 'App Store', 'Update Library')
-                                               if c != gone]
-    assert (gone == 'Apps') == (not [h for h in ui.handlers if h[0] == win and h[1] == EVT_WINDOW_FOREGROUND])
+    assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Update Library']
 
 
 @pytest.mark.parametrize('config, shown', [({}, True), ({'HIDEHIRES': b'1'}, False)])
 def test_hide_hi_res_hides_stock_s_row_and_leaves_the_others_in_order(fw, ui, config, shown):
-    win, view = library(fw, ui, files=TAPE, **config)
+    win, view = library(fw, ui, **config)
     rows = page_rows(ui, view)
     assert [(c, v) for c, v in rows if c == 'Hi-Res'] == [('Hi-Res', shown)]
     assert [c for c, _ in rows][rows.index(('Genre', True)):][:6] == ['Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added']
     assert rows[[c for c, _ in rows].index('Frequent') + 1] == ('Hi-Res', shown)
     names = {row_text(ui, i): ui.name[ui.kids[i][0]] for i in ui.kids[view] if row_text(ui, i) in LIBRARY_STOCK}
     assert names['Hi-Res'] == '5' and names['Playlist'] == '10'  # stock's click reads the name, not the place
-
-
-def test_the_app_store_row_opens_the_store_s_page_and_games_its_chooser(fw, ui):
-    win, view = library(fw, ui)
-    assert row_click(ui, view, 'App Store') == [(ui.fn('shelf_open'), 0)]
-    assert row_click(ui, view, 'Games') == [(ui.fn('games_open'), 0)]
-    item, = [item for item in ui.kids[view] if row_text(ui, item) == 'App Store']
-    assert [ui.image[w] for w in ui.subtree(item) if w in ui.image] == ['local_store', 'list_into']
 
 
 def test_the_library_s_added_rows_have_no_name_for_stock_s_click(fw, ui):
@@ -2623,128 +1973,14 @@ def test_home_s_library_list_is_the_library_s_rows(fw, ui, st, theme, lead):
     log = (C.c_long * 3)()
     stock_stub(O['LOCALMUSIC_BG'], 0, log)
     boot(fw, st, theme)
-    _, page = library(fw, ui, files=TAPE, HIDEGAMES=b'1')  # the Library page's own rows
+    _, page = library(fw, ui, HIDEGAMES=b'1')  # the Library page's own rows
     win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
     fw.fn('library_rows', None, C.c_void_p)(win)
     rows = [c for c, _ in page_rows(ui, view)]
     assert page_rows(ui, view) == page_rows(ui, page) and rows[:len(lead) + 2] == lead + ['Shuffle', 'Artist']
-    assert rows[-4:] == ['Long Songs', 'Apps', 'App Store', 'Update Library'] and ('Apps', True) in page_rows(ui, view)
+    assert rows[-2:] == ['Long Songs', 'Update Library']
     assert log[0] == win  # its play gif's timer stopped, as the page's background does
     assert [c[1][:2] for c in fw.calls('widget_off_by_ctx')] == [(win, win)]
-
-
-@in_fork
-def test_home_s_library_list_follows_an_install_and_a_remove_from_the_app_store(fw, ui):
-    """Home's window carries addon_apps_sync (coverflow.c): back on Home after the App Store, its Library list shows Apps
-    once an app is installed for it, and drops it once the last is removed."""
-    log = (C.c_long * 3)()  # kept: the stub writes to it
-    stock_stub(O['LOCALMUSIC_BG'], 0, log)
-    disk = Disk(fw, deezer()).files
-    Config(fw)
-    fw.mock('stock_localmusic_trampoline', lambda *_: 9)
-    home, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
-    fw.fn('library_rows', None, C.c_void_p)(home)
-    sync = lambda w: CLICK(ui.fn('addon_apps_sync'))(w, 0)
-    for change, shown in ((lambda: disk.update(TAPE), True), (lambda: [disk.pop(p) for p in TAPE], False)):
-        store = ui.new('window_create', 0, 0, 0, 0, 0)
-        change()
-        sync(0)  # the job's end, the App Store on top
-        assert ('Apps', not shown) in page_rows(ui, view)
-        ui.close(store)
-        sync(home)  # Return: Home on top again
-        assert ('Apps', shown) in page_rows(ui, view)
-
-
-@in_fork
-def test_home_s_streaming_list_is_streaming_s_rows(fw, ui):
-    log = (C.c_long * 3)()
-    stock_stub(O['STREAM_BG'], 0, log)
-    Disk(fw)
-    Config(fw)
-    win, view = stock_page(ui, 'scroll_view_streamsset', *STREAM_STOCK)
-    fw.fn('stream_rows', None, C.c_void_p)(win)
-    assert [c for c, _ in page_rows(ui, view)][-1] == 'Configuration' and log[0] == win
-    assert [c[1][:2] for c in fw.calls('widget_off_by_ctx')] == [(win, win)]
-
-
-AMPACHE = {'/mnt/mmc/.amp/q2app': b'name=Ampache\n', '/mnt/mmc/.amp/q2-amp': b'ELF'}  # sorts before Deezer
-AIRPLAY = {'/mnt/mmc/.airplay/q2app': b'name=AirPlay\nhidden=1\n', '/mnt/mmc/.airplay/q2-airplay': b'ELF'}  # no row
-
-
-def home_split(fw, ui):
-    """Home in Split with Library on Home: one window holding its Library list, built as on the way to the App
-    Store, and its Streaming list, open, each filled by its page's constructor (home.c library_rows, stream_rows).
-    The window, and the Streaming list's view."""
-    views = {}
-    home = ui.new('window_create', 0, 0, 0, 0, 0)
-    for name, rows, fill in (('scroll_view_localmusic', [(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)],
-                              'library_rows'), ('scroll_view_streamsset', STREAM_STOCK, 'stream_rows')):
-        listed = ui.new('list_view_create', home, 0, 0, 187, 290)
-        views[name] = ui.new('scroll_view_create', listed, 0, 0, 187, 290)
-        ui.name[views[name]] = name
-        for row in rows:
-            stock_row(ui, views[name], *row)
-        fw.fn(fill, None, C.c_void_p)(listed)
-    return home, views['scroll_view_streamsset']
-
-
-def press_row(fw, ui, view, caption):
-    """view's row reading caption pressed: the title of the app page it opened and the page's note (None: no page),
-    the page closed again."""
-    item = next(item for item in ui.kids[view] if row_text(ui, item) == caption)
-    button, = ui.kids[item]
-    ui.handler(button, EVT_CLICK)()
-    pg = fw.var('addon__pg', Pg)
-    if not pg.page:
-        return None
-    opened = (pg.lv[0].title, pg.lv[0].note)
-    ui.close(pg.page)
-    return opened
-
-
-@in_fork
-@pytest.mark.parametrize('job', ['install', 'remove'])
-@pytest.mark.parametrize('sort', ['the job ends on Home', 'Home is back on top', 'the AirPlay row', 'none'])
-def test_streaming_rows_open_their_own_apps_after_an_app_store_job(fw, ui, sort, job):
-    """A Streaming row holds its app, not its place by name: Ampache, sorting first, installed or removed while
-    the rows are open, then the card's apps sorted again, and each row still opens its own app (the removed one's
-    page says it has gone). What sorts: the job's end with Home on top, its Library list built (addon_apps_sync);
-    Home back on top after the App Store (that, then Classic's pane, home_pane_read); the AirPlay row opening its
-    app by id over Streaming's page (addon_open_id). With none, Streaming's page on top at the job's end sorts
-    nothing, so those two cases hold either way."""
-    logs = [(C.c_long * 3)(), (C.c_long * 3)()]  # kept: the stubs write to them
-    stock_stub(O['LOCALMUSIC_BG'], 0, logs[0])
-    stock_stub(O['STREAM_BG'], 0, logs[1])
-    disk = Disk(fw, {**deezer(), **AIRPLAY, **(AMPACHE if job == 'remove' else {})}).files
-    Config(fw)
-    fw.mock('stock_localmusic_trampoline', lambda *_: 9)
-    fw.mock('stock_stream_trampoline', lambda *_: 7)
-    fw.mock('fw_pthread_create', lambda *_: 0)  # an app page's request: its worker never runs
-    if sort in ('the job ends on Home', 'Home is back on top'):
-        top, view = home_split(fw, ui)
-    else:
-        top, view = stock_page(ui, 'scroll_view_streamsset', *STREAM_STOCK)
-        fw.fn('ringnav_stream', C.c_int, C.c_void_p, C.c_void_p)(top, None)
-    if job == 'install':
-        disk.update(AMPACHE)
-    else:
-        for path in AMPACHE:
-            del disk[path]
-    sync = lambda w: CLICK(ui.fn('addon_apps_sync'))(w, 0)
-    if sort == 'Home is back on top':
-        store = ui.new('window_create', 0, 0, 0, 0, 0)
-        sync(0)  # the job's end, the App Store on top
-        ui.close(store)
-        sync(top)  # Return: Home on top again
-        home_pane(fw)
-    else:
-        sync(0)  # the job's end, top on top
-    if sort == 'the AirPlay row':
-        fw.fn('addon_open_id', None, C.c_char_p)(b'airplay')
-        ui.close(fw.var('addon__pg', Pg).page)  # back on Streaming
-    assert press_row(fw, ui, view, 'Deezer') == (b'Deezer', b'')
-    if job == 'remove':
-        assert press_row(fw, ui, view, 'Ampache') == (b'Ampache', b"Ampache isn't on the card")
 
 
 ABOUT = [('Model', 'Q2'), ('FW. Version', 'V100I'), ('Storage', '-'), ('Remaining', '-'),
@@ -2796,45 +2032,12 @@ def test_an_about_page_that_is_not_stock_s_is_left(fw, ui):
     assert about_rows(ui, view) == [*ABOUT[:6], ('about_more',)]
 
 
-def test_usb_mode_ends_the_card_s_apps_before_stock_unmounts_it(fw):
-    disk = Disk(fw, {**deezer(), '/tmp/q2-deez': b'1234'})  # its pid file: running
-    fw.fn('addon_scan', C.c_int)()
-    order = []
-    fw.mock('fw_system', lambda cmd, *_: order.append('stop'))
-    fw.mock('sleep_ms', lambda *_: (order.append('wait'), disk.files.pop('/tmp/q2-deez', None)) and 0)
-    fw.mock('stock_usbmode_trampoline', lambda *_: order.append('stock') or 3)
-    assert fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None) == 3
-    assert order == ['stop', 'wait', 'stock']
-
-
 def test_a_track_too_long_for_ram_does_not_start(fw, ui, song, mcl):
     stsz = box(b'stsz', struct.pack('>3I', 0, 0, 2 ** 20))
     mp4 = box(b'moov', box(b'trak', box(b'mdia', box(b'minf', box(b'stbl', stsz)))))
     Files(fw, {'/m/long.m4b': mp4, '/proc/meminfo': b'MemAvailable:   20000 kB\n'})
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = ui.deques.new([song(b'/m/long.m4b')])
     assert fw.fn('ringnav_start_player', C.c_int)() == -1 and not fw.calls('stock_start_player_trampoline')
-
-
-def test_a_local_track_starts_once_the_streams_let_go(fw, ui, song, mcl):
-    """mclStartPlayer's hook: a playing librespot is told to pause (and says it has) and a radio station's
-    q2video to quit, both before stock opens the DAC's PCM, whose result is the hook's."""
-    files = Files(fw, {'/tmp/q2-librespot.state': b'state=paused\n', '/tmp/q2radio.state': b'state=playing\n'})
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = ui.deques.new([song(b'/m/a.flac')])
-    sp = fw.var('spotify__sp', C.c_int * 8)  # launched, sock, playing, paused, local, active
-    sp[2], sp[5] = 1, 1
-    rd = fw.var('radio__rd', C.c_int * 3)  # pid, sock, active
-    rd[0], rd[2] = 4242, 1
-    clock = [0]
-    fw.mock('time_now_ms', lambda *_: clock[0])
-    fw.mock('sleep_ms', lambda ms, *_: clock.__setitem__(0, clock[0] + ms))
-    fw.mock('fw_socket', lambda *_: 7)
-    order: list[object] = []  # each datagram as (socket path, bytes), then stock's start
-    fw.mock('fw_sendto', lambda s, data, n, flags, to, *_: order.append((C.string_at(to + 2), C.string_at(data, n))) or n)
-    fw.mock('fw_waitpid', lambda pid, *_: pid)  # q2video quits when told
-    fw.mock('stock_start_player_trampoline', lambda *_: order.append('start') or 4)
-    assert fw.fn('ringnav_start_player', C.c_int)() == 4
-    assert order == [(b'/tmp/q2-librespot.sock', b's'), (b'/tmp/q2radio.sock', b'q'), 'start']
-    assert (sp[2], sp[5], rd[0], rd[2]) == (0, 0, 0, 0) and '/tmp/q2radio.state' not in files.files
 
 
 # Era.
@@ -2972,7 +2175,7 @@ def test_the_years_tab_lists_each_year_newest_first_and_a_year_opens_its_albums(
             db.decades = [tuple(str(v).encode() for v in r) for r in db.decades]
         return run(d, sql, *a)
     fw.mock('sqlite3_exec', years)
-    assert fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN']) == 1
+    assert fw.fn('page_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN']) == 1
     assert ui.rows(era) == [('2022', '1 album'), ('2003', '1 album'), ('1995', '1 album'), ('1992', '1 album'),
                             ('1991', '2 albums'), ('1981', '1 album'), ('1975', '1 album')]
     ui.click(era, 4)
@@ -2980,9 +2183,9 @@ def test_the_years_tab_lists_each_year_newest_first_and_a_year_opens_its_albums(
     assert 'having release_year between 1991 and 1991' in db.asked[-1]
     asked = len(db.asked)
     ui.close(ui.top())
-    fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_BACK_BTN'])
+    fw.fn('page_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_BACK_BTN'])
     assert ui.rows(era) == [('90s', '3 albums')]
-    fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN'])
+    fw.fn('page_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN'])
     assert len(ui.rows(era)) == 7 and len(db.asked) == asked  # the years are read once a page
 
 
@@ -3163,6 +2366,46 @@ def test_photos_opens_its_own_page(fw, ui):
     assert ui.name[ui.top()] == 'photos_page' and not ui.went
 
 
+class Card(Files):
+    """The card: files with their mtimes, its listings as stock's toolsLoadDirectory gives them (audio files), and
+    access. Its records come from the test's own song, so none shares another's room."""
+    def __init__(self, fw, ui, song, songs):
+        super().__init__(fw, {p.decode(): b'x' for p in songs})
+        self.fw, self.ui, self.mtime = fw, ui, dict(songs)
+        self.records = {p: song(p) for p in songs if p.endswith((b'.flac', b'.m4a'))}
+        fw.mock('toolsLoadDirectory', self.listing)
+        fw.mock('fw___xstat', self.stat)
+        fw.mock('fw_access', lambda p, *_: 0 if C.string_at(p).decode() in self.files else -1)
+        self.ents, self.dirs = [], {}
+        fw.mock('fw_opendir', self.opendir)
+        fw.mock('fw_readdir', self.readdir)
+        fw.mock('fw_closedir', lambda d, *_: self.dirs.pop(d) and 0)
+
+    def listing(self, path, *_):
+        path = C.string_at(path)
+        rows = [r for p, r in self.records.items() if (p.rsplit(b'/', 1)[0] or b'/') == path and p.decode() in self.files]
+        self.ui.deques[self.fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value].extend(rows)
+        return len(rows)
+
+    def stat(self, version, path, info, *_):
+        path = C.string_at(path)
+        if path not in self.mtime or path.decode() not in self.files:
+            return -1
+        C.c_uint.from_address(info + 64).value = self.mtime[path]
+        return 0
+
+    def opendir(self, path, *_):
+        path = C.string_at(path).decode()
+        names = [p[len(path) + 1:] for p in self.files if p.startswith(path + '/')]
+        self.dirs[0x3100 + len(self.ents)] = names
+        return 0x3100 + len(self.ents)
+
+    readdir = dir_readdir
+
+    def paths(self, queue):
+        return [field(r, 'path') for r in queue]
+
+
 # Tether's Podcasts (podcasts.c, list.podcasts.pages): a page of the card's shows, then a show's episodes.
 PODS = b'/mnt/mmc/Podcasts'
 POD_SONGS = {PODS + b'/Show B/001 First.m4a': 100, PODS + b'/Show B/010 Tenth.m4a': 150,
@@ -3217,7 +2460,6 @@ def test_an_episode_gone_from_the_card_does_not_play(fw, ui, song):
     del card.files['/mnt/mmc/Podcasts/Show B/002 Second.m4a']
     ui.click(ui.top(), 2)
     assert ui.toasts == ["It isn't on the card any more"] and not ui.played
-
 
 
 # Tether's Podcasts painted: the shows' covers, the show's card, an episode's ring and progress line; the lengths their
@@ -3614,39 +2856,18 @@ def test_a_playlist_row_s_tracks_leave_out_spoken_ones(fw, ui, song, qm):
 
 
 def album_songs(fw, ui, song, qm):
-    """A row whose tracks are two songs in a card app's favdir (a playlist row's, the simplest to give): its files."""
-    rows = [song(b'/mnt/mmc/Jellyfin/A/1.flac'), song(b'/mnt/mmc/Jellyfin/A/2.flac')]
+    """A row whose tracks are two songs (a playlist row's, the simplest to give)."""
+    rows = [song(b'/mnt/mmc/Music/A/1.flac'), song(b'/mnt/mmc/Music/A/2.flac')]
     fw.mock('getMusicByPlayList', lambda n, *_: ui.deques[fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value]
             .extend(rows) or 0)
-    files = Files(fw)
-    favdir_card(fw, files.files)
     qm('qm_kind').value = QM_PLAYLIST_
-    return files
 
 
-def test_an_album_s_favourite_is_told_for_each_of_its_songs(fw, ui, song, qm):
-    files = album_songs(fw, ui, song, qm)
-    fw.fn('rate_album_favs', None, C.c_void_p, C.c_int)(song(kind=4, disc=7), 1)
-    assert files.files['/mnt/mmc/.jf/fav.log'] == b''.join(b'\npath\t1\t/mnt/mmc/Jellyfin/A/%d.flac\n' % i
-                                                         for i in (1, 2))
-
-
-def test_an_album_s_unfavourite_is_told_only_for_songs_that_were_favourites(fw, ui, song, qm):
-    """A song liked on the app's server and never hearted here isn't the Q2's to unlike."""
-    files = album_songs(fw, ui, song, qm)
+def test_an_album_s_unfavourite_clears_each_song_from_my_fav(fw, ui, song, qm):
+    album_songs(fw, ui, song, qm)
     fw.mock('checkFavExist', lambda r, *_: field(r, 'path').endswith(b'/2.flac'))
     fw.fn('rate_album_favs', None, C.c_void_p, C.c_int)(song(kind=4, disc=7), 0)
-    assert files.files['/mnt/mmc/.jf/fav.log'] == b'\npath\t0\t/mnt/mmc/Jellyfin/A/2.flac\n'
-    assert len(fw.calls('deleteMusicFromFav')) == 2  # My Fav is cleared of both as before
-
-
-def test_an_album_s_favourite_stops_telling_at_the_first_refusal(fw, ui, song, qm):
-    files = album_songs(fw, ui, song, qm)
-    tried = []
-    fw.mock('fw_fopen', lambda path, mode, *_: tried.append(C.string_at(path)) or 0 if C.string_at(path).endswith(b'fav.log')
-            else files.fopen(path, mode))
-    fw.fn('rate_album_favs', None, C.c_void_p, C.c_int)(song(kind=4, disc=7), 1)
-    assert tried == [b'/mnt/mmc/.jf/fav.log'] and ui.toasts == ['Favourite not sent to the app']
+    assert len(fw.calls('deleteMusicFromFav')) == 2
 
 
 def test_a_cover_s_tracks_are_its_album_in_order(fw, ui, song, qm):
@@ -3694,12 +2915,6 @@ def test_a_rated_album_opens_cover_flow_on_it_alone(fw, ui, song):
     assert not ui.toasts and ui.name[ui.top()] == 'coverflow_page'
     cf = fw.var('cf', C.c_void_p * 10)  # page body covers slide name artist title albums tracks stock
     assert [field(r, 'album') for r in ui.deques[cf[7]]] == [b'A']  # the covers shown: B has no hearts
-
-
-def test_a_card_app_s_album_songs_are_in_track_order(fw, ui, song):
-    card = Card(fw, ui, song, APP_SONGS)
-    songs = fw.fn('app_album_songs', C.c_long, C.c_char_p)(APP)
-    assert card.paths(ui.deques[songs]) == sorted(APP_SONGS)
 
 
 @pytest.mark.parametrize('query, titles', [(b'moon', [b'Blue Moon']), (b'ELVIS', [b'Blue Moon', b'02 Untitled']),

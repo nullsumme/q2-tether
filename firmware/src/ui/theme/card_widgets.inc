@@ -37,6 +37,5 @@ CARD_WIDGET(CARD_HOME, "btn_playing", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0, 0, 
 CARD_WIDGET(CARD_HOME, "btn_localmusic", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_coverflow", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_folder", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0, 0, 0)
-CARD_WIDGET(CARD_HOME, "btn_rockbox", CR_HIDE | CR_FONT, 18, 0, 0, 0, 0)
-CARD_WIDGET(CARD_HOME, "btn_stream", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0, 0, 0)
+CARD_WIDGET(CARD_HOME, "btn_shortcut", CR_HIDE | CR_FONT, 18, 0, 0, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_settings", CR_FONT | CR_TEXT, 18, 0, 0, 0, 0)

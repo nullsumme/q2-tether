@@ -180,8 +180,8 @@ static int qm_query(void *r) {
                                      : class_query(qm.qm_cls, r);
 }
 
-/* A folder's songs and, in stock's listing order, its subfolders' (dot folders such as .tidal
- * left out), so a folder of albums queues them all.
+/* A folder's songs and, in stock's listing order, its subfolders' (dot folders left out), so a
+ * folder of albums queues them all.
  * ponytail: one toolsLoadDirectory per folder on the UI thread; a big tree takes a while. */
 static void folder_tracks(const char *path, void *add, int depth) {
     int n;
@@ -273,13 +273,10 @@ static int qm_restore(void *page, event_t *event) {
 /* Now Playing's More rows, for this record: Album info (0x5397cc) fills the album query and opens
  * playerjumpinfo_page; Artist info opens artistinfo_page with {class, record}. A song played in
  * Coverflow, or with Artist albums: Coverflow, goes to the album's tracks in Coverflow instead, as
- * Go to Artist reaches its covers. A card app's song goes to the app's page when it offers one
- * (addon.c addon_goto). */
+ * Go to Artist reaches its covers. */
 static void qm_goto(void *r, int album) {
     unsigned char *info = (unsigned char *)g_local_classinfo_save;
     widget_t *wm = window_manager(), *page = window_manager_get_top_window(wm);
-    /* a card app's song (Qobuz's): the app's own page for its album or artist, when it says so */
-    if (addon_goto(P(r, REC_PATH), P(r, album ? REC_ALBUM : REC_ARTIST), album)) return;
     if (album && (navigator_window_is_exist("coverflow_page") || pod_value(POD_ARTIST_CF)) &&
         coverflow_goto_album(r))
         return;
@@ -373,8 +370,7 @@ static int qm_run(const void *unused) {
     } else if (a == QA_MORE) {
         widget_t *more = np_more(); /* clicked as a tap would, so stock's own handler opens it */
         char click[0x30];
-        if (more && !addon_more())
-            stock_dispatch_trampoline(more, pointer_event_init(click, EVT_CLICK, more, 0, 0));
+        if (more) stock_dispatch_trampoline(more, pointer_event_init(click, EVT_CLICK, more, 0, 0));
     } else if (r && (a == QA_NEXT_GROUP || a == QA_PREV_GROUP)) {
         if (!playback_group_skip(a == QA_NEXT_GROUP)) toast(tr("No other group"));
     } else if (aid && a == QA_RATE) {
@@ -927,13 +923,11 @@ static int qm_open(const void *unused) {
     if (aid) acts[n++] = album_hearts == 5 ? QA_UNFAV : QA_FAV, acts[n++] = QA_RATE;
     if (qm.qm_kind < QM_COVERFLOW || qm.qm_kind == QM_PLAYING || qm.qm_kind == QM_COVERALBUM)
         acts[n++] = QA_PLAYLIST;
-    /* a card app's song isn't in the Library: Go to only to the app's own page */
-    int hidden = song && !addon_goes(P(r, REC_PATH));
-    if ((qm.qm_kind == QM_SONG || qm.qm_kind == QM_PLAYING) && album && *album && !hidden &&
+    if ((qm.qm_kind == QM_SONG || qm.qm_kind == QM_PLAYING) && album && *album &&
         (cls & 0xfff0) != 0xff10 && !navigator_window_is_exist("playerjumpinfo_page") &&
         !coverflow_shows_album(r))
         acts[n++] = QA_ALBUM;
-    if ((song || cls == CLASS_ALBUMS) && artist && *artist && !hidden &&
+    if ((song || cls == CLASS_ALBUMS) && artist && *artist &&
         !navigator_window_is_exist("artistinfo_page"))
         acts[n++] = QA_ARTIST;
     /* ponytail: hidden while a folder_page is open (as Go to's single-instance pages), so a folder

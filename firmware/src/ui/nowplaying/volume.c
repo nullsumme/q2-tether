@@ -30,7 +30,7 @@ void vol_mark(canvas_t *canvas, unsigned color, int x, int y) {
 
 /* Under a bar from x, w wide, from row y: the triangle where a fill of g_maxvolume (Max Volume, to
  * which the wheel and a headset's volume are held) ends. None at max:
- * none with no limit, nor while AirPlay lifts it to 100 (airplay.c). */
+ * none with no limit. */
 void limit_mark(canvas_t *canvas, unsigned color, int x, int w, int y, int max) {
     if (g_maxvolume < max) vol_mark(canvas, color, x + w * g_maxvolume / max, y);
 }

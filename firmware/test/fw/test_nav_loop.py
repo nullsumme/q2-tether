@@ -1,5 +1,5 @@
 """src/ui/core/navigation.c's UI loop and key path, with system.c's Standby limit and boot logo and ratings.c's card copy of
-the ratings: Rockbox's hand-over, Bluetooth's absolute volume, the loop's pacing, the input gates, Key Tone, the
+the ratings: Bluetooth's absolute volume, the loop's pacing, the input gates, Key Tone, the
 setting editors and Classic's Set Time, and the key release's list navigation (ringnav)."""
 import calendar
 import ctypes as C
@@ -10,7 +10,7 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, claim, libc
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, claim, libc
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY, KEY_RETURN = (O[k] for k in ('KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY', 'KEY_RETURN'))
 KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
@@ -904,57 +904,12 @@ def test_no_database_no_pass(fw, st):
     assert not lib.run(12) and lib.copy() is None
 
 
-# A takeover app's hand-over (docs/boot.md#apps-that-take-over-the-device); test_addon.py has its flag.
-def hand_over(fw):
-    fw.fn('ringnav_hand_over', None)()
-
-
-def test_the_hand_over_ends_demo(fw, power):
-    Files(fw, {})
-    power('wdt').value = 6
-    ran = []
-    fw.mock('fw_system', lambda cmd, *_: ran.append(C.string_at(cmd)))  # the command is built on the hand-over's stack
-    hand_over(fw)
-    cmd = ran[-1]
-    assert cmd.endswith(b'kill -9 $PPID') and b'checkappprocess.sh' in cmd and b'hciplayer' in cmd
-    assert fw.calls('save_memoryplay_info')  # the queue kept as power-off keeps it
-    assert power('ended').value == 1 and (6, WDT_STOP) in [(c[1][0], c[1][1] & 0xffffffff) for c in fw.calls('fw_ioctl')]
-    assert STATE.encode() in [C.string_at(c[1][0]) for c in fw.calls('fw_unlink')]  # a clean end, nothing to report
-
-
-@pytest.mark.parametrize('held, enabled', [(1, [1]), (0, [])])
-def test_the_hand_over_gives_charging_back(fw, st, held, enabled):
-    Files(fw, {})
-    st('charge_held').value = held
-    hand_over(fw)
-    assert [c[1][0] for c in fw.calls('switch_charge_enable')] == enabled
-
-
 def bt_link(fw, link=b'1', codec=1, way=1):
     Config(fw, BTVOLLINK=link)
     fw.var('g_bluetoothflag', C.c_ubyte).value = 1
     fw.var('bt_linkstatus', C.c_ubyte).value = 1
     fw.var('fw_ctx_bt_showcoding', C.c_int).value = codec
     fw.mock('mclGetOutputWay', lambda *_: way)
-
-
-@pytest.mark.parametrize('limit, level', [(100, 127), (60, 76), (150, 127), (0, 0)])
-def test_the_hand_over_opens_the_headsets_volume_to_the_limit(fw, st, limit, level):
-    Files(fw, {})
-    bt_link(fw)
-    fw.var('g_maxvolume', C.c_ubyte).value = limit
-    fw.mock('btctl_transport_get_volume', lambda *_: 40)
-    hand_over(fw)
-    assert [c[1][0] for c in fw.calls('btctl_transport_set_volume')] == [level]
-
-
-@pytest.mark.parametrize('link, current', [(b'0', 40), (b'1', 128), (b'1', -1)])
-def test_the_hand_over_leaves_a_headset_without_absolute_volume(fw, st, link, current):
-    Files(fw, {})
-    bt_link(fw, link)
-    fw.mock('btctl_transport_get_volume', lambda *_: current)
-    hand_over(fw)
-    assert not fw.calls('btctl_transport_set_volume')
 
 
 # Bluetooth's absolute volume (docs/internals.md#headset-controls-and-volume).
@@ -1272,23 +1227,6 @@ def test_dark_the_window_manager_paints_only_an_animation(fw, lit, animating, pa
     fw.var('g_backlight_status', C.c_ubyte).value = lit
     wm = Wm(fw, animating)
     assert wm.call(wm.p) == 0 and len(wm.painted) == painted
-
-
-@pytest.mark.parametrize('native', [0, 1])
-def test_a_game_on_the_framebuffer_keeps_the_ui_off_it(fw, native):
-    fw.var('g_backlight_status', C.c_ubyte).value = 1
-    gm = fw.var('addon__gm', Game)
-    gm.pid, gm.native = 78, native
-    wm = Wm(fw)
-    assert wm.call(wm.p) == 0 and wm.painted == ([wm.p] if native else [])  # Now Playing over the game paints
-
-
-@pytest.mark.parametrize('native', [0, 1])
-def test_a_game_in_front_keeps_the_loop_paced_and_one_behind_now_playing_doesnt(fw, native):
-    keep = now_playing_top(fw, b'home_page')
-    gm = fw.var('addon__gm', Game)
-    gm.pid, gm.native = 78, native
-    assert fw.fn('navigation__np_animating', C.c_int)() == (not native)
 
 
 NP_UPDATE = 0x53cf08  # Now Playing's update: (window, force); the title, artist, heart and lyric rows only forced or flagged

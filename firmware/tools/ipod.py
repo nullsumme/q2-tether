@@ -219,8 +219,6 @@ BOTTOM, PITCH, BODY, ART, ART_INSET = IPOD.BOTTOM, IPOD.PITCH, IPOD.BODY, IPOD.A
 NP_POS_X, NP_ICONS_END, NP_BAR_X, NP_BAR, NP_TIME_X = IPOD.NP_POS_X, IPOD.NP_ICONS_END, IPOD.NP_BAR_X, IPOD.NP_BAR, IPOD.NP_TIME_X
 check(set(vars(IPOD)) == {'BOTTOM', 'PITCH', 'BODY', 'ART', 'ART_INSET', 'NP_POS_X', 'NP_ICONS_END', 'NP_BAR_X', 'NP_BAR', 'NP_TIME_X'},
       'a with_geometry field needs its module name above')
-check([NP_MARGIN, NP_ART, NP_TEXT_X, NP_TEXT_W, *NP_BAR[::2], NP_TIMES_Y, NP_TIME_X] ==  # Spotify's and Radio's
-      [inc('SPOT_' + n) for n in 'ART_X ART_PX TEXT_X TEXT_W BAR_X BAR_W TIMES_Y TIME_X'.split()], 'SPOT_* != NP_*')
 check(inc('NP_ART_TOP') == NP_TOP + NP_ART_Y, 'NP_ART_TOP != NP_TOP + NP_ART_Y')
 NP_GREY = '#AAAAAA'              # stock secondary text (s_scrlabel_gray24l)
 # The track is TRACK_COLOR; the fill is Graphite's light tone until ringnav_playing sets the
@@ -310,8 +308,8 @@ def artist_tabs(root):
     check(sorted(found) == sorted([*ARTIST_TABS, 'pages']), 'Unexpected artist tabs')
 
 
-# Home: Carousel's carousel: stock's cards, plus clones of Local Music for Coverflow at index 2 and
-# the Shortcut (rockbox) after Folder, each on its own icons; their
+# Home: Carousel's carousel: stock's cards but Streaming, plus clones of Local Music for Coverflow at index 2
+# and the Shortcut after Folder, each on its own icons; their
 # images (src/ui/coverflow/coverflow.c binds them) are the click targets. Stock translates label_* by name and
 # ignores these, so their text is literal (the Shortcut's is set at runtime). Local Music's label is
 # literal too, "Library": stock would set label_localmusic's text to small_local ("Local Songs"), a key only
@@ -334,16 +332,16 @@ def home_card(menu, at, row, text):
     menu[3].insert(at, card)
 
 
-# Home becomes a list of the stock cards' names, in stock order with Coverflow third,
-# Rockbox before Streaming and one Settings row for Playback and System settings.
+# Home becomes a list of the stock cards' names but Streaming, in stock order with Coverflow third,
+# the Shortcut after Folder and one Settings row for Playback and System settings.
 # home_page_init (0x534b6c) looks up no widget: its widget_foreach visitor (0x534750) binds img_*
 # clicks and translates label_* by name, and only img_left/img_right reach the slide_menu. Each row's transparent image covers the row, on top of its label, so it takes the
-# tap and is the row's click target for the wheel. The payload binds Coverflow, Rockbox (shown
-# only while the card has it) and Settings, which slides list_view_homeset, hidden until then and
+# tap and is the row's click target for the wheel. The payload binds Coverflow, the Shortcut (hidden
+# when set to None) and Settings, which slides list_view_homeset, hidden until then and
 # holding stock's own Playback and System setting rows (labelled Playback and System), into the list's place.
-HOME_ROWS = ['playing', 'localmusic', 'coverflow', 'folder', 'rockbox', 'stream', 'settings']
+HOME_ROWS = ['playing', 'localmusic', 'coverflow', 'folder', 'shortcut', 'settings']
 HOME_SETS = ['playset', 'sysset']
-HOME_LITERAL = {'coverflow': 'Cover Flow', 'rockbox': 'Rockbox', 'settings': 'Settings'}
+HOME_LITERAL = {'coverflow': 'Cover Flow', 'shortcut': 'Shortcut', 'settings': 'Settings'}
 # Stock's visitor translates label_localmusic, label_playset and label_sysset by name; renamed, they keep
 # these shorter literals.
 HOME_RENAMED = {'localmusic': LIBRARY, 'playset': {'name': 'label_playback', 'text': 'Playback', 'tr_text': 'Playback'},
@@ -358,12 +356,12 @@ LIST_CLEAR = {f'style:{state}:{prop}': '#00000000' for state in ('normal', 'disa
               for prop in ('bg_color', 'border_color')}
 
 
-HOME_LISTED = {'localmusic': 'img_library', 'stream': 'img_services'}  # under home_lib: renamed, so stock's name match binds them nowhere
+HOME_LISTED = {'localmusic': 'img_library'}  # under home_lib: renamed, so stock's name match binds it nowhere
 
 
 def home_list(name, rows, g, extra=None, view_name=None):
     """A Home list_view of g.home_row rows: each a label under a full-row transparent tap image. With no rows, a
-    window-high list a page's constructor fills (coverflow.c home_library, home_streaming), its view named as the page's."""
+    window-high list a page's constructor fills (coverflow.c home_library), its view named as the page's."""
     views = []
     for i, row in enumerate(rows):
         # Long translations ellipsize and scroll inside the shared text margins.
@@ -390,9 +388,10 @@ def ipod_home(root, g=SET0):
     check([n[2]['name'] for n in root[3][0][3]] == ['btn_' + r for r in
             ('playing', 'localmusic', 'coverflow', 'folder', 'stream', 'playset', 'sysset')], 'Unexpected home cards')
     menu = root[3][0]
+    del menu[3][4]  # stock's Streaming card: Tether streams nothing
     del menu[3][2]  # stock V1.36's Album Wall card: not offered, and Cover Flow's card has its place
     home_card(menu, 2, 'coverflow', 'Cover Flow')
-    home_card(menu, 4, 'rockbox', 'Rockbox')
+    home_card(menu, 4, 'shortcut', 'Shortcut')
     menu[3][1][3][1][2].update(LIBRARY)
     # Home: Carousel's (coverflow_home_layout): the carousel and its arrows, over the lists, hidden and
     # taking no taps until chosen.
@@ -401,8 +400,7 @@ def ipod_home(root, g=SET0):
     # An image for the playing track's art, moved to the right panel and fitted by coverflow_home_art.
     root[3] = [['image', [0, 0, 375, geo.BOTTOM], {'name': 'img_homeart', 'draw_type': 'fill'}, []],
                home_list('home', HOME_ROWS, g), home_list('homeset', HOME_SETS, g, {'visible': 'false'}),
-               *([home_list('homelib', [], g, {'visible': 'false'}, 'localmusic'),
-                  home_list('homestream', [], g, {'visible': 'false'}, 'streamsset')] if g.home_lib else []), *root[3]]
+               *([home_list('homelib', [], g, {'visible': 'false'}, 'localmusic')] if g.home_lib else []), *root[3]]
 
 
 def style_props(data):
@@ -882,11 +880,11 @@ def playing_page(root, g=SET0):
         root[3][at:at] = [named['label_playtime'], remain]
         buttons[3].remove(named['img_more'])
         root[3].append(named['img_more'])
-        # Spotify's and Internet Radio's pages take these places (navigation.c stream_ipod), in the window
+        # the places offsets.inc's NP_IPOD_* give, in the window
         dy = NP_TOP - lift
         check([NP_MARGIN, dy + art_y, art, text_x, dy + title[1][1], fav_x, dy + icons_y, x, NP_IPOD_TIME_Y + (NP_IPOD_TIME_H - inc('NP_BAR_IPOD') + 1) // 2,
                *(n[1][1] - title[1][1] for n in (artist, album, pos))] ==
-              [inc('SPOT_ART_X'), *(inc('NP_IPOD_' + k) for k in 'ART_Y ART TEXT_X TEXT_Y FAV_X FAV_Y BAR_X BAR_Y'.split()), 34, 62, 90],
+              [16, *(inc('NP_IPOD_' + k) for k in 'ART_Y ART TEXT_X TEXT_Y FAV_X FAV_Y BAR_X BAR_Y'.split()), 34, 62, 90],
               "NP_IPOD_* != Classic's Now Playing")
 
 

@@ -9,7 +9,7 @@
 /* text's QR code, byte mode at level M, in the smallest of versions 1 to 6 that holds it: its
  * size (21 to 41), the modules row by row in out (1 dark), or 0 when it is too long */
 int qr_encode(const char *text, unsigned n, unsigned char out[QR_MAX * QR_MAX]);
-/* The code as the QR page reads it (addon.c qr_refresh): size rows of (size + 3) / 4 hex digits,
+/* The code as the QR page reads it (qr_page.c qr_refresh): size rows of (size + 3) / 4 hex digits,
  * the leftmost module the high bit; out holds size * ((size + 3) / 4) + 1 bytes */
 void qr_hex(const unsigned char *m, int size, char *out);
 

@@ -179,9 +179,8 @@
 #define NP_IPOD_TIME_W 56
 #define NP_IPOD_TIME_GAP 8
 #define NP_SCRUB_MARK 8 /* the scrub's diamond: 17 rows, one in from the bar's top line, two from its foot */
-/* Classic's Spotify and Internet Radio Now Playing take the local page's np_ipod places, in the
- * window (navigation.c stream_ipod; tools/ipod.py playing_page checks them): the art NP_IPOD_ART
- * square at SPOT_ART_X, NP_IPOD_ART_Y, its box its reflection's room taller; the title's row at
+/* Classic's Now Playing places (np_ipod, in the window; tools/ipod.py playing_page checks them):
+ * the art NP_IPOD_ART square 16 px in, at NP_IPOD_ART_Y, its box its reflection's room taller; the title's row at
  * NP_IPOD_TEXT_X, NP_IPOD_TEXT_Y, the artist's, album's and "3 of 12"'s 34, 62 and 90 under it; the
  * heart at NP_IPOD_FAV_X, _Y; the bar from NP_IPOD_BAR_X to the mirrored edge (the "-9:59" boxes';
  * ipod_times fits them to the track), its rows from NP_IPOD_BAR_Y, the times' NP_IPOD_TIME_H boxes
@@ -201,7 +200,7 @@ static inline int arc_out(int r, int y) {
     while ((s + 1) * (s + 1) <= v) ++s;
     return 16 * r - s;
 }
-#define PLACEHOLDER "default_album_flow" /* Cover Flow's and Spotify's missing art */
+#define PLACEHOLDER "default_album_flow" /* Cover Flow's missing art */
 #define VOL_POLL_MS 50 /* how often the volume indicator checks for a change */
 /* The volume panel off Now Playing (vol_paint): exactly over Quick Settings' brightness row
  * (tools/ipod.py checks it), its rounded corners clear of the 80px glass corners. */
@@ -278,7 +277,6 @@ static inline int arc_out(int r, int y) {
  * MINIMAL_CHEVRON under every accent; its own accent (MINIMAL_ACCENT) fills with MINIMAL_FILL. */
 #define HOME_SPLIT_W 187
 #define LOCALMUSIC_BG 0x534fa0 /* the Library page's EVT_WINDOW_BACKGROUND: stops its play gif's timer */
-#define STREAM_BG 0x540d30 /* Streaming's, the same */
 /* Split's cover pans (docs/ipod.md#home): zoomed DRIFT_ZOOM_PCT, each axis a linear ping-pong of
  * its own period across the zoom's margin (about 1.5 px/s on a square cover, as iPod.js's), drawn
  * at sub-pixel positions every DRIFT_TICK_MS, a step at most DRIFT_MAX_STEP_MS. A cover whose zoomed
@@ -337,7 +335,7 @@ static inline int arc_out(int r, int y) {
 #define HOME_SLIDE_MS 200 /* Cover Flow's and the carousel's wheel step */
 #define HOME_FAST_SLIDE_MS 120 /* ... and within HOME_FAST_WINDOW_MS of the last */
 #define NP_ARTIST_RGB 0xcccccc
-/* Now Playing's text (local, Spotify and Radio): the title over the artist and album, the album
+/* Now Playing's text: the title over the artist and album, the album
  * lighter than the other grey text so it reads at a glance. */
 #define NP_TITLE_PX 22
 #define NP_META_PX 18
@@ -370,25 +368,11 @@ static inline int arc_out(int r, int y) {
 #define LYRIC_LIT 0xffffff
 #define LYRIC_DIM 0x808080
 #define LYRIC_REST 0x5f5f5f
-/* Spotify's and Internet Radio's Now Playing layout (tools/ipod.py NP_*, which checks they match):
- * the art and the text 16px from the sides, 12 apart, the bar and times clear of the glass's
- * corners. */
-#define SPOT_ART_X 16
 /* iPod: Now Playing's art top, clear of the page dots (tools/ipod.py NP_ART_Y) */
 #define NP_ART_TOP 42
-#define SPOT_ART_Y NP_ART_TOP
-#define SPOT_ART_PX 166
 /* iPod: the 50px heart/play-mode frame sits this far below the art's bottom edge, so the centred
  * 28px glyph (4px clear at its foot) ends level with the art (tools/ipod.py NP_ICON_PAD) */
 #define NP_ICON_PAD 15
-#define SPOT_TEXT_X 194
-#define SPOT_TEXT_W 165
-#define SPOT_BAR_X 21
-#define SPOT_BAR_Y 251
-#define SPOT_BAR_W 333
-#define SPOT_BAR_H 8 /* the bar's view; Minimal paints its 4px line at the top (theme_t.np_bar) */
-#define SPOT_TIMES_Y 265
-#define SPOT_TIME_X 46
 /* iPod settings rows (docs/ipod.md#settings): Minimal starts SET_TOP below the status bar, Classic
  * flush, and holds SET_ROWS complete SET_ROW rows. Stock builds each row as a list_item holding a
  * SET_STOCK_W x SET_STOCK_BODY button at x SET_STOCK_X with a SET_STOCK_ICON icon, a label and a
@@ -436,7 +420,7 @@ static inline int arc_out(int r, int y) {
 /* With the screen off the UI loop idles this long a turn instead of stock's 8 ms, about 10 turns a
  * second; a key ends the idle at once (loop_wait), a timer waits at most this much longer. */
 #define SCREEN_OFF_SLEEP_MS 100
-/* Stock's player status sync (5 a second) and Tidal's stream poll sleep at least this long a turn
+/* Stock's player status sync (5 a second) sleeps at least this long a turn
  * while ringnav_sleep finds the Q2 dark and quiet (ringnav_dark_usleep), its cover pollers (20 and
  * 10) whenever it is dark (ringnav_dark_cover_usleep); DARK_POLLS in tools/build.py. */
 #define DARK_POLL_US 1000000
@@ -489,9 +473,8 @@ static inline int arc_out(int r, int y) {
  * holding parse_cover_mutex, so the UI thread's own parse_cover_mutex takes wait B; a Cover Flow
  * join is that wait and its album's B, 22 s; a playlist join that wait and the album's or 2x2's B,
  * plus publish's stock decode waiting B again, 33 s; a Photos join B, its copy's PH_FF_WAIT_MS +
- * FF_GRACE_MS, then its thumbnail's stock decode waiting B for the next track's request, 43 s;
- * Spotify's art B and UI_FF_WAIT_MS + FF_GRACE_MS, 15 s, once a track. All under 45 s, so the
- * workers check cancel between albums only. ponytail: fixed guesses (the chapter read's 10 s,
+ * FF_GRACE_MS, then its thumbnail's stock decode waiting B for the next track's request, 43 s.
+ * All under 45 s, so the workers check cancel between albums only. ponytail: fixed guesses (the chapter read's 10 s,
  * chapters.c), which a slow card's real decode times would tune; two Now Playing requests within
  * one wait (a track under 11 s) add B each. A timeout reads as a kernel kill, so a file that times
  * out every time is tried again at each ask: B on stock's list cover thread each time its row
@@ -503,8 +486,6 @@ static inline int arc_out(int r, int y) {
  * ffmpeg past FF_WAIT_MS; its copy and thumbnail share it. ponytail: a guess, held to 20 s by the
  * join above, which a big photo's real decode time on a Q2 would tune. */
 #define PH_FF_WAIT_MS 20000
-/* Spotify's cover (spotify.c), sized on the UI thread: a track's every try shares it. */
-#define UI_FF_WAIT_MS 3000
 /* Standby limit (docs/internals.md#standby-limit): its three choices after Off, in hours of one
  * Standby, after which the Q2 powers off. */
 #define STANDBY_LIMIT_1 1
@@ -649,14 +630,12 @@ static inline int arc_out(int r, int y) {
 #define INPUT_KEY_TIME 0x08
 /* stSongInfo rows of p_deque_showlist and the mcl queue. */
 #define REC_ID 0x00             /* -1/-2: unknown album/artist */
-#define REC_TIDAL_ID 0x04       /* a Tidal queue row's song id (get_tidal_trackurl 0x483fdc) */
 #define REC_NAME 0x08           /* the file name; REC_TITLE is the tag's, empty when untagged */
 #define REC_PATH 0x0c
 #define REC_TITLE 0x10
 #define REC_ALBUM 0x14
 #define REC_ARTIST 0x18
 #define REC_ALBUM_ARTIST 0x24   /* albumsonger; empty or null in folder-queue records */
-#define REC_COVER 0x28          /* an online row's cover, a Tidal row's a jpg in /tmp/tidal (player_get_id3info 0x51f6c0) */
 #define REC_TYPE 0x34           /* 8 song, 4 directory */
 #define REC_TRACK 0x3c          /* the tag's track and disc numbers, 0 when untagged */
 #define REC_DISC 0x40
@@ -739,7 +718,6 @@ static inline int arc_out(int r, int y) {
 #define MCL_GAPLESS 0xa5002c    /* byte: stock's Gapless setting (mclGetGaplessMode); mclAutoChange preloads only with it */
 #define MCL_FD 0xa5008c         /* player socket, -1 none */
 #define INITCONFIG_MODE_RET 0x51e0d0 /* player_initconfig's mclSetPlayMode call (jalr 0x51e0c8) returns here */
-#define TIDAL_ALL_RET 0x487b7c /* the Tidal stream thread's id free and loop, past its ending for a song started (tidal.c tidal_start) */
 /* Where coverflow.c's PNG guards send a libpng error: one of stock's own endings in each routine. */
 #define PNG_READ_FAIL 0x5c93f0 /* the embedded-PNG reader (0x5c91bc), out of memory: the read structs destroyed, the file closed, no picture */
 #define PNG_GRAY_FAIL 0x5cb96c /* toolsGrayPngConvRgbPng (0x5cb7b4), a cover that isn't gray: lw $gp, the read structs destroyed, the file closed, -1 */

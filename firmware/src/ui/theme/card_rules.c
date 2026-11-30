@@ -20,7 +20,7 @@ static const struct {
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
-#define HOME (ROWS - 7)
+#define HOME (ROWS - 6)
 /* a homeart picture, its number at sizeof - 7 */
 #define ART_URL "file://" PEQ_ROOT "/mnt/mmc/Q2Pod/images/art00.jpg"
 
@@ -243,8 +243,8 @@ void card_rules_apply(widget_t *win, int page) {
 
 /* coverflow_home_layout, while a Home row has a rule (card_home), after its own hides and the
  * Shortcut row's label and before home_width lays the labels out for their words: list's rows in
- * HOME_ROWS' order, then each hidden one last (Folder, the Shortcut and Streaming hidden there, or
- * by a rule), so the order holds across layouts; a rule's words and font on a row's label (its
+ * HOME_ROWS' order, then each hidden one last (Folder and the Shortcut hidden there, or by a
+ * rule), so the order holds across layouts; a rule's words and font on a row's label (its
  * first child), and its hide on the row. */
 void card_rules_home(widget_t *list) {
     widget_t *row[ROWS - HOME];

@@ -45,7 +45,7 @@ def built(directory, manifest=None, **tar):
     directory.mkdir(exist_ok=True)
     (directory/'rootfs.squashfs').write_bytes(ROOTFS)
     update_tar(directory/'update.tar', **tar)
-    fields = dict(version=release.TAG, update_repo=release.REPO, input_zip_sha256=release.ZIP_SHA,
+    fields = dict(version=release.TAG, input_zip_sha256=release.ZIP_SHA,
                   stock_demo_sha256=release.DEMO_SHA, rootfs_sha256=sha(ROOTFS), kernel_sha256=sha(KERNEL),
                   update_sha256=sha((directory/'update.tar').read_bytes()), **(manifest or {}))
     (directory/'manifest.json').write_text(json.dumps(fields))
@@ -90,7 +90,6 @@ def test_validate_names_the_suites_that_fail(tmp_path, scripts):
 
 @pytest.mark.parametrize('field,value,message', [
     ('version', 'V000I', '^Wrong build identity$'),
-    ('update_repo', 'someone/fork', "^Network Update fetches someone/fork's releases, not DiamondBond/q2-pod's$"),
     ('input_zip_sha256', 'x', '^Wrong stock identity$'),
     ('stock_demo_sha256', 'x', '^Wrong stock identity$'),
     ('rootfs_sha256', 'x', 'rootfs.squashfs: hash mismatch$'),

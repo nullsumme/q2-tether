@@ -673,10 +673,6 @@ static int pick_game(void *ctx, event_t *event) {
     if (g->screen == CHOOSER) to((int)(long)ctx + 1);
     return 0;
 }
-static int pick_card_game(void *ctx, event_t *event) { /* the card's, over the whole screen */
-    if (g->screen == CHOOSER) addon_game_start((int)(long)ctx - 4);
-    return 0;
-}
 
 static int leave(const void *unused) {
     g->timer = 0;
@@ -851,7 +847,7 @@ static unsigned unflipped(unsigned v) { return unflip(v) * 0x010101u; }
 
 /* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from y: from x, centred on
  * it or ending at it. A theme with capitals on Home (Minimal) takes them here too, SUDO_TRACK
- * apart. Returns its width. Shared with app_store.c.
+ * apart. Returns its width.
  * ponytail: capitals of a to z alone; a translation's other letters stay as written.
  */
 int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
@@ -964,45 +960,6 @@ static void popup(canvas_t *canvas, const char *title, const char *a, const char
                      255),
                 band ? MID : LEFT);
     }
-}
-
-/* RRGGBB as the screen shows rgb through ui_ink, in either half */
-static unsigned drawn(unsigned rgb) {
-    unsigned c = ui_ink(rgba(rgb, 255));
-    return (c & 255) << 16 | (c & 0xff00) | (c >> 16 & 255);
-}
-
-/* popup()'s look for a card game's own menus, the value of the Q2_POPUP that addon_game_start hands
- * it: "<style> <box> <frame> <title> <text> <pick> <pick_text>", RRGGBB as drawn in either half.
- * The style is minimal (a dot beside the chosen row, capitals), modern (the chosen row on an accent
- * bar) or classic (the panel: box its paper, frame its line, then its title strip's POP_ROW rows
- * and the chosen row's band). */
-void popup_env(char *out, unsigned size) {
-    const theme_t *T = theme();
-    const scheme_t *S = scheme();
-    int own = pop_own(T, S), band = T->painter[PAINT_SELECTION] != SEL_CARD;
-    unsigned paper = ipod_light() ? S->paper : 0, ink = ipod_light() ? S->ink : 0xffffff;
-    /* the band's stops are read only under own: a scheme without them divides by zero */
-    const unsigned *c = own ? (const unsigned[6]){ paper,
-                                                   S->bar_line,
-                                                   ink,
-                                                   ink,
-                                                   pop_band(S, POP_ROW / 2),
-                                                   S->sel_text ? S->sel_text : 0xffffff }
-                            : (const unsigned[6]){ drawn(band ? 0x1c1c1c : 0),
-                                                   drawn(band ? 0x3a3a3a : 0x4a4a4a),
-                                                   drawn(0xffffff),
-                                                   drawn(band ? 0xaaaaaa : SUDO_MUTED),
-                                                   drawn(band ? accent_tone(0) : 0xffffff),
-                                                   drawn(band ? unflipped(0xff) : 0xffffff) };
-    int n = tk_snprintf(out, size, "%s %06x %06x %06x %06x %06x %06x",
-                        own    ? "classic"
-                        : band ? "modern"
-                               : "minimal",
-                        c[0], c[1], c[2], c[3], c[4], c[5]);
-    for (int i = 0; own && i < 2 * POP_ROW && n > 0 && (unsigned)n + 8 <= size; ++i)
-        n += tk_snprintf(out + n, size - n, " %06x",
-                         i < POP_ROW ? stops_row(&S->bar, i, POP_ROW) : pop_band(S, i - POP_ROW));
 }
 
 /* Bricks' and Snake's: Return's menu, the game over, the pause. */
@@ -1334,16 +1291,13 @@ int games_open(void *ctx, event_t *event) {
     g->sheet = widget_factory_create_widget(f, "view", page, 0, 0, 375, g->h);
     g->list = widget_factory_create_widget(f, "view", page, 0, 0, 375, g->h);
     widget_set_visible(g->sheet, 0, 0);
-    int cards = addon_games(); /* then the card's games (addon.c), by name */
-    g->rows = GAMES_BUILTIN + cards;
+    g->rows = GAMES_BUILTIN;
     g->view = page_list(page, g->list, 0, tr("Games"), g->rows, 48);
     g->title = theme()->page_title_h ? (void *)0 : widget_lookup(g->list, PAGE_TITLE, 1);
     page_row_into(g->view, 0, tr("Sudoku"), pick_game);
     page_row_into(g->view, 1, "Bricks", pick_game);
     page_row_into(g->view, 2, tr("Solitaire"), pick_game);
     page_row_into(g->view, 3, tr("Snake"), pick_game);
-    for (int k = 0; k < cards; ++k)
-        page_row_into(g->view, 4 + k, addon_game_name(k), pick_card_game);
     if (!BLOB_IO(GAMES_SUDOKU, g->sud, 0) || !games_ok(&g->sud, sizeof g->sud, SUD_MAGIC) ||
         g->sud.cur > 80)
         sud_new(&g->sud);

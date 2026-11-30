@@ -115,7 +115,7 @@ void night_row(widget_t *label) {
     night_text(label);
 }
 
-/* An int shared with hciplayer's filter (and q2video): made whole under tmp and renamed, as the
+/* An int shared with hciplayer's filter: made whole under tmp and renamed, as the
  * visualizer's tap is, then mapped; 0 if it cannot be made yet, so the caller tries next pass.
  * Written, not ftruncate'd: that allocates no page, so a full tmpfs would SIGBUS the first store.
  */
@@ -186,7 +186,7 @@ void peq_chain(void) {
 }
 
 /* Mono Audio (k 0, Q2POD MONO) and Swap L/R (k 1, SWAPLR), read once each. MONO_FILE holds Mono
- * Audio for hciplayer's filter and q2video, which map it (peq_player.c, video.c), so a change is
+ * Audio for hciplayer's filter, which maps it (peq_player.c), so a change is
  * heard at once. The filter mixes after the EQ. */
 static const char *const opt_key[2] = { "MONO", "SWAPLR" };
 int opt_on(int k) {

@@ -141,7 +141,7 @@ int ringnav_wifi_signal(void) {
  * cuts the power. The first UI loop pass starts it counting WDT_MS and every pass feeds it, so a
  * stall that long reboots instead. It counts on the RTC clock, through a suspend, so Standby stops
  * it before and starts it again after (ringnav_standby). Its close is a no-op, so a clean end
- * (ringnav_clean_end: power-off, Restart, a firmware update, a takeover) stops it. libhardware2's
+ * (ringnav_clean_end: power-off, Restart, a firmware update) stops it. libhardware2's
  * watchdog_start/stop/feed ioctls; no device, or a refused start, leaves stock's behaviour.
  * ponytail: the UI loop is the only feeder, so a stalled worker thread is not caught. */
 #define WDT_DEV "/dev/jz_watchdog"
@@ -298,9 +298,7 @@ static void state_poll(void) {
     blob_io(STATE_FILE, STATE_FILE ".tmp", s, (unsigned)n, 1); /* once a change: not each pass */
     memcpy(pw.state, s, n + 1);
 }
-/* A clean end: power-off, Restart, a firmware update, a takeover. Nothing to report at the next
- * boot.
- */
+/* A clean end: power-off, Restart, a firmware update. Nothing to report at the next boot. */
 void ringnav_clean_end(void) {
     /* every call's: an update's dialog is a clean end as it opens, and its reboot one more */
     volume_save_flush();
@@ -624,7 +622,26 @@ void power_poll(void) {
     wdt_poll();
     state_poll();
     smart_poll();
-    netupdate_poll();
     link_poll();
     hotspot_poll();
 }
+
+/* systemset_fwupdate_page_init: stock's System Update, its TF card update and its online update,
+ * which would fetch Shanling's own firmware: that row hides, and its taps with it. The TF card's
+ * stays, as the Tether link's update uses it (link_ui.c). */
+extern int stock_fwupdate_trampoline(widget_t *win, void *ctx);
+int ringnav_fwupdate(widget_t *win, void *ctx) {
+    int result = stock_fwupdate_trampoline(win, ctx);
+    widget_t *view = win ? widget_lookup(win, "scroll_view_fwupdate", 1) : (void *)0;
+    if (view && widget_count_children(view) == 2) {
+        widget_set_visible(widget_get_child(view, 1), 0, 0);
+        widget_set_sensitive(widget_get_child(view, 1), 0);
+    }
+    return result;
+}
+
+/* Stock's Tidal stream thread and Baidu Pan's both polled a start flag every 10 ms from power-on,
+ * for pages Tether never opens (tools/build.py STREAM_POLL_CALLS): each parks for good on a
+ * semaphore nothing posts. A zeroed sem_t is a semaphore at 0. */
+static unsigned stream_gate[8];
+int ringnav_stream_park(unsigned us) { return sem_wait(stream_gate); }

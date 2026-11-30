@@ -1,25 +1,19 @@
-/* The App Store's look (docs/internals.md#q2-shelf): its Apps and Games tabs over the list, and at
- * each app's row's end its state, a word, drawn flat in every theme (no gloss). Classic and Modern
- * have a two-part switch, the open half in the selected row's colour, Classic's on a strip under
- * its bar and Modern's in the page's title row; Minimal names the tabs in its title row, the open
- * one by a dot. A tab with apps that can be updated has a badge with their count, red, or on the
- * open half in its text colour (Minimal: "N UPDATES" at the strip's end). netupdate.c builds the
- * page and keeps its state; this file draws it, in ringnav_paint after stock (store_paint), and
- * takes the tabs' taps. */
+/* Tabs over a page's list (Era's Decades and Years): two names over the list, drawn flat in every
+ * theme (no gloss). Classic and Modern have a two-part switch, the open half in the selected row's
+ * colour, Classic's on a strip under its bar and Modern's in the page's title row; Minimal names
+ * the tabs in its title row, the open one by a dot. The page builds its rows; this file draws the
+ * strip, in ringnav_paint after stock (page_tabs_paint), and takes the tabs' taps and Previous and
+ * Next. */
 #include "ui/core/navigation.h" /* st: the selected row; theme(), scheme() */
 
 #define STRIP_H 44 /* Classic's strip, its bar holding the title */
-/* The state's room at a row's end: the row's labels end 8 px before it. */
-#define STATE_X (375 - 16 - 84)
-#define SEG_X 14 /* the switch's box, SEG_H high, centred in the strip */
+#define SEG_X 14   /* the switch's box, SEG_H high, centred in the strip */
 #define SEG_H 30
 #define RIM 0x717171 /* Classic's rims: #8E8E8E on its paper, Light Mode's flip */
-#define BADGE 0xe0261b
-#define GAMES_X                                                                                    \
-    120 /* Minimal's Games name, Apps' from 36: its second name, or past a longer first */
-#define NAME_GAP 34 /* Minimal: from a first name past GAMES_X to the second, its dot and room */
+#define SECOND_X 120 /* Minimal's second name, the first's from 36, or past a longer first */
+#define NAME_GAP 34  /* Minimal: from a first name past SECOND_X to the second, its dot and room */
 
-/* The open page with tabs (the App Store, Era), its two names and its pick. ponytail: one such page
+/* The open page with tabs, its two names and its pick. ponytail: one such page
  * at a time; a strip per page if one ever opens over another. */
 static widget_t *tabs_page __attribute__((section(".scratch")));
 static const char *const *tab_names __attribute__((section(".scratch")));
@@ -50,17 +44,17 @@ static int tab_touch(void *ctx, event_t *event) {
     int xy[2] = { I(event, EVENT_X), I(event, EVENT_Y) };
     widget_to_local(ctx, xy);
     tab_want = xy[0] >= (theme()->painter[PAINT_SELECTION] == SEL_CARD
-                             ? (second_x ? second_x : GAMES_X) - 20
+                             ? (second_x ? second_x : SECOND_X) - 20
                              : 188);
     rearm(&tab_timer, tab_go, 0);
     return 0;
 }
 
 /* The tabs over view, page_list's on page (or none: the page closed), names[0] and names[1], pick
- * taking a tap's or Previous and Next's tab; the strip, its tab and badges set by store_tabs_set.
+ * taking a tap's or Previous and Next's tab; the strip, its tab set by page_tabs_set.
  * With a title row (Minimal, Modern) the tabs take its place and its
  * label hides; under Classic, whose bar holds the title, the list moves down under the strip. */
-widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, void (*pick)(int)) {
+widget_t *page_tabs(widget_t *page, widget_t *view, const char *const *names, void (*pick)(int)) {
     tabs_page = page, tab_names = names, tab_pick = pick;
     if (!page) return 0;
     int h = strip_h();
@@ -82,33 +76,17 @@ widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, v
 /* ringnav, before stock's song skip: on a page with tabs, Previous opens the first and Next the
  * second. ponytail: a toast on top (msginfo_dialog, 0x49b7c8) stops them for its time, as for
  * field_key; looking past it (smart_wifi.c page_in_use) would lift that. */
-int store_tabs_key(widget_t *top, unsigned key) {
+int page_tabs_key(widget_t *top, unsigned key) {
     if (!tabs_page || top != tabs_page || (key != KEY_BACK_BTN && key != KEY_FWD_BTN)) return 0;
     tab_pick(key == KEY_FWD_BTN); /* set with tabs_page */
     return 1;
 }
 
-/* The open tab (0 Apps, 1 Games) and each tab's updates, for the strip's next paint. */
-void store_tabs_set(widget_t *strip, int tab, const int *updates) {
+/* The open tab (0 the first, 1 the second), for the strip's next paint. */
+void page_tabs_set(widget_t *strip, int tab) {
     if (!strip) return;
     widget_set_prop_int(strip, "_tab", tab);
-    widget_set_prop_int(strip, "_b0", updates[0]);
-    widget_set_prop_int(strip, "_b1", updates[1]);
     widget_invalidate_force(strip, 0);
-}
-
-/* An app's row (page_row_detail's item) and its state for the row's end: 0 Install, 1 Update,
- * 2 Installed, -1 none (its second line says what is happening, and runs to the row's end). Its
- * name stays clear of the state's word. */
-void store_state(widget_t *item, int state) {
-    if (widget_get_prop_int(item, "_state", -2) == state) return; /* -2: none yet */
-    const theme_t *T = theme(); /* page_row_detail's boxes for a row with a detail */
-    int x = T->page_x, w = STATE_X - 8 - x;
-    widget_move_resize(widget_get_child(item, 0), x, T->page_cap_y, w, T->page_cap_h);
-    widget_move_resize(widget_get_child(item, 1), x, T->page_det_y, state < 0 ? 375 - 16 - x : w,
-                       T->page_det_h);
-    widget_set_prop_int(item, "_state", state);
-    widget_invalidate_force(item, 0);
 }
 
 /* The selected row's look, as paint_selection and ringnav_style_color (st.sel_accent) give it: its
@@ -124,25 +102,9 @@ static unsigned row_look(unsigned *ink, int *raw) {
     return stops ? S->sel.rgb[S->sel.n / 2] : card ? S->fill : S->tones[0];
 }
 
-/* A tab's count, ending at right: its half's far end, as beside the name it ran into "Games". On
- * the open half it is that half's colours turned round. */
-static void badge(canvas_t *canvas, int right, int cy, int n, int open) {
-    char d[12];
-    snprintf(d, sizeof d, "%d", n);
-    int w = n > 9 ? 22 : 16, raw = 1;
-    unsigned ink = 0xffffff, fill = BADGE;
-    if (open) ink = row_look(&fill, &raw); /* the digits in the row's colour, on its ink */
-    rect_t r = { right - w, cy - 8, w, 16 };
-    ui_ink_raw(raw);
-    fill_box(canvas, &r, rgba(fill, 255), 8);
-    caption(canvas, d, r.x, r.y, r.w, r.h, face_px(11), rgba(ink, 255));
-    ui_ink_raw(0);
-}
-
 static void paint_strip(widget_t *w, canvas_t *canvas) {
     const theme_t *T = theme();
-    int h = I(w, W_H), tab = widget_get_prop_int(w, "_tab", 0),
-        n[2] = { widget_get_prop_int(w, "_b0", 0), widget_get_prop_int(w, "_b1", 0) };
+    int h = I(w, W_H), tab = widget_get_prop_int(w, "_tab", 0);
     canvas_set_fill_color(canvas, rgba(0, 255)); /* the paper */
     canvas_fill_rect(canvas, 0, 0, 375, h);
     if (T->painter[PAINT_SELECTION] == SEL_CARD) { /* Minimal: the names, the open one dotted */
@@ -154,13 +116,7 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
             }
             int tw = text_at(canvas, tr(tab_names[i]), x, 0, h, 17,
                              rgba(i == tab ? 0xffffff : 0x5c5c5c, 255), LEFT);
-            if (!i) x = second_x = x + tw + NAME_GAP > GAMES_X ? x + tw + NAME_GAP : GAMES_X;
-        }
-        if (n[0] + n[1]) {
-            char s[64];
-            snprintf(s, sizeof s, n[0] + n[1] == 1 ? tr("%d update") : tr("%d updates"),
-                     n[0] + n[1]);
-            text_at(canvas, s, 375 - 20, 0, h, 12, rgba(SUDO_MUTED, 255), RIGHT);
+            if (!i) x = second_x = x + tw + NAME_GAP > SECOND_X ? x + tw + NAME_GAP : SECOND_X;
         }
         return;
     }
@@ -195,35 +151,14 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
         caption(canvas, tr(tab_names[i]), r.x, r.y, r.w, r.h, face_px(classic ? 17 : 16),
                 rgba(c, 255));
         ui_ink_raw(0);
-        if (n[i]) badge(canvas, SEG_X + half * (i + 1) - 10, y + SEG_H / 2, n[i], i == tab);
     }
 }
 
-/* An app's row: its state, a word at the row's end, after stock drew its labels. Update is in the
- * accent (Minimal: white) and the others muted; on the selected row, the row's ink (lit_ink). The
- * accent goes through Light Mode's flip, which keeps a colour and turns a neutral accent dark. */
-static void paint_row(widget_t *w, canvas_t *canvas, int state) {
-    static const char *const words[3] = { N_("INSTALL"), N_("UPDATE"), N_("INSTALLED") };
-    int h = I(w, W_H), card = theme()->painter[PAINT_SELECTION] == SEL_CARD,
-        lit = st.sel_w == P(w, W_PARENT) && st.sel_row == I(w, W_Y) / h, raw = 0;
-    unsigned ink = state != 1 ? SUDO_MUTED : card ? 0xffffff : accent_tone(0);
-    if (lit) row_look(&ink, &raw);
-    if (raw) ui_ink_raw(1);
-    text_at(canvas, tr(words[state]), card ? 375 - 16 : 375 - 20, 0, h, face_px(12), rgba(ink, 255),
-            RIGHT);
-    if (raw) ui_ink_raw(0);
-}
-
-/* ringnav_paint, every widget after stock painted it: the App Store's strip and its apps' rows. */
-void store_paint(widget_t *w, canvas_t *canvas) {
-    if (!tabs_page || !P(canvas, CANVAS_LCD)) return;
-    int h = I(w, W_H);
-    if (h != strip_h() && h != page_h(64)) return; /* no prop lookups for other widgets */
+/* ringnav_paint, every widget after stock painted it: the tabs' strip. */
+void page_tabs_paint(widget_t *w, canvas_t *canvas) {
+    if (!tabs_page || !P(canvas, CANVAS_LCD) || I(w, W_H) != strip_h()) return;
+    if (widget_get_prop_int(w, "_tab", -1) < 0) return; /* no prop lookups for other widgets */
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    int state = widget_get_prop_int(w, "_state", -1);
-    if (state >= 0)
-        paint_row(w, canvas, state);
-    else if (widget_get_prop_int(w, "_tab", -1) >= 0)
-        paint_strip(w, canvas);
+    paint_strip(w, canvas);
     stock_canvas_set_fill_color(canvas, fill);
 }

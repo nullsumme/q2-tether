@@ -98,15 +98,15 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
     bright, dark = tmp/'bright.png', tmp/'dark.png'
     render(['-size','166x166','gradient:#FCE6AF-#2C7E93'], bright)
     render(['-size','166x166','gradient:#10131D-#423459'], dark)
-    cases = ['Home Split / bright art', 'Home Full / long labels / no Rockbox', 'Home Settings Full',
-             'Local Now Playing / paused / dark art', 'Spotify / missing art / scrub',
+    cases = ['Home Split / bright art', 'Home Full / long labels / no Shortcut', 'Home Settings Full',
+             'Local Now Playing / paused / dark art', 'Now Playing / missing art / scrub',
              'Library / added media', 'Folders / long labels', 'Display settings',
              'Quick settings / active, inactive, disabled', 'Confirmation / Cancel focused',
              'Home Split / dark art', 'Home Split / missing art',
              'Now Playing / bright art / seeking', 'PEQ / focus and untouched plot', 'Media browser / multilingual names']
     cases += [f'{label} / {value}%' for label in ('Brightness','Balance','Maximum volume','Default volume')
               for value in (0,50,100)]
-    cases += ['System Settings / with Rockbox', 'System Settings / without Rockbox', 'Internet Radio / favourite']
+    cases += ['System Settings']
     for accent, name in enumerate(() if classic_light else ('Graphite','Crimson','Tidal','Champagne','Cobalt')):
         tiles=[]
         for case, title in enumerate(cases):
@@ -122,8 +122,8 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
                     text(a,'88%',280,5,40,20,16)
                 if case<3 or case in (10,11):
                     full=case in (1,2); width=(inc('HOME_MODERN_ROW') if old else HOME_LIST_W) if full else inc('HOME_SPLIT_W')
-                    labels = ['Now Playing','Library','Cover Flow','Folders','Rockbox','Streaming','Settings']
-                    if case==1: labels=['Now Playing','Library - a very long music collection','Cover Flow','音楽フォルダー','Streaming','Settings']
+                    labels = ['Now Playing','Library','Cover Flow','Folders','Shortcut','Settings']
+                    if case==1: labels=['Now Playing','Library - a very long music collection','Cover Flow','音楽フォルダー','Settings']
                     if case==2: labels=['Playback','System']
                     if not full and case!=11:
                         image(a,dark if case==10 else bright,width,30,375-width,290)
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
                 elif case in (3,4,12):
                     nodes={n[2].get('name'):n for n in walk(decode((build/'ui/playing_page.bin').read_bytes()))}
                     art=dark if case==3 else (bright if case==12 else asset(build,'images/xx/default_album_flow.png'))
-                    text(a,'Spotify' if case==4 else '3 of 12',16,30,180,40,16,'#AAAAAA')
+                    text(a,'Playlist' if case==4 else '3 of 12',16,30,180,40,16,'#AAAAAA')
                     # The real art mask is rounded in the payload; compose the same 12px radius.
                     cover=tmp/'cover.png'
                     render([art,'-resize','166x166!','(', '-size','166x166','xc:black','-fill','white',
@@ -197,22 +197,12 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
                         if icon.startswith('drop_') or icon in ('add','dec'): p=tinted(p,icon,tint)
                         iw,ih=png_header(p.read_bytes())[:2]
                         image(a,p,x+(w-iw)//2,y+(h-ih)//2,iw,ih)
-                elif case in (27,28):
-                    rows=[('Boot to: Q2 Pod','system_powermanager')] if case==27 else []
-                    rows += [('System Update','system_update'),('Reset Settings','system_reset'),('About','system_about')]
+                elif case==27:
+                    rows = [('System Update','system_update'),('Reset Settings','system_reset'),('About','system_about')]
                     for i,(label,icon) in enumerate(rows):
                         y=38+i*68; p=asset(build,'images/xx/'+icon+'.png')
                         image(a,p if old else recolour(p),16,y+14,40,40)
                         text(a,label,72,y,245,68,24)
-                elif case==29:
-                    text(a,'Internet Radio',16,42,200,16,16)
-                    p=asset(build,'images/xx/stream_radio.png')
-                    image(a,p if old else recolour(p,luminance=True),16,80,166,166)
-                    text(a,'Station name',194,125,165,28,22)
-                    text(a,'Artist / Song',194,157,165,20,16,'#CCCCCC')
-                    nodes={n[2].get('name'):n for n in walk(decode((build/'ui/playing_page.bin').read_bytes()))}
-                    x,y,w,h=nodes['img_fav'][1]; p=asset(build,'images/xx/play_fav.png'); iw,ih=png_header(p.read_bytes())[:2]
-                    image(a,p,x+(w-iw)//2,70+y+(h-ih)//2,iw,ih)
                 elif case in (13,14):
                     if case==13:
                         text(a,'Parametric EQ',33,34,310,32,22)

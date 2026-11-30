@@ -13,7 +13,6 @@ from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, claim, high_ha
 from test_coverflow import SONGTABLE  # stock's songtable, as demo's CREATE TABLE text has it
 from test_games import run
 from test_navigation import clock
-from test_addon import card
 
 W_PARENT, EVT_CLICK, EVENT_TYPE, EVENT_KEY, EVENT_X = O['W_PARENT'], O['EVT_CLICK'], O['EVENT_TYPE'], O['EVENT_KEY'], O['EVENT_X']
 STOP = 11
@@ -300,7 +299,7 @@ def appearance(fw, ui, **config):
     return page
 
 
-HIDES = ['Hide Streaming', 'Hide Folder', 'Hide Apps', 'Hide Games', 'Hide App Store', 'Hide Hi-Res']
+HIDES = ['Hide Folder', 'Hide Games', 'Hide Hi-Res']
 
 
 def hide_page(fw, ui, **config):
@@ -396,11 +395,10 @@ def test_appearances_hide_row_opens_the_hide_switches_all_off(fw):
     page = hide_page(fw, ui)
     assert len(page.pages) == 3 and page.title() == 'Hide'
     assert titles(page.view()) == HIDES and [row[0] for row in rows(page.view()) if row[1] is not None] == HIDES
-    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 6
+    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 3
 
 
-@pytest.mark.parametrize('title, key', [('Hide Apps', 'HIDEAPPS'), ('Hide Games', 'HIDEGAMES'),
-                                        ('Hide App Store', 'HIDESTORE'), ('Hide Hi-Res', 'HIDEHIRES')])
+@pytest.mark.parametrize('title, key', [('Hide Games', 'HIDEGAMES'), ('Hide Hi-Res', 'HIDEHIRES')])
 def test_a_library_hide_switch_saves_its_key(fw, title, key):
     ui = Ui(fw)
     page = hide_page(fw, ui)
@@ -461,31 +459,29 @@ def test_classic_accent_takes_classic_blue_after_green_and_skips_ivory(fw):
     assert [k for k, _ in writes(fw)] == ['CLASSIC_LIGHT_ACCENT'] * 4
 
 
-# The Shortcut row's picker: the fixed ones, then the card's apps by name, then its games by name.
+# The Shortcut row's picker: its targets, the chosen one checked.
 FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'None']
 
 
 def shortcut_page(fw, ui, **config):
-    """A card of apps and games, then Appearance's Shortcut row: the picker over it."""
-    card(fw, zed=b'name=Zed\n', beats=b'name=Beats\ngame=1\n', alpha=b'name=alpha\nrow=library\n',
-         snake=b'name=Snake\ngame=1\nrow=library\n', secret=b'name=Secret\nhidden=1\n')
+    """Appearance's Shortcut row: the picker over it."""
     page = appearance(fw, ui, **config)
     ui.click(button_of(page.view(), 'Shortcut'))
     return page
 
 
-@pytest.mark.parametrize('config, chosen', [({}, 'Favourites'), ({'SHORTCUT': b'11'}, 'None'), ({'SHORTCUT': b'0'}, None),
-                                            ({'SHORTCUT': b'0', 'SHORTCUT_APP': b'snake'}, 'Snake')])
-def test_the_shortcut_picker_lists_fixed_ones_then_apps_then_games(fw, config, chosen):
+# an older build's card app (0, 10) reads as the default, Favourites
+@pytest.mark.parametrize('config, chosen', [({}, 'Favourites'), ({'SHORTCUT': b'11'}, 'None'), ({'SHORTCUT': b'0'}, 'Favourites'),
+                                            ({'SHORTCUT': b'10'}, 'Favourites'), ({'SHORTCUT': b'6'}, 'Games')])
+def test_the_shortcut_picker_lists_its_targets(fw, config, chosen):
     ui = Ui(fw)
     page = shortcut_page(fw, ui, **config)
     assert len(page.pages) == 3 and page.title() == 'Shortcut'
-    names = FIXED + ['alpha', 'Zed', 'Beats', 'Snake']  # the hidden one left out
-    assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in names]
+    assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in FIXED]
 
 
-@pytest.mark.parametrize('row, saved, app', [('Albums', 2, None), ('None', 11, None), ('Snake', 0, b'snake'), ('Zed', 0, b'zed')])
-def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
+@pytest.mark.parametrize('row, saved', [('Albums', 2), ('None', 11), ('Games', 6)])
+def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved):
     ui = Ui(fw)
     page = shortcut_page(fw, ui)
     back = []
@@ -493,8 +489,7 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     (item,) = [item for item in page.view().children if item.labels()[0].text == row]
     ui.click(item.children[0])
     assert writes(fw) == [('SHORTCUT', saved)] and back == [1]
-    put = [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')]
-    assert put == ([(b'IPOD', b'SHORTCUT_APP', app)] if app else [])
+    assert not fw.calls('toolsWriteConfig')
     assert readings(page.pages[1].find('scroll_view_display'))['Shortcut'] == row
 
 
@@ -828,38 +823,6 @@ def test_system_settings_adds_its_rows_and_hides_five(fw):
     assert opened == ['systemset/datetime_page', 'systemset/fwupdate_page', 'systemset/reset_page', 'systemset/about_page']
 
 
-class Network:
-    """System settings → Network: stock's rows (DLNA, AirPlay, Wi-Fi File Transfer) and what ringnav_netservice adds."""
-    def __init__(self, fw, ui):
-        self.win = ui.window('netservice_page')
-        self.view = ui.add('scroll_view', self.win, name='scroll_view_netservice')
-        for i in range(3):
-            ui.add('list_item', self.view, name=f'stock_{i}')
-        fw.fn('ringnav_netservice', C.c_int, C.c_void_p, C.c_void_p)(self.win.addr, None)
-
-
-def test_card_apps_with_a_network_row_follow_stocks_network_rows(fw):
-    from test_addon import card  # the card's apps: q2app, the binary, icons
-    ui = Ui(fw)
-    Config(fw)
-    card(fw, zeta=b'name=Zeta\nrow=network\n', alpha=b'name=Alpha\nrow=network\n', foo=b'name=Foo\n')
-    page = Network(fw, ui)
-    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Alpha', 'Zeta']
-    # each opens its app's page by its place (test_addon.py PRESSES: the press itself)
-    open_fn = C.cast(fw.lib.addon_network_open, C.c_void_p).value
-    for k, title in enumerate(('Alpha', 'Zeta')):
-        button = button_of(page.view, title)
-        assert [(fn, ctx) for w, evt, fn, ctx in ui.handlers if w == button.addr] == [(open_fn, k)]
-    # and System settings is as without them
-    assert 'Alpha' not in titles(Settings(fw, ui).view)
-
-
-def test_network_without_card_apps_is_stocks(fw):
-    ui = Ui(fw)
-    Config(fw)
-    assert titles(Network(fw, ui).view) == ['stock_0', 'stock_1', 'stock_2']
-
-
 @pytest.mark.parametrize('keytone', [0, 1])
 def test_controls_opens_display_as_its_own_page(fw, keytone):
     ui = Ui(fw)
@@ -878,89 +841,6 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     fw.mock('navigator_to', lambda name, *_: opened.append(C.string_at(name).decode()))
     ui.click(button_of(page.view(), 'system_keylock'))
     assert opened == ['systemset/keylock_page']
-
-
-# Power's Boot to row: /mnt/data/boot-target, which the boot script reads with $(cat ...).
-BOOT = '/mnt/data/boot-target'
-
-
-def rockbox(fw, on):
-    """The card's /mnt/mmc/.rockbox/rockbox: a regular file, or none."""
-    def stat(version, path, info, *_):
-        struct.pack_into('<I', (C.c_char * 144).from_address(info), 20, 0o100755)
-        return 0 if on['card'] else -1
-    fw.mock('fw___xstat', stat)
-
-
-class Power:
-    """Settings' Power page: stock's rows, then ringnav_powermanager's, Boot to last."""
-    def __init__(self, fw, ui, files, card=True):
-        self.card = {'card': card}
-        rockbox(fw, self.card)
-        self.files = Files(fw, files)
-        Config(fw)
-        self.prompts = Prompts(fw)
-        self.win = ui.window('powermanager_page')
-        self.view = ui.add('scroll_view', self.win, name='scroll_view_powermanager')
-        fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(self.win.addr, None)
-
-    def boot(self):
-        labels = [i.labels()[0] for i in self.view.children if i.labels()[0].text.startswith('Boot to: ')]
-        return labels[0] if labels else None
-
-
-@pytest.mark.parametrize('saved, shown', [
-    (None, 'Q2 Pod'),  # no choice saved: the boot script's own default
-    (b'rockbox', 'Rockbox'), (b'rockbox\n', 'Rockbox'), (b'rockbox' + b'\n' * 40, 'Rockbox'),  # $(cat) drops trailing newlines
-    (b'q2pod', 'Q2 Pod'), (b'rockbo', 'Q2 Pod'), (b'rockboxx', 'Q2 Pod'), (b'rockbox\nx', 'Q2 Pod'), (b'\nrockbox', 'Q2 Pod'),
-])
-def test_boot_to_reads_what_the_boot_script_would(fw, saved, shown):
-    ui = Ui(fw)
-    page = Power(fw, ui, {} if saved is None else {BOOT: saved})
-    assert page.boot().text == f'Boot to: {shown}'
-
-
-def test_boot_to_a_file_that_fails_to_read_is_q2_pod(fw):
-    ui = Ui(fw)
-    fw.mock('fw_ferror', lambda *_: 1)
-    assert Power(fw, ui, {BOOT: b'rockbox'}).boot().text == 'Boot to: Q2 Pod'
-
-
-def test_no_rockbox_no_boot_row(fw):
-    ui = Ui(fw)
-    assert Power(fw, ui, {BOOT: b'q2pod'}, card=False).boot() is None
-
-
-def test_boot_to_flips_and_saves_through_a_temporary_file(fw):
-    ui = Ui(fw)
-    page = Power(fw, ui, {})
-    label = page.boot()
-    ui.click(label.parent)
-    assert label.text == 'Boot to: Rockbox' and page.files.files == {BOOT: b'rockbox'}
-    ui.click(label.parent)
-    assert label.text == 'Boot to: Q2 Pod' and page.files.files == {BOOT: b'q2pod'}
-    assert {C.string_at(a[0]) for _, a in fw.calls('fw_fopen')} >= {(BOOT + '.tmp').encode()}
-
-
-def test_boot_to_not_saved_says_so_and_stays(fw):
-    ui = Ui(fw)
-    page = Power(fw, ui, {BOOT: b'rockbox'})
-    page.files.fail_rename = True
-    label = page.boot()
-    ui.click(label.parent)
-    assert label.text == 'Boot to: Rockbox' and page.files.files[BOOT] == b'rockbox'
-    assert [p[3] for p in page.prompts.seen] == ['Could not save boot choice']
-    assert [C.string_at(a[0]).decode() for _, a in fw.calls('fw_unlink')] == [BOOT + '.tmp']
-
-
-def test_boot_to_after_rockbox_left_the_card(fw):
-    ui = Ui(fw)
-    page = Power(fw, ui, {})
-    page.card['card'] = False
-    label = page.boot()
-    ui.click(label.parent)
-    assert label.text == 'Boot to: Q2 Pod' and page.files.files == {}
-    assert [p[3] for p in page.prompts.seen] == ['Rockbox is not on the card']
 
 
 # Now Playing's info page.

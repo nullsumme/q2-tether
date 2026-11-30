@@ -6,7 +6,7 @@
  * every DNS question with ADDR, so a phone that joins opens the setup page by itself as a captive
  * portal. The page lists the networks STA_IF's wpa_supplicant sees and saves the one picked through
  * wpa_cli, as stock's Wi-Fi page adds one, in place of any saved under that name; without
- * wpa_supplicant it is added to WPA_CONF. STATE_FILE is the QR page's (addon.c qr_refresh): the
+ * wpa_supplicant it is added to WPA_CONF. STATE_FILE is the QR page's (qr_page.c qr_refresh): the
  * hotspot's name and password, its join code, a note, and phase= (starting, waiting, joined,
  * saved, ended, failed) with saved= the network's name. It ends 0 once a network is saved, 2 after
  * WAIT_S with none, 3 on SIGTERM, 1 when the hotspot can't start.

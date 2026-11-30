@@ -1,4 +1,4 @@
-"""language.c: the copy's lines and their English fallbacks, the card's language packs, Remove and sync."""
+"""language.c: the copy's lines and their English fallbacks, the card's language packs and sync."""
 import ctypes as C
 import importlib
 import struct
@@ -260,23 +260,6 @@ def test_the_page_reads_names(fw, lang):
     assert b'Deutsch (2)' not in raw and b'Fran\xc3\xa7ais\r' not in raw
 
 
-def test_remove_takes_the_copy(fw, lang):
-    removing = fw.fn('language_removing', None, C.c_char_p)
-    Config(fw, LANG='de')
-    lang.pack('langs', {'de': lines()})
-    lang.pack('other', {}, q2app='name=Other\n')
-    lang.files[COPY] = lines(('a', 'a', 'b'))
-    lang.files['/mnt/data/q2-lang-fr.tsv'] = b'#'
-    lang.files['/mnt/data/config.ini'] = b'x'
-    lang.dirs['/mnt/data'] = ['config.ini', 'q2-lang-de.tsv', 'q2-lang-fr.tsv', 'q2-lang-.tsv', 'q2-lang-de.tsv.new']
-    removing(b'.other')
-    assert COPY in lang.files
-    removing(b'.langs')
-    assert COPY not in lang.files and '/mnt/data/q2-lang-fr.tsv' not in lang.files
-    assert '/mnt/data/config.ini' in lang.files
-    assert lang.written == []  # config.ini is the UI thread's
-
-
 def test_sync_copies_a_changed_table(fw, lang):
     sync = fw.fn('language_sync', None)
     Config(fw, LANG='de')
@@ -370,9 +353,6 @@ def test_sync_copies_a_packs_font_in_any_language(fw, lang):
     lang.files['/mnt/data/q2-font.ttf'] = sfnt() + b'1'
     fw.fn('language_sync', None)()
     assert lang.files['/mnt/data/q2-font.ttf'] == sfnt() + b'2' and lang.dirs['/mnt/mmc/.langs/lang'] == ['font.ttf']
-    lang.dirs['/mnt/data'] = []
-    fw.fn('language_removing', None, C.c_char_p)(b'.langs')
-    assert '/mnt/data/q2-font.ttf' not in lang.files
 
 
 GLYPH = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
@@ -478,11 +458,11 @@ def test_an_era_and_a_playlist_s_delete_button_say_the_language_s_words(fw, lang
 
 class Keyboard:
     """Stock's kb_default_t9 as language_keyboard looks it up (its panel, the capitals' page and its case key), and the
-    input method's box, of input_type kind, in a window named window, marked to keep the letters or not."""
+    input method's box, of input_type kind, in a window named window."""
     W = {'kb': 0x10, 'panel': 0x11, 'upper': 0x12, 'page:lower': 0x13}
     WM = 0x99
 
-    def __init__(self, fw, name=b'kb_default_t9', kind=0, window=b'search_dialog', letters=0):
+    def __init__(self, fw, name=b'kb_default_t9', kind=0, window=b'search_dialog'):
         self.fw, self.renamed, self.text = fw, {}, {}
         self.win, self.box, self.im = (C.create_string_buffer(0x100) for _ in range(3))
         for child, parent in ((self.box, C.addressof(self.win)), (self.win, self.WM)):
@@ -493,7 +473,7 @@ class Keyboard:
                  (self.W['upper'], b'page:lower'): self.W['page:lower']}
         fw.mock('widget_get_prop_str', lambda w, key, default, *_: C.addressof(names[w])
                 if w in names and C.string_at(key) == b'name' else default)
-        ints = {b'input_type': kind, b'_ringnav_letters': letters}
+        ints = {b'input_type': kind}
         fw.mock('widget_get_prop_int', lambda w, key, default, *_: ints.get(C.string_at(key), default)
                 if w == C.addressof(self.box) else default)
         fw.mock('window_manager', lambda *_: self.WM)
@@ -537,13 +517,6 @@ def test_a_password_box_keeps_the_letters(fw, lang, kind, window):
     """Stock's password boxes that name kb_default_t9, an email box, and Wi-Fi's text box for a name or password."""
     chinese(fw, lang)
     kb = Keyboard(fw, kind=kind, window=window)
-    assert kb.open() == ([], []) and not kb.renamed and not kb.text
-
-
-def test_a_card_apps_field_keeps_the_letters(fw, lang):
-    """addon.c marks a field (a sign-in's name, password or address) _ringnav_letters; its Search isn't."""
-    chinese(fw, lang)
-    kb = Keyboard(fw, letters=1)
     assert kb.open() == ([], []) and not kb.renamed and not kb.text
 
 

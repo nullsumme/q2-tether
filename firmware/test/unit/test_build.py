@@ -1153,10 +1153,10 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']
 
 
-def stock_h(dev=0, repo=build.REPO):
+def stock_h(dev=0):
     from theme import builtins
     context = {name: f'0x{0x700000 + 16 * i:x}u' for i, name in enumerate(build.CONTEXT_DATA)}  # as demo's symbols
-    return build.stock_header(context, RANGES, builtins(), dev, repo)
+    return build.stock_header(context, RANGES, builtins(), dev)
 
 
 def test_stock_header_default_theme():
@@ -1168,21 +1168,18 @@ def test_stock_header_default_theme():
     assert f"#define THEME_DEFAULT {index['minimal']}\n" in build.stock_header(context, RANGES, builtins(), default='minimal')
 
 
-@pytest.mark.parametrize('dev,beta,repo,version,tag,flag', [(0, 0, build.REPO, build.VERSION, build.VERSION, '0'),
-                                                            (0, 2, build.REPO, f'{build.VERSION} beta 2', build.VERSION, '0'),
-                                                            (7, 2, 'someone/q2-fork', f'{build.VERSION} dev 7', '', '1')])
-def test_stock_header_versions(dev, beta, repo, version, tag, flag, monkeypatch):
+@pytest.mark.parametrize('dev,beta,version,flag', [(0, 0, build.VERSION, '0'), (0, 2, f'{build.VERSION} beta 2', '0'),
+                                                  (7, 2, f'{build.VERSION} dev 7', '1')])
+def test_stock_header_versions(dev, beta, version, flag, monkeypatch):
     monkeypatch.setattr(build, 'BETA', beta)
-    header = stock_h(dev, repo)
+    header = stock_h(dev)
     lines = header.splitlines()
     assert header.endswith('\n') and all(line.startswith('#define ') for line in lines)
     macros = dict(line.split(' ', 2)[1:] for line in lines)
     assert len(macros) == len(lines) and [f'#define {name} {macros[name]}' for name in ('BOLD_RANGES', 'CLASSIC_LIGHT_RANGES')] == RANGES
     assert macros['Q2POD_VERSION'] == f'"{version}"' and macros['Q2POD_DEV'] == flag
-    assert macros['Q2POD_TAG'] == f'"{tag}"'  # a dev build has none, and takes any release
     assert macros['Q2POD_ID'] == f'"{build.dev_tag(dev) if dev else build.TAG}"'  # what build() writes in firmware_v20.info
-    assert macros['Q2POD_REPO'] == f'"{repo}"'
-    assert macros['Q2POD_UA'] == f'"Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)"'  # the app's contact, not the fork's
+    assert macros['Q2POD_UA'] == f'"Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)"'  # the app's contact
     assert macros['bt_showcoding'] == '((const unsigned char *)0x700000u)'
 
 
@@ -1197,7 +1194,7 @@ def test_stock_header_is_c(tmp_path, monkeypatch):
     (tmp_path/'stock.h').write_text(stock_h())
     (tmp_path/'h.c').write_text(f'''#include "stock.h"
 const int h_ints[] = {{RING_STEP, THEME_N, THEME_KEYS, Q2POD_DEV}};
-const char *const h_strings[] = {{TAKEOVER_FLAG, STOCK_VERSION, Q2POD_VERSION, Q2POD_TAG, Q2POD_REPO, Q2POD_UA}};
+const char *const h_strings[] = {{STOCK_VERSION, Q2POD_VERSION, Q2POD_ID, Q2POD_UA}};
 const char *const h_zones[] = TIMEZONE_NAMES;
 const char *const h_cities[] = TIMEZONE_CITIES;
 const int h_order[] = TIMEZONE_ORDER;
@@ -1217,8 +1214,8 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
         return list((kind * n).in_dll(lib, name))
     zones, cities, order, icons, lit, rounds, bold = array(ctypes.c_ulong, 'h_sizes', 7)
     assert array(ctypes.c_int, 'h_ints', 4) == [build.RING_STEP, len(themes), len(theme.theme_keys(themes)), 0]
-    assert [s.decode() for s in array(ctypes.c_char_p, 'h_strings', 6)] == [
-        build.TAKEOVER_FLAG, 'V1.36', build.VERSION, build.VERSION, build.REPO, f'Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)']
+    assert [s.decode() for s in array(ctypes.c_char_p, 'h_strings', 4)] == [
+        'V1.36', build.VERSION, build.TAG, f'Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)']
     assert [s.decode() for s in array(ctypes.c_char_p, 'h_zones', zones)] == [zone for _, zone in build.TIMEZONES]
     # each row's city, its label after the offset
     cities = [s.decode() for s in array(ctypes.c_char_p, 'h_cities', cities)]
