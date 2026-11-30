@@ -371,6 +371,41 @@ def find(hosts=None):
         return [h for h in pool.map(probe, hosts) if h]
 
 
+def check_update(tar):
+    """UPDATE.TAR's version, after the checks System Update's "Checking FW..." makes: a Q2 update whose
+    firmware_v20.info names the model, the version and each part's MD5, every part matching it."""
+    if not tarfile.is_tarfile(tar):
+        raise ValueError(f"{tar} is not a tar file")
+    with tarfile.open(tar) as t:
+        try:
+            info = t.extractfile("firmware_v20.info").read().decode().splitlines()  # type: ignore[union-attr]
+        except KeyError:
+            raise ValueError(f"{tar} has no firmware_v20.info: not a Q2 update") from None
+        if len(info) < 3 or info[0].strip() != "Shanling Q2" or not info[1].strip():
+            raise ValueError(f"{tar}'s firmware_v20.info is not a Q2 update's")
+        for line in info[2:]:
+            md5, name = line.split(maxsplit=1)
+            try:
+                data = t.extractfile(name).read()  # type: ignore[union-attr]
+            except KeyError:
+                raise ValueError(f"{tar} lacks {name}") from None
+            if hashlib.md5(data).hexdigest() != md5:
+                raise ValueError(f"{tar}'s {name} doesn't match its MD5")
+    return info[1].strip()
+
+
+def flash(tar, wait):
+    """Flash UPDATE.TAR as System Update's TF card update does, with no menus: on the card, then the ota flag
+    demo writes for the recovery system (kernel2/rootfs2), which flashes the card's update.tar, then a reboot."""
+    version = check_update(tar)
+    install(tar)
+    out, rc = run("flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - && sync")
+    if rc:
+        raise ValueError(f"setting the ota flag failed: {out.decode(errors='replace').strip()}")
+    print(f"flashing {version}")
+    reboot(wait)
+
+
 def reboot(wait):
     boot = shell("cat /proc/sys/kernel/random/boot_id") if wait else None
     # Detached so the reply arrives before the network drops; the PMIC's 10-15 s Centre reset can't be injected.
@@ -528,6 +563,9 @@ def parser():
     p.add_argument("local")
     p = add("install", help="put UPDATE.TAR on the card")
     p.add_argument("tar", metavar="UPDATE.TAR")
+    p = add("flash", help="put UPDATE.TAR on the card and flash it now, as System Update's TF card update")
+    p.add_argument("tar", metavar="UPDATE.TAR")
+    p.add_argument("--no-wait", action="store_true", help="return without waiting for the flashed Q2")
     p = add("log", help="print, follow (-f) or empty (--clear) demo's output")
     g = p.add_mutually_exclusive_group()
     g.add_argument("lines", type=int, nargs="?", metavar="LINES")
@@ -575,6 +613,8 @@ def main(argv):
     if cmd == "install":
         install(a.tar)
         print("update.tar is on the card: System settings → System Update → TF card update"); return 0
+    if cmd == "flash":
+        flash(a.tar, not a.no_wait); return 0
     if cmd == "log":
         if a.f:
             shell(f"tail -f {LOG}", timeout=None, sink=sys.stdout.buffer); return 0

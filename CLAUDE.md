@@ -13,6 +13,8 @@ which runs in the `q2` Lima VM (`dev/lima/`). Data that isn't code sits beside t
   `limactl shell`): the user wants to see every run.
 - Build first with `dev/build-firmware.sh` (writes `~/projects/q2/builds/tether-dev/update.tar`), then
   `load_firmware /Users/slampe/projects/q2/builds/tether-dev/update.tar`.
+- Real Q2 (`firmware/tools/q2remote.py`, Q2_HOST=192.168.178.57, key `firmware/q2remote.key`): `q2remote.py flash
+  UPDATE.TAR` checks, copies and flashes it and waits for the reboot, no menus. Flash only when the user asks.
 - Features removed from q2-pod (streaming, card apps, themes, ...) are in tag `q2pod-base` and remote `upstream`.
 
 ## Running tests
