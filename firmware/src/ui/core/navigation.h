@@ -597,11 +597,16 @@ int told_once(const char *src, const char *seen, const char *tmp);
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);
 
-/* list_head.c: a list page's header under the bar (geometry head), from the window's or its
- * toolbar's ground (ringnav_paint_bg); its position follows the selection painted in a surface
- * (paint_selection); the flat `>` (list.chevron.flat), stock's list_into redrawn as it loads */
+/* list_head.c: a list page's header (geometry head), from the window's or its toolbar's ground
+ * (ringnav_paint_bg): a pill over the bar's strip (list.head.pill); the windows it heads, the pill
+ * in any canvas (the bar's paints its top, the page's its foot), the pill's foot on the screen (0:
+ * none); the flat `>` (list.chevron.flat), stock's list_into redrawn as it loads */
 void list_head(widget_t *w, canvas_t *canvas);
-void list_head_moved(widget_t *w);
+int list_head_window(widget_t *win);
+void list_pill(widget_t *w, canvas_t *canvas, widget_t *win);
+int list_pill_foot(void);
+/* glass.c: the page the bar is over, the front window less dialogs (a toast, the volume) */
+widget_t *page_under_dialogs(void);
 void flat_chevron(void *bitmap, const unsigned char *at);
 #define FLAT_CHEVRON_END 27 /* the flat `>`'s middle, px in from a list row's right end */
 

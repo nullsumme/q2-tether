@@ -125,6 +125,8 @@ typedef struct {
         chin_top; /* whole rows only, ending by list_end, the next named in a pill this far down */
     unsigned char toast_pill; /* the toast a capsule this high over the bar, hiding it; 0: a box */
     unsigned char batt_px;    /* the battery's number's px; 0: BATT_PX */
+    unsigned char head_pill;  /* list pages' header a pill this far from the screen's top, over the
+                                 bar's strip (list_head.c list_pill); 0: the header under the bar */
 } theme_t;
 const theme_t *theme(void); /* accent(); return &tether_theme; */
 #define FLAT_ART "flat_"    /* the flat look's images' prefix (tools/art.py FLAT_ART) */

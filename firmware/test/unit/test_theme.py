@@ -131,12 +131,12 @@ TETHER = {
     'art_x': 20, 'art_text_x': 72, 'art_text_end': 332, 'row_text_end': 332, 'font_px[ROLE_TALL]': 16, 'caps_home': 1,
     'home_top': 8, 'home_full_row': 375, 'home_text_x': 39, 'home_label_end[0]': 8, 'home_label_end[1]': 33,
     'home_pane': ((0, 0x161618), (100, 0x161618)), 'pane_icon_x': 43, 'pane_icon_y': 67, 'pane_note_x': 40, 'pane_note_y': 57,
-    'pane_count_y': 185, 'pane_count_w': 182, 'pane_count_px': 17, 'set_top': 36, 'np_bar': 4, 'np_scrub': 8, 'np_format': 1,
+    'pane_count_y': 185, 'pane_count_w': 182, 'pane_count_px': 17, 'set_top': 14, 'np_bar': 4, 'np_scrub': 8, 'np_format': 1,
     'toast_y': 4, 'toast_px': 13, 'hold_sheet': 1, 'np_ground': 1, 'batt_lead': 1, 'pane_card': 1, 'home_shortcut_up': 1,
     'home_no_folder': 1, 'sel_inset_y': 2, 'sel_radius': 16, 'chevron_flat': 1, 'lib_tiles': 1, 'art_every': 1, 'album_head': 1,
     'np_column': 1, 'pod_pages': 1, 'toast_w': 236, 'pane_glass': 1, 'home_glass': 1, 'sel_inset_x': 10, 'chin_top': 288,
-    'toast_pill': 24, 'batt_px': 12, 'font_px[ROLE_TITLE]': 16, 'font_px[ROLE_META]': 13,
-    'sb_w': 3, 'sb_right': 6, 'sb_top': 84, 'sb_bottom': 236, 'sb_min': 18, 'sb_thumb': 0x6e6e73,
+    'toast_pill': 24, 'batt_px': 12, 'head_pill': 6, 'font_px[ROLE_TITLE]': 16, 'font_px[ROLE_META]': 13,
+    'sb_w': 3, 'sb_right': 6, 'sb_top': 62, 'sb_bottom': 236, 'sb_min': 18, 'sb_thumb': 0x6e6e73,
     'fill': 0x26262a, 'chevron': 0x777777, 'muted': 0x8c8c8c,
     'cf.top': 13, 'cf.x1': 128, 'cf.xs': 35, 'cf.z1': 77, 'cf.zs': 0, 'cf.eye': 256, 'cf.bright1': 192, 'cf.bright2': 128,
     'cf.reflect': 46, 'cf.reflect_top': 90, 'cf.stride': 110, 'cf.radius': 12, 'cf.tilt': 90, 'cf.horizon': 64, 'cf.third': 1,
@@ -487,7 +487,7 @@ def test_tether_set_from_its_theme_file():
     assert list(decl) == ['tether']
     stated = {k: int(v) for k, v in decl['tether'].items() if k != 'name'}
     assert TETHER_SET == dataclasses.replace(SET0, name='tether', **stated)
-    assert (TETHER_SET.bar, TETHER_SET.head, TETHER_SET.np_flat, TETHER_SET.crown_bare) == (24, 36, 1, 1)
+    assert (TETHER_SET.bar, TETHER_SET.head, TETHER_SET.np_flat, TETHER_SET.crown_bare) == (24, 14, 1, 1)
 
 
 @pytest.mark.parametrize('geometry, message', [

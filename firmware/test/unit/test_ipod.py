@@ -776,7 +776,7 @@ def test_stream_page_rows_per_set(monkeypatch):
              w('list_view', kind='list_view', at=[0, 50, 375, 240], default_item_height=str(ipod.SET_STOCK_ROW)), kind='window')
     data = ipod.encode(page)
     monkeypatch.setitem(ipod.UI_ASSETS, 'stream_page.bin', ipod.sha(data))
-    for g, row, h in ((ipod.SET0, ipod.SET_ROW, ipod.SET_ROWS * ipod.SET_ROW), (TETHER, 52, 260)):
+    for g, row, h in ((ipod.SET0, ipod.SET_ROW, ipod.SET_ROWS * ipod.SET_ROW), (TETHER, 52, 282)):
         assert g.stream_row == row
         n = named(ipod.decode(ipod.patch_asset('stream_page.bin', data, g=g)))
         assert n['list_view'][2]['default_item_height'] == str(row) and n['list_view'][1][3] == h, g.name
@@ -882,11 +882,11 @@ def test_set_assets_set0_is_empty(fake_assets):
 
 def test_tether_set():
     # Tether: a 24 px bar, 52 px text rows with 40 px art, 56 px art rows, two-line Songs rows, five 52 px settings rows
-    # under the 36 px header (assets/themes/tether/theme.xml)
+    # under the 14 px header room, the head pill over the bar's strip (assets/themes/tether/theme.xml)
     t = TETHER
     assert (t.bar, t.pitch, t.body, t.art_pitch, t.art_body, t.art, t.art_inset, t.text_art, t.text_art_inset) == (24, 52, 48, 56, 52, 40, 6, 40, 4)
     assert (t.song_pitch, t.song_body, t.song_title24_y, t.song_meta_y) == (52, 48, 4, 28)
-    assert (t.set_row, t.set_top, t.set_rows, t.set_icon, t.stream_row, t.head) == (52, 36, 5, 36, 52, 36)
+    assert (t.set_row, t.set_top, t.set_rows, t.set_icon, t.stream_row, t.head) == (52, 14, 5, 36, 52, 14)
     assert ipod.immediate_values(t)['scroll'] == 320 - t.bar - 50
 
 
@@ -904,7 +904,7 @@ def test_settings_lists_follow_the_set(monkeypatch):
     page = w('sysset_page', w('view_navbar', at=[0, 0, 375, 50]),
              w('list_view', kind='list_view', at=[0, 50, 375, 240], default_item_height='78'), kind='window')
     data = ipod.encode(page); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    for g, box, row in ((ipod.SET0, [0, 8, 375, 272], '68'), (TETHER, [0, 36, 375, 260], '52')):
+    for g, box, row in ((ipod.SET0, [0, 8, 375, 272], '68'), (TETHER, [0, 14, 375, 282], '52')):
         n = named(ipod.decode(ipod.patch_asset(path, data, g=g)))
         assert n['list_view'][1] == box and n['list_view'][2]['default_item_height'] == row and 'item_height' not in n['list_view'][2]
 
@@ -1481,19 +1481,19 @@ def test_patch_word_wants_the_stock_instruction():
 # stock's toolbar has it the header's height, its title and back mark hidden for the header to draw, its buttons kept, and
 # what was under it moved up, a list to stock's end taking the window's foot. SET0's pages are as before.
 def test_tether_s_header():
-    assert (TETHER.head, TETHER.set_top, TETHER.text_x) == (36, 36, 20) and ipod.SET0.head == 0
-    assert TETHER.set_top + TETHER.set_rows * TETHER.set_row == 320 - TETHER.bar  # five settings rows fill the window
+    assert (TETHER.head, TETHER.set_top, TETHER.text_x) == (14, 14, 20) and ipod.SET0.head == 0
+    assert TETHER.set_top + TETHER.set_rows * TETHER.set_row <= 320 - TETHER.bar  # five settings rows fit the window
 
 
 def test_a_header_set_s_lists_start_under_it(monkeypatch):
     path = 'localmusic/albuminfo_page.bin'
     data = ipod.encode(album_page()); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
     n = named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))
-    assert n['view_navbar'][2]['visible'] == 'false' and n['view_navbar_allplay'][1] == [0, 36, 375, 50]
-    assert n['list_view'][1] == [0, 86, 375, 296 - 86]
+    assert n['view_navbar'][2]['visible'] == 'false' and n['view_navbar_allplay'][1] == [0, 14, 375, 50]
+    assert n['list_view'][1] == [0, 64, 375, 296 - 64]
     path = 'folder_page.bin'
     data = ipod.encode(list_page('folder_page')); monkeypatch.setitem(ipod.UI_ASSETS, path, ipod.sha(data))
-    assert named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))['list_view'][1] == [0, 36, 375, 260]
+    assert named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))['list_view'][1] == [0, 14, 375, 282]
 
 
 def toolbar(*more):
@@ -1509,13 +1509,13 @@ def test_a_header_set_keeps_stock_s_toolbar_at_its_height(monkeypatch, path):
         page = w('specfolder_page', toolbar(), w('table_view', kind='table_view', at=[0, 50, 375, 156]), w('startscan_view', at=[0, 210, 375, 60]), kind='window')
     data = audited_rows(monkeypatch, path, page)
     n = named(ipod.decode(ipod.patch_asset(path, data, g=TETHER)))
-    assert n['view_navbar'][1] == [0, 0, 375, 36] and 'visible' not in n['view_navbar'][2]
+    assert n['view_navbar'][1] == [0, 0, 375, 14] and 'visible' not in n['view_navbar'][2]
     assert n['scrlabel_title'][2]['visible'] == n['img_return'][2]['visible'] == 'false'  # the header draws them
-    assert 'visible' not in n['btn_cancel'][2] and n['btn_cancel'][1] == [315, 0, 50, 36]
+    assert 'visible' not in n['btn_cancel'][2] and n['btn_cancel'][1] == [315, 0, 50, 14]
     if path == 'updatemusic_page.bin':
-        assert n['list_view'][1] == [0, 36, 375, 260] and n['list_view'][2]['default_item_height'] == '52'
+        assert n['list_view'][1] == [0, 14, 375, 282] and n['list_view'][2]['default_item_height'] == '52'
     else:  # a table with something under it keeps its height
-        assert n['table_view'][1] == [0, 36, 375, 156] and n['startscan_view'][1] == [0, 196, 375, 60]
+        assert n['table_view'][1] == [0, 14, 375, 156] and n['startscan_view'][1] == [0, 174, 375, 60]
 
 
 def test_a_header_set_s_switch_page_keeps_the_toolbar_at_its_height(monkeypatch):
@@ -1523,7 +1523,7 @@ def test_a_header_set_s_switch_page_keeps_the_toolbar_at_its_height(monkeypatch)
     page = w('sleepshutdown_page', toolbar(), w('view_sleep', at=[0, 50, 375, 240]), kind='window')
     monkeypatch.setitem(ipod.UI_ASSETS, sleep, ipod.sha(ipod.encode(page)))
     n = named(ipod.decode(ipod.patch_asset(sleep, ipod.encode(page), g=TETHER)))
-    assert n['view_navbar'][1] == [0, 0, 375, 36] and n['view_sleep'][1] == [0, 36, 375, 240]  # a panel keeps its height
+    assert n['view_navbar'][1] == [0, 0, 375, 14] and n['view_sleep'][1] == [0, 14, 375, 240]  # a panel keeps its height
     bare = w('sleepshutdown_page', w('view_navbar', at=[0, 0, 375, 50]), w('view_sleep', at=[0, 50, 375, 240]), kind='window')
     monkeypatch.setitem(ipod.UI_ASSETS, sleep, ipod.sha(ipod.encode(bare)))  # stock makes its title as it opens: stock's toolbar
     n = named(ipod.decode(ipod.patch_asset(sleep, ipod.encode(bare), g=TETHER)))

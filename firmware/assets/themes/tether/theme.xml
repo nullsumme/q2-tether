@@ -4,8 +4,9 @@
      numbers (Home rows, the progress bar, the scheme colours, Cover Flow's caption) come from stock/demo/offsets.inc
      via tools/theme.py ROLE_MACROS. -->
 <theme format="1" id="tether" name="Tether">
-  <!-- The tether set: a 24 px bar over a 296 px window, and every list page a 36 px header under it (navigation.c
-       list_head): its page's title, a back mark, and where the selection is. Plain rows are
+  <!-- The tether set: a 24 px bar over a 296 px window, and every list page headed by a pill reaching over the bar's
+       strip (list.head.pill, list_head.c list_pill): the back mark and the page's title, the chin's mirror; its list
+       starts 14 px into the window (the screen's 38). Plain rows are
        52 px with a 48 px body: stock's 24 px title box at 4, its 16 px second line at 28. Album rows are 56 px with a
        40 px cover inset 6; the Library's own rows are 52 px, their icons 32 px tiles (list.library.tiles). Songs are two lines at 52 px.
        Settings lists hold five 52 px rows under the header with 36 px icons; stock's own list pages (Update
@@ -20,8 +21,8 @@
             text_art="40" text_art_inset="4" lib_pitch="52" lib_body="52" lib_art="52" lib_inset="0"
             title24_y="4" title_y="4" meta_y="28" count_y="28" art_title24_y="6" art_meta_y="30"
             song_pitch="52" song_body="48" song_title24_y="4" song_meta_y="28" home_row="38"
-            set_row="52" set_top="36" set_rows="5" set_icon="36" stream_row="52"
-            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="36" text_x="20" list_end="260" np_flat="1"
+            set_row="52" set_top="14" set_rows="5" set_icon="36" stream_row="52"
+            stock_row="52" stock_body="48" stock_title_y="14" stock_title_h="20" head="14" text_x="20" list_end="260" np_flat="1"
             crown_left="162" crown_right="213" crown_bare="1" batt_w="22" batt_h="12"/>
   <geometry set="tether"/>
   <!-- The accent, the one ACCENTS row the firmware draws in. The selection is a grey card under the rows' own white
@@ -32,15 +33,18 @@
   <view name="list">
     <!-- the card a capsule 10 px in from the sides and 2 px from the row's top and bottom, radius 16; titles 16 px,
          second lines 13 px; a quiet 7 x 12 `>` ending 14 px inside the card; a 3 px thumb at x 366 on the glass's
-         straight edge, its track y 84 to 236 -->
+         straight edge, its track y 62 to 236 -->
     <element name="selection" inset_x="10" inset_y="2" radius="16"/>
     <element name="row" title_px="16" meta_px="13" text_end="332" tall_px="16"/>
     <!-- a cover 20 px in, its text 12 px after it, both lines ending 12 px before the `>`, on every row with one -->
     <element name="art" x="20" text_x="72" text_end="332" every="1"/>
     <element name="chevron" flat="1"/>
-    <element name="scrollbar" w="3" right="6" top="84" bottom="236" min="18" thumb="#6e6e73"/>
+    <element name="scrollbar" w="3" right="6" top="62" bottom="236" min="18" thumb="#6e6e73"/>
     <!-- whole rows above list_end, the next one named in a 26 px pill at y 288, centred, at most 220 wide -->
     <element name="chin" top="288"/>
+    <!-- the header a pill 6 px from the screen's top, as the chin is 6 px from its foot: s1, 28 high, ends round, the
+         back mark and the title 15 px bold, as wide as they are and at most 236; no position, the scroll bar says it -->
+    <element name="head" pill="6"/>
     <!-- the Library's icons 32 px tiles in a colour per row, a white line drawing on each, its counts after the names -->
     <element name="library" tiles="1"/>
     <!-- an album's songs: its cover, name, artist and a line of counts in a 96 px card heading them, each song a 46 px
@@ -50,7 +54,7 @@
          the album's card, its episodes newest first, a started one ringed with its time left and a progress line -->
     <element name="podcasts" pages="1"/>
   </view>
-  <view name="settings"><element name="rows" top="36"/></view>
+  <view name="settings"><element name="rows" top="14"/></view>
   <!-- Split's pane follows the selected row: a #161618 card, a D from x 178 whose right corners are the glass's own at
        8 px in (home.pane.glass), its contents centred: the Library's four newest covers, Now Playing's cover and song,
        the other rows an icon tile, name and line. The menu's 38 px rows, in capitals, are centred on the glass's

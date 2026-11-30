@@ -1,29 +1,22 @@
-/* A list page's header under the bar, for a set with one (geometry head, Tether's 36 px): the back
- * mark, the page's title in the middle and, when the list holds more than five rows, where the
- * selection is ("3/17") at the right. A page whose toolbar is hidden draws it on the window's
- * ground over the room tools/ipod.py leaves above its list; a page that keeps stock's toolbar
- * (Update Library, More, Queue, the Sleep Timer's switch) has it the header's height, its title and
- * back mark hidden (ipod.py head_toolbar), and draws it on the toolbar. Its title is the page's
- * own, as the bar's would be (bar_title_of). And the flat `>`: stock's list_into a 7 x 12 line. */
+/* A list page's header, for a set with one (geometry head, the room above its list): a pill
+ * centred over the bar's strip (list.head.pill), the chin's mirror at the screen's top (glass.c),
+ * holding the back mark and the page's title, its own as the bar's would be (bar_title_of). It
+ * reaches over the bar, so the bar paints its top (glass_bar) and the page its foot, each in screen
+ * terms less its canvas's place. A page whose toolbar is hidden draws it on the window's ground
+ * over the room tools/ipod.py leaves above its list; a page that keeps stock's toolbar (Update
+ * Library, More, Queue) has it the header's height, its title and back mark hidden (ipod.py
+ * head_toolbar), and draws it on the toolbar. No position: the scroll bar says where the list is.
+ * And the flat `>`: stock's list_into a 7 x 12 line. */
 #include "ui/core/navigation.h"
 
-#define HEAD_SIDE                                                                                  \
-    22 /* the back mark's and the position's px from the screen's sides, clear of the glass */
-#define HEAD_TITLE_PAD 56 /* the title's box: the width less this each side */
-#define HEAD_TITLE_PX 16
-#define HEAD_POS_PX 12
-#define HEAD_SHOWN 5 /* rows a page shows: the position shows past them */
+#define PILL_H 28
+#define PILL_W 236
+#define PILL_PAD 15 /* its ends' padding */
+#define PILL_GAP 8  /* the back mark to the title */
+#define PILL_PX 15
 
-/* final: the title, the position */
-static const unsigned head_t1 = 0xf5f5f7, head_t3 = 0x6e6e73;
-
-/* The window the selection was last painted in, and its row and rows then (list_head_moved):
- * compared, never dereferenced, as the window may have gone. */
-static struct {
-    widget_t *win;
-    int sel, count;
-    unsigned timer;
-} head __attribute__((section(".scratch")));
+/* final: the pill's ground, the title */
+static const unsigned pill_s1 = 0x161618, head_t1 = 0xf5f5f7;
 
 /* win, a window, as a list page under the header: one of its children other than the toolbar
  * starts at the header's foot. */
@@ -37,15 +30,64 @@ static int head_page(widget_t *win, int h) {
     return 0;
 }
 
-/* "n/m" in s, its length */
-static unsigned head_pos(unsigned *s, int sel, int count) {
-    char t[24];
-    int n = tk_snprintf(t, sizeof t, "%d/%d", sel + 1, count);
+/* win's title in s (at most cap - 1 characters), its length: the Library by Home's name for it,
+ * not stock's "Local Songs", else the page's own as the bar's would be (bar_title_of) */
+static unsigned head_title(widget_t *win, unsigned *s, unsigned cap) {
+    widget_t *label = 0;
+    const char *t = !tk_strcmp(widget_get_prop_str(win, "name", ""), "localmusic_page")
+                        ? tr("Library")
+                        : bar_title_of(win, &label);
+    unsigned n = 0;
+    if (t) return wide_text(s, cap, t);
+    const unsigned *l = label ? widget_get_text(label) : (void *)0;
+    while (l && l[n] && n < cap - 1) s[n] = l[n], ++n;
+    s[n] = 0;
+    static const unsigned none[] = { '(', 'n', 'u', 'l', 'l', ')', 0 }; /* stock's "%s" of 0 */
     unsigned k = 0;
-    for (; k < (unsigned)n && k < sizeof t; ++k) s[k] = (unsigned char)t[k];
-    s[k] = 0;
-    return k;
+    while (k < n && s[k] == none[k]) ++k;
+    if (k == n && !none[k]) n = s[0] = 0;
+    return n;
 }
+
+/* win, a window, as a page the header heads: its toolbar hidden or kept the header's height (or a
+ * list page that has none says so), and a list starting at the header's foot */
+int list_head_window(widget_t *win) {
+    int h = geom_val(V_HEAD);
+    if (!h || !win || P(win, W_PARENT) != window_manager()) return 0;
+    if (!widget_lookup(win, "view_navbar", 0) && !widget_get_prop_int(win, LIST_HEAD_PAGE, 0))
+        return 0;
+    return head_page(win, h);
+}
+
+/* The pill for win in w's canvas, from the theme's px off the screen's top: as wide as the back
+ * mark and the title, the title cut with an ellipsis to keep it within PILL_W. */
+void list_pill(widget_t *w, canvas_t *canvas, widget_t *win) {
+    int top = theme()->head_pill;
+    if (!top || !w || !win || !P(canvas, CANVAS_LCD)) return;
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), bitmap[64], s[96];
+    int bw = widget_load_image(w, FLAT_ART "head_back", bitmap) ? 0 : (int)bitmap[0]; /* bitmap_t */
+    int lead = bw ? bw + PILL_GAP : 0;
+    unsigned n = head_title(win, s, sizeof s / sizeof *s);
+    canvas_set_font(canvas, "bold", PILL_PX);
+    while (n > 1 && canvas_measure_text(canvas, s, n) > PILL_W - 2 * PILL_PAD - lead)
+        s[--n - 1] = 0x2026;
+    s[n] = 0;
+    int tw = n ? (int)(canvas_measure_text(canvas, s, n) + 1.5f) : 0;
+    if (!tw) lead = bw; /* the back mark alone */
+    if (!lead) return;
+    int pw = 2 * PILL_PAD + lead + tw;
+    rect_t r = { (375 - pw) / 2 - I(canvas, CANVAS_X), top - I(canvas, CANVAS_Y), pw, PILL_H };
+    round_fill(canvas, &r, pill_s1, PILL_H / 2);
+    if (bw) canvas_draw_icon(canvas, bitmap, r.x + PILL_PAD + bw / 2, r.y + PILL_H / 2);
+    if (tw) {
+        int t[4] = { r.x + PILL_PAD + lead, r.y, tw, PILL_H }; /* rect_t */
+        final_text(canvas, "bold", s, t, PILL_PX, 0xff000000u | head_t1);
+    }
+    canvas_set_fill_color(canvas, fill);
+}
+
+/* The pill's foot on the screen, 0 without one: how far a toast clears over a page it heads */
+int list_pill_foot(void) { return theme()->head_pill ? theme()->head_pill + PILL_H + 1 : 0; }
 
 /* Paints the header from w's ground: w a list page's window whose toolbar is hidden, or the toolbar
  * it keeps. Before w's children, after its own ground. */
@@ -63,64 +105,11 @@ void list_head(widget_t *w, canvas_t *canvas) {
     } else
         return;
     if (!head_page(win, h)) return;
-    void *lcd = P(canvas, CANVAS_LCD);
-    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), bitmap[64]; /* bitmap_t */
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     rect_t ground = { 0, 0, 375, h };
     fill_box(canvas, &ground, RGBA(0), 0);
-    if (!widget_load_image(w, FLAT_ART "head_back", bitmap))
-        canvas_draw_icon(canvas, bitmap, HEAD_SIDE + (int)bitmap[0] / 2, h / 2);
-    widget_t *label = 0;
-    /* the Library by Home's name for it, not stock's "Local Songs" */
-    const char *t = !tk_strcmp(widget_get_prop_str(win, "name", ""), "localmusic_page")
-                        ? tr("Library")
-                        : bar_title_of(win, &label);
-    unsigned s[96], n = 0;
-    if (t)
-        n = wide_text(s, sizeof s / sizeof *s, t);
-    else if (label) {
-        const unsigned *l = widget_get_text(label);
-        while (l && l[n] && n < sizeof s / sizeof *s - 1) s[n] = l[n], ++n;
-        s[n] = 0;
-        static const unsigned none[] = { '(', 'n', 'u', 'l', 'l', ')', 0 }; /* stock's "%s" of 0 */
-        unsigned k = 0;
-        while (k < n && s[k] == none[k]) ++k;
-        if (k == n && !none[k]) n = s[0] = 0;
-    }
-    if (n) {
-        int room = 375 - 2 * HEAD_TITLE_PAD;
-        canvas_set_font(canvas, "bold", HEAD_TITLE_PX);
-        while (n > 1 && canvas_measure_text(canvas, s, n) > room) s[--n - 1] = 0x2026;
-        s[n] = 0;
-        int r[4] = { HEAD_TITLE_PAD, 0, room, h }; /* rect_t */
-        final_text(canvas, "bold", s, r, HEAD_TITLE_PX, 0xff000000u | head_t1);
-    }
-    if (head.win == win && head.sel >= 0 && head.count > HEAD_SHOWN) {
-        n = head_pos(s, head.sel, head.count);
-        canvas_set_font(canvas, (const char *)0, HEAD_POS_PX);
-        int pw = (int)(canvas_measure_text(canvas, s, n) + 1.5f);
-        int r[4] = { 375 - HEAD_SIDE - pw, 0, pw, h };
-        final_text(canvas, (const char *)0, s, r, HEAD_POS_PX, 0xff000000u | head_t3);
-    }
     canvas_set_fill_color(canvas, fill);
-}
-
-static int head_due(const void *info) {
-    head.timer = 0;
-    widget_t *top = window_manager_get_top_window(window_manager());
-    rect_t r = { 0, 0, 375, geom_val(V_HEAD) };
-    if (top && top == head.win) widget_invalidate_force(top, &r);
-    return 0;
-}
-
-/* The selection painted in surface w: the header's position follows it. Mid-paint an invalidate is
- * lost, so the header is drawn again from a timer. */
-void list_head_moved(widget_t *w) {
-    if (!geom_val(V_HEAD) || !w) return;
-    widget_t *win = window_of(w);
-    int sel = widget_get_prop_int(w, SEL, -1), count = widget_get_prop_int(w, COUNT, -1);
-    if (win == head.win && sel == head.sel && count == head.count) return;
-    head.win = win, head.sel = sel, head.count = count;
-    if (!head.timer) head.timer = timer_add(head_due, (void *)0, 0);
+    list_pill(w, canvas, win);
 }
 
 /* Stock's list_into (a 50 px image, its `>` in the middle) as the flat look's: a 7 x 12 line, 2 px,

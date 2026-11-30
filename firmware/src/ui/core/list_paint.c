@@ -747,7 +747,11 @@ void toast_paint(widget_t *w, canvas_t *canvas) {
     if (pill) { /* over the bar, which it hides; one line a capsule, more rounded TOAST_WRAP_R */
         int one = high <= line, side = one ? TOAST_SIDE : TOAST_WRAP_SIDE;
         int bw = widest + 2 * side < most ? widest + 2 * side : most;
-        rect_t bar = { 0, 0, 375, BAR_ROWS }, box = { (375 - bw) / 2, top, bw, high + 2 * pad },
+        /* over a list page's head pill (list_head.c), down to its foot */
+        widget_t *top_page = page_under_dialogs();
+        int foot = top_page && list_head_window(top_page) ? list_pill_foot() : 0;
+        rect_t bar = { 0, 0, 375, foot > BAR_ROWS ? foot : BAR_ROWS },
+               box = { (375 - bw) / 2, top, bw, high + 2 * pad },
                in = { box.x + 1, box.y + 1, box.w - 2, box.h - 2 };
         unsigned r = one ? (unsigned)pill / 2 : TOAST_WRAP_R;
         fill_box(canvas, &bar, RGBA(0), 0);
@@ -860,7 +864,6 @@ void paint_selection(widget_t *w, canvas_t *canvas) {
     st.sel_w = w;
     st.sel_row = i;
     st.sel_y = r.y + r.h / 2;
-    list_head_moved(w);
     if (g_menu.at[i] != st.marq_row || g_menu.id[i] != st.marq_id) {
         st.marq_row = g_menu.at[i];
         st.marq_id = g_menu.id[i];

@@ -101,6 +101,7 @@ SCHEMA = {k.path: k for k in (
     key('list.chin.top', 'chin_top', 'int', 320),  # a list shows whole rows only, ending by list_end, and a pill at this screen row names the next (glass.c); 0: rows run on
     key('dialog.toast.pill', 'toast_pill', 'int', 40),  # the toast over the bar, which it hides: a capsule this high for one line, its lines 8 less apart; 0: the box
     key('bar.battery.px', 'batt_px', 'int', 24),  # the battery's number's px; 0: BATT_PX
+    key('list.head.pill', 'head_pill', 'int', 40),  # list pages' header a pill this far from the screen's top, over the bar's strip (list_head.c list_pill); 0: under the bar
     key('list.row.title_px', 'font_px[ROLE_TITLE]', 'int', 64),
     key('list.row.meta_px', 'font_px[ROLE_META]', 'int', 64),
     key('bar.title.font_size', 'font_px[ROLE_BAR]', 'int', 64),

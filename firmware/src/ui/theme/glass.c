@@ -256,7 +256,7 @@ int glass_bare(void) { return st.bar_crown && geom_val(V_CROWN_BARE); }
 
 /* The page the bar is over: the front window, dialogs (a toast, the volume, the hold sheet) left
  * out */
-static widget_t *page_under(void) {
+widget_t *page_under_dialogs(void) {
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     for (unsigned n = widget_count_children(wm); n--;) {
         widget_t *c = widget_get_child(wm, n);
@@ -271,10 +271,22 @@ static int bar_kind(widget_t *page) {
 }
 /* What the bar shows, as a key: its kind and colours, the marks */
 static unsigned bar_key(void) {
-    int kind = bar_kind(page_under());
+    int kind = bar_kind(page_under_dialogs());
     unsigned k = (unsigned)kind << 30;
     if (kind == BAR_NP) k ^= np_paper ^ np_column_on() << 24;
     if (kind == BAR_HOME) k ^= home_pane_rgb();
+    if (kind == BAR_PAGE && theme()->head_pill) { /* the pill's top: whose page, and its title */
+        widget_t *page = page_under_dialogs();
+        if (page && list_head_window(page)) {
+            widget_t *label = 0;
+            const char *t = bar_title_of(page, &label);
+            unsigned n = 0;
+            while (t && t[n]) ++n;
+            k ^= (unsigned)(unsigned long)page ^
+                 (t ? hash_bytes(1, (const unsigned char *)t, n) : 0) ^
+                 (label ? (unsigned)(unsigned long)widget_get_text(label) : 0);
+        }
+    }
     return k;
 }
 /* The minute and the battery, as a key */
@@ -294,7 +306,7 @@ static int bar_due(const void *unused) {
 }
 /* Home's head line, its window's top over the D */
 static void head_due(void) {
-    widget_t *page = page_under();
+    widget_t *page = page_under_dialogs();
     if (bar_kind(page) != BAR_HOME) return;
     int r[4] = { pane_d.x, 0, pane_d.w, HEAD_H }; /* rect_t, the window's */
     widget_invalidate_force(page, r);
@@ -425,7 +437,7 @@ void glass_bar(widget_t *bar, canvas_t *canvas) {
     }
     if (bar != gb.view || !glass_bare() || !P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    int kind = bar_kind(page_under()), h = I(bar, W_H), old[4], clip[4];
+    int kind = bar_kind(page_under_dialogs()), h = I(bar, W_H), old[4], clip[4];
     if (!gb.tick) gb.tick = timer_add(head_tick, (void *)0, HEAD_TICK_MS);
     /* the bar paints over the windows, unclipped: its own rows only. A paint for a window's rows
      * paints none of them, so only one that reaches all of them is what the bar shows. */
@@ -438,6 +450,10 @@ void glass_bar(widget_t *bar, canvas_t *canvas) {
         corners_fill(canvas, &pane_d, home_pane_rgb(), pane_radii);
     else if (kind == BAR_NP)
         glass_head(canvas, bar, I(bar, W_W) / 2, BAR_HEAD_Y, np_paper, 0, np_column_on());
+    else if (theme()->head_pill) { /* a list page's pill: its top here, its foot the page's */
+        widget_t *page = page_under_dialogs();
+        if (page && list_head_window(page)) list_pill(bar, canvas, page);
+    }
     canvas_set_clip_rect(canvas, old);
     canvas_set_fill_color(canvas, fill);
 }

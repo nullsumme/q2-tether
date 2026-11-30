@@ -1492,9 +1492,10 @@ def test_the_first_reachable_list_is_repainted_once(fw, world, st):
     assert world.invalid.count((rows, None)) == 1
 
 
-# Tether's list header (list_head.c, geometry head): under the bar, the page's title, its back mark and, past five rows, where
-# the selection is; on the window's ground where the toolbar hides, on the toolbar where stock keeps it.
-HEAD = 36
+# Tether's list header (list_head.c, geometry head, list.head.pill): a pill centred 6 px from the screen's top, the
+# back mark and the page's title, as wide as they are; the room above the list the window's ground. On the window's
+# ground where the toolbar hides, on the toolbar where stock keeps it; the bar paints the pill's top (glass_bar).
+HEAD = 14
 
 
 def head_page(fw, st, world, toolbar=0, list_y=HEAD):
@@ -1516,27 +1517,25 @@ def head(fw, w):
     return canvas
 
 
-def test_a_list_page_s_header_names_it_and_says_where_the_selection_is(fw, st, world):
+def test_a_list_page_s_header_is_a_pill_of_its_back_mark_and_title(fw, st, world):
     win, nav, view = head_page(fw, st, world)
-    fw.fn('list_head_moved', None, C.c_void_p)(view)
-    (fn, _, ms), = world.timers
-    assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(win, (0, 0, 375, HEAD))]  # after the paint
     canvas = head(fw, win)
-    assert [(t, r, c) for t, r, c, _ in canvas.texts] == [('Blue Train', (56, 0, 263, HEAD), rgba(0xf5f5f7)),
-                                                          ('3/12', (375 - 22 - 41, 0, 41, HEAD), rgba(0x6e6e73))]
-    assert [f for _, _, _, f in canvas.texts] == [('bold', 16), (None, 12)]
-    assert canvas.art('flat_head_back') or 'flat_head_back' in canvas.loaded.values()
-    fw.fn('list_head_moved', None, C.c_void_p)(view)
-    assert len(world.timers) == 1  # the same place: nothing to draw again
+    # every image 20 wide, 10 px a character: 15 + 20 + 8 + 101 + 15, centred, 28 high from y 6
+    assert canvas.rounded[0][:2] == ((0, 0, 375, HEAD), rgba(0))  # the room above the list cleared
+    assert [f[:4] for f in canvas.fills if f[1] == 20] == [(108, 20, 1, 1), (266, 20, 1, 1), (109, 20, 157, 1)]  # ends soft
+    assert {y for x, y, w, h, c in canvas.fills if c == rgba(0x161618)} == set(range(6, 34))
+    assert [(t, r, c, f) for t, r, c, f in canvas.texts] == [('Blue Train', (151, 6, 101, 28), rgba(0xf5f5f7), ('bold', 15))]
+    assert 'flat_head_back' in canvas.loaded.values()
+    assert fw.fn('list_head_window', C.c_int, C.c_void_p)(win) == 1
+    assert fw.fn('list_pill_foot', C.c_int)() == 35
 
 
-def test_a_header_shows_no_position_for_five_rows_and_cuts_a_long_title(fw, st, world):
+def test_a_header_cuts_a_long_title_within_the_pill(fw, st, world):
     win, nav, view = head_page(fw, st, world)
-    world[view].props['_ringnav_count'] = 5
     world[world.find(nav, 'scrlabel_title')].text = 'x' * 40
-    fw.fn('list_head_moved', None, C.c_void_p)(view)
     (text, r, _, _), = head(fw, win).texts
-    assert len(text) * 10 <= 263 and text.endswith('…') and r == (56, 0, 263, HEAD)
+    assert len(text) == 17 and text.endswith('…') and r[2] == 171  # 236 less the ends and the back mark: 178 px
+    assert (375 - 229) // 2 + 15 + 28 == r[0]
 
 
 def test_a_kept_toolbar_draws_the_header_and_its_window_none(fw, st, world):

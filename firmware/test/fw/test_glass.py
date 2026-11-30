@@ -7,7 +7,7 @@ import struct
 import pytest
 
 from conftest import O, rgba, st  # noqa: F401  (st: the fixture)
-from test_nav_paint import TETHER_SET, World, Canvas, head_page, paint_bg, rect, system_bar, theme
+from test_nav_paint import HEAD, TETHER_SET, World, Canvas, head_page, paint_bg, rect, system_bar, theme
 
 ROW_HEIGHT, TABLE_ROWS, TABLE_TOP = O['ROW_HEIGHT'], O['TABLE_ROWS'], O['TABLE_TOP']
 VIEW_CONTENT_H, SCROLL_Y, ROW_INDEX = O['VIEW_CONTENT_H'], O['SCROLL_Y'], O['ROW_INDEX']
@@ -45,7 +45,7 @@ def scroll(fw, st, world, rows=(96, 46, 46, 46, 46)):
     _, _, view = head_page(fw, st, world)
     lst = world.nodes[view].parent
     world[lst].children.remove(view)
-    view = world.add(lst, 'view', 'scroll_view', box=(0, 0, 375, 260))
+    view = world.add(lst, 'view', 'scroll_view', box=(0, 0, 375, 296 - HEAD))  # the window's foot
     y = 0
     for i, h in enumerate(rows):
         if i:
@@ -129,11 +129,11 @@ def test_a_long_title_is_cut_to_the_pill_s_widest(fw, st, world):
 
 
 def test_an_album_s_card_is_a_whole_row(fw, st, world):
-    """The card (96) and three tracks (46) fill 234 > the band: the card and two, the third named."""
+    """The card (96) and four tracks (46) fill 280 > the band (260 - 14): the card and three, the fourth named."""
     view = scroll(fw, st, world)
     clips, canvas = clip_paint(fw, world, view)
-    assert clips[0] == (0, 0, 375, 188)
-    assert [t for t, *_ in canvas.texts] == ['Track 3']
+    assert clips[0] == (0, 0, 375, 234)
+    assert [t for t, *_ in canvas.texts] == ['Track 4']
 
 
 def test_a_list_under_a_finger_clips_at_the_band(fw, st, world):
@@ -184,6 +184,19 @@ def test_a_bare_crown_paints_a_list_page_s_ground_alone(fw, st, world):
     paint_bg(fw, view, canvas)
     assert [f[:4] for f in canvas.fills] == [(0, 0, 375, 24)] and canvas.texts == []
     assert fw.fn('glass_bare', C.c_int)() == 1
+
+
+def test_a_bare_crown_paints_the_top_of_a_list_page_s_head_pill(fw, st, world):
+    """The pill from y 6 (list_head.c list_pill), its title the page's; the page paints its foot under the bar."""
+    view, win = bare(fw, st, world, 'albuminfo_page')
+    nav = world.add(win, 'view_navbar', box=(0, 0, 375, 50))
+    world[nav].visible = 0
+    world.add(nav, 'scrlabel_title', 'hscroll_label', box=(70, 0, 276, 50), text='Blue Train')
+    world.add(win, 'list_view', 'list_view', box=(0, 14, 375, 282))
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    assert [f[:4] for f in canvas.fills][0] == (0, 0, 375, 24) and (109, 20, 157, 1) in [f[:4] for f in canvas.fills]
+    assert [(t, r) for t, r, *_ in canvas.texts] == [('Blue Train', (151, 6, 101, 28))]
 
 
 def test_a_bare_crown_paints_the_top_of_home_s_pane(fw, st, world):
