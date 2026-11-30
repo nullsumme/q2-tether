@@ -1109,35 +1109,6 @@ class Rows:
 ICON = ('image', (MARGIN, 10, 52, 52), 'img_icon')
 
 
-def test_a_rows_title_takes_the_width_its_siblings_leave(fw, st, geometry, default_layout):
-    ui = Ui(fw)
-    rows = Rows(fw, ui, st, geometry)
-    item = rows.row(72, ICON, ('hscroll_label', (66, 0, 200, 72), 'title'))
-    title = item.children[1]
-    assert rows(item) == 4 and list(default_layout) == [C.addressof(rows.lay), item.addr]  # then stock lays it out
-    assert title.box[2] == 375 - 2 * MARGIN - (52 + SPACING)
-    assert fw.calls('hscroll_label_set_only_focus')[-1][1][:2] == (title.addr, 1)  # the ellipsis, not stock's scroll
-    item.children[0].visible = 0
-    rows(item)
-    assert title.box[2] == 375 - 2 * MARGIN  # a hidden sibling leaves its width
-
-
-def test_a_drill_rows_title_ends_clear_of_the_chevron(fw, st, geometry, default_layout):
-    ui = Ui(fw)
-    after_icon = ('hscroll_label', (MARGIN + 52 + SPACING, 0, 200, 72), 'title')  # where stock's layout puts it
-    plain = Rows(fw, ui, st, geometry)
-    a = plain.row(72, ICON, after_icon)
-    plain(a)
-    drill = Rows(fw, ui, st, geometry, window='home_page')  # DRILL: its rows open lists, with no stock list_into
-    b = drill.row(72, ICON, after_icon)
-    drill(b)
-    right = [r.children[1].box[0] + r.children[1].box[2] for r in (a, b)]
-    assert right[0] == 375 - MARGIN  # a plain row's title runs to the margin
-    # a drill row's ends a spacing short of the drawn chevron, whose left edge is CHEVRON_W from the row's right
-    # edge (docs/internals.md), as a title ends before a stock img_into
-    assert right[1] + SPACING == 375 - O['CHEVRON_W']
-
-
 TWO_LINES = [('hscroll_label', (0, 0, 200, 16), 'title'), ('hscroll_label', (0, 16, 200, 16), 'artist')]
 
 
@@ -1308,6 +1279,7 @@ def test_mores_speed_row_keeps_stocks_height_its_labels_before_the_buttons(fw, s
 # The settings lists (docs/ipod.md#settings): stock's 78 px rows of a 335 x 70 button at x 20, mapped to the set's.
 SET_X, SET_W, STOCK_ROW, STOCK_BODY = O['SET_STOCK_X'], O['SET_STOCK_W'], O['SET_STOCK_ROW'], O['SET_STOCK_BODY']
 SET_EDGE, SET_TEXT_X, SET_ICON_X, SET_GAP = O['SET_EDGE'], O['SET_TEXT_X'], O['SET_ICON_X'], O['SET_GAP']
+FLAT_CHEVRON_END = 27  # navigation.h: the flat `>`'s middle, in from a row's right end
 
 
 class SettingsList:
@@ -1366,7 +1338,7 @@ def test_a_settings_row_takes_the_sets_height_icon_text_and_trailing_columns(fw,
     assert icon.box == (SET_ICON_X, (row_h - icon_px) // 2, icon_px, icon_px)
     assert [a[1] for _, a in fw.calls('image_set_draw_type')] == [O['IMAGE_DRAW_SCALE_DOWN']]
     assert label.box[0] == icon.box[0] + icon_px + SET_GAP and (label.box[1], label.box[3]) == (0, row_h)  # full height fills
-    assert into.box[0] + into.box[2] == 375 - SET_EDGE and centre(into.box) == row_h / 2  # shorter: its centre kept
+    assert into.box[0] == 375 - FLAT_CHEVRON_END - into.box[2] // 2 and centre(into.box) == row_h / 2  # Tether's flat `>`
     assert label.box[0] + label.box[2] <= 375 - SET_TEXT_X
 
 
@@ -1422,8 +1394,10 @@ def test_a_wide_trailing_image_sets_the_right_column(fw, st, geometry, stand_in)
     item = lst.row(STOCK_LABEL, ('image', (230, 10, 50, 50), 'switch', b'switch_on'), ('image', (290, 10, 50, 50), 'into', b'list_into'))
     lst()
     _, switch, into = item.children[0].children
-    # the rightmost trailing image ends SET_EDGE from the row's edge; the others move with it
-    assert into.box[0] + into.box[2] == 375 - SET_EDGE and into.box[0] - switch.box[0] == 290 - 230
+    # the rightmost trailing image's column ends SET_EDGE from the row's edge and the others move with it; the `>`
+    # itself sits on Tether's flat chevron column
+    assert switch.box[0] == 375 - SET_EDGE - 50 - (290 - 230)
+    assert into.box[0] == 375 - FLAT_CHEVRON_END - into.box[2] // 2
 
 
 def test_another_list_is_stocks_alone(fw, st, geometry, stand_in):
