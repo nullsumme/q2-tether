@@ -2417,7 +2417,7 @@ def test_a_hold_on_homes_cover_flow_row_opens_displays_cover_flow_page(hold, rec
     hold.songs_page('home_page', [recs(), recs()], sel=sel, showlist=False)
     ui.nodes[ui.kids(ui.kids(hold.list)[1])[0]].name = 'img_cover_flow'
     seen = []
-    ui.routes['systemset/display_page'] = lambda ctx: seen.append(fw.var('navigation__display_sub', C.c_int).value)
+    ui.routes['systemset/display_page'] = lambda ctx: seen.append(fw.var('settings_pages__display_sub', C.c_int).value)
     assert hold.hold() == (STOP if opened else 0)  # another row's hold stays stock's
     assert seen == opened and hold.menu() is None
 
@@ -2591,7 +2591,7 @@ def test_a_press_stuck_past_the_limit_is_aborted_and_released_where_it_was(fw, u
     fw.mock('stock_input_trampoline', lambda wm, e, *_: seen.append((wm, C.c_int.from_address(e).value, C.c_int.from_address(e + EVENT_X).value,
                                                                      C.c_int.from_address(e + EVENT_Y).value)))
     st('touch_at', C.c_uint).value, st('touch_x').value, st('touch_y').value = 100000 - O['STALE_TOUCH_MS'], 120, 200
-    heal = fw.fn('navigation__stale_heal', None)
+    heal = fw.fn('playback_hooks__stale_heal', None)
     heal()
     assert not seen  # nothing pressed
     ui.pressed = 1
@@ -2605,7 +2605,7 @@ def test_a_press_younger_than_the_limit_is_left(fw, ui, st):
     fw.mock('time_now_ms', lambda *_: 100000)
     st('touch_at', C.c_uint).value = 100001 - O['STALE_TOUCH_MS']
     ui.pressed = 1
-    fw.fn('navigation__stale_heal', None)()
+    fw.fn('playback_hooks__stale_heal', None)()
     assert not fw.calls('stock_input_trampoline')
 
 
@@ -2613,7 +2613,7 @@ def test_a_stale_press_is_noted_eight_times_a_boot(fw, ui, st):
     card = Card(fw)
     ui.window('allmusic_page')
     fw.mock('time_now_ms', lambda *_: 61000)
-    note = fw.fn('navigation__stale_note', None, C.c_uint)
+    note = fw.fn('playback_hooks__stale_note', None, C.c_uint)
     for _ in range(9):
         note(5100)
     lines = card.files['/mnt/data/q2-wheel.log'].decode().splitlines()
@@ -2626,13 +2626,13 @@ def test_a_note_says_whether_the_touch_thread_holds_a_press(fw, ui):
     loop = C.create_string_buffer(0x80)
     loop[O['LOOP_PRESSED']] = b'\x01'
     fw.mock('main_loop', lambda *_: C.addressof(loop))
-    fw.fn('navigation__stale_note', None, C.c_uint)(6000)
+    fw.fn('playback_hooks__stale_note', None, C.c_uint)(6000)
     assert ' thread=1 ' in card.files['/mnt/data/q2-wheel.log'].decode()
 
 
 def test_a_note_with_no_log_writes_nothing(fw, ui):
     fw.mock('fw_fopen', lambda *_: 0)
-    fw.fn('navigation__stale_note', None, C.c_uint)(5100)
+    fw.fn('playback_hooks__stale_note', None, C.c_uint)(5100)
     assert not fw.calls('fw_fputs')
 
 
@@ -2687,7 +2687,7 @@ class Player:
         fw.mock('mclGetPlayStatus', lambda *_: self.status)
         fw.mock('stock_seek_time_trampoline', lambda s, *_: self.seeks.append(C.c_int(s).value))
         fw.mock('fw_time', lambda *_: 1700000000)
-        self.poll_fn = fw.fn('navigation__resume_poll', None)
+        self.poll_fn = fw.fn('playback_hooks__resume_poll', None)
         mcl.type = 1
 
     def times(self, sec, total, *_):
@@ -2777,7 +2777,7 @@ def test_a_place_near_either_end_is_forgotten(player, recs):
 
 def test_a_place_already_first_writes_nothing(fw, ui, st):
     card = Card(fw)
-    keep = fw.fn('navigation__spot_keep', None, C.c_uint, C.c_int, C.c_int)
+    keep = fw.fn('playback_hooks__spot_keep', None, C.c_uint, C.c_int, C.c_int)
     keep(7, 100, 3600)
     first = card.files[RESUME_FILE]
     card.files.clear()
@@ -2788,7 +2788,7 @@ def test_a_place_already_first_writes_nothing(fw, ui, st):
 
 def test_a_full_ring_drops_its_oldest_place(fw, ui, st):
     card = Card(fw)
-    keep = fw.fn('navigation__spot_keep', None, C.c_uint, C.c_int, C.c_int)
+    keep = fw.fn('playback_hooks__spot_keep', None, C.c_uint, C.c_int, C.c_int)
     for k in range(1, O['RESUME_SLOTS'] + 2):
         keep(k, 100 + k, 3600)
     kept = ring(card.files[RESUME_FILE])
@@ -2802,9 +2802,9 @@ def table_saves(fw):
         return [k for k, _ in struct.iter_unpack('<II', data) if k]
     return {
         'plays': (PLAYS_FILE, struct.pack('<II', 0x100, 9).ljust(8 * O['PLAYS_SLOTS'], b'\0'),
-                  lambda: fw.fn('navigation__play_count', None, C.c_void_p, C.c_uint)(None, 0x200), pairs),
+                  lambda: fw.fn('playback_hooks__play_count', None, C.c_void_p, C.c_uint)(None, 0x200), pairs),
         'places': (RESUME_FILE, places_file((0x100, 500)),
-                   lambda: fw.fn('navigation__spot_keep', None, C.c_uint, C.c_int, C.c_int)(0x200, 100, 3600), pairs),
+                   lambda: fw.fn('playback_hooks__spot_keep', None, C.c_uint, C.c_int, C.c_int)(0x200, 100, 3600), pairs),
         'ratings': ('/mnt/data/ringnav-ratings', struct.pack('<I', 0x100 | 2).ljust(O['RATE_SLOTS'] * 4, b'\0'),
                     lambda: fw.fn('rate_keep', C.c_int, C.c_int, C.c_uint, C.c_int)(0, 0x200, 3),
                     lambda data: [w & ~7 for w in struct.unpack(f'<{len(data) // 4}I', data) if w]),
@@ -2862,7 +2862,7 @@ def test_a_place_the_ring_could_not_be_read_for_is_not_kept(fw, ui, st):
     """A ring that could not be read is never written over: the next save reads it again."""
     old = places_file((5, 500))
     card = Card(fw, {RESUME_FILE: old})
-    keep = fw.fn('navigation__spot_keep', None, C.c_uint, C.c_int, C.c_int)
+    keep = fw.fn('playback_hooks__spot_keep', None, C.c_uint, C.c_int, C.c_int)
     card.fail_open = 5  # EIO
     keep(7, 100, 3600)
     assert card.files[RESUME_FILE] == old

@@ -735,4 +735,178 @@ int qm_playlist_pick(void *ctx, event_t *event);
 int ple_key(unsigned key, int phase);
 int ple_listing(void);
 
+/* Split out of navigation.c: what its files use of one another */
+extern int stock_seek_time_trampoline(int);
+/* Geometry sets (theme_boot): demo imports neither, so the o32 syscalls, as spot_shut. 0, errno */
+int theme_mprotect(void *addr, unsigned len, int prot);
+int theme_cacheflush(void *addr, int len, int cache);
+#define THEME_PAGE 4096u /* the Q2's kernel page: mprotect's rounding unit */
+int open(const char *, int, ...);
+extern int coverflow_jump(widget_t *w, int from, int dir, unsigned *letter),
+    coverflow_bounded(widget_t *w), coverflow_slide(widget_t *w);
+extern int coverflow_wheel_live(void), coverflow_wheel_poll(int usable, int gated),
+    coverflow_wheel_on(widget_t *w);
+extern void coverflow_home_art(widget_t *top);
+extern void coverflow_home_layout(void), coverflow_home_sync(void);
+extern void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin);
+extern int coverflow_home_back(widget_t *top), coverflow_home_owns(widget_t *w);
+extern void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting);
+extern void lockscreen_paint(widget_t *w, canvas_t *canvas);
+extern void coverflow_paint(widget_t *w, canvas_t *canvas);
+extern int un_hold(widget_t *top);
+extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(widget_t *label),
+    mono_row(widget_t *label), swap_row(widget_t *label), night_row(widget_t *label),
+    xfade_gapless_row(widget_t *view);
+extern int mono_click(void *ctx, event_t *event), swap_click(void *ctx, event_t *event);
+extern int xfade_open(void *ctx, event_t *event), xfade_key(widget_t *top, unsigned key),
+    resume_min(void);
+extern void visualizer_paint(widget_t *w, canvas_t *canvas), visualizer_attach(widget_t *win);
+extern int visualizer_live(void);
+extern unsigned char now_cover(void *r, const char **file);
+extern unsigned now_cover_written(const char *file);
+extern int staged_into(void *into, int (*query)(void *), void *arg);
+extern int album_only(void *, void *, int), coverflow_split(void *), coverflow_split_artist(void *);
+#define HOME_FAST_WINDOW_MS 200
+#define WHEEL_RAMP_MS 100 /* scrub and the pixel fallback: one step for this long, then */
+#define LIST_FIRST_MS 300 /* iPod row lists: one row per step for this long, */
+/* Audited top windows, each tagged with its content-identity class and its flags
+ * (contexts.inc). The index is remembered instead of the name pointer: AWTK owns and frees the
+ * window's name string. */
+enum { DRILL = 2, BUTTONS = 4, CHOICE = 8 };
+typedef struct {
+    widget_t **at;
+    int n, cap, budget;
+} entries_t;
+/* FNV-1a of the first two non-empty text properties in a small row subtree: the item's own name
+ * and an optional subtitle, in pre-order. Each stays 0 while its text has not been seen. No stock
+ * list row carries a stable id: emitter tags and pointer props are unused by the app rows (only
+ * ROW_INDEX, which a re-sort rewrites), so these hashes are the identity available to restore. */
+typedef struct {
+    unsigned one, two;
+    const unsigned *title; /* the first text itself, for the iPod fast-scroll letter */
+} row_id_t;
+/* The Display sub-page the next display_page is to be (DISPLAY_*), 0 for Display itself. */
+enum {
+    DISPLAY_APPEARANCE = 1,
+    DISPLAY_COVERFLOW,
+    DISPLAY_CONTROLS,
+    DISPLAY_HIDE,
+    DISPLAY_SHORTCUT
+};
+#define RESUME_FILE "/mnt/data/ringnav-resume" /* coverflow.c's blob_io */
+#define PLAYS_FILE "/mnt/data/ringnav-plays"
+/* Hold time (HOLD_KEYS in tools/build.py; docs/internals.md#queue-menu): Play/Pause and Return fire
+ * their long press after KEY_HOLD_MS, every other key stock's 1000 ms (500 for key 232, unused on
+ * the Q2). ringnav_hold_timer replaces the key-down's timer_add, ringnav_hold_info the timer's
+ * threshold lookup. */
+#define KEY_HOLD_MS 700
+
+/* navigation.c */
+extern int library_music __attribute__((section(".scratch")));
+extern unsigned library_failed __attribute__((section(".scratch")));
+extern int library_first __attribute__((section(".scratch")));
+int kind(widget_t *w);
+int ramp(widget_t *top, widget_t *surface, unsigned scope, int ctx, int dir, unsigned now,
+         int first, int more);
+void collect(widget_t *w, entries_t *s, int depth);
+void stop_timer(unsigned *timer);
+void rearm(unsigned *timer, int (*fn)(const void *), unsigned ms);
+int center_press(unsigned *timer, unsigned *at, int (*single)(const void *), int scrubbing);
+void cancel_center(void);
+int usb_prompt(void);
+widget_t *surface(widget_t *target, widget_t **other);
+void fx_cancel(void);
+int fx_live(widget_t *w);
+row_id_t row_id(widget_t *w);
+extern widget_t *picker_view __attribute__((section(".scratch")));
+int checked(widget_t *w, int depth, int *budget);
+rect_t bounds(menu_t *m, int i);
+int index_of(menu_t *m, int id);
+void glass_settle(menu_t *m);
+void ringnav_select(widget_t *w, int id, int rows);
+int pending_matches(widget_t *top, menu_t *m);
+void pull_cancel(void);
+int pull_live(void);
+int seek_position(int to);
+int ringnav(void *ctx, event_t *event);
+
+/* carousel.c */
+int carousel_page(widget_t *top);
+int is_home(widget_t *top, widget_t *w);
+int is_row(widget_t *w);
+int slides(widget_t *win);
+void motion_load(widget_t *root, int np);
+int slide_index(widget_t *w);
+void home_step(widget_t *w, int dir, unsigned now, int jump);
+
+/* list_paint.c */
+int pill_radius(widget_t *row, int h, int inset);
+void draw_in_face(canvas_t *canvas, const char *face, const unsigned *s, unsigned n, const void *r,
+                  unsigned px, unsigned color);
+void draw_centred(canvas_t *canvas, const unsigned *s, unsigned n, const void *r, unsigned px,
+                  unsigned color);
+void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
+void frame_box(canvas_t *canvas, const rect_t *r, unsigned color, unsigned radius);
+int drill(widget_t *w);
+int letter_expire(const void *info);
+int own_order(const char *page);
+int confirm_form(widget_t *win);
+void confirm_verb(widget_t *w);
+void confirm_dress(widget_t *w, canvas_t *canvas, int form);
+void confirm_labels(widget_t *w, canvas_t *canvas);
+void hold_paint(widget_t *w, canvas_t *canvas, int over);
+void toast_paint(widget_t *w, canvas_t *canvas);
+void paint_selection(widget_t *w, canvas_t *canvas);
+
+/* settings_pages.c */
+widget_t *list_button(widget_t *view);
+int pod_value(int i);
+int root_dir(char *path);
+int settings_list(widget_t *w);
+void settings_layout(widget_t *list);
+int display_open(void *ctx, event_t *event);
+
+/* status_bar.c */
+void bar_sync(widget_t *bar);
+void paint_battery(widget_t *w, canvas_t *canvas);
+int theme_font(widget_t *w, int role, int was);
+
+/* now_playing.c */
+void keep_lit_poll(void);
+void np_cancel(void);
+void screen_off(void);
+widget_t *vol_top(void);
+widget_t *vol_band(widget_t *wm);
+int np_key(widget_t *top, unsigned key);
+void np_art_poll(void);
+void np_update_poll(void);
+int bc_gone(void *win, event_t *event);
+void bc_show(void);
+void bc_fit(widget_t *win);
+
+/* editors.c */
+void text_ink(widget_t *w, unsigned color, int n);
+int field_key(widget_t *top, unsigned key);
+int edit_key(widget_t *top, unsigned key);
+void edit_paint(widget_t *w, canvas_t *canvas);
+
+/* page_paint.c */
+int tile_in(widget_t *b, widget_t *row);
+
+/* library_pages.c */
+int hold_released(void);
+void toast(const char *text);
+int spots_load(unsigned *fails);
+int spot_at(unsigned key);
+int spoken(const char *path);
+
+/* playback_hooks.c */
+void headset_volume_reset(void);
+extern int tone_dark;
+
+/* input.c */
+int rim_centre(unsigned key);
+void vol_step(unsigned key);
+int menu_key(unsigned key);
+
 #endif

@@ -253,7 +253,7 @@ def paint(fw, page, canvas=None):
     """The list's own paint, which loads and settles its selection first (a canvas with no LCD draws
     nothing after that)."""
     canvas = canvas or C.create_string_buffer(0x100)
-    fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(page.view.at, canvas)
+    fw.fn('paint_selection', None, C.c_void_p, C.c_void_p)(page.view.at, canvas)
 
 
 def titles(n, start=0):
@@ -1461,7 +1461,7 @@ def big_art(fw, ui, st, size):
 def test_the_enlarged_arts_corners_are_round_in_the_pages_black(fw, ui, st):
     size = 166
     canvas, window = Canvas(fw), big_art(fw, ui, st, size)
-    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
+    fw.fn('list_paint__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
     r = O['NP_ART_RADIUS']  # its radius at 166 px
     black = painted(canvas.fills, size)
     assert {y for _, y in black} == {*range(r), *range(size - r, size)}  # r rows a corner; the straight edges are the art's own
@@ -1489,7 +1489,7 @@ def test_smaller_art_has_smaller_corners(fw, ui, st):
     rows = []
     for size in (166, 83):
         canvas, window = Canvas(fw), big_art(fw, ui, st, size)
-        fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
+        fw.fn('list_paint__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
         rows.append(len({y for _, _, y, _, _ in canvas.fills if y < size // 2}))
     assert rows[1] * 2 == rows[0]
 
@@ -1499,7 +1499,7 @@ def test_now_playings_cover_has_the_columns_corners_whatever_its_size(fw, ui, st
     """np_column.c: Tether's cover NP_COLUMN_R round, in the page's ground (black with no cover colour yet)."""
     canvas, cover = Canvas(fw), art(ui, size)
     st('np_cover', C.c_void_p).value = cover.at
-    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
+    fw.fn('list_paint__paint_cover', None, C.c_void_p, C.c_void_p)(cover.at, canvas.at)
     corner = [f for f in canvas.fills if f[2] < size // 2]  # in the cover's own place
     assert {y for _, _, y, _, _ in corner} == set(range(NAV['NP_COLUMN_R'])) and canvas.fill == LCD_FILL
 
@@ -1509,7 +1509,7 @@ def test_the_full_screen_arts_corners_follow_its_image(fw, ui, st):
     window = ui.widget('window', ui.wm, (0, 0, 375, 320))
     image = ui.widget('image', window, (40, 30, 166, 166), name='img_bigcover')
     st('bc', C.c_void_p * 3)[2] = window.at
-    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
+    fw.fn('list_paint__paint_cover', None, C.c_void_p, C.c_void_p)(window.at, canvas.at)
     assert canvas.fills and all(40 <= x and x + w <= 40 + 166 and 30 <= y < 30 + 166 for _, x, y, w, _ in canvas.fills)
     assert {x for _, x, _, w, _ in canvas.fills if w > 1} >= {40}  # from the image's left edge, not the window's
 
@@ -1517,7 +1517,7 @@ def test_the_full_screen_arts_corners_follow_its_image(fw, ui, st):
 def test_only_the_art_gets_corners(fw, ui, st):
     canvas, cover = Canvas(fw), art(ui)
     st('np_cover', C.c_void_p).value = cover.at
-    paint_cover = fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)
+    paint_cover = fw.fn('list_paint__paint_cover', None, C.c_void_p, C.c_void_p)
     paint_cover(art(ui).at, canvas.at)  # another image
     paint_cover(cover.at, C.create_string_buffer(0x100))  # a canvas with no LCD
     assert not canvas.fills
@@ -1534,7 +1534,7 @@ def spun(fw, ui, names, name='allmusic_page'):
 
 
 def letter(fw, page, canvas):
-    fw.fn('navigation__paint_letter', None, C.c_void_p, C.c_void_p)(page.view.at, canvas.at)
+    fw.fn('list_paint__paint_letter', None, C.c_void_p, C.c_void_p)(page.view.at, canvas.at)
     return [text for text, _, _ in canvas.boxes]
 
 
@@ -1656,7 +1656,7 @@ def test_edit_playlists_songs_show_no_letter_but_its_picker_does(fw, ui, mode, s
 
 # The iPod `>` on rows that open another list.
 def chevrons(fw, page, canvas):
-    fw.fn('navigation__paint_chevrons', None, C.c_void_p, C.c_void_p)(page.view.at, canvas.at)
+    fw.fn('list_paint__paint_chevrons', None, C.c_void_p, C.c_void_p)(page.view.at, canvas.at)
     return [(canvas.images[bitmap], x, y) for bitmap, x, y in canvas.icons]
 
 
@@ -1697,7 +1697,7 @@ TRACK = O['SUDO_TRACK']
 
 
 def caps(fw, canvas, w):
-    fw.fn('navigation__paint_caps', None, C.c_void_p, C.c_void_p)(w.at, canvas.at)
+    fw.fn('list_paint__paint_caps', None, C.c_void_p, C.c_void_p)(w.at, canvas.at)
     return canvas.texts
 
 
@@ -1727,7 +1727,7 @@ def test_capitals_cover_vietnamese_cyrillic_and_central_european(fw, ui, st, tex
 
 
 def test_capitals_are_unicodes_where_they_change_a_letter(fw):
-    upper = fw.fn('navigation__script_upper', C.c_uint, C.c_uint)
+    upper = fw.fn('list_paint__script_upper', C.c_uint, C.c_uint)
     changed = {c: upper(c) for c in [*range(0x20, 0x530), *range(0x1e00, 0x1f00)] if upper(c) != c}
     assert all(chr(c).upper() == chr(u) for c, u in changed.items())
     assert len(changed) == 314 and not any(0x370 <= c < 0x400 for c in changed)
@@ -1748,7 +1748,7 @@ class Marquee:
         st('sel_row').value = st('marq_id').value = row
         st('marq_row', C.c_void_p).value = self.page.rows[row].at
         self.label = self.labels[row]
-        self.moved = fw.fn('navigation__marq_moved', C.c_int, C.c_void_p)
+        self.moved = fw.fn('list_paint__marq_moved', C.c_int, C.c_void_p)
 
 
 def test_the_selected_rows_long_title_scrolls(fw, ui, st):
@@ -1852,7 +1852,7 @@ def pill(fw, ui, h, children, inset=0):
     for box, kind, props, visible in children:
         c = ui.widget(kind, row, box, visible=visible)
         c.props.update(props)
-    return fw.fn('navigation__pill_radius', C.c_int, C.c_void_p, C.c_int, C.c_int)(row.at, h, inset)
+    return fw.fn('pill_radius', C.c_int, C.c_void_p, C.c_int, C.c_int)(row.at, h, inset)
 
 
 def test_a_pill_without_art_is_half_its_height(fw, ui):
@@ -2003,7 +2003,7 @@ def test_a_button_over_the_top_of_its_list_row_is_selected_as_the_whole_row(fw, 
     ui.top = win
     key(fw, ui, KEY_NEXT)
     canvas = Canvas(fw)
-    fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view.at, canvas.at)
+    fw.fn('paint_selection', None, C.c_void_p, C.c_void_p)(view.at, canvas.at)
     (_, (_, y, _, h), _, _), = [r for r in canvas.rounds if r[0] == 'fill']  # the selection's card
     inset = TETHER['sel_inset_y']  # within the row, as far from its top as from its foot
     assert y == 40 + inset and h == (40 if tall else 30) - 2 * inset  # a row's whole pitch; a button alone only its own
@@ -2080,7 +2080,7 @@ def test_a_window_takes_its_themes_motion_as_it_loads(fw, ui):
     sliding.props[b'anim_hint'] = b'htranslate'  # a page that opens with stock's slide
     still = ui.widget('window', ui.wm, name='allmusic_page')
     playing = ui.widget('window', ui.wm, name='playing_page')
-    load = fw.fn('navigation__motion_load', None, C.c_void_p, C.c_int)
+    load = fw.fn('motion_load', None, C.c_void_p, C.c_int)
     for win, np in ((sliding, 0), (still, 0), (playing, 1)):
         load(win.at, np)
     assert sliding.props[b'anim_hint'] == (hint('PAGE') or b'htranslate')
@@ -2120,7 +2120,7 @@ def test_without_vgcanvas_the_letters_box_is_square(fw, ui):
 def test_a_frame_is_two_rings_rounded_where_it_can_be(fw, declines, box, rounded):
     canvas = Canvas(fw)
     canvas.declines = declines
-    fw.fn('navigation__frame_box', None, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)(canvas.at, C.byref(Rect(*box)), 0xffffffff, 12)
+    fw.fn('frame_box', None, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)(canvas.at, C.byref(Rect(*box)), 0xffffffff, 12)
     x, y, w, h = box
     inner = (x + 1, y + 1, w - 2, h - 2)
     if rounded:
@@ -2179,7 +2179,7 @@ def test_a_selected_row_without_a_scrolling_title_starts_nothing(fw, ui, st):
     st('sel_w', C.c_void_p).value = page.view.at
     st('sel_row').value = st('marq_id').value = 3
     st('marq_row', C.c_void_p).value = page.rows[3].at
-    fw.fn('navigation__marq_moved', C.c_int, C.c_void_p)(None)
+    fw.fn('list_paint__marq_moved', C.c_int, C.c_void_p)(None)
     assert not fw.calls('hscroll_label_start')
 
 

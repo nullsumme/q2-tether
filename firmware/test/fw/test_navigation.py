@@ -236,7 +236,7 @@ def test_config_value_any_text(fw):
 
 @pytest.mark.parametrize('i, choices', [(0, 2), (1, 2), (2, 3), (3, 2), (4, 2), (10, 4), (11, 2), (12, 2), (15, 2), (POD['POD_BIG_LIB'], 2), (POD['POD_PL_CF'], 2)])
 def test_pod_rows_choices(fw, i, choices):
-    assert fw.fn('navigation__pod_choices', C.c_int, C.c_uint)(i) == choices
+    assert fw.fn('settings_pages__pod_choices', C.c_int, C.c_uint)(i) == choices
 
 
 def test_pod_settings_defaults(fw):
@@ -369,7 +369,7 @@ class Card:
 def root_next(fw, entries, name):
     Card(fw, entries)
     out = C.create_string_buffer(name, 256)
-    fw.fn('navigation__root_next', None, C.c_void_p)(out)
+    fw.fn('settings_pages__root_next', None, C.c_void_p)(out)
     return out.value
 
 
@@ -382,7 +382,7 @@ def test_folder_root_steps_through_top_folders(fw, name, following):
 
 
 def test_folder_root_any_names(fw):
-    next_ = fw.fn('navigation__root_next', None, C.c_void_p)
+    next_ = fw.fn('settings_pages__root_next', None, C.c_void_p)
     rng = random.Random(0xf01)
     card = Card(fw, [])
     for _ in range(600):
@@ -396,7 +396,7 @@ def test_folder_root_any_names(fw):
 
 def test_no_card_is_the_card(fw):
     out = C.create_string_buffer(b'Music', 256)
-    fw.fn('navigation__root_next', None, C.c_void_p)(out)
+    fw.fn('settings_pages__root_next', None, C.c_void_p)(out)
     assert out.value == b''
 
 
@@ -411,14 +411,14 @@ def test_folder_root_opens_only_a_top_level_folder(fw, name, mode, stat, opens):
         return stat
     fw.mock('fw___xstat', xstat)
     path = C.create_string_buffer(265)
-    assert fw.fn('navigation__root_dir', C.c_int, C.c_void_p)(path) == opens
+    assert fw.fn('root_dir', C.c_int, C.c_void_p)(path) == opens
     assert path.value == b'/mnt/mmc/' + name
 
 
 def test_folder_root_any_saved_name(fw):
     config = Config(fw)
     fw.mock('fw___xstat', lambda version, path, info, *_: C.c_uint.from_address(info + 20).__setattr__('value', 0o040755))
-    root_dir = fw.fn('navigation__root_dir', C.c_int, C.c_void_p)
+    root_dir = fw.fn('root_dir', C.c_int, C.c_void_p)
     rng = random.Random(0xf02)
     for _ in range(1200):
         name = bytes(rng.choice(b'ab./ \xe9') for _ in range(rng.randrange(0, 255)))
@@ -431,7 +431,7 @@ def test_folder_root_of_the_longest_name_fits(fw):
     name = b'n' * 255
     Config(fw, FOLDERROOT=name)
     path = C.create_string_buffer(265)
-    fw.fn('navigation__root_dir', C.c_int, C.c_void_p)(path)
+    fw.fn('root_dir', C.c_int, C.c_void_p)(path)
     assert len(path.value) == 264 and path.raw[264] == 0
 
 
@@ -972,7 +972,7 @@ def record(keep, path=None, name=None, cue=0, end=0, kind=0, id_=0):
 
 def test_rec_hash_of_a_name_and_its_cue_range(fw):
     keep = []
-    hash_to = fw.fn('navigation__rec_hash_to', C.c_uint, C.c_void_p, C.c_int)
+    hash_to = fw.fn('library_pages__rec_hash_to', C.c_uint, C.c_void_p, C.c_int)
     r = record(keep, name=b'song', cue=20, end=40)
     named = fnv1a(b'song') * FNV_PRIME & 0xffffffff
     assert hash_to(r, REC_NAME) == fnv1a(struct.pack('<ii', 20, 40), named)
@@ -1519,7 +1519,7 @@ def test_root_click_saves_the_next_folder(fw):
     Config(fw, FOLDERROOT=b'art')
     seen = []
     fw.mock('toolsWriteConfig', lambda path, section, key, value, *_: seen.append((C.string_at(key), C.string_at(value))) and 0)
-    fw.fn('navigation__root_click', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('settings_pages__root_click', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert seen == [(b'FOLDERROOT', b'Music')]
 
 
@@ -2197,7 +2197,7 @@ def test_rate_panel_gone_with_its_window(fw, st):
 
 
 def test_artist_cf_gone_clears_what_it_held(fw, st):
-    gone = fw.fn('navigation__artist_cf_gone', C.c_int, C.c_void_p, C.c_void_p)
+    gone = fw.fn('library_pages__artist_cf_gone', C.c_int, C.c_void_p, C.c_void_p)
     win, veil = st('art_cf_win', C.c_void_p), st('art_cf_veil', C.c_void_p)
     win.value, veil.value = 0x10, 0x20
     gone(0x30, None)
@@ -2257,7 +2257,7 @@ def test_a_passing_dark_press_clears_the_resume_guard(fw, st):
     st('dark').value = 1
     try:
         C.memset(guard, 1, 1)
-        fw.fn('navigation__woke', None, C.c_uint)(5000)
+        fw.fn('input__woke', None, C.c_uint)(5000)
         cleared = C.string_at(guard, 1)
     finally:
         C.memmove(guard, saved, 1)
@@ -2283,7 +2283,7 @@ def post(fw):
 
 
 def remote_key(fw, key, at):
-    return fw.fn('navigation__remote_key', C.c_int, C.c_void_p)(key_event(key, at))
+    return fw.fn('input__remote_key', C.c_int, C.c_void_p)(key_event(key, at))
 
 
 def test_a_remote_key_is_known_by_its_stamp(fw, post):
@@ -2346,7 +2346,7 @@ class Gate:
     def __init__(self, fw, name):
         self.now = 100000
         fw.mock('time_now_ms', lambda *_: self.now)
-        self.gate = fw.fn(f'navigation__{name}', C.c_int, C.c_void_p)
+        self.gate = fw.fn(f'input__{name}', C.c_int, C.c_void_p)
 
     def __call__(self, kind, key, after=0):
         self.now += after
@@ -2503,7 +2503,7 @@ def test_a_dropped_key_never_reaches_stock(fw, guard):
 
 
 def test_tile_is_under_half_a_row(fw):
-    tile = fw.fn('navigation__tile_in', C.c_int, C.c_void_p, C.c_void_p)
+    tile = fw.fn('tile_in', C.c_int, C.c_void_p, C.c_void_p)
     button, row_ = C.create_string_buffer(0x20), C.create_string_buffer(0x20)
     struct.pack_into('<i', row_, O['W_W'], 100)
     results = []
@@ -2540,21 +2540,21 @@ def test_selected_ink_is_the_selected_widgets(fw, st):
     held, at = widgets(0, 1)
     st('paint_w', C.c_void_p).value = at[0]
     st('sel_widget', C.c_void_p).value = at[1]
-    assert fw.fn('navigation__selected_ink', C.c_int)() == 1 and held
+    assert fw.fn('page_paint__selected_ink', C.c_int)() == 1 and held
 
 
 def test_artist_songs_by_the_artist_setting(fw):
     fw.var('fw_ctx_artist_type', C.c_int).value = 1
-    assert fw.fn('navigation__artist_songs', C.c_int, C.c_void_p)(None) == 0
+    assert fw.fn('library_pages__artist_songs', C.c_int, C.c_void_p)(None) == 0
     assert fw.calls('getMusicByAlbumArtist')[0][1][0] == C.addressof(fw.var('fw_ctx_g_local_classinfo_save', C.c_char)) + 0x10d
     fw.var('fw_ctx_artist_type', C.c_int).value = 0
-    fw.fn('navigation__artist_songs', C.c_int, C.c_void_p)(None)
+    fw.fn('library_pages__artist_songs', C.c_int, C.c_void_p)(None)
     assert len(fw.calls('getMusicBySonger')) == 1
 
 
 def test_artist_songs_of_the_unknown_artist(fw):
     fw.var('fw_ctx_g_local_classinfo_save', C.c_char * host.tools_build.CONTEXT_DATA['g_local_classinfo_save'])[0xa] = b'\1'
-    fw.fn('navigation__artist_songs', C.c_int, C.c_void_p)(None)
+    fw.fn('library_pages__artist_songs', C.c_int, C.c_void_p)(None)
     assert fw.calls('getMusicBySonger')[0][1][0] == 0
 
 

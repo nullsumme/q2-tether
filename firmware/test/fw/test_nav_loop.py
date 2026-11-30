@@ -983,7 +983,7 @@ def test_a_headset_that_cant_or_wont_keeps_software_volume(fw, level, refuse):
     headset = Headset(fw, level, refuse)
     headset.btvol(40, 20)
     assert headset.gains == [(40, 20)]
-    assert fw.var('navigation__btvol', Btvol).failed == 1 and fw.fn('headset_gain', C.c_int)() == fw.var('g_volume', C.c_ubyte).value
+    assert fw.var('playback_hooks__btvol', Btvol).failed == 1 and fw.fn('headset_gain', C.c_int)() == fw.var('g_volume', C.c_ubyte).value
 
 
 def test_zero_still_mutes_in_software(fw):
@@ -1013,7 +1013,7 @@ class VolPoll:
         fw.var('g_volume', C.c_ubyte).value = volume
         if ready:
             self.headset.btvol(volume, volume)
-        self.poll = fw.fn('navigation__bt_volume_poll', None)
+        self.poll = fw.fn('playback_hooks__bt_volume_poll', None)
 
     def reads(self):
         return len(self.fw.calls('btctl_transport_get_volume'))
@@ -1024,7 +1024,7 @@ class VolPoll:
 def test_the_headsets_level_is_read_at_its_pace(fw, lit, failed, limit, gap):
     vol = VolPoll(fw, limit=limit)
     fw.var('g_backlight_status', C.c_ubyte).value = lit
-    fw.var('navigation__btvol', Btvol).failed = failed
+    fw.var('playback_hooks__btvol', Btvol).failed = failed
     vol.poll()
     reads = vol.reads()
     vol.clock.now += gap - 1
@@ -1070,7 +1070,7 @@ def test_a_level_lost_falls_back_to_the_q2s_volume(fw, level):
     vol = VolPoll(fw, volume=33)
     vol.headset.level = level
     vol.poll()
-    assert fw.var('navigation__btvol', Btvol).ready == 0 and fw.calls('device_set_volume')[-1][1][:2] == (33, 0)
+    assert fw.var('playback_hooks__btvol', Btvol).ready == 0 and fw.calls('device_set_volume')[-1][1][:2] == (33, 0)
 
 
 def test_a_reconnect_keeps_the_q2s_volume(fw):
@@ -1081,11 +1081,11 @@ def test_a_reconnect_keeps_the_q2s_volume(fw):
 
 def test_a_dropped_link_clears_the_state(fw):
     vol = VolPoll(fw)
-    fw.var('navigation__btvol', Btvol).failed = 1
+    fw.var('playback_hooks__btvol', Btvol).failed = 1
     fw.var('bt_linkstatus', C.c_ubyte).value = 0
     vol.clock.now += O['BT_VOLUME_SLOW_MS']
     vol.poll()
-    state = fw.var('navigation__btvol', Btvol)
+    state = fw.var('playback_hooks__btvol', Btvol)
     assert (state.ready, state.failed) == (0, 0)
 
 
@@ -1094,7 +1094,7 @@ def test_a_dark_and_quiet_wait_stretches_to_the_dark_poll(fw):
     sleep = fw.fn('ringnav_dark_usleep', C.c_int, C.c_uint)
     for us in (10000, 999999, 1000000, 3000000):
         sleep(us)
-    C.c_int.in_dll(fw.lib, 'navigation__dark_quiet').value = 1
+    C.c_int.in_dll(fw.lib, 'playback_hooks__dark_quiet').value = 1
     for us in (10000, 999999, 1000000, 3000000):
         sleep(us)
     dark = O['DARK_POLL_US']
@@ -1138,7 +1138,7 @@ def test_mainscheduling_runs_every_100_ms(fw):
 
 def test_dark_and_quiet_it_runs_every_dark_poll(fw):
     sched = Scheduling(fw)
-    C.c_int.in_dll(fw.lib, 'navigation__dark_quiet').value = 1
+    C.c_int.in_dll(fw.lib, 'playback_hooks__dark_quiet').value = 1
     poll = O['DARK_POLL_US'] // 1000
     assert sched.at(0, 100, poll - 1, poll) == [True, False, False, True]
 
@@ -1201,7 +1201,7 @@ def now_playing_top(fw, name=b'playing_page'):
 def test_now_playing_animates_while_its_lyrics_glide(fw, st, top, glide, animating):
     keep = now_playing_top(fw, top)
     st('lyric_glide').value = glide
-    assert fw.fn('navigation__np_animating', C.c_int)() == animating
+    assert fw.fn('playback_hooks__np_animating', C.c_int)() == animating
 
 
 class Wm:
@@ -1835,7 +1835,7 @@ def test_a_fast_spin_on_a_long_list_speeds_up(fw, keys):
     steps = [b - a for a, b in zip([0] + seen, seen)]
     first = len(range(0, LIST_FIRST_MS, TICK_MS))  # the ticks spun inside LIST_FIRST_MS
     assert steps[:first] == [1] * first and steps[first] > 1 and steps == sorted(steps)  # one row a tick, then faster
-    assert ui.due('navigation__letter_expire')  # the fast-scroll letter shows
+    assert ui.due('letter_expire')  # the fast-scroll letter shows
 
 
 def test_a_short_list_never_speeds_up(fw, keys):
@@ -2289,7 +2289,7 @@ def test_centre_goes_back_from_a_setting_once_no_second_press_comes(fw, keys, st
     slider_window(ui)
     assert keys(KEY_CENTER) == STOP and not fw.calls('navigator_back')
     C.c_ubyte.from_address(O['KEY_LOCKOUT']).value = 8  # stock's lockout after the centre key
-    ui.fire('navigation__edit_single')
+    ui.fire('editors__edit_single')
     assert len(fw.calls('navigator_back')) == 1 and C.c_ubyte.from_address(O['KEY_LOCKOUT']).value == 0
 
 
@@ -2299,7 +2299,7 @@ def test_a_double_centre_on_a_setting_turns_the_screen_off(fw, keys):
     keys(KEY_CENTER)
     keys(KEY_CENTER, 100)
     assert [C.c_int.from_address(c[1][1] + EVENT_KEY).value for c in fw.calls('on_wm_keyup_fun')] == [KEY_CENTER]
-    assert not ui.due('navigation__edit_single') and not fw.calls('navigator_back')
+    assert not ui.due('editors__edit_single') and not fw.calls('navigator_back')
 
 
 def test_a_centre_after_an_overdue_one_runs_it_and_waits_again(fw, keys):
@@ -2307,7 +2307,7 @@ def test_a_centre_after_an_overdue_one_runs_it_and_waits_again(fw, keys):
     slider_window(ui)
     keys(KEY_CENTER)
     keys(KEY_CENTER, 400)  # the first's timer never ran
-    assert len(fw.calls('navigator_back')) == 1 and len(ui.due('navigation__edit_single')) == 1
+    assert len(fw.calls('navigator_back')) == 1 and len(ui.due('editors__edit_single')) == 1
 
 
 def test_a_pending_centre_does_nothing_while_the_page_slides(fw, keys):
@@ -2315,7 +2315,7 @@ def test_a_pending_centre_does_nothing_while_the_page_slides(fw, keys):
     slider_window(ui)
     keys(KEY_CENTER)
     ui.animating = 1
-    ui.fire('navigation__edit_single')
+    ui.fire('editors__edit_single')
     assert not fw.calls('navigator_back')
 
 
@@ -2385,7 +2385,7 @@ def index(top, name):
 def centre(ui, keys):
     """A single Centre, its double-press window gone."""
     keys(KEY_CENTER, 300)
-    ui.fire('navigation__edit_single')
+    ui.fire('editors__edit_single')
 
 
 def test_the_wheel_turns_the_edited_field_within_its_options(fw, keys):
@@ -2447,7 +2447,7 @@ def test_a_side_button_drops_a_pending_centre(fw, keys):
     keys(KEY_FWD_BTN, 10)
     assert field(top) == 1
     keys.clock.now += O['DOUBLE_CLICK_MS']
-    for timer in ui.due('navigation__edit_single'):
+    for timer in ui.due('editors__edit_single'):
         ui.fire(timer=timer)
     assert field(top) == 1
 
@@ -2458,7 +2458,7 @@ def test_a_swipe_between_pages_moves_to_that_pages_first_field(fw, keys, at, pag
     top = time_window(ui)
     top.ints[b'_edit_field'] = at
     top.find(b'slide_view').ints[b'value'] = page
-    assert fw.fn('navigation__field_at', C.c_int, C.c_void_p)(top.p) == want
+    assert fw.fn('editors__field_at', C.c_int, C.c_void_p)(top.p) == want
 
 
 def test_the_sleep_timers_two_fields(fw, keys):
@@ -2484,7 +2484,7 @@ def test_a_side_button_onto_the_sleep_timers_ok_drops_a_pending_centre(fw, keys)
     keys(KEY_FWD_BTN, 10)
     assert field(top) == 2  # OK is next
     keys.clock.now += O['DOUBLE_CLICK_MS']
-    for timer in ui.due('navigation__edit_single'):
+    for timer in ui.due('editors__edit_single'):
         ui.fire(timer=timer)
     assert field(top) == 2 and ui.clicks == []  # the Centre from before the key doesn't press it
     centre(ui, keys)
@@ -2527,7 +2527,7 @@ class Canvas:
 
 
 def edit_paint(fw, w, canvas):
-    fw.fn('navigation__edit_paint', None, C.c_void_p, C.c_void_p)(w.p if w else None, canvas.p)
+    fw.fn('edit_paint', None, C.c_void_p, C.c_void_p)(w.p if w else None, canvas.p)
 
 
 def test_the_edited_field_is_framed(fw, keys):
@@ -2769,7 +2769,7 @@ class Loop:
         return [c[1][0] for c in self.fw.calls()[calls:] if c[0] == 'sleep_ms']
 
     def dark_quiet(self):
-        return C.c_int.in_dll(self.fw.lib, 'navigation__dark_quiet').value
+        return C.c_int.in_dll(self.fw.lib, 'playback_hooks__dark_quiet').value
 
 
 def test_dark_and_quiet_the_loop_idles_long(fw, stock_bytes, st):
@@ -3329,8 +3329,8 @@ def test_a_lone_centre_on_now_playing_turns_the_screen_off(fw, keys, st):
     top = ui.window('playing_page')
     st('np_win', C.c_void_p).value = top.p
     assert keys(KEY_CENTER) == STOP and not fw.calls('on_wm_keyup_fun')  # a second press may come: a scrub
-    assert [ui.timers[t][2] for t in ui.due('navigation__np_single')] == [O['DOUBLE_CLICK_MS']]
-    ui.fire('navigation__np_single')
+    assert [ui.timers[t][2] for t in ui.due('now_playing__np_single')] == [O['DOUBLE_CLICK_MS']]
+    ui.fire('now_playing__np_single')
     assert [C.c_int.from_address(c[1][1] + EVENT_KEY).value for c in fw.calls('on_wm_keyup_fun')] == [KEY_CENTER]
 
 

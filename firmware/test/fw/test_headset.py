@@ -591,7 +591,7 @@ def test_each_link_change_syncs_the_headset_s_volume_afresh(fw, before, after):
     threads(fw)
     flags(fw, link=before)
     poll(fw, player)
-    btvol = fw.var('navigation__btvol', BtVol)
+    btvol = fw.var('playback_hooks__btvol', BtVol)
     btvol.ready = 1
     poll(fw, player)
     assert btvol.ready == 1  # no change, no reset
