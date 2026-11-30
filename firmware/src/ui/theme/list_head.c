@@ -147,3 +147,45 @@ void flat_chevron(void *bitmap, const unsigned char *at) {
     *(unsigned short *)((char *)bitmap + 0xc) &= ~1u;
     bitmap_unlock_buffer(bitmap);
 }
+
+/* Stock's switch_on and switch_off (a settings row's switch, list_toggle's) as the kit's, redrawn
+ * as they load: a SW_W x SW_H capsule in the middle of the image, the accent when on and s3 when
+ * off, its white knob SW_KNOB across at the end that says which; at says where each channel is
+ * (BITMAP_RGBA_AT). */
+#define SW_W 40
+#define SW_H 24
+#define SW_KNOB 20
+static const unsigned sw_s3 = 0x36363b;
+/* a disc's cover of the pixel d (squared) from its middle, radius r: whole to half a px inside its
+ * edge, none past half a px out */
+static float disc(float d, float r) {
+    float q = 1; /* sqrt(d) by Newton's steps from 1, for d under 64 * 64 */
+    for (int k = 0; k < 9; ++k) q = (q + d / q) / 2;
+    float a = r + .5f - q;
+    return a < 0 ? 0 : a > 1 ? 1 : a;
+}
+void flat_switch(void *bitmap, const unsigned char *at, int on) {
+    int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
+    unsigned char *px =
+        w >= SW_W && h >= SW_H && w <= 96 && h <= 96 ? bitmap_lock_buffer_for_write(bitmap) : 0;
+    if (!px) return;
+    unsigned ground = on ? flat_on() : sw_s3;
+    float x0 = (float)(w - SW_W) / 2, y0 = (float)(h - SW_H) / 2, r = SW_H / 2.f,
+          knob = on ? x0 + SW_W - r : x0 + r;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float cx = (float)x + .5f, cy = (float)y + .5f - (y0 + r);
+            /* the capsule: the distance to its middle line from x0 + r to x0 + SW_W - r */
+            float lx = cx < x0 + r ? cx - (x0 + r) : cx > x0 + SW_W - r ? cx - (x0 + SW_W - r) : 0;
+            float a = disc(lx * lx + cy * cy, r),
+                  k = disc((cx - knob) * (cx - knob) + cy * cy, SW_KNOB / 2.f);
+            unsigned char *p = px + stride * y + 4 * x;
+            for (int c = 0; c < 3; ++c) {
+                float g = (float)(ground >> (16 - 8 * c) & 0xff);
+                p[at[c]] = (unsigned char)(g + (255 - g) * k + .5f);
+            }
+            p[at[3]] = (unsigned char)(a * 255 + .5f);
+        }
+    *(unsigned short *)((char *)bitmap + 0xc) &= ~1u;
+    bitmap_unlock_buffer(bitmap);
+}

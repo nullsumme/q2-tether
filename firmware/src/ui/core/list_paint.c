@@ -432,6 +432,113 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
                 I(w, W_W));
 }
 
+/* The kit's value tail (design/tether-settings.html): a settings row's label that reads "Name:
+ * Value" draws its name at the left in the title's 16 px and its value at the label's right end,
+ * VALUE_PX, t2 (t1 on the selected row), over its transparent stock ink (ringnav_style_color). A
+ * row whose label carries its choices (SEGS_PROP, pod_text's two or three) draws them as a
+ * segmented capsule instead, the chosen one lit: s3 at rest, white with black ink when its row is
+ * selected. Its index, the ':' at which the value starts, or 0 when w isn't one. */
+#define VALUE_PX 13
+#define VALUE_GAP 12
+#define SEG_H 26
+#define SEG_PAD 2
+#define SEG_MIN 44 /* a segment's least width */
+#define SEG_SIDE 8 /* ... its word's padding */
+static const unsigned value_t1 = 0xf5f5f7, value_t2 = 0xa1a1a6, value_t3 = 0x6e6e73,
+                      seg_ground = 0x0e0e10, seg_ring = 0x2c2c30, seg_s3 = 0x36363b;
+int value_label(widget_t *w) {
+    if (!w || tk_strcmp(widget_get_type(w), "hscroll_label")) return 0;
+    widget_t *p = P(w, W_PARENT);
+    for (int k = 0; k < 5 && p && !settings_list(p); ++k) p = P(p, W_PARENT);
+    if (!p || !settings_list(p)) return 0;
+    const unsigned *s = widget_get_text(w);
+    for (unsigned i = 1; s && s[i] && i < 96; ++i)
+        if (s[i] == ':' && s[i + 1] == ' ' && s[i + 2]) return (int)i;
+    return 0;
+}
+/* s's width at px in the default face */
+static int text_w(canvas_t *canvas, const unsigned *s, unsigned n, unsigned px) {
+    canvas_set_font(canvas, (const char *)0, px);
+    return n ? (int)(canvas_measure_text(canvas, s, n) + 1.5f) : 0;
+}
+/* The choices' capsule ending at x, h tall centred on the label's middle; its width */
+static int paint_segs(canvas_t *canvas, const char *segs, const unsigned *value, int x, int h,
+                      int sel) {
+    unsigned words[3][40] = { { 0 } }, n = 0, len[3] = { 0 };
+    int w[3], total = 2 * SEG_PAD;
+    for (const char *p = segs; *p && n < 3; ++n) {
+        char one[120];
+        unsigned k = 0;
+        while (*p && *p != '\x1f' && k < sizeof one - 1) one[k++] = *p++;
+        one[k] = 0;
+        if (*p) ++p;
+        len[n] = wide_text(words[n], 40, one);
+        int tw = text_w(canvas, words[n], len[n], 12) + 2 * SEG_SIDE;
+        w[n] = tw < SEG_MIN ? SEG_MIN : tw;
+        total += w[n];
+    }
+    rect_t box = { x - total, (h - SEG_H) / 2, total, SEG_H },
+           in = { box.x + 1, box.y + 1, box.w - 2, box.h - 2 };
+    round_fill(canvas, &box, seg_ring, SEG_H / 2);
+    round_fill(canvas, &in, seg_ground, SEG_H / 2 - 1);
+    int at = box.x + SEG_PAD;
+    for (unsigned i = 0; i < n; at += w[i++]) {
+        unsigned k = 0;
+        while (k < len[i] && value[k] == words[i][k]) ++k;
+        int on = k == len[i] && !value[k];
+        rect_t seg = { at, box.y + SEG_PAD, w[i], SEG_H - 2 * SEG_PAD };
+        if (on) round_fill(canvas, &seg, sel ? value_t1 : seg_s3, seg.h / 2);
+        int tw = text_w(canvas, words[i], len[i], 12) - 1;
+        int r[4] = { at + (w[i] - tw) / 2, seg.y, tw, seg.h }; /* rect_t */
+        final_text(canvas, "bold", words[i], r, 12,
+                   0xff000000u | (on ? sel ? 0 : value_t1 : value_t3));
+    }
+    return total;
+}
+/* A section label row's name, 12 px capitals in t3 from x 22, 6 px over its foot */
+static void paint_section(widget_t *w, canvas_t *canvas) {
+    /* no prop lookups for any other widget */
+    const char *name = w && !tk_strcmp(widget_get_type(w), "list_item")
+                           ? widget_get_prop_str(w, SECTION_PROP, "")
+                           : "";
+    if (!*name || !P(canvas, CANVAS_LCD)) return;
+    unsigned s[48];
+    wide_text(s, 48, name);
+    draw_spaced(canvas, s, 22, I(w, W_H) - 6 - 12, 12, RGBA(value_t3), 330);
+}
+static void paint_value(widget_t *w, canvas_t *canvas) {
+    int k = value_label(w);
+    if (!k || !P(canvas, CANVAS_LCD)) return;
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), name[96], value[96] = { 0 },
+             m = 0;
+    const unsigned *s = widget_get_text(w);
+    unsigned n = (unsigned)k;
+    for (unsigned i = 0; i < n; ++i) name[i] = s[i];
+    for (const unsigned *v = s + n + 2; *v && m < 95; ++v) value[m++] = *v;
+    value[m] = name[n] = 0;
+    int width = I(w, W_W), h = I(w, W_H), sel = painting_in(st.sel_widget),
+        title = theme()->font_px[ROLE_TITLE] ? theme()->font_px[ROLE_TITLE] : 16;
+    const char *segs = widget_get_prop_str(w, SEGS_PROP, "");
+    int vw = *segs ? paint_segs(canvas, segs, value, width, h, sel) : 0;
+    if (!*segs) { /* the value, at most half the label */
+        canvas_set_font(canvas, (const char *)0, VALUE_PX);
+        while (m > 1 && canvas_measure_text(canvas, value, m) > (float)width / 2)
+            value[--m - 1] = 0x2026;
+        value[m] = 0;
+        vw = text_w(canvas, value, m, VALUE_PX);
+        int r[4] = { width - vw, 0, vw, h }; /* rect_t */
+        final_text(canvas, (const char *)0, value, r, VALUE_PX,
+                   0xff000000u | (sel ? value_t1 : value_t2));
+    }
+    int room = width - vw - VALUE_GAP;
+    canvas_set_font(canvas, (const char *)0, (unsigned)title);
+    while (n > 1 && canvas_measure_text(canvas, name, n) > room) name[--n - 1] = 0x2026;
+    name[n] = 0;
+    int r[4] = { 0, 0, text_w(canvas, name, n, (unsigned)title), h }; /* rect_t */
+    final_text(canvas, (const char *)0, name, r, (unsigned)title, 0xff000000u | value_t1);
+    canvas_set_fill_color(canvas, fill);
+}
+
 /* The selected row's long title scrolls, as an iPod's does, MARQUEE_PASSES times as soon as the
  * selection settles, through stock's scroller with every label's holds and pace
  * (ringnav_hscroll_start); every other row keeps its ellipsis. Only a title stock would scroll on
@@ -975,6 +1082,8 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     quick_scrub(w, canvas);
     if (w && st.np_lrc && P(w, W_PARENT) == st.np_lrc) lyrics_paint(w, canvas);
     paint_caps(w, canvas);
+    paint_value(w, canvas);
+    paint_section(w, canvas);
     hold_paint(w, canvas, 1);
     coverflow_home_clip(w, canvas, 0);
     st.paint_w = w ? P(w, W_PARENT) : (void *)0;

@@ -99,7 +99,7 @@ def test_ipod_home():
     assert root[3][2][2]['visible'] == 'false' and 'visible' not in root[3][1][2]
     rows = root[3][1][3][0][3]
     assert [r[2]['name'] for r in rows] == ['btn_' + r for r in ipod.HOME_ROWS]
-    assert [r[2]['name'] for r in root[3][2][3][0][3]] == ['btn_playset', 'btn_sysset']
+    assert [r[2]['name'] for r in root[3][2][3][0][3]] == ['btn_' + r for r in ipod.HOME_SETS]  # the six categories
     carousel = root[3][3]
     assert [c[2]['name'] for c in carousel[3]] == ['btn_playing', 'btn_localmusic', 'btn_coverflow', 'btn_folder', 'btn_shortcut',
                                                    'btn_playset', 'btn_sysset']
@@ -732,7 +732,7 @@ def test_tether_home_rows_are_its_home_row():
     assert h == 38 and n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 6 * h] and n['list_view_home'][2]['item_height'] == str(h)
     rows = named(n['list_view_home'])  # the carousel's cards take the same names
     assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, h * i, 375, h] for i in range(6)]
-    assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 2 * h] and n['list_view_homeset'][2]['item_height'] == str(h)
+    assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 6 * h] and n['list_view_homeset'][2]['item_height'] == str(h)
     root = home(); ipod.ipod_home(root); assert named(root)['list_view_home'][2]['item_height'] == '39'
 
 

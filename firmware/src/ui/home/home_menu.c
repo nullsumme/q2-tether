@@ -11,9 +11,9 @@
 #define MENU_GAP 10  /* from the dot's right edge to the label */
 #define MENU_END 176 /* the labels' right end, 2 px before the pane's D */
 
-/* The main list's rows' view, as last laid out on the glass, else 0 (compared, read only as Home
- * paints it) */
-static widget_t *menu_view;
+/* The main list's rows' view and the Settings list's, as last laid out on the glass, else 0
+ * (compared, read only as Home paints them) */
+static widget_t *menu_view[2];
 
 /* w's top on the screen: its y and its parents' up to the window's */
 static int screen_y(widget_t *w) {
@@ -58,11 +58,11 @@ static void place(widget_t *view) {
 }
 
 /* coverflow_home_layout, after its widths: list's rows on the glass in Split (split), centred on
- * MENU_MID; else the list as laid out */
-void home_menu_layout(widget_t *list, int split) {
+ * MENU_MID; else the list as laid out. slot: 0 the main list, 1 the Settings list. */
+void home_menu_layout(widget_t *list, int split, int slot) {
     widget_t *view = list && widget_count_children(list) ? widget_get_child(list, 0) : 0;
-    menu_view = theme()->home_glass && split ? view : 0;
-    if (!menu_view) return;
+    menu_view[slot & 1] = theme()->home_glass && split ? view : 0;
+    if (!menu_view[slot & 1]) return;
     widget_t *rows[MENU_ROWS];
     int n = shown(view, rows), h = n ? I(rows[0], W_H) : 0;
     widget_move_resize(list, I(list, W_X), MENU_MID - screen_y(P(list, W_PARENT)) - n * h / 2,
@@ -72,5 +72,7 @@ void home_menu_layout(widget_t *list, int split) {
 
 /* paint_selection: the dot's x for a row whose middle is y in surface, x off the glass's list */
 int home_menu_dot_x(widget_t *surface, int y, int x) {
-    return surface && surface == menu_view ? home_menu_curve(screen_y(surface) + y) : x;
+    return surface && (surface == menu_view[0] || surface == menu_view[1])
+               ? home_menu_curve(screen_y(surface) + y)
+               : x;
 }

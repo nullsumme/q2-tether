@@ -273,76 +273,39 @@ def display(fw, ui, **config):
     return page
 
 
-def test_display_adds_smart_awake_night_shift_and_its_two_pages_among_stocks_rows(fw):
+def test_display_adds_smart_awake_night_shift_and_appearances_rows_among_stocks_rows(fw):
     ui = Ui(fw)
     page = display(fw, ui)
     view = page.view()
-    # stock's first two, then Smart Awake and Night Shift, stock's third, then Appearance and Cover Flow; its fourth, Show
-    # Navigation Bar, is not offered
-    assert titles(view) == ['stock_0', 'stock_1', 'Smart Awake', 'Night Shift', 'stock_2', 'Appearance', 'Cover Flow']
-    # Night Shift and the two pages open a page, so they carry the chevron; Smart Awake changes in place
-    into = [any(c.props.get('image') == b'list_into' for c in item.children[0].children) for item in view.children if not item.name]
-    assert into == [False, True, True, True]
+    # stock's first two, then Smart Awake and Night Shift, stock's third, then Appearance's rows under its section; its
+    # fourth, Show Navigation Bar, is not offered
+    assert titles(view) == ['stock_0', 'stock_1', 'Smart Awake', 'Night Shift', 'stock_2', '§Appearance', 'Shortcut',
+                            'Show Sample Rate', 'playset_covermode']
+    # Night Shift opens a page, so it carries the chevron; the others change in place or open their picker
+    into = [any(c.props.get('image') == b'list_into' for c in item.children[0].children) for item in view.children
+            if not item.name and not item.props.get('_section')]
+    assert into == [False, True, False, False, False]
+    read = readings(view)
+    # nothing stored: Shortcut's default, Podcasts, and the switch off
+    assert (read['Shortcut'], read['Show Sample Rate']) == ('Podcasts', 'Off')
 
 
 def titles(view):
-    """Each row's title (a stock row's name), its text up to any ': '."""
-    return [item.name or item.labels()[0].text.split(': ')[0] for item in view.children]
-
-
-def appearance(fw, ui, **config):
-    """Display, then its Appearance row: the sub-page over it."""
-    page = display(fw, ui, **config)
-    ui.click(button_of(page.view(), 'Appearance'))
-    return page
-
-
-HIDES = ['Hide Folder', 'Hide Hi-Res']
-
-
-def hide_page(fw, ui, **config):
-    """Appearance, then its Hide row: Home's and the Library's hide switches."""
-    page = appearance(fw, ui, **config)
-    ui.click(button_of(page.view(), 'Hide'))
-    return page
+    """Each row's title (a stock row's name, a section's § and name), its text up to any ': '."""
+    return [item.name or (item.props.get('_section') and '§' + C.string_at(item.props['_section']).decode())
+            or item.labels()[0].text.split(': ')[0] for item in view.children]
 
 
 def readings(view):
     """view's rows as {title: value}: the value label's or the switch's reading, else the text after ': '."""
     out = {}
-    for row in rows(view):
-        if row:
-            title, _, after = row[0].partition(': ')
-            out[title] = row[1] if row[1] is not None else after
+    for item in view.children:
+        labels = [l for l in item.labels() if l.name != '_setting_value']
+        if labels:
+            title, _, after = labels[0].text.partition(': ')
+            value = row_of(labels[0])[1]
+            out[title] = value if value is not None else after
     return out
-
-
-def test_appearance_lists_shortcut_show_sample_rate_and_hide(fw):
-    ui = Ui(fw)
-    page = appearance(fw, ui)
-    assert len(page.pages) == 2 and page.title() == 'Appearance'
-    assert titles(page.view()) == ['Shortcut', 'Show Sample Rate', 'Hide']
-    # a row reads "Title: value", a switch its On or Off
-    assert [row[0] for row in rows(page.view()) if row[1] is not None] == ['Show Sample Rate']
-    read = readings(page.view())
-    # nothing stored: Shortcut's default, Podcasts, and the switch off
-    assert (read['Shortcut'], read['Show Sample Rate']) == ('Podcasts', 'Off')
-
-
-def test_appearances_hide_row_opens_the_hide_switches_all_off(fw):
-    ui = Ui(fw)
-    page = hide_page(fw, ui)
-    assert len(page.pages) == 3 and page.title() == 'Hide'
-    assert titles(page.view()) == HIDES and [row[0] for row in rows(page.view()) if row[1] is not None] == HIDES
-    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 2
-
-
-@pytest.mark.parametrize('title, key', [('Hide Hi-Res', 'HIDEHIRES')])
-def test_a_library_hide_switch_saves_its_key(fw, title, key):
-    ui = Ui(fw)
-    page = hide_page(fw, ui)
-    ui.click(button_of(page.view(), title))
-    assert readings(page.view())[title] == 'On' and writes(fw) == [(key, 1)]
 
 
 # The Shortcut row's picker: its targets, the chosen one checked.
@@ -350,8 +313,8 @@ FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Playlists', 'Artists', 'Album
 
 
 def shortcut_page(fw, ui, **config):
-    """Appearance's Shortcut row: the picker over it."""
-    page = appearance(fw, ui, **config)
+    """Display's Shortcut row: the picker over it."""
+    page = display(fw, ui, **config)
     ui.click(button_of(page.view(), 'Shortcut'))
     return page
 
@@ -368,7 +331,7 @@ def picks(view):
 def test_the_shortcut_picker_lists_its_targets(fw, config, chosen):
     ui = Ui(fw)
     page = shortcut_page(fw, ui, **config)
-    assert len(page.pages) == 3 and page.title() == 'Shortcut'
+    assert len(page.pages) == 2 and page.title() == 'Shortcut'
     assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in FIXED]
 
 
@@ -382,7 +345,7 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved):
     ui.click(item.children[0])
     assert writes(fw) == [('SHORTCUT', saved)] and back == [1]
     assert not fw.calls('toolsWriteConfig')
-    assert readings(page.pages[1].find('scroll_view_display'))['Shortcut'] == row
+    assert readings(page.pages[0].find('scroll_view_display'))['Shortcut'] == row
 
 
 class Prompts:
@@ -401,10 +364,17 @@ class Prompts:
         return self.answer
 
 
+def cover_flow(fw, ui, **config):
+    """Cover Flow's page, as the Library's row (or a hold on Home's) opens it: display_open's DISPLAY_COVERFLOW."""
+    Config(fw, **config)
+    page = Display(fw, ui)
+    fw.fn('display_open', C.c_int, C.c_void_p, C.c_void_p)(2, None)
+    return page
+
+
 def test_cover_flow_page_holds_artist_view_playlists_sort_refresh_and_large_library_mode(fw):
     ui = Ui(fw)
-    page = display(fw, ui)
-    ui.click(button_of(page.view(), 'Cover Flow'))
+    page = cover_flow(fw, ui)
     assert page.title() == 'Cover Flow'
     found = titles(page.view())
     assert len(found) == 10 and found[:2] == ['Artist View', 'Playlist View'] and found[2] == 'Sort'
@@ -415,8 +385,7 @@ def test_cover_flow_page_holds_artist_view_playlists_sort_refresh_and_large_libr
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])
 def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, stored, on):
     ui = Ui(fw)
-    page = display(fw, ui, **({'CFARTLOG': stored} if stored else {}))
-    ui.click(button_of(page.view(), 'Cover Flow'))
+    page = cover_flow(fw, ui, **({'CFARTLOG': stored} if stored else {}))
     assert pod_value(fw, 'POD_CF_ART_LOG') == on
     ui.click(button_of(page.view(), 'Log Failed Artwork'))
     assert writes(fw) == [('CFARTLOG', 1 - on)] and pod_value(fw, 'POD_CF_ART_LOG') == 1 - on
@@ -427,8 +396,7 @@ def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, store
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])
 def test_the_hide_duplicate_switches_are_off_unless_1_and_save_their_key(fw, row, key, pod, stored, on):
     ui = Ui(fw)
-    page = display(fw, ui, **({key: stored} if stored else {}))
-    ui.click(button_of(page.view(), 'Cover Flow'))
+    page = cover_flow(fw, ui, **({key: stored} if stored else {}))
     assert pod_value(fw, pod) == on
     ui.click(button_of(page.view(), row))
     assert writes(fw) == [(key, 1 - on)] and pod_value(fw, pod) == 1 - on
@@ -436,24 +404,30 @@ def test_the_hide_duplicate_switches_are_off_unless_1_and_save_their_key(fw, row
 
 class Settings:
     """Settings' System page: its stock rows (0-8: Language, Wireless, Network, Display, Power, Wheel Function, In-Vehicle,
-    General, System) and what ringnav_systemset adds."""
-    def __init__(self, fw, ui, keytone=0):
+    General, System) and what ringnav_systemset adds; connect: as Home's Connections opens it (settings_open)."""
+    def __init__(self, fw, ui, keytone=0, connect=0):
         self.win = ui.window('systemset_page')
         self.view = ui.add('scroll_view', self.win, name='scroll_view_sysset')
         for i in range(9):
             ui.add('list_item', self.view, name=f'stock_{i}')
         fw.var('g_keytone_flag', C.c_ubyte).value = keytone
+        fw.var('settings_pages__sysset_sub', C.c_int).value = connect
         fw.fn('ringnav_systemset', C.c_int, C.c_void_p, C.c_void_p)(self.win.addr, None)
 
 
-def test_system_settings_adds_its_rows_and_hides_five(fw):
+SYSTEM = ['stock_1', 'stock_2', 'stock_3', 'stock_4', 'system_time', 'stock_0', 'system_update', 'system_reset', 'stock_5',
+          'stock_6', 'stock_7', 'stock_8', 'system_about']
+
+
+def test_system_settings_adds_its_rows_and_shows_only_maintenance(fw):
     ui = Ui(fw)
     Config(fw)
     page = Settings(fw, ui)
-    assert titles(page.view) == ['stock_1', 'stock_2', 'stock_3', 'Controls', 'stock_4', 'system_time', 'stock_0',
-                                 'system_update', 'system_reset', 'stock_5', 'stock_6', 'stock_7', 'stock_8', 'system_about']
-    # stock's Language (English only for now), Wheel Function, In-Vehicle, General and System
-    assert [item.name for item in page.view.children if not item.visible] == ['stock_0', 'stock_5', 'stock_6', 'stock_7', 'stock_8']
+    assert titles(page.view) == SYSTEM
+    # Wireless and Network are Connections', Display is Home's, Language only with a pack; Wheel Function, In-Vehicle,
+    # General and System stay stock's hidden four
+    assert [item.name for item in page.view.children if not item.visible] == ['stock_1', 'stock_2', 'stock_3', 'stock_0',
+                                                                              'stock_5', 'stock_6', 'stock_7', 'stock_8']
     # the rows stock moved to its System page open stock's pages from here
     opened = []
     fw.mock('navigator_to', lambda name, *_: opened.append(C.string_at(name).decode()))
@@ -462,13 +436,21 @@ def test_system_settings_adds_its_rows_and_hides_five(fw):
     assert opened == ['systemset/datetime_page', 'systemset/fwupdate_page', 'systemset/reset_page', 'systemset/about_page']
 
 
+def test_connections_is_system_s_page_with_wireless_and_network_alone(fw):
+    ui = Ui(fw)
+    Config(fw)
+    page = Settings(fw, ui, connect=1)
+    assert titles(page.view) == SYSTEM
+    assert [item.name for item in page.view.children if item.visible] == ['stock_1', 'stock_2']
+
+
 @pytest.mark.parametrize('keytone', [0, 1])
 def test_controls_opens_display_as_its_own_page(fw, keytone):
     ui = Ui(fw)
     Config(fw)
-    settings = Settings(fw, ui, keytone)
+    fw.var('g_keytone_flag', C.c_ubyte).value = keytone
     page = Display(fw, ui)
-    ui.click(button_of(settings.view, 'Controls'))
+    fw.fn('settings_open', C.c_int, C.c_void_p, C.c_void_p)(2, None)  # SETTINGS_CONTROLS, Home's Controls
     assert page.title() == 'Controls'
     found = titles(page.view())
     assert found[:3] == ['Wheel Sensitivity', 'Hold Return', 'Single Press Scrub']

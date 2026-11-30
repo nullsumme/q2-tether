@@ -364,15 +364,13 @@ def q2(fw, library, tmp_path):
 
 
 def appearance(q2):
-    """System settings → Display → Appearance."""
+    """Home's Settings → Display, where Appearance's rows are."""
     q2.open('systemset/display_page')
-    q2.screen.click('Appearance')
 
 
 def controls(q2):
-    """System settings → Controls."""
-    q2.open('systemset/systemset_page')
-    q2.screen.click('Controls')
+    """Home's Settings → Controls (settings_open, SETTINGS_CONTROLS)."""
+    q2.fw.fn('settings_open', C.c_int, C.c_void_p, C.c_void_p)(2, None)
 
 
 def dark(q2):

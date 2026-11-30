@@ -284,8 +284,9 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
         return color;
     }
     if (st.paint_w && name && tk_str_end_with(name, "text_color")) {
-        if (st.paint_w == st.bar_idle || (T->caps_home && coverflow_home_owns(st.paint_w))) {
-            *color &= 0xffffff; /* paint_caps draws it */
+        if (st.paint_w == st.bar_idle || (T->caps_home && coverflow_home_owns(st.paint_w)) ||
+            value_label(st.paint_w)) {
+            *color &= 0xffffff; /* paint_caps draws it, or paint_value */
             return color;
         }
         const char *label = widget_get_prop_str(st.paint_w, "name", "");
@@ -395,6 +396,11 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     }
     if (format < 4 && name && T->chevron_flat && !tk_strcmp(name, "list_into"))
         flat_chevron(bitmap, at[format]);
+    if (format < 4 && name && T->chevron_flat &&
+        (!tk_strcmp(name, "switch_on") || !tk_strcmp(name, "switch_off"))) {
+        flat_switch(bitmap, at[format], name[8] == 'n'); /* final: no tint after */
+        return stock_image_trampoline(manager, name, bitmap);
+    }
     const char *s = name;
     int dark = s && tk_str_start_with(s, CONFIRM_IMAGE);
     int control = s && tk_str_start_with(s, DROPDOWN_IMAGE) && !tk_str_start_with(s, DROPDOWN_SUN);

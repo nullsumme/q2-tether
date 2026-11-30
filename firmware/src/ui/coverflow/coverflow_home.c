@@ -50,8 +50,11 @@ extern int shortcut(void), home_podcast_shows(void),
     era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 extern void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
 extern void corners_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, const unsigned char R[4]);
+/* settings_pages.c: the settings categories' pages (SETTINGS_*), and the key lock's choice */
+extern int settings_open(void *ctx, event_t *event), lock_choice(void);
+extern const char *const lock_names[4];
 /* home_menu.c: Home's main list on the glass (home.rows.glass) */
-extern void home_menu_layout(widget_t *list, int split);
+extern void home_menu_layout(widget_t *list, int split, int slot);
 /* glass.c: the bare crown, and the head line Home's D carries under it */
 extern int glass_bare(void);
 extern void glass_head(canvas_t *canvas, widget_t *w, int cx, int y, unsigned ground, int with_time,
@@ -131,7 +134,13 @@ enum {
     PANE_COVERFLOW,
     PANE_FOLDER,
     PANE_SETTINGS,
-    PANE_SHORTCUT /* the card's Shortcut row (home_card): what the Shortcut opens */
+    PANE_SHORTCUT, /* the card's Shortcut row (home_card): what the Shortcut opens */
+    PANE_SOUND,    /* the Settings list's categories, in its order (tools/ipod.py HOME_SETS) */
+    PANE_SET_LIBRARY,
+    PANE_DISPLAY,
+    PANE_CONTROLS,
+    PANE_CONNECT,
+    PANE_SYSTEM
 };
 /* each kind's but the Shortcut's flat_pane_* image */
 static const char *const pane_icons[] = { "note",       "note",        "note",
@@ -141,6 +150,7 @@ static int pane_covers(void) {
 }
 /* A row's image (tools/art.py flat_pane_*); a pane that doesn't follow the rows shows the note. */
 static const char *pane_art(unsigned kind, char *to, unsigned size) {
+    if (kind >= sizeof pane_icons / sizeof *pane_icons) kind = PANE_SETTINGS; /* a category's */
     tk_snprintf(to, (int)size, FLAT_ART "pane_%s",
                 theme()->pane_icon_x ? pane_icons[kind] : "note");
     return to;
@@ -734,6 +744,36 @@ static const char *card_info(int kind, const char **icon, char *line, unsigned s
         *icon = "gear";
         tk_snprintf(line, size, "%s", tr("Sound, display, Wi-Fi"));
         return tr("Settings");
+    case PANE_SOUND:
+        *icon = "speaker";
+        tk_snprintf(line, size, "%s", tr("EQ, gain, gapless, crossfade"));
+        return tr("Sound");
+    case PANE_SET_LIBRARY:
+        *icon = "albums";
+        card_count(line, size, home.albums, tr("%u album, Cover Flow, folders"),
+                   tr("%u albums, Cover Flow, folders"));
+        if (!*line) tk_snprintf(line, size, "%s", tr("Artists, folders, Cover Flow"));
+        return tr("Library");
+    case PANE_DISPLAY:
+        *icon = "sun";
+        tk_snprintf(line, size, "%s", tr("Brightness, Night Shift, Home"));
+        return tr("Display");
+    case PANE_CONTROLS:
+        *icon = "wheel";
+        tk_snprintf(line, size, tr("Lock: %s"), tr(lock_names[lock_choice()]));
+        return tr("Controls");
+    case PANE_CONNECT:
+        *icon = "wifi";
+        tk_snprintf(line, size, "%s", tr("Wi-Fi, Bluetooth"));
+        return tr("Connections");
+    case PANE_SYSTEM:
+        *icon = "gear";
+        if (home.free_tenths)
+            tk_snprintf(line, size, tr("%u.%u GB free"), home.free_tenths / 10,
+                        home.free_tenths % 10);
+        else
+            tk_snprintf(line, size, "%s", tr("Power, date, update"));
+        return tr("System");
     case PANE_FOLDER:
         *icon = "folder";
         tk_snprintf(line, size, "%s", tr("Every file on the card"));
@@ -844,9 +884,13 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
     void *list = P(surface, W_PARENT);
     const char *name = widget_get_prop_str(row, "name", "");
     int kind = PANE_LIBRARY;
-    if (list == home.sets)
+    if (list == home.sets) { /* a category, by its row's place among the shown */
+        static const char *const sets[] = { "img_playset",     "img_setlibrary", "img_setdisplay",
+                                            "img_setcontrols", "img_setconnect", "img_sysset" };
         kind = PANE_SETTINGS;
-    else if (!tk_strcmp(name, "img_shortcut")) {
+        for (unsigned i = 0; i < sizeof sets / sizeof *sets; ++i)
+            if (!tk_strcmp(name, sets[i])) kind = PANE_SOUND + (int)i;
+    } else if (!tk_strcmp(name, "img_shortcut")) {
         /* the Shortcut row: the Podcasts and Audiobooks folders, Folder's icon; the card's, what
          * the Shortcut opens */
         const char *s = ipod_home_shortcut();
@@ -1130,7 +1174,8 @@ void coverflow_home_layout(void) {
     int x = T->home_text_x, end = T->home_label_end[0];
     home_width(home.list, x, end, 0);
     if (home.sets) home_width(home.sets, x, end, 0);
-    home_menu_layout(home.list, 1); /* home.rows.glass: on the glass's curve */
+    home_menu_layout(home.list, 1, 0); /* home.rows.glass: on the glass's curve */
+    home_menu_layout(home.sets, 1, 1); /* ... and the Settings list */
     widget_move_resize(home.art, pane_x(), 0, 375 - pane_x(), client_h());
     widget_set_visible(home.art, 1, 0);
     home.key = ~0u; /* Split shows the current cover again, next frame if laid out mid-paint */
@@ -1219,6 +1264,15 @@ int coverflow_home(widget_t *win, void *ctx) {
     widget_on(widget_lookup(win, "img_cover_flow", 1), EVT_CLICK, coverflow_open, 0);
     widget_on(widget_lookup(win, "img_shortcut", 1), EVT_CLICK, home_shortcut_open, 0);
     widget_on(widget_lookup(win, "img_settings", 1), EVT_CLICK, home_settings, 0);
+    /* the categories stock doesn't know (settings_pages.c); Sound and System are stock's own */
+    widget_on(widget_lookup(win, "img_setlibrary", 1), EVT_CLICK, settings_open,
+              (void *)SETTINGS_LIBRARY);
+    widget_on(widget_lookup(win, "img_setdisplay", 1), EVT_CLICK, settings_open,
+              (void *)SETTINGS_DISPLAY);
+    widget_on(widget_lookup(win, "img_setcontrols", 1), EVT_CLICK, settings_open,
+              (void *)SETTINGS_CONTROLS);
+    widget_on(widget_lookup(win, "img_setconnect", 1), EVT_CLICK, settings_open,
+              (void *)SETTINGS_CONNECT);
     home.win = win;
     widget_t *art = widget_lookup(win, "img_homeart", 1);
     home.art = art;

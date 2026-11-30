@@ -1480,25 +1480,35 @@ def icon(item):
     return next((c.props.get('image') for c in item.walk() if c.kind == 'image' and c.box[0] < 72), None)
 
 
-def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
+def section_names(view):
+    """view's rows: a section label row as its name after a §, any other as None."""
+    def name(v):
+        return v.decode() if isinstance(v, bytes) else v if isinstance(v, str) else C.string_at(v).decode()
+    return ['§' + name(r.props['_section']) if r.props.get('_section') else None for r in view.children]
+
+
+def test_sound_orders_its_rows_under_five_sections(fw):
+    """Home's Sound: stock's Playback page, its rows under Listening, Resume, Level, Channels and Output; the library's
+    rows are the Library's page, Enlarged Album Art Display's."""
     ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     playset(fw, ui, view)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     rows = view.children
     ids = [r.name for r in rows]
-    # stock's Volume and Album Display is not offered; Folder skip is Library & Folders'
-    assert len(rows) == 19 and 's11' not in ids and 's12' not in ids
-    at = {r.name or icon(r): k for k, r in enumerate(rows)}
-    assert rows[-1] is row(ui, view, 'Library & Folders') and 'list_into' in [c.props.get('image') for c in rows[-1].walk()]
-    assert (at['s3'], at['s2']) == (0, 1)  # Play Mode, then EQ
+    # stock's Volume and Album Display is not offered; Folder skip is the Library's
+    assert len(rows) == 22 and 's11' not in ids and 's12' not in ids
+    assert [n for n in section_names(view) if n] == ['§Listening', '§Resume', '§Level', '§Channels', '§Output']
+    at = {r.name or icon(r) or section_names(view)[k]: k for k, r in enumerate(rows)}
+    assert (at['§Listening'], at['s3'], at['s2']) == (0, 1, 2)  # Play Mode, then EQ
     assert at['playset_gapless'] == at['s7'] + 1 and at['playset_memplay'] == at['s6'] + 1  # Crossfade, Resume Songs
-    assert at['s8'] == at['playset_memplay'] + 1  # Require Output, after Resume Songs
+    assert at['§Resume'] == at['s6'] - 1 and at['s8'] == at['playset_memplay'] + 1  # Require Output, after Resume Songs
+    assert at['§Level'] == at['s0'] - 1
     balance = [k for k, r in enumerate(rows) if icon(r) == 'playset_balance']
-    assert balance == [at['s10'] + 1, at['s10'] + 2]  # Mono Audio and Swap L/R
-    assert at['s5'] == at['s4'] + 1 == 17  # DSD Output, then USB Audio last but one
-    # that page's rows, where V1.32 had them: the two volumes before Balance, Enlarged Album Art after Swap L/R
+    assert balance == [at['§Channels'] + 1, at['§Channels'] + 2] and at['§Channels'] == at['s10'] + 1  # Mono, Swap L/R
+    assert at['§Output'] == balance[1] + 1 and (at['s1'], at['s4'], at['s5']) == (19, 20, 21)  # Filters, DSD, USB last
+    # that page's rows, where V1.32 had them: the two volumes before Balance
     assert [at['playset_maxvol'], at['playset_bootvol'], at['s10']] == list(range(at['s9'] + 1, at['s9'] + 4))
-    assert at['playset_covermode'] == balance[1] + 1
+    assert 'playset_covermode' not in at and 'playset_folderjump' not in at
 
 
 @pytest.mark.parametrize('crossfade', [0, 1])
@@ -1525,10 +1535,9 @@ def test_playback_s_gapless_row_is_refused_ahead_of_stocks_click_while_crossfade
     assert (len(stock_clicks), toasts) == ((0, ['Crossfade needs Gapless']) if crossfade else (1, []))
 
 
-def test_playback_s_volume_rows_open_stock_s_pages_and_enlarged_art_is_stock_s_switch(fw):
+def test_sound_s_volume_rows_open_stock_s_pages(fw):
     ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     playset(fw, ui, view)
-    g(fw, 'g_bigcovermode', 0)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     ours = {icon(r): r for r in view.children if not r.name}
     opened = []
@@ -1537,22 +1546,16 @@ def test_playback_s_volume_rows_open_stock_s_pages_and_enlarged_art_is_stock_s_s
         assert 'list_into' in [c.props.get('image') for c in ours[key].walk()]
         click(ui, ours[key])
     assert opened == ['playset/maxvol_page', 'playset/bootvol_page']
-    art = ours['playset_covermode']
-    assert switch(art) == 'switch_off' and ui.text(label_of(art)) == 'Enlarged Album Art'
     # stock's rows, stock's translations
-    assert [C.string_at(c[1][1]) for c in fw.calls('widget_set_tr_text')] == [b'playset_maxvol', b'playset_bootvol', b'playset_covermode']
-    click(ui, art)
-    assert switch(art) == 'switch_on' and g(fw, 'g_bigcovermode') == 1 and settings.written == [('COVERMODE', 1)]
-    click(ui, art)
-    assert switch(art) == 'switch_off' and g(fw, 'g_bigcovermode') == 0 and settings.written[-1] == ('COVERMODE', 0)
+    assert [C.string_at(c[1][1]) for c in fw.calls('widget_set_tr_text')] == [b'playset_maxvol', b'playset_bootvol']
 
 
-def test_library_and_folders_is_stocks_page_again_with_the_library_rows(fw, st):
+def test_the_library_is_stocks_playback_page_again_with_the_library_rows(fw, st):
+    """Home's Library (settings_open): Playback's page with the library's rows under Artists and Folders, the Library's
+    two hide switches and a row for Cover Flow's page."""
     ui, win, view, settings, _ = settings_page(fw, 'playset_page', 'scroll_view_playset')
     fw.var('fw_ctx_artist_type', C.c_int).value = 1
-    playset(fw, ui, view)
     audioset = fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)
-    audioset(win.addr, None)
     sub = {}
 
     def open_page(name, *_):
@@ -1562,29 +1565,31 @@ def test_library_and_folders_is_stocks_page_again_with_the_library_rows(fw, st):
         sub_view = ui.add('scroll_view', page, (0, 26, 375, 294), 'scroll_view_playset')
         playset(fw, ui, sub_view)
         audioset(page.addr, None)
-        sub.update(name=C.string_at(name), title=ui.text(nav.children[0]), rows=list(sub_view.children))
+        sub.update(name=C.string_at(name), title=ui.text(nav.children[0]), rows=list(sub_view.children), view=sub_view)
         return 0
 
     fw.mock('navigator_to', open_page)
-    opener = row(ui, view, 'Library & Folders')
-    click(ui, opener)
-    assert sub['name'] == b'playset/playset_page' and sub['title'] == ui.text(label_of(opener))  # titled as its row
-    ours = sub['rows'][:5]
-    skip, art = sub['rows'][5:]
-    # stock's Folder skip, then Folder Album Cover (a row of stock's Volume and Album Display), last
+    fw.fn('settings_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)  # SETTINGS_LIBRARY
+    assert sub['name'] == b'playset/playset_page' and sub['title'] == 'Library'
+    assert section_names(sub['view']) == ['§Artists'] + [None] * 4 + ['§Folders'] + [None] * 6
+    rows = sub['rows']
+    ours, (skip, art), hides, (cover,) = rows[1:5] + rows[6:7], rows[7:9], rows[9:11], rows[11:]
+    # stock's Folder skip, then Folder Album Cover (a row of stock's Volume and Album Display)
     assert skip.name == 's12' and icon(art) == 'playset_foldercover' and ui.text(label_of(art)) == 'Folder Album Cover'
-    assert C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'  # stock's row, stock's translation
+    assert [ui.text(label_of(h)).split(': ')[0] for h in hides] == ['Hide Folder', 'Hide Hi-Res']
+    assert ui.text(label_of(cover)) == 'Cover Flow' and 'list_into' in [c.props.get('image') for c in cover.walk()]
     was = g(fw, 'g_foldercover_flag')
-    for r in ours + [art]:
+    for r in ours + [art] + hides:
         click(ui, r)
     # the library's rows, by the setting each saves: Artists, Album View under it, Artist album order, Year order, Folder
-    # Root, Folder Album Cover
-    assert [key for key, _ in settings.written] == ['ARTISTTYPE', 'ALBUMTYPE', 'ARTISTAZ', 'YEAROLD', 'FOLDERROOT', 'FOLDERCOVER']
+    # Root, Folder Album Cover, the hides
+    assert [key for key, _ in settings.written] == ['ARTISTTYPE', 'ALBUMTYPE', 'ARTISTAZ', 'YEAROLD', 'FOLDERROOT',
+                                                     'FOLDERCOVER', 'HIDEFOLDER', 'HIDEHIRES']
     assert g(fw, 'g_foldercover_flag') == (not was) and switch(art) == ('switch_off' if was else 'switch_on')
     again = ui.add('scroll_view', ui.window('playset_page'), (0, 26, 375, 294), 'scroll_view_playset')
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
-    assert len(again.children) == 19  # the next open is the main page again
+    assert len(again.children) == 22  # the next open is Sound again
 
 
 def test_artists_toggles_stocks_artist_type(fw):

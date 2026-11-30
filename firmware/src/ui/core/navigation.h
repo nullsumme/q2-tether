@@ -328,6 +328,15 @@ void bar_place(widget_t *w, int y, int h);
 void bar_rect(canvas_t *canvas, unsigned color, int x, int y, int w, int h);
 const char *number_face(widget_t *label, int *px);
 int painting_in(widget_t *row);
+/* list_paint.c: a settings row's "Name: Value" label, its value at the right (the ':''s index, 0:
+ * not one); SEGS_PROP on it, its choices' values apart by 0x1f, draws them as a segmented capsule
+ */
+int value_label(widget_t *w);
+#define SEGS_PROP "_segs"
+/* a settings page's section label row: its name (settings_pages.c section, list_paint.c
+ * paint_section), SECTION_H high */
+#define SECTION_PROP "_section"
+#define SECTION_H 30
 void paint_round_rows(canvas_t *canvas, const rect_t *r, const stops_t *s, int R);
 void round_fill(canvas_t *canvas, const rect_t *r, unsigned rgb, int R);
 int round_inset(int R, int i, int h);
@@ -608,6 +617,7 @@ int list_pill_foot(void);
 /* glass.c: the page the bar is over, the front window less dialogs (a toast, the volume) */
 widget_t *page_under_dialogs(void);
 void flat_chevron(void *bitmap, const unsigned char *at);
+void flat_switch(void *bitmap, const unsigned char *at, int on);
 #define FLAT_CHEVRON_END 27 /* the flat `>`'s middle, px in from a list row's right end */
 
 /* album_page.c: an album's songs under list.album.head: its list laid out (before and after
@@ -790,14 +800,10 @@ typedef struct {
     unsigned one, two;
     const unsigned *title; /* the first text itself, for the iPod fast-scroll letter */
 } row_id_t;
-/* The Display sub-page the next display_page is to be (DISPLAY_*), 0 for Display itself. */
-enum {
-    DISPLAY_APPEARANCE = 1,
-    DISPLAY_COVERFLOW,
-    DISPLAY_CONTROLS,
-    DISPLAY_HIDE,
-    DISPLAY_SHORTCUT
-};
+/* The Display sub-page the next display_page is to be (DISPLAY_*), 0 for Display itself; 1 and 4
+ * were Appearance's and Hide's, now Display's and the Library's own rows. */
+enum { DISPLAY_COVERFLOW = 2, DISPLAY_CONTROLS, DISPLAY_SHORTCUT = 5 };
+int settings_open(void *ctx, event_t *event);  /* Home's settings categories (SETTINGS_*) */
 #define RESUME_FILE "/mnt/data/ringnav-resume" /* coverflow.c's blob_io */
 #define PLAYS_FILE "/mnt/data/ringnav-plays"
 /* Hold time (HOLD_KEYS in tools/build.py; docs/internals.md#queue-menu): Play/Pause and Return fire

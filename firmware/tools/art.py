@@ -356,6 +356,11 @@ CARD_ICONS = {
     'gear': (circle(12, 12, 3), 'M12 3.5l1.6 2.3 2.7-.6.6 2.7 2.3 1.6-1.4 2.5 1.4 2.5-2.3 1.6-.6 2.7-2.7-.6L12 20.5l-1.6-2.3-2.7.6'
                                 '-.6-2.7-2.3-1.6L6.2 12 4.8 9.5l2.3-1.6.6-2.7 2.7.6z'),
     'apps': tuple(rounded_path(x, y, 7, 7, 1.5) for y in (4, 13) for x in (4, 13)),
+    # Home's settings categories (coverflow_home.c card_info): Sound, Display, Controls, Connections
+    'speaker': ('M4 9.5h3.5L12 6v12l-4.5-3.5H4z', 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
+    'sun': (circle(12, 12, 3.5), 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4'),
+    'wheel': (circle(12, 12, 8.5), circle(12, 12, 3)),
+    'wifi': ('M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0', circle(12, 19.5, .8)),
 }
 def line_icon(ds, size, at=0):
     """A line drawing on a 24 px box (ds, CARD_ICONS' shape) stroked at size px from at, at, as polygons."""

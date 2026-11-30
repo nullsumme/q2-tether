@@ -293,6 +293,9 @@ enum {
     POD_COUNT
 };
 int pod_value(int i);
+/* Home's settings categories the payload opens (settings_pages.c settings_open, its ctx; Home's
+ * Settings list binds them, coverflow_home.c); Sound and System are stock's own rows */
+enum { SETTINGS_LIBRARY, SETTINGS_DISPLAY, SETTINGS_CONTROLS, SETTINGS_CONNECT };
 
 /* EQ per Output (docs/internals.md#eq-per-output): peq_ui.c swaps the EQ when the output named key
  * ("3.5mm", "4.4mm", "usb", a Bluetooth MAC) takes over; forgetting whose it is ends the following.

@@ -47,5 +47,5 @@ def test_home_list():
 def test_home_list_settings_rows():
     view = ipod.home_list('homeset', ['playset', 'sysset'], ipod.SET0)
     assert view[2] == {'name': 'list_view_homeset', 'item_height': str(ipod.SET0.home_row), **CLEAR}
-    assert view[3][0][3] == [home_row(0, 'playset', {'name': 'label_playback', 'text': 'Playback', 'tr_text': 'Playback'}),
+    assert view[3][0][3] == [home_row(0, 'playset', {'name': 'label_playback', 'text': 'Sound', 'tr_text': 'Sound'}),
                              home_row(1, 'sysset', {'name': 'label_system', 'text': 'System', 'tr_text': 'System'})]

@@ -305,18 +305,20 @@ def home_card(menu, at, row, text):
 
 
 # Home becomes a list of the stock cards' names but Streaming, in stock order with Coverflow third,
-# the Shortcut after Folder and one Settings row for Playback and System settings.
+# the Shortcut after Folder and one Settings row for the six settings categories.
 # home_page_init (0x534b6c) looks up no widget: its widget_foreach visitor (0x534750) binds img_*
 # clicks and translates label_* by name, and only img_left/img_right reach the slide_menu. Each row's transparent image covers the row, on top of its label, so it takes the
 # tap and is the row's click target for the wheel. The payload binds Coverflow, the Shortcut (hidden
-# when set to None) and Settings, which slides list_view_homeset, hidden until then and
-# holding stock's own Playback and System setting rows (labelled Playback and System), into the list's place.
+# when set to None) and Settings, which slides list_view_homeset, hidden until then, into the list's place: the
+# settings categories, stock's own Playback and System rows (labelled Sound and System, which stock binds) round the
+# payload's Library, Display, Controls and Connections (coverflow_home.c binds them, settings_pages.c lays their pages).
 HOME_ROWS = ['playing', 'localmusic', 'coverflow', 'folder', 'shortcut', 'settings']
-HOME_SETS = ['playset', 'sysset']
-HOME_LITERAL = {'coverflow': 'Cover Flow', 'shortcut': 'Shortcut', 'settings': 'Settings'}
+HOME_SETS = ['playset', 'setlibrary', 'setdisplay', 'setcontrols', 'setconnect', 'sysset']
+HOME_LITERAL = {'coverflow': 'Cover Flow', 'shortcut': 'Shortcut', 'settings': 'Settings', 'setlibrary': 'Library',
+                'setdisplay': 'Display', 'setcontrols': 'Controls', 'setconnect': 'Connections'}
 # Stock's visitor translates label_localmusic, label_playset and label_sysset by name; renamed, they keep
 # these shorter literals.
-HOME_RENAMED = {'localmusic': LIBRARY, 'playset': {'name': 'label_playback', 'text': 'Playback', 'tr_text': 'Playback'},
+HOME_RENAMED = {'localmusic': LIBRARY, 'playset': {'name': 'label_playback', 'text': 'Sound', 'tr_text': 'Sound'},
                 'sysset': {'name': 'label_system', 'text': 'System', 'tr_text': 'System'}}
 # Since stock V1.34 the visitor knows img_coverflow and label_coverflow too: its own Album Wall card's, which it
 # binds to that page and names so. Cover Flow's image and label are named apart, so stock binds and names neither.
@@ -985,10 +987,47 @@ def sized_art(data, size):
                        '-gravity', 'center', '-extent', f'{w}x{h}', *PNG_OUT, data=data)
 
 
+# Tether's settings rows lead with tonal tiles (design/tether-settings.html, the kit): a 32 px rounded square, r 9, in
+# its category's colour at 30% on black, stock's own white pictogram on it in the colour mixed 55% toward white. One
+# colour a category (Home's Settings list), so a page's rows read as one family; the rows choose their icons by it.
+SET_HUES = {'sound': 0xd9475f, 'library': 0xc9762a, 'display': 0x3d63c9, 'controls': 0x8a4fc4,
+            'connections': 0x2f86ad, 'system': 0x6b7380}
+SET_ICON_KIND = {
+    **dict.fromkeys(('playset_balance', 'playset_bootvol', 'playset_dsdoutput', 'playset_eq', 'playset_filter',
+                     'playset_gain', 'playset_gapless', 'playset_maxvol', 'playset_memplay', 'playset_noplay',
+                     'playset_playmode', 'playset_replaygain', 'playset_usbaudiovol'), 'sound'),
+    **dict.fromkeys(('playset_covermode', 'playset_foldercover', 'playset_folderjump'), 'library'),
+    **dict.fromkeys(('system_display', 'display_backlight', 'display_lighttime', 'display_screenlock'), 'display'),
+    **dict.fromkeys(('system_keylock', 'system_keytone', 'system_carmode'), 'controls'),
+    **dict.fromkeys(('wifiset_bt', 'wifiset_wifi', 'wifiset_synclink', 'system_wifiset', 'system_netservice',
+                     'netservice_airplay', 'netservice_dlna', 'netservice_wifitrans', 'bt_adjvol'), 'connections'),
+}  # the rest System's
+SET_TILE, SET_TILE_R, SET_TILE_K, SET_GLYPH_K = 32, 9, .30, .55
+
+
+def tonal(rgb, k, toward):
+    """rgb k of the way from toward: '#rrggbb'"""
+    return '#' + ''.join(f'{round(toward + ((rgb >> s & 255) - toward) * k):02x}' for s in (16, 8, 0))
+
+
+def settings_tile(name, data, size=SET_ICON):
+    """name's stock icon as its category's tile: the white of its pictogram (each pixel's least channel, by its alpha,
+    levelled so the coloured disc drops out) as the tile's glyph."""
+    hue = SET_HUES[SET_ICON_KIND.get(name.removesuffix('.png'), 'system')]
+    a, b = (size - SET_TILE) // 2, (size + SET_TILE) // 2 - 1
+    return imagemagick('(', '-size', f'{size}x{size}', 'xc:none', '-fill', tonal(hue, SET_TILE_K, 0),
+                       '-draw', f'roundrectangle {a},{a} {b},{b} {SET_TILE_R},{SET_TILE_R}', ')',
+                       '(', '-size', f'{size}x{size}', f'xc:{tonal(hue, 1 - SET_GLYPH_K, 255)}',
+                       '(', 'png:-', '-filter', 'Lanczos', '-resize', f'{size}x{size}!', '-fx', 'min(r,min(g,b))*a',
+                       '-alpha', 'off', '-colorspace', 'gray', '-level', '55%,95%', ')',
+                       '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', ')',
+                       '-compose', 'Over', '-composite', *PNG_OUT, data=data)
+
+
 def settings_icon(name, data):
     check(sha(data) == SETTINGS_ICONS.get(name), f'{name}: unaudited settings icon')
     check(png_header(data) == (SET_STOCK_ICON, SET_STOCK_ICON, 8, 6), f'{name}: unexpected stock icon format')
-    out = row_icon(data)
+    out = settings_tile(name, data)
     check(png_header(out) == (SET_ICON, SET_ICON, 8, 6), f'{name}: filtered icon is not {SET_ICON}px RGBA')
     opaque = [imagemagick('png:-', '-format', '%[opaque]', 'info:', data=d) for d in (data, out)]
     check(opaque[0] == opaque[1], f'{name}: filtering changed the transparency')
