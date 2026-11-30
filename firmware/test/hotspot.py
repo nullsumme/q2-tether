@@ -293,7 +293,7 @@ class Helper:
 def page_checks(h):
     f = h.wait_phase('waiting')
     assert f['addr'] == 'Q2-setup-070E' and len(f['pin']) == 8 and f['pin'].isdigit(), f
-    assert f['qrsize'] == '29' and len(f['qr']) == 29 * 8 and f['note'] == 'Your phone then opens the setup page'
+    assert f['qrsize'] == '29' and len(f['qr']) == 29 * 8 and f['note'] == 'Follow your phone'
     conf = (h.run/'hostapd.conf').read_text()
     assert 'interface=wlan1\n' in conf and 'ssid=Q2-setup-070E\n' in conf and f'wpa_passphrase={f["pin"]}\n' in conf
     assert 'hw_mode=g\nchannel=6\n' in conf and (h.run/'hostapd.conf').stat().st_mode & 0o777 == 0o600
@@ -320,7 +320,7 @@ def page_checks(h):
     assert h.request(raw=b'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 999999\r\n\r\n') == ('', '')
     assert h.request(raw=b'GET / HTTP/1.1\r\n') == ('', '')  # never ends its head
     h.fakes.touch('join')
-    assert h.wait_phase('joined')['note'] == 'Phone connected: finish on its screen'
+    assert h.wait_phase('joined')['note'] == 'Finish on the phone'
     h.fakes.touch('leave')
     h.wait_phase('waiting')
     h.fakes.touch('join')

@@ -80,8 +80,7 @@
 #define SCAN_MAX 40
 
 static const char *say_starting = "Starting the hotspot", *sub_starting = "Wait a moment",
-                  *note_waiting = "Your phone then opens the setup page",
-                  *note_joined = "Phone connected: finish on its screen",
+                  *note_waiting = "Follow your phone", *note_joined = "Finish on the phone",
                   *say_failed = "Can't start the hotspot",
                   *sub_failed = "Turn Wi-Fi off and on, then try again";
 static volatile sig_atomic_t stopping;

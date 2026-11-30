@@ -37,9 +37,9 @@ static int hotspot_start(void *ctx, event_t *event) {
     if (!pid) {
         child_oom_first();
         execl(Q2HOTSPOT, Q2HOTSPOT, "-s", tr("Starting the hotspot"), "-w", tr("Wait a moment"),
-              "-n", tr("Your phone then opens the setup page"), "-j",
-              tr("Phone connected: finish on its screen"), "-f", tr("Can't start the hotspot"),
-              "-r", tr("Turn Wi-Fi off and on, then try again"), (char *)0);
+              "-n", tr("Follow your phone"), "-j", tr("Finish on the phone"), "-f",
+              tr("Can't start the hotspot"), "-r", tr("Turn Wi-Fi off and on, then try again"),
+              (char *)0);
         child_exit(127);
     }
     hs.pid = pid > 0 ? pid : 0;
