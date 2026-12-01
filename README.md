@@ -24,6 +24,11 @@
   <a href="#faq">FAQ</a>
 </p>
 
+> [!WARNING]
+> **Tether is still under heavy development.** Things change often, and some may break. The companion app and the
+> whole development setup (build, emulator, tests) are made for **macOS** for now. Windows and Linux versions of the
+> app are coming soon.
+
 <p align="center">
   <img src=".github/readme/hero.png" alt="The Q2-Tether app showing an album library, with a Shanling Q2 running Tether in front of it" width="100%">
 </p>
@@ -243,7 +248,8 @@ No. It reads your folders, never writes into them, and sends the original files 
 <details>
 <summary><b>Windows or Linux?</b></summary>
 
-The companion is built with Tauri, so other platforms are possible, but only macOS is built and tested today.
+Soon. The companion is built with Tauri, which runs on Windows and Linux too, but today only macOS is built and
+tested.
 </details>
 
 ## Credits
