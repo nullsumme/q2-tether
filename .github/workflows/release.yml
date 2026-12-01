@@ -32,8 +32,8 @@ jobs:
       - name: Build tools and the release suites' needs
         run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm squashfs-tools imagemagick
-          unzip gcc-multilib ffmpeg lame libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
-          && pip install -r firmware/requirements.txt
+          unzip gcc-multilib ffmpeg lame flac libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
+          && pip install -r firmware/requirements.txt -r firmware/test/unit/requirements.txt
       - name: Stock firmware's hash
         id: stock
         run: echo "sha=$(sed -n "s/^ZIP_SHA = '\(.*\)'$/\1/p" firmware/tools/build.py)" >> "$GITHUB_OUTPUT"

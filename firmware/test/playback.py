@@ -1289,9 +1289,10 @@ def single(k=1,mode=0,cls=1,skip=0,pos=0,held=1):
     m.word(O['MCL_TYPE'],cls); m.word(O['MCL_POS'],pos); m.word(O['MCL_MODE'],mode); m.byte(O['MCL_JUMPFOLDER'],skip)
     m.word(O['MCL_POOL'],m.deque([]))  # a one-track queue's shuffle pool, under stock's two
     return m
+def past_podcast(seen): return [e for e in seen if e!='strncmp']  # change_music's podcast check (podcast_skip) comes first
 def change(m,nxt):
     del m.seen[:]; r=signed(m.call(address=syms['player_change_music'],args=(nxt,0,0,0),gap=0))
-    return r,m.seen==['resume_held'],m.get(ps['restart_ask'])  # result, stopped before stock, toast waiting
+    return r,past_podcast(m.seen)==['resume_held'],m.get(ps['restart_ask'])  # result, stopped before stock, toast waiting
 ask=(0,True,1)
 for nxt,mode,cls in ((0,0,1),(1,0,1),(0,1,1),(1,1,1),(0,2,1),(1,2,1),(0,3,1),(1,3,1),(0,0,0xf001),(1,3,0xf001)):
     m=single(mode=mode,cls=cls); assert change(m,nxt)==ask,(nxt,mode,cls)
@@ -1342,7 +1343,7 @@ class HeldMachine(ChangeMachine):
 m=HeldMachine(); m.install([('book','/a/book.m4b','B',0,0,0,0)],0); m.word(O['MCL_TYPE'],1)
 m.poll(0,2); m.poll(100,3); place=m.places(); assert [s for _,s in place]==[100]
 def press(): del m.seen[:]; return signed(m.call(address=syms['player_change_music'],args=(0,0,0,0),gap=0))
-assert press()==0 and not m.seen and m.get(ps['restart_ask'])==1
+assert press()==0 and not past_podcast(m.seen) and m.get(ps['restart_ask'])==1
 m.poll(100); assert m.places()==place and m.toasts[-1]=='Press again to restart'
 assert press()==1 and m.seen; m.poll(0,3); assert m.places()==[] and not m.seeks
 checks+=1
@@ -1369,7 +1370,7 @@ class KeyMixin:
     def key(self,which,gap=600):  # above prev_quick_click's own 500 ms filter
         self.now+=gap; del self.seen[:]; del self.set_seeks[:]; self.word(ps['restart_ask'],0)
         self.call(address=which,args=(0,0,0,0),gap=0)
-        moved=[e for e in self.seen if e!='resume_held']
+        moved=[e for e in past_podcast(self.seen) if e!='resume_held']
         if self.set_seeks: assert self.set_seeks==[0] and not self.get(ps['restart_ask']); return 'seek'
         if self.get(ps['restart_ask']): assert not moved,moved; return 'ask'
         return 'change' if moved else 'none'
