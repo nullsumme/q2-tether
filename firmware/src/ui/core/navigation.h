@@ -618,6 +618,7 @@ int list_pill_foot(void);
 widget_t *page_under_dialogs(void);
 void flat_chevron(void *bitmap, const unsigned char *at);
 void flat_switch(void *bitmap, const unsigned char *at, int on);
+void flat_gain(void *bitmap, const unsigned char *at, int high);
 #define FLAT_CHEVRON_END 27 /* the flat `>`'s middle, px in from a list row's right end */
 
 /* album_page.c: an album's songs under list.album.head: its list laid out (before and after

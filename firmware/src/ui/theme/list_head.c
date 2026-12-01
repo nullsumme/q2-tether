@@ -164,7 +164,15 @@ static float disc(float d, float r) {
     float a = r + .5f - q;
     return a < 0 ? 0 : a > 1 ? 1 : a;
 }
-void flat_switch(void *bitmap, const unsigned char *at, int on) {
+/* Stock's gain_low and gain_high (the Gain row's) carry their letter on the capsule, beside the
+ * knob: 6 x 10 bars, 2 px strokes, centred in the free end */
+static int gain_letter(int x, int y, int x0, int y0, int on, char letter) {
+    int lx = x - (on ? x0 + SW_H / 2 - 3 : x0 + SW_W - SW_H / 2 - 3), ly = y - (y0 + SW_H / 2 - 5);
+    if (!letter || lx < 0 || lx > 5 || ly < 0 || ly > 9) return 0;
+    if (letter == 'L') return lx < 2 || ly > 7;
+    return lx < 2 || lx > 3 || ly == 4 || ly == 5; /* H */
+}
+static void capsule(void *bitmap, const unsigned char *at, int on, char letter) {
     int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
     unsigned char *px =
         w >= SW_W && h >= SW_H && w <= 96 && h <= 96 ? bitmap_lock_buffer_for_write(bitmap) : 0;
@@ -179,6 +187,7 @@ void flat_switch(void *bitmap, const unsigned char *at, int on) {
             float lx = cx < x0 + r ? cx - (x0 + r) : cx > x0 + SW_W - r ? cx - (x0 + SW_W - r) : 0;
             float a = disc(lx * lx + cy * cy, r),
                   k = disc((cx - knob) * (cx - knob) + cy * cy, SW_KNOB / 2.f);
+            if (gain_letter(x, y, (int)x0, (int)y0, on, letter)) k = 1;
             unsigned char *p = px + stride * y + 4 * x;
             for (int c = 0; c < 3; ++c) {
                 float g = (float)(ground >> (16 - 8 * c) & 0xff);
@@ -188,4 +197,8 @@ void flat_switch(void *bitmap, const unsigned char *at, int on) {
         }
     *(unsigned short *)((char *)bitmap + 0xc) &= ~1u;
     bitmap_unlock_buffer(bitmap);
+}
+void flat_switch(void *bitmap, const unsigned char *at, int on) { capsule(bitmap, at, on, 0); }
+void flat_gain(void *bitmap, const unsigned char *at, int high) {
+    capsule(bitmap, at, high, high ? 'H' : 'L');
 }

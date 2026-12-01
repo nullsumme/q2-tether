@@ -401,6 +401,11 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         flat_switch(bitmap, at[format], name[8] == 'n'); /* final: no tint after */
         return stock_image_trampoline(manager, name, bitmap);
     }
+    if (format < 4 && name && T->chevron_flat &&
+        (!tk_strcmp(name, "gain_low") || !tk_strcmp(name, "gain_high"))) {
+        flat_gain(bitmap, at[format], name[5] == 'h');
+        return stock_image_trampoline(manager, name, bitmap);
+    }
     const char *s = name;
     int dark = s && tk_str_start_with(s, CONFIRM_IMAGE);
     int control = s && tk_str_start_with(s, DROPDOWN_IMAGE) && !tk_str_start_with(s, DROPDOWN_SUN);

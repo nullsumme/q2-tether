@@ -534,7 +534,8 @@ static void paint_value(widget_t *w, canvas_t *canvas) {
     canvas_set_font(canvas, (const char *)0, (unsigned)title);
     while (n > 1 && canvas_measure_text(canvas, name, n) > room) name[--n - 1] = 0x2026;
     name[n] = 0;
-    int r[4] = { 0, 0, text_w(canvas, name, n, (unsigned)title), h }; /* rect_t */
+    /* from stock's left margin (2 px, 0x5fb23c), where a plain row's title starts */
+    int r[4] = { 2, 0, text_w(canvas, name, n, (unsigned)title), h }; /* rect_t */
     final_text(canvas, (const char *)0, name, r, (unsigned)title, 0xff000000u | value_t1);
     canvas_set_fill_color(canvas, fill);
 }

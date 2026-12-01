@@ -305,6 +305,22 @@ def test_stock_s_switch_images_load_as_the_kit_s_capsule(fw, bitmaps):
         assert not bm.flags & OPAQUE
 
 
+def test_stock_s_gain_images_load_as_the_capsule_with_their_letter(fw, bitmaps):
+    from test_nav_paint import fill, image_add, OPAQUE
+    theme(fw)
+    lit = fw.fn('flat_on', C.c_uint)()
+    for name, knob, ground, letter in ((b'gain_high', 33, lit, 14), (b'gain_low', 17, 0x36363b, 30)):
+        bm = bitmaps(fw, fill(50, 50, (0, 0, 0, 0)), flags=OPAQUE)
+        image_add(fw, name, bm)
+        rows = bm.rows()
+        assert rows[25][knob][:3] == (255, 255, 255)  # the knob, at the end that says which
+        g = ((ground >> 16) & 255, (ground >> 8) & 255, ground & 255)
+        assert rows[20][letter][:3] == (255, 255, 255) and rows[20][letter + 2][:3] == g  # the letter's stem, white
+        assert rows[29][letter + 4][:3] == (255, 255, 255)  # L's foot, H's right stem
+        assert rows[24][letter + 3][:3] == ((255, 255, 255) if name == b'gain_high' else g)  # H's bar
+        assert not bm.flags & OPAQUE
+
+
 def settings_row(fw, st, world, text, segs=None, section=None):
     """A settings list's row (settings_list: its default item height the set's row) holding a label of text."""
     theme(fw)
@@ -338,7 +354,8 @@ def test_a_settings_row_s_name_and_value_split_the_label(fw, st, world):
     assert fw.fn('value_label', C.c_int, C.c_void_p)(label) == 18
     canvas, _ = widget_paint(fw, label)
     (name, nr, nc, nf), (value, vr, vc, vf) = sorted(canvas.texts, key=lambda t: t[1][0])
-    assert (name, nr[0], nf) == ('Artist Album Order', 0, (None, 16)) and nc == rgba(0xf5f5f7)
+    # from stock's 2 px margin, where a plain row's title starts
+    assert (name, nr[0], nf) == ('Artist Album Order', 2, (None, 16)) and nc == rgba(0xf5f5f7)
     assert (value, vr[0] + vr[2], vf, vc) == ('Year', 260, (None, 13), rgba(0xa1a1a6))  # at the label's right end, t2
     plain, _ = settings_row(fw, st, World(fw), 'Gapless')
     assert fw.fn('value_label', C.c_int, C.c_void_p)(plain) == 0
