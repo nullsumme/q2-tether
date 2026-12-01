@@ -214,7 +214,7 @@ def validate_assets(directory):
     from ipod import (ART_PLACEHOLDERS, sized_art, AUDIT, TOOLBAR_SWITCHES, BOTTOM, CONFIRM, VOLUME, BIGCOVER, BC_ART, BC_TITLE_PAD, QUICK_SETTINGS, QS_TOP, QS_LABEL_GAP, QS_LABEL_H,
                       QS_LABEL_W, QS_ROW_GAP, QS_PITCH, QS_BAR, QS_TOUCH, QS_EDGE, QS_SUN, HOME_LABEL_END, HOME_LIST_W, HOME_TEXT_X, HOME_TOP, PITCH, ARTIST_PAGE, HOME_OURS, HOME_PAGE, HOME_ROWS, HOME_SETS, NAVBAR_ONLY, PLAYING_PAGE, SET_ROW, SET_ROWS, SET_TOP, UI_ASSETS,
                       NP_BAR, NP_TOUCH, NP_MARGIN, NP_POS_X, NP_TOP, STATUS_BAR, STATUS_HIDDEN, STATUS_LEFT, STATUS_MARGIN, STATUS_RIGHT, CLOCK_MIN, CLOCK_TEXT, corner_inset, corner_x,
-                      STATUS_ICONS, status_icon, QUIET_ICONS, quiet_icon, SET_ICON, SET_STOCK_ICON, SETTINGS_ICONS, SETTINGS_SLIDERS, decode, slider_plain, imagemagick, inc, png_header, settings_icon, walk,
+                      STATUS_ICONS, status_icon, QUIET_ICONS, quiet_icon, SET_ICON, SET_STOCK_ICON, SET_TILE, SET_TILE_K, SET_HUES, SET_ICON_KIND, tonal, SETTINGS_ICONS, SETTINGS_SLIDERS, decode, slider_plain, imagemagick, inc, png_header, settings_icon, walk,
                       patch_asset, patch_code, patch_style, style_props, SLIDE, SET0)
     manifest = json.loads((directory/'manifest.json').read_text())
     stock = (directory/'stock-demo').read_bytes()
@@ -344,11 +344,10 @@ def validate_assets(directory):
     n = 2 * struct.unpack_from('<H', new, 2)[0]
     table = dict(zip(*[iter(new[o:new.index(b'\0', o)] for o in struct.unpack_from(f'<{n}I', new, 4))] * 2))
     assert [table[k] for k, _, _ in LABELS] == [v for _, _, v in LABELS] and table[b'powerm_sleep'] == b'Sleep Timer'
-    # Settings icons: the audited 52px artwork, packaged as SET_ICON RGBA with the same transparency
-    # and, on a plain background, the same average colour.
-    def mean(png, bg):
-        cmd = ['png:-', '-background', bg, '-flatten', '-format', '%[fx:mean.r],%[fx:mean.g],%[fx:mean.b]', 'info:']
-        return [float(v) for v in imagemagick(*cmd, data=png).split(b',')]
+    # Settings icons: the audited 52px artwork, packaged as SET_ICON RGBA tiles (ipod.settings_tile): a SET_TILE
+    # square in its category's tone, clear outside it.
+    def pixel(png, x, y):
+        return imagemagick('png:-', '-format', f'%[hex:p{{{x},{y}}}]', 'info:', data=png).decode().lower()
     for name, digest in SETTINGS_ICONS.items():
         old, new = read('stock.squashfs', xx+name), read('rootfs.squashfs', xx+name)
         assert sha(old) == digest and png_header(old) == (SET_STOCK_ICON, SET_STOCK_ICON, 8, 6), name
@@ -357,8 +356,8 @@ def validate_assets(directory):
         try: settings_icon(name, old[:-1] + b'x')
         except ValueError: pass
         else: raise AssertionError(f'{name}: accepted a changed icon')
-        for bg in ('#000000', '#6e6e6e'):  # the list, and a grey row
-            assert max(abs(a - b) for a, b in zip(mean(old, bg), mean(new, bg))) < 0.02, (name, bg)
+        a, tone = (SET_ICON - SET_TILE) // 2, tonal(SET_HUES[SET_ICON_KIND.get(name[:-4], 'system')], SET_TILE_K, 0)
+        assert pixel(new, 0, 0) == '00000000' and pixel(new, SET_ICON // 2, a + 1) == tone[1:] + 'ff', name
     # The Tether link: an ELF with the stock binaries' ABI flags (nan2008, o32, mips32r2); S90play differs from
     # stock only in how it starts demo.
     link, flags = read('rootfs.squashfs', LINK), read('stock.squashfs', HELPER_LIKE)[36:40]

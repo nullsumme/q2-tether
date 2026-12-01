@@ -1,22 +1,25 @@
 """Playback settings: stock's rows and ours, Library & Folders, Album View, Artists and embedded art."""
 from q2emu import *
 
-# Playback: stock V1.36's thirteen rows less its last two (Volume and Album Display, whose page's rows are here, and
-# Folder skip, Library & Folders'), then ours; stock's Max Volume and Default Volume pages open from their rows, and
-# Enlarged Album Art flips stock's own byte and key.
+# Sound: stock V1.36's thirteen rows less its last two (Volume and Album Display, whose page's rows are here, and
+# Folder skip, the Library's), then ours, under the page's section labels; stock's Max Volume and Default Volume pages
+# open from their rows.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13)
-assert len(rows)==8 and icons==['playset_gapless','playset_memplay','playset_balance','playset_balance','playset_folderjump','playset_maxvol','playset_bootvol','playset_covermode']
-assert texts()==['Crossfade: Off','Resume Songs: 30 min','Mono Audio','Swap L/R','Library & Folders','playset_maxvol','playset_bootvol','playset_covermode']
-assert len(m.nodes[m.settings_view]['children'])==19 and not set(m.entries[11:])&set(m.nodes[m.settings_view]['children'])
-assert [click(5),m.opened[-1],click(6),m.opened[-1]]==[[],('playset/maxvol_page',None),[],('playset/bootvol_page',None)]
-m.byte(syms['g_bigcovermode'],0); assert click(7)==[(1,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\1' and switch_image(m,rows[7])=='switch_on'
-assert click(7)==[(0,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\0' and switch_image(m,rows[7])=='switch_off'
-# Library & Folders: its row opens stock's page again as the sub-page, stock's Folder skip kept, ours built.
-assert click(4)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
+assert len(rows)==6 and icons==['playset_gapless','playset_memplay','playset_balance','playset_balance','playset_maxvol','playset_bootvol']
+assert texts()==['Crossfade: Off','Resume Songs: 30 min','Mono Audio','Swap L/R','playset_maxvol','playset_bootvol']
+assert len(m.nodes[m.settings_view]['children'])==22 and not set(m.entries[11:])&set(m.nodes[m.settings_view]['children'])
+assert [click(4),m.opened[-1],click(5),m.opened[-1]]==[[],('playset/maxvol_page',None),[],('playset/bootvol_page',None)]; passed()
+# Enlarged Album Art (Display's last row) flips stock's own byte and key.
+m,rows,texts,icons,click=settings_page('display','scroll_view_display',stock_rows=3)
+assert icons[-1]=='display_screenlock' and texts()[-1]=='playset_covermode'; e=len(rows)-1
+m.byte(syms['g_bigcovermode'],0); assert click(e)==[(1,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\1' and switch_image(m,rows[e])=='switch_on'
+assert click(e)==[(0,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\0' and switch_image(m,rows[e])=='switch_off'; passed()
+# Library (Home's category): stock's page again as the sub-page, stock's Folder skip kept, ours built, under Artists
+# and Folders labels.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=1)
-assert len(rows)==6 and icons==['playset_covermode','playset_folderjump','playset_covermode','playset_folderjump','playset_foldercover','playset_covermode']
-assert texts()==['Year Order: Newest First','Artists: Artist','Artist Album Order: Year','Folder Root: Card','playset_foldercover','Album View: List']
-assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==[14,18,15,13,16,12,17]  # Album View, built last, under Artists
+assert len(rows)==9 and icons==['playset_covermode','playset_folderjump','playset_covermode','playset_folderjump','playset_foldercover','playset_covermode','playset_folderjump','playset_folderjump','playset_covermode']
+assert texts()==['Year Order: Newest First','Artists: Artist','Artist Album Order: Year','Folder Root: Card','playset_foldercover','Album View: List','Hide Folder','Hide Hi-Res','Cover Flow']
+assert [(m.entries+rows).index(c) if c in m.entries+rows else 'label' for c in m.nodes[m.settings_view]['children']]==['label',14,18,15,13,'label',16,12,17,19,20,21]
 # Album View: Albums as stock's list or its grid, stock's album_modetype and PLAYSET ALBUMTYPE, whose switch is on the
 # toolbar the themes hide. With no Albums page open the value and the key alone change (an open one takes stock's own
 # click: test/fw test_album_view_runs_stocks_switch_on_an_open_albums_page).

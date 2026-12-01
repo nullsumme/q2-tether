@@ -4141,17 +4141,18 @@ def image(config,name,fmt=3,prep=None,px=None):
     assert ret==0 and [c[1:] for c in m.calls if c[0]=='stock_image'][0][2]==bm
     return [bytes(m.u.mem_read(data+12*y,12)) for y in range(2)]
 hi=ACCENTS[ACCENT][3]; want=bytes([hi&255,hi>>8&255,hi>>16,0x80])+bytes([0x80,0x80,0x80,0xff])+b'\xee'*4
-assert image({},'switch_on')==[want,want]; passed()
+assert image({},'add')==[want,want]; passed()
 # Q2_TRACE's hook answers: the style hook's colour (the word at v0); the image hook's v0 and the pixels it mapped.
 saved,q2emu.TRACE=q2emu.TRACE,io.StringIO(); m=Machine(); m.config={}; style_color(m,color_t(0xff1448))
 assert q2emu.TRACE.getvalue().splitlines()[-1]=='ret\tringnav_style_color\t%08x'%color_t(ACCENTS[ACCENT][3])
-px=image({},'switch_on')
+px=image({},'add')
 assert q2emu.TRACE.getvalue().splitlines()[-1]=='ret\tringnav_image_add\t00000000\t'+hashlib.sha1(b''.join(px)).hexdigest()[:12]
 q2emu.TRACE=saved; passed()
 stock=bytes([0x48,0x14,0xff,0x80,0x80,0x80,0x80,0xff])+b'\xee'*4
 for config,name,fmt in (({},'file:///tmp/coverpic.jpg',3),({},'/mnt/mmc/a/cover.jpg',3),
                         ({},'https://resources.tidal.com/images/a/320x320.jpg',3),({},'switch_on',5),
-                        ({},'menu_music',3),({},'menu_folder',3)):  # stock's Home cards
+                        ({},'menu_music',3),({},'menu_folder',3),  # stock's Home cards
+                        ({},'switch_on',3),({},'gain_high',3)):  # the kit's capsules (list_head.c), none in 2x2
     assert image(config,name,fmt)==[stock,stock],(config,name,fmt); passed()
 
 # The disc placeholders keep their rounded disc (round corners): a transparent corner and the row padding stay.
@@ -4228,7 +4229,7 @@ for preset,config in ((ACCENT,{}),):
     disc,glyph=pixels(config,'confirm_cancel',[0xff4871,0xffe4ea])
     assert ratio(glyph,disc)>=4.5 and ratio(disc,0)<ratio(glyph,0),(preset,hex(disc),hex(glyph))
     assert pixels(config,'confirm_okdown',[0x7f0a24])[0]<S  # pressed: darker than the disc
-    assert pixels(config,'switch_on',[0xff1448])==[0xff1448 if preset==O['CRIMSON'] else ACCENTS[preset][3]]
+    assert pixels(config,'add',[0xff1448])==[0xff1448 if preset==O['CRIMSON'] else ACCENTS[preset][3]]
     passed()
 
 # Quick settings: the active controls' stock red discs (#FF1448, white glyph, pink anti-aliased
@@ -4259,7 +4260,7 @@ for preset,config in ((ACCENT,{}),):
     # btn_ image, which holds no white itself. A red mark alone (a tick, the knob-less pixels
     # of the tests above) keeps the red tone, and transparent white is not a glyph.
     lit=0xff1448 if preset==O['CRIMSON'] else ACCENTS[preset][2]
-    for name in ('switch_on','add','dec','mulselect'):
+    for name in ('add','dec','mulselect'):
         assert rgba(config,name,disc[:2])==[(lit,255),(0xffffff,255)] and ratio(0xffffff,lit)>=3,(preset,name)
         assert rgba(config,name,[(0xffffff,255),(0xff1448,255)])==[(0xffffff,255),(lit,255)],(preset,name)
     for name in ('btn_enter','btn_red'):
@@ -4300,24 +4301,21 @@ def row_text(r):  # a row's label
     b=m.nodes[m.nodes[r]['children'][0]]; return m.nodes[b['children'][1]]['text']
 m,main,_=display({},sub=0)
 kids=m.nodes[main]['children']
-assert len(kids)==7 and [row_text(r) for r in kids[2:4]+kids[5:]]==['Smart Awake','Night Shift: Off','Appearance','Cover Flow']
+# Display, Home's category: stock's rows, Smart Awake, Night Shift, stock's third, then under an Appearance label
+# Shortcut, Show Sample Rate and Enlarged Album Art.
+assert len(kids)==9 and [row_text(r) for r in kids[2:4]+kids[6:8]]==['Smart Awake','Night Shift: Off','Shortcut: Podcasts','Show Sample Rate']
 keep_lit=kids[2]
-assert m.icons_set==['system_display','switch_off','display_backlight','list_into','system_display','list_into','playset_covermode','list_into']
-f,ctx=m.handler(m.nodes[kids[5]]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==('systemset/display_page',None) and m.get(payload_syms['display_sub'])==0; passed()
+assert m.icons_set==['system_display','switch_off','display_backlight','list_into','system_display','system_display','switch_off','display_screenlock','switch_off'],m.icons_set; passed()
 # Cover Flow: Artist View, Playlist View, Sort, Refresh Cover Flow, Fast Navigation, Scan Song Durations, Position Bar,
 # Hide Duplicate Albums, Hide Duplicate Songs, Log Failed Artwork; Controls, System's
 # row: the wheel, the buttons and what they do.
 cfv=display_page(m,2); cf,cf_pl,cf_sort,cf_refresh,cf_big,cf_durations,cf_position,cf_dup_albums,cf_dup_songs,cf_art_log=m.nodes[cfv]['children']
-assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations: SEED's on
+assert m.icons_set==['playset_covermode']*5+['switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations: SEED's on; Refresh in the Library's tile too
 ctl=display_page(m,3); wheel,hold,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
 assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single Press Scrub']; passed()
-# Appearance's Hide page: Home's and the Library's hide switches, each off.
-hv=display_page(m,4)  # DISPLAY_HIDE
-assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Folder','Hide Hi-Res']
-assert m.icons_set==['system_display','switch_off']*2,m.icons_set; passed()
-view=display_page(m,1); rows=m.nodes[view]['children']
-assert [row_text(r) for r in rows]==['Shortcut: Podcasts','Show Sample Rate','Hide'],[row_text(r) for r in rows]
+# Display's Appearance rows, under its label on the main page: Shortcut and Show Sample Rate, in stock's row geometry.
+rows=kids[6:8]
+assert [row_text(r) for r in rows]==['Shortcut: Podcasts','Show Sample Rate'],[row_text(r) for r in rows]
 assert all(m.nodes[r]['type']=='list_item' and m.nodes[r]['style']=='s_listitem_black' for r in rows)
 buttons=[m.nodes[r]['children'][0] for r in rows]; labels=[m.nodes[b]['children'][1] for b in buttons]
 for b,l in zip(buttons,labels):
@@ -4646,6 +4644,7 @@ for boot,row in ((lambda k:None,SET['ROW']),):
         lay(m,view); assert m.nodes[view]['children'],builder
         if m.config.get('LOCKLAYOUT')=='1': assert any(m.nodes[c].get('text')=='Wheel Unlocks' for c in m.nodes),'At a Glance rows built'
         for r in m.nodes[view]['children']:
+            if not m.nodes[r]['children']: continue  # a section label (section(): settings_pages.c)
             b=m.nodes[r]['children'][0]; f,ctx=m.nodes[b].get('click',(0,0)); seen=[]
             while m.nodes[r].get('visible',1):  # a value row: Centre until its text comes round; a switch, a chevron or stock's row stays
                 labels=list(row_labels(m,r)); texts=[m.nodes[c]['text'] for c in labels]
@@ -5818,16 +5817,14 @@ assert click(1)==[(0,'Q2POD','CHARGELIMIT')] and texts()==['Standby Limit: Off',
 m.byte(syms['g_carmode_state'],1)
 assert click(4)==[(1,'SYSSET','CARMODE')] and m.u.mem_read(syms['g_carmode'],1)==b'\1' and m.u.mem_read(syms['g_carmode_state'],1)==b'\0' and switch_image(m,rows[4])=='switch_on'
 assert click(4)==[(0,'SYSSET','CARMODE')] and m.u.mem_read(syms['g_carmode'],1)==b'\0' and switch_image(m,rows[4])=='switch_off'; passed()
-# Standby limit (its alarm with the power poll's tests): each click steps to the next limit, then Off.
-limits=[f"Standby Limit: {O[f'STANDBY_LIMIT_{i}']} h" for i in (1,2,3)]
-for v,want in ((1,limits[0]),(2,limits[1]),(3,limits[2]),(0,'Standby Limit: Off')):
-    assert click(0)==[(v,'Q2POD','STANDBYLIMIT')] and texts()[0]==want
-passed()
+# Standby limit (its alarm with the power poll's tests): four choices, so a press opens the kit's choice sheet
+# (settings_pages.c pod_sheet; its pick in test/fw/test_nav_hold.py) and saves nothing itself.
+assert click(0)==[] and texts()[0]=='Standby Limit: Off'; passed()
 # Volume guard (#46; its wheel engine in test/playback.py): off by default, the dark wheel as stock;
 # the row saves VOLGUARD and sets wheel_guard, which the encoder thread reads.
 m,rows,texts,icons,click=settings_page('display','scroll_view_display',stock_rows=3,sub=3)
 assert texts()==['Wheel Sensitivity: 50%','Hold Return: Recent','Single Press Scrub','system_keytone','Click With Headphones','system_keylock','Wake: Single Press','Volume Guard']  # stock's two by key, for their translations
-assert icons==['system_display','playset_folderjump','playset_covermode','system_keytone','system_keytone','system_keylock','system_keylock','system_keylock']
+assert icons==['system_keylock']*3+['system_keytone']*2+['system_keylock']*3,icons  # Controls' category (ipod.SET_ICON_KIND)
 guard=lambda: m.get(payload_syms['wheel_guard'])
 assert guard()==0 and click(7)==[(1,'Q2POD','VOLGUARD')] and texts()[7]=='Volume Guard' and guard()==1
 assert click(7)==[(0,'Q2POD','VOLGUARD')] and texts()[7]=='Volume Guard' and guard()==0; passed()
@@ -5881,15 +5878,15 @@ for v,on in (('1',1),('2',0),('0',0)):
     lm,*_=settings_page('display','scroll_view_display',{'CFARTLOG':v},stock_rows=3,sub=2)
     assert art_log(lm)==on,v
 passed()
-# Show Sample Rate (Appearance's row after the Shortcut, samplerate.c): a switch, off by default, saving SAMPLERATE,
+# Show Sample Rate (Display's, after the Shortcut under Appearance, samplerate.c): a switch, off by default, saving SAMPLERATE,
 # read at once; a stored value other than 1 is off.
-sm,srows,stexts,sicons,sclick=settings_page('display','scroll_view_display',stock_rows=3,sub=1)
+sm,srows,stexts,sicons,sclick=settings_page('display','scroll_view_display',stock_rows=3,sub=0)
 sr=stexts().index('Show Sample Rate'); assert stexts()[sr-1].startswith('Shortcut') and sicons[sr]=='system_display',(stexts(),sicons)
 show_rate=lambda sm: sm.call(address=payload_syms['pod_value'],args=(POD['POD_SAMPLERATE'],0,0,0),gap=0)
 assert show_rate(sm)==0 and sclick(sr)==[(1,'Q2POD','SAMPLERATE')] and show_rate(sm)==1
 assert sclick(sr)==[(0,'Q2POD','SAMPLERATE')] and show_rate(sm)==0
 for v,on in (('1',1),('2',0),('0',0)):
-    sm,*_=settings_page('display','scroll_view_display',{'SAMPLERATE':v},stock_rows=3,sub=1)
+    sm,*_=settings_page('display','scroll_view_display',{'SAMPLERATE':v},stock_rows=3,sub=0)
     assert show_rate(sm)==on,v
 passed()
 # Buttons Lock opens stock's page, as its row on System did. Key Tone, System's stock row before
@@ -6174,7 +6171,7 @@ for double in ('0','1'):
     assert not press(DOWN,0) and not press(UP,50) and press(DOWN,O['WAKE_MS']) and press(UP,50),double
 passed()
 m,rows,texts,*_=settings_page('power','scroll_view_powermanager',{'CHARGELIMIT':'1','WAKEDOUBLE':'1','VOLGUARD':'1','STANDBYLIMIT':'2'})
-assert texts()==[limits[1],f"Charge Limit ({O['CHARGE_STOP']}%)",'USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History']
+assert texts()==[f"Standby Limit: {O['STANDBY_LIMIT_2']} h",f"Charge Limit ({O['CHARGE_STOP']}%)",'USB DAC Charging: Off','Smart Wi-Fi','system_carmode','Battery History']
 m,rows,texts,*_=settings_page('display','scroll_view_display',{'WAKEDOUBLE':'1','VOLGUARD':'1'},stock_rows=3,sub=3)
 assert texts()[6:]==['Wake: Double Press','Volume Guard']
 assert m.get(payload_syms['wheel_guard'])==1; passed()
@@ -6195,11 +6192,11 @@ assert [c[0] for c in m.calls].count('mono:peq_attach')==1
 m.word(payload_syms['peq_chained'],1)  # what the attach's peq_stock_eq leaves, as any EQ switch this boot
 m.call(address=payload_syms['mono_sync'],args=(0,0,0,0),gap=0)
 assert 'mono:peq_attach' not in [c[0] for c in m.calls]; passed()
-# Playback Setting restacks by use (navigation.c playset_order): stock's rows by id, then ours.
+# Sound restacks by use (settings_pages.c playset_order): stock's rows by id, then ours, under five section labels.
 def stacked(m,view_name): return [(m.entries+rows).index(c) for c in m.nodes[named(m,m.top,view_name)]['children'] if c in m.entries+rows]
-assert stacked(m,'scroll_view_playset')==[3,2,7,13,6,14,8,0,9,18,19,10,15,16,20,1,4,5,17]; passed()
-assert all(r in m.entries+rows for r in m.nodes[m.settings_view]['children'])  # no headings
-for i in (0,1,4,5,6):
+assert stacked(m,'scroll_view_playset')==[3,2,7,13,6,14,8,0,9,17,18,10,15,16,1,4,5]; passed()
+assert sum(r not in m.entries+rows for r in m.nodes[m.settings_view]['children'])==5  # Listening, Resume, Level, Channels, Output
+for i in (0,1,4,5):
     button=m.nodes[rows[i]]['children'][0]
     assert m.nodes[m.nodes[button]['children'][-1]]['image']=='list_into'
 passed()
