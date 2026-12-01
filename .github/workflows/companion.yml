@@ -6,6 +6,7 @@ on:
     paths: ['companion/**', 'protocol.md', '.github/workflows/companion.yml']
   pull_request:
     paths: ['companion/**', 'protocol.md', '.github/workflows/companion.yml']
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always

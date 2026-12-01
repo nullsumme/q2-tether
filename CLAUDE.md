@@ -28,7 +28,8 @@ there, nothing needs committing. Run the smallest tier that covers the change:
 - `dev/test.sh full`: before flashing a real Q2, everything, with sanitizers and the coverage floors (about 10 min).
 - `dev/test.sh run CMD`: one command on the box, e.g. `run python3 -m pytest test/fw/test_peq.py -q`.
 
-GitHub Actions workflows are for manual runs only (the test workflows are disabled), except Release.
+GitHub Actions run free (public repo): Firmware tests, Unit tests and Companion on pushes and pull requests, Mutation tests
+nightly (from scratch on Sundays), Release on a tag. dev/test.sh on the box stays the fast loop.
 
 ## Releasing
 
