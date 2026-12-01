@@ -86,11 +86,13 @@ static unsigned seq_of(const char *line) {
     return tk_str_start_with(line, "{\"seq\": ") ? number_of(line + 8) : 0;
 }
 
-/* The journal's last seq and line count, once */
+/* The journal's last seq and line count, once. A journal a desktop took whole is empty: the seq
+ * goes on from the last one acknowledged, so events after a restart don't reuse seqs a desktop
+ * has already seen (and would never ask for again). */
 static void journal_open(void) {
     if (jn.read) return;
     long n;
-    char *t = journal_load(&n);
+    char *t = journal_load(&n), ack[24];
     jn.read = 1, jn.seq = jn.lines = 0;
     for (char *p = t; p && *p;) {
         unsigned s = seq_of(p);
@@ -100,6 +102,8 @@ static void journal_open(void) {
         if (*p) ++p;
     }
     free(t);
+    if (state_read(JOURNAL_ACK, ack, sizeof ack) && number_of(ack + 1) > jn.seq)
+        jn.seq = number_of(ack + 1);
 }
 
 /* path written whole from text's n bytes, none too (temp, fsync, rename; blob_io writes no empty

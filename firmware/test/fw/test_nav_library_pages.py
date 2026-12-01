@@ -2241,6 +2241,21 @@ def test_a_show_lists_its_episodes_newest_first_under_its_card(fw, ui, song):
     assert card.paths(queue) == sorted(paths) and at == 1 and cls == LIBRARY
 
 
+def test_dated_episodes_go_by_their_date_and_show_it(fw, ui, song):
+    """The desktop names an episode without a number by its date (protocol.md): not "#2026", and newest first."""
+    songs = {PODS + b'/Show D/2026-11-24 Is it too big_.m4a': 100, PODS + b'/Show D/2026-12-01 Latest.m4a': 100,
+             PODS + b'/Show D/2026-11-30 Middle.m4a': 100}
+    PodCard(fw, ui, song, songs)
+    Config(fw)
+    call(fw, 'media_click', 1)
+    shows = ui.top()
+    assert ui.rows(shows) == [('Show D', '3 episodes')]
+    ui.click(shows, 0)
+    page = ui.top()
+    assert ui.rows(page) == [(None, None), ('Latest', '1 Dec 2026'), ('Middle', '30 Nov 2026'),
+                             ('Is it too big_', '24 Nov 2026')]
+
+
 def test_an_episode_gone_from_the_card_does_not_play(fw, ui, song):
     card, shows = podcasts(fw, ui, song)
     ui.click(shows, 1)

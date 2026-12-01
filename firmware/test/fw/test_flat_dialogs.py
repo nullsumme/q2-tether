@@ -338,6 +338,18 @@ def test_a_managed_folders_sheet_asks_for_the_folder(fw, ui, st, recs, mcl):
     assert b'"type": "keep_request", "path": "Music/Jazz/"' in hold.card.files['/mnt/data/tether/journal']
 
 
+def test_events_after_a_restart_go_on_from_the_acknowledged_seq(fw, ui, st, recs, mcl):
+    """A desktop took the whole journal (empty, ack 7) before a restart: the next event is 8, not 1, which the desktop
+    has seen and would not ask for again."""
+    hold = tether_hold(fw, ui, st, recs, mcl, ['Music/Jazz/1.flac', 'Music/Jazz/'])
+    hold.card.files['/mnt/data/tether/journal-ack'] = b'7'
+    add = fw.fn('journal_add', None, C.c_char_p, C.c_char_p, C.c_char_p)
+    add(b'played', b'/mnt/mmc/Music/Jazz/1.flac', None)
+    add(b'played', b'/mnt/mmc/Music/Jazz/1.flac', None)
+    lines = hold.card.files['/mnt/data/tether/journal'].splitlines()
+    assert [line[:11] for line in lines] == [b'{"seq": 8, ', b'{"seq": 9, ']
+
+
 @pytest.mark.parametrize('text', ['Done', 'x' * 40])
 def test_tethers_toast_takes_the_bars_place_a_capsule_inside_the_glass(fw, ui, st, recs, mcl, text):
     """dialog.toast.y, .px, .w and .pill: the bar's strip cleared to the page, which hides the crown; the box 4 px down,

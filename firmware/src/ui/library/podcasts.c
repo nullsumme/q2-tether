@@ -60,9 +60,22 @@ static struct {
     unsigned timer;
 } pod;
 
-/* A file name's leading number ("012 Title.mp3": 12), -1 none */
+/* A file name's leading date, as the desktop names an episode without a number ("2026-11-24
+ * Title.mp3": 20261124), 0 none */
+static int lead_date(const char *name) {
+    static const char form[] = "dddd-dd-dd";
+    int d = 0;
+    for (int k = 0; form[k]; ++k) {
+        if (!name || (form[k] == 'd' ? name[k] < '0' || name[k] > '9' : name[k] != '-')) return 0;
+        if (form[k] == 'd') d = d * 10 + name[k] - '0';
+    }
+    return name[10] == ' ' || name[10] == '.' || name[10] == '_' ? d : 0;
+}
+
+/* A file name's leading number ("012 Title.mp3": 12), -1 none (a leading date is none) */
 static int lead_number(const char *name) {
     int n = -1;
+    if (lead_date(name)) return -1;
     for (int k = 0; name && name[k] >= '0' && name[k] <= '9' && k < 7; ++k)
         n = (n < 0 ? 0 : n * 10) + name[k] - '0';
     return n;
@@ -76,7 +89,7 @@ static void episode_title(void *r, char *to, unsigned size) {
         tk_snprintf(to, size, "%s", t);
         return;
     }
-    const char *s = f ? f : "";
+    const char *s = f && lead_date(f) ? f + 10 : f ? f : "";
     while (*s >= '0' && *s <= '9') ++s;
     while (*s == ' ' || *s == '.' || *s == '-' || *s == '_') ++s;
     tk_snprintf(to, size, "%s", *s ? s : f ? f : "");
@@ -99,11 +112,16 @@ static int episode_length(void *r) {
     return *duration_text(len, sizeof len, r) ? duration_seconds(r) : 0;
 }
 
-/* The second line of episode i: "#12 · 42 min", or the time left once it has a place */
+/* The second line of episode i: "#12 · 42 min" (a dated one's "24 Nov 2026 · 42 min"), or the time
+ * left once it has a place */
 static void episode_line(unsigned i, char *to, unsigned size) {
+    static const char *const months[] = { N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"),
+                                          N_("May"), N_("Jun"), N_("Jul"), N_("Aug"),
+                                          N_("Sep"), N_("Oct"), N_("Nov"), N_("Dec") };
     void *r = deque_at(pod.eps, i);
     int no = pod.no[i], len = episode_length(r), at = resume_place(P(r, REC_PATH));
     char t[48] = "", m[32];
+    int date = lead_date(P(r, REC_NAME)), month = date / 100 % 100;
     if (len > 0 && at > 0 && at < len) {
         minutes_text(m, sizeof m, len - at);
         tk_snprintf(t, sizeof t, tr("%s left"), m);
@@ -111,6 +129,9 @@ static void episode_line(unsigned i, char *to, unsigned size) {
         minutes_text(t, sizeof t, len);
     if (no >= 0)
         tk_snprintf(to, size, *t ? "#%d \xc2\xb7 %s" : "#%d", no, t);
+    else if (date && month >= 1 && month <= 12)
+        tk_snprintf(to, size, *t ? "%d %s %d \xc2\xb7 %s" : "%d %s %d", date % 100,
+                    tr(months[month - 1]), date / 10000, t);
     else
         tk_snprintf(to, size, "%s", t);
 }
@@ -189,13 +210,15 @@ static void cover_paint(canvas_t *canvas, void *tile, int x, int y, int side, in
 
 typedef struct {
     void *r;
-    int no;
+    int no, date;
     long mtime;
 } ep_t;
-/* Newest first: the higher number, a numbered one before one without, then the newer file */
+/* Newest first: the higher number, a numbered one before one without, then the later date its name
+ * leads with, then the newer file */
 static int ep_newer(const void *a, const void *b) {
     const ep_t *x = a, *y = b;
     if (x->no != y->no) return y->no > x->no ? 1 : -1;
+    if (x->date != y->date) return y->date > x->date ? 1 : -1;
     return (y->mtime > x->mtime) - (y->mtime < x->mtime);
 }
 
@@ -210,7 +233,7 @@ static int episodes_read(const char *dir) {
     for (unsigned i = 0; v && paths && i < size && n < EPISODES_MAX; ++i) {
         void *r = deque_at(rows, i);
         if (I(r, REC_TYPE) != 8 || !P(r, REC_PATH)) continue;
-        v[n] = (ep_t){ r, lead_number(P(r, REC_NAME)),
+        v[n] = (ep_t){ r, lead_number(P(r, REC_NAME)), lead_date(P(r, REC_NAME)),
                        __xstat(3, P(r, REC_PATH), info) ? 0 : (long)info[16] };
         paths[n++] = P(r, REC_PATH);
     }
@@ -395,7 +418,7 @@ static void shows_read(const char *root) {
         if ((e->d_type != 4 && e->d_type) || e->d_name[0] == '.' ||
             tk_snprintf(path, sizeof path, "%s/%s", root, e->d_name) >= (int)sizeof path)
             continue;
-        int count = 0, best = -2;
+        int count = 0, best = -2, best_date = -1;
         long newest = 0;
         void *rows = staged(directory, (void *)path, &count);
         show_t s = { 0 };
@@ -404,10 +427,11 @@ static void shows_read(const char *root) {
             void *r = deque_at(rows, i);
             if (I(r, REC_TYPE) != 8 || !P(r, REC_PATH)) continue;
             ++s.n;
-            int no = lead_number(P(r, REC_NAME));
+            int no = lead_number(P(r, REC_NAME)), date = lead_date(P(r, REC_NAME));
             long t = __xstat(3, P(r, REC_PATH), info) ? 0 : (long)info[16];
-            if (no > best || (no == best && t > newest)) {
-                best = no, newest = t;
+            if (no > best ||
+                (no == best && (date > best_date || (date == best_date && t > newest)))) {
+                best = no, best_date = date, newest = t;
                 free(s.newest);
                 s.newest = strdup(P(r, REC_PATH));
             }
