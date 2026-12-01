@@ -23,7 +23,9 @@
       nav.go({ name: "device", id: d.device_id });
       return;
     }
-    void app.startSync(d.device_id);
+    // The card on this computer as a USB drive (the Q2 lent it): over USB.
+    const usb = app.usbFor(d.device_id);
+    void app.startSync(d.device_id, usb && (!d.online || d.status?.card.present === false) ? usb.root : undefined);
   }
 </script>
 
@@ -66,13 +68,22 @@
           <span class="accent ellipsis" title={summary}>{summary}</span>
         {/if}
       </div>
+    {:else if app.usbFor(d.device_id)}
+      <div class="line">
+        <span>Card on this Mac (USB)</span>
+        {#if syncing && run}
+          <span class="accent tnum">{Math.round(run.fraction * 100)}%</span>
+        {:else if summary}
+          <span class="accent ellipsis" title={summary}>{summary}</span>
+        {/if}
+      </div>
     {:else if status && !status.card.present}
       <div class="line"><span class="warn">No card in the Q2</span></div>
     {/if}
     {#if syncing && run}
       <ProgressBar value={run.fraction} height={4} />
       <button class="btn btn-outline btn-small wide" onclick={() => nav.go({ name: "device", id: d.device_id })}>Syncing…</button>
-    {:else if !d.online}
+    {:else if !d.online && !app.usbFor(d.device_id)}
       <button class="btn btn-outline btn-small wide" onclick={() => void app.lookForDevices()}>Look again</button>
     {:else if planEmpty(plan)}
       <button class="btn btn-outline btn-small wide" disabled>Up to date</button>

@@ -20,7 +20,9 @@
   const hello = $derived(d ? (app.hellos[d.device_id] ?? null) : null);
   const run = $derived(d ? (app.syncs[d.device_id] ?? null) : null);
   const status = $derived(d?.status ?? null);
-  const usb = $derived(d ? (app.usbCards.find((c) => c.device_id === d.device_id) ?? null) : null);
+  const usb = $derived(d ? app.usbFor(d.device_id) : null);
+  /** The card is on this computer as a USB drive, not in reach over Wi-Fi: syncs go over USB. */
+  const overUsb = $derived(!!usb && (!d?.online || status?.card.present === false));
   const isActive = $derived(!!d && d.device_id === app.active?.device_id);
 
   // The active Q2's plan lives in the store (the sidebar shows it too); another Q2's is loaded here.
@@ -91,7 +93,7 @@
   }
 
   function syncNow() {
-    if (d) void app.startSync(d.device_id);
+    if (d) void app.startSync(d.device_id, overUsb ? usb!.root : undefined);
   }
 
   async function forget() {
@@ -130,7 +132,7 @@
     if (planEmpty(plan)) return "Nothing to send";
     const parts = [`+${bytes(plan.add_bytes)}`];
     if (plan.remove_bytes) parts.push(bytes(-plan.remove_bytes));
-    return parts.join(" · ") + (usb ? " · over Wi-Fi or USB" : " · over Wi-Fi");
+    return parts.join(" · ") + (overUsb ? " · over USB" : usb ? " · over Wi-Fi or USB" : " · over Wi-Fi");
   });
 </script>
 
@@ -195,15 +197,15 @@
         <div class="sync">
           <button
             class="btn btn-primary big"
-            disabled={!d.online || !plan || planEmpty(plan) || !!run?.running}
+            disabled={(!d.online && !overUsb) || !plan || planEmpty(plan) || !!run?.running}
             onclick={syncNow}
           >
             {plan && planEmpty(plan) ? "Up to date" : "Sync now"}
           </button>
           <span class="muted small">
-            {#if !d.online}{usb ? "" : `${d.name} is offline`}{:else}{syncSub}{/if}
+            {#if !d.online && !overUsb}{usb ? "" : `${d.name} is offline`}{:else}{syncSub}{/if}
           </span>
-          {#if usb}
+          {#if usb && !overUsb}
             <button class="btn btn-outline btn-small" disabled={!!run?.running} onclick={() => void app.startSync(d!.device_id, usb!.root)}>Sync over USB</button>
           {/if}
         </div>
@@ -250,7 +252,13 @@
           </div>
         </section>
       {:else if status}
-        <section class="card storage"><span class="err">No card in {d.name}: put one in to sync.</span></section>
+        {#if usb}
+          <section class="card storage">
+            <span>{d.name}'s card is on this Mac as a USB drive: sync, then eject it and {d.name} takes the changes.</span>
+          </section>
+        {:else}
+          <section class="card storage"><span class="err">No card in {d.name}: put one in to sync.</span></section>
+        {/if}
       {/if}
 
       <div class="two">

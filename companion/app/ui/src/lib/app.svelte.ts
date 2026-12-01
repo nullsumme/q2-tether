@@ -108,6 +108,7 @@ class AppStore {
       await Promise.all([this.loadLibrary(), this.loadPodcasts(), this.loadDevices()]);
       this.ready = true;
       void this.lookForDevices();
+      setInterval(() => void this.pollUsb(), 3000);
     } catch (e) {
       this.fatal = errorText(e);
     }
@@ -255,6 +256,19 @@ class AppStore {
     this.usbCards = await api.usbCards().catch(() => []);
   }
 
+  /** A Q2 plugged in as a USB drive (or ejected): its card listed, the plan made over USB (or Wi-Fi again). */
+  async pollUsb() {
+    const cards = await api.usbCards().catch(() => this.usbCards);
+    if (JSON.stringify(cards) === JSON.stringify(this.usbCards)) return;
+    this.usbCards = cards;
+    this.schedulePlan(0);
+  }
+
+  /** This Q2's card mounted on this computer, or null. */
+  usbFor(id: string): T.UsbCard | null {
+    return this.usbCards.find((c) => c.device_id === id) ?? null;
+  }
+
   /** Asks every paired Q2 for its status now (the background loop only does so once a minute). */
   async lookForDevices() {
     const ds = this.devices;
@@ -328,13 +342,14 @@ class AppStore {
 
   async loadPlan() {
     const d = this.active;
-    if (!d || !d.online || this.syncs[d.device_id]?.running) {
+    const usb = d ? this.usbFor(d.device_id) : null;
+    if (!d || (!d.online && !usb) || this.syncs[d.device_id]?.running) {
       if (!d) this.plan = null;
       return;
     }
     this.planLoading = true;
     try {
-      this.plan = await api.plan({ via: "wifi", device_id: d.device_id });
+      this.plan = await api.plan(usb ? { via: "usb", root: usb.root } : { via: "wifi", device_id: d.device_id });
       this.planError = null;
     } catch (e) {
       this.planError = errorText(e);

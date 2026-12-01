@@ -319,6 +319,24 @@ async fn usb_sync() {
     assert!(!card.join("Music/Kaito Sora").exists());
 }
 
+#[test]
+fn macos_sidecars_of_what_a_usb_sync_wrote_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let card = dir.path();
+    let album = card.join("Music/A/B");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::create_dir_all(card.join(".tether")).unwrap();
+    for f in ["Music/A/B/01 X.m4a", "Music/A/B/._01 X.m4a", "Music/A/._B", "Music/._A", ".tether/._manifest.json"] {
+        std::fs::write(card.join(f), b"x").unwrap();
+    }
+    std::fs::write(album.join("._mine.m4a"), b"someone else's").unwrap();
+    tether_core::sync::target::drop_apple_double(card, ["Music/A/B/01 X.m4a"].into_iter());
+    let mut left = walk(card);
+    left.sort();
+    let left: Vec<_> = left.iter().map(|p| p.strip_prefix(&*card.to_string_lossy()).unwrap().to_string()).collect();
+    assert_eq!(left, ["/Music/A/B/._mine.m4a", "/Music/A/B/01 X.m4a"]);
+}
+
 fn walk(dir: &Path) -> Vec<String> {
     let mut out = vec![];
     for e in std::fs::read_dir(dir).unwrap().flatten() {

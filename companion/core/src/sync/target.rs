@@ -351,7 +351,35 @@ impl Target for UsbTarget {
             }
         }
         crate::write_atomic(&path, &serde_json::to_vec(&c).map_err(std::io::Error::other)?)?;
+        drop_apple_double(&self.root, added.iter().chain(removed).map(String::as_str));
         // The Q2 applies it when the drive is ejected, which the USB sync already tells the user.
         Ok(true)
     }
+}
+
+/// Removes the `._name` files macOS leaves beside what it writes on a FAT/exFAT card (AppleDouble: the file's
+/// extended attributes), which the Q2 would take for songs: those of `paths` and their folders, and of the
+/// `.tether` files. Only `._` files of names this sync wrote are touched.
+pub fn drop_apple_double<'a>(root: &Path, paths: impl Iterator<Item = &'a str>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut drop = |p: &Path| {
+        if let (Some(dir), Some(name)) = (p.parent(), p.file_name())
+            && seen.insert(p.to_path_buf())
+        {
+            let _ = std::fs::remove_file(dir.join(format!("._{}", name.to_string_lossy())));
+        }
+    };
+    for rel in paths {
+        let mut p = root.join(rel);
+        while p.starts_with(root) && p != root {
+            drop(&p);
+            if !p.pop() {
+                break;
+            }
+        }
+    }
+    for name in ["manifest.json", "commit.json", "journal-ack.json", "journal.jsonl", "incoming"] {
+        drop(&root.join(".tether").join(name));
+    }
+    drop(&root.join(".tether"));
 }
