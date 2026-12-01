@@ -21,15 +21,21 @@ defaults:
 jobs:
   host:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40  # a first run with no apt cache downloads ~100 packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:  # the .deb files: Ubuntu's mirror is sometimes slow enough to eat the job's time
+          path: ~/apt-archives
+          key: apt-firmware-${{ hashFiles('.github/workflows/firmware.yml') }}
+          restore-keys: apt-firmware-
       - run: >-
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib clang lld llvm unzip ffmpeg lame
-          libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
+          mkdir -p ~/apt-archives/partial && sudo apt-get update && sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives"
+          gcc-multilib clang lld llvm unzip ffmpeg lame libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
+          && sudo chown -R "$USER" ~/apt-archives
       - run: pip install -r requirements.txt -r test/unit/requirements.txt gcovr==8.4
       - run: mkdir -p "$RUNNER_TEMP/c-coverage" && echo "Q2_COV=$RUNNER_TEMP/c-coverage" >> "$GITHUB_ENV"
       - name: Firmware tests  # test/unit runs in tests.yml; on every CPU here and under ASan (docs/building.md#firmware-tests)

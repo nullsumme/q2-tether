@@ -29,10 +29,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:  # the .deb files: Ubuntu's mirror is sometimes slow enough to eat the job's time
+          path: ~/apt-archives
+          key: apt-release-${{ hashFiles('.github/workflows/release.yml') }}
+          restore-keys: apt-release-
       - name: Build tools and the release suites' needs
         run: >-
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld llvm squashfs-tools imagemagick
-          unzip gcc-multilib ffmpeg lame flac libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
+          mkdir -p ~/apt-archives/partial && sudo apt-get update && sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives"
+          clang lld llvm squashfs-tools imagemagick unzip gcc-multilib ffmpeg lame flac libavcodec-dev libavutil-dev libmad0-dev
+          libssl-dev pkg-config busybox-static && sudo chown -R "$USER" ~/apt-archives
           && pip install -r firmware/requirements.txt -r firmware/test/unit/requirements.txt
       - name: Stock firmware's hash
         id: stock
