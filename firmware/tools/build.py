@@ -8,24 +8,29 @@ from typing import TypeVar
 from layout import ROOT, includes, source
 ZIP_SHA = '4e298cab6c12d86cfc55565645f7e3ae11d3fb44677a93ca13991e7184ecec4e'
 DEMO_SHA = 'e65d638d6e70332b4c3193af8ac2044941ec0157d20e41e40233aac5b0c2c59f'
-VERSION = '1.9.5'  # major.minor.patch, single digits, shown as is (About and release tag)
-BETA = 0  # a pre-release's beta number (1-9), 0 for the release itself
-# The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
-# differ from the installed one, so it packs the digits and the beta number: 1.8.0 beta 2 is V1802,
-# 1.8.0 itself V1800, so each installs over the betas before it. Releases up to 1.8.0 BETA ended in I
-# (1.0.1 was V101I). About shows the stock firmware version and a CFW. Version row with VERSION and
-# the edition instead (ringnav_about).
-TAG = 'V' + VERSION.replace('.', '') + str(BETA)
+BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+# Tether's version (major.minor.patch, each 0-35) is the repo root's VERSION file, shared with the companion app
+# (dev/release.sh). The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
+# differ from the installed one: V, each part as one base-36 digit, then t, so 0.1.0 is V010t and 0.12.3 V0C3t. A --dev
+# build's ends in i (dev_tag), q2-pod's in a digit (V1970) and stock's is V1.36, so none equals another.
+VERSION = (ROOT.parent/'VERSION').read_text().strip()
 
-def version_ok(version, beta):
-    """VERSION is three single digits and BETA one, as TAG packs them; 17.6 or 1.76 would give a 5-character tag too."""
-    return bool(re.fullmatch(r'[0-9]\.[0-9]\.[0-9]', version)) and beta in range(10)
+def version_ok(version):
+    """Three parts of 0-35 without leading zeros, as tag() packs each into one base-36 digit."""
+    return bool(re.fullmatch(r'(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)', version)) and \
+        all(int(part) < 36 for part in version.split('.'))
+
+def tag(version):
+    """A release's updater identity: V010t for 0.1.0."""
+    return 'V' + ''.join(BASE36[int(part)] for part in version.split('.')) + 't'
+
+TAG = tag(VERSION) if version_ok(VERSION) else ''  # build() refuses a bad VERSION before using it
 
 def dev_tag(number):
     """--dev build number's tag: V, three base-36 digits and i (V00Ai), so no two test builds share a
     tag, and none equals a release's, and the updater takes each."""
     digits, n = '', (number - 1) % (36**3 - 1) + 1  # 1..ZZZ, then round again
-    for _ in range(3): n, d = divmod(n, 36); digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[d] + digits
+    for _ in range(3): n, d = divmod(n, 36); digits = BASE36[d] + digits
     return 'V' + digits + 'i'
 BASE = 0xb00000
 SCRATCH = 0xbf0000  # 960 KB of payload text below it
@@ -1104,7 +1109,7 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 
 def source_sha256():
     """Hash every build input, so a test run cannot silently use a stale output directory."""
-    h = hashlib.sha256()
+    h = hashlib.sha256(b'VERSION\0' + VERSION.encode() + b'\0')
     for path in sorted([*(p for p in ROOT.glob('assets/**/*') if p.is_file()), *(p for d in ('src', 'stock') for p in (ROOT/d).rglob('*') if p.is_file()),
                         *ROOT.glob('tools/*.py'), *ROOT.glob('tools/hotspot.sh')]):
         h.update(str(path.relative_to(ROOT)).encode() + b'\0')
@@ -1863,16 +1868,16 @@ def stock_header(context, ranges, dev=0):
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
     # About: the stock firmware's version on its own row, and this build's on the CFW. Version row.
-    header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else f" beta {BETA}" if BETA else ""}"',
+    header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else ""}"',
                f'#define Q2POD_ID "{dev_tag(dev) if dev else TAG}"',  # link_ui.c: the updater identity, firmware_v20.info's second line
                f'#define Q2POD_DEV {1 if dev else 0}',  # navigation.c stale_note
-               f'#define Q2POD_UA "Q2Pod/{VERSION} (https://github.com/DiamondBond/q2-pod)"']  # onlinematch.c, as MusicBrainz asks
+               f'#define Q2POD_UA "Tether/{VERSION} (https://github.com/nullsumme/q2-tether)"']  # onlinematch.c, as MusicBrainz asks
     from art import corner_table
     header.append(f'#define ROUND_COVER {corner_table()}')  # navigation.c paint_round_rows
     return '\n'.join(header)+'\n'
 
 def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutate block
-    check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
+    check(dev or version_ok(VERSION), f'VERSION must be x.y.z, each part 0-35: {VERSION}')
     version = TAG
     out.mkdir(parents=True, exist_ok=True)
     check(not (out/'update.tar').exists(), 'Output already exists; use a fresh --out directory')

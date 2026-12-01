@@ -846,7 +846,7 @@ def test_source_sha256_hashes_every_input_by_path(tmp_path, monkeypatch):
     for name in ('tools/g.S', 'tools/note.txt', 'tools/check.sh', 'docs/manual/guide.html', 'test/x.py', 'tools/sub/deep.py'):
         (tmp_path/name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path/name).write_text(name)
-    expected = hashlib.sha256()
+    expected = hashlib.sha256(b'VERSION\0' + build.VERSION.encode() + b'\0')  # the repo's VERSION first
     for name in sorted(files):
         expected.update(name.encode() + b'\0')
         expected.update(name.encode())
@@ -1114,10 +1114,8 @@ def stock_h(dev=0):
     return build.stock_header(context, RANGES, dev)
 
 
-@pytest.mark.parametrize('dev,beta,version,flag', [(0, 0, build.VERSION, '0'), (0, 2, f'{build.VERSION} beta 2', '0'),
-                                                  (7, 2, f'{build.VERSION} dev 7', '1')])
-def test_stock_header_versions(dev, beta, version, flag, monkeypatch):
-    monkeypatch.setattr(build, 'BETA', beta)
+@pytest.mark.parametrize('dev,version,flag', [(0, build.VERSION, '0'), (7, f'{build.VERSION} dev 7', '1')])
+def test_stock_header_versions(dev, version, flag):
     header = stock_h(dev)
     lines = header.splitlines()
     assert header.endswith('\n') and all(line.startswith('#define ') for line in lines)
@@ -1125,14 +1123,13 @@ def test_stock_header_versions(dev, beta, version, flag, monkeypatch):
     assert len(macros) == len(lines) and [f'#define {name} {macros[name]}' for name in ('BOLD_RANGES',)] == RANGES
     assert macros['Q2POD_VERSION'] == f'"{version}"' and macros['Q2POD_DEV'] == flag
     assert macros['Q2POD_ID'] == f'"{build.dev_tag(dev) if dev else build.TAG}"'  # what build() writes in firmware_v20.info
-    assert macros['Q2POD_UA'] == f'"Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)"'  # the app's contact
+    assert macros['Q2POD_UA'] == f'"Tether/{build.VERSION} (https://github.com/nullsumme/q2-tether)"'  # the app's contact
     assert macros['bt_showcoding'] == '((const unsigned char *)0x700000u)'
 
 
 @pytest.mark.skipif(not shutil.which('clang'), reason='no clang')
 def test_stock_header_is_c(tmp_path, monkeypatch):
     """stock.h as the payload's C reads it: built into a host library whose data ctypes reads back."""
-    monkeypatch.setattr(build, 'BETA', 0)
     import art
     import ipod
     (tmp_path/'stock.h').write_text(stock_h())
@@ -1158,7 +1155,7 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
     zones, cities, order, icons, rounds, bold = array(ctypes.c_ulong, 'h_sizes', 6)
     assert array(ctypes.c_int, 'h_ints', 2) == [build.RING_STEP, 0]
     assert [s.decode() for s in array(ctypes.c_char_p, 'h_strings', 4)] == [
-        'V1.36', build.VERSION, build.TAG, f'Q2Pod/{build.VERSION} (https://github.com/DiamondBond/q2-pod)']
+        'V1.36', build.VERSION, build.TAG, f'Tether/{build.VERSION} (https://github.com/nullsumme/q2-tether)']
     assert [s.decode() for s in array(ctypes.c_char_p, 'h_zones', zones)] == [zone for _, zone in build.TIMEZONES]
     # each row's city, its label after the offset
     cities = [s.decode() for s in array(ctypes.c_char_p, 'h_cities', cities)]
@@ -1187,18 +1184,25 @@ def test_build_refuses_a_zip_that_is_not_the_audited_one(tmp_path):
         build.build(zip_path, tmp_path/'out', None)
 
 
-@pytest.mark.parametrize('version,beta', [('1.7.10', 0), ('1.7', 0), ('1.7.6.0', 0), ('10.7.6', 0), ('17.6', 0), ('1.76', 0),
-                                          ('1.x.6', 0), ('1-7-6', 0), ('1.8.0', 10), ('1.8.0', -1)])
-def test_build_refuses_a_version_not_of_three_single_digits(tmp_path, monkeypatch, version, beta):
-    # 17.6 and 1.76 pack to a 5-character tag too, so the tag's length alone let them through; refused before the ZIP is read
+@pytest.mark.parametrize('version', ['1.7', '1.7.6.0', '36.0.0', '0.36.0', '01.2.3', '1.x.6', '1-7-6', '1.76', ' 1.2.3', ''])
+def test_build_refuses_a_version_not_x_y_z(tmp_path, monkeypatch, version):
+    # refused before the ZIP is read: each part must fit one base-36 digit of the tag
     monkeypatch.setattr(build, 'VERSION', version)
-    monkeypatch.setattr(build, 'BETA', beta)
-    with pytest.raises(ValueError, match='^VERSION must be three single digits'):
+    with pytest.raises(ValueError, match='^VERSION must be x.y.z, each part 0-35'):
         build.build(tmp_path/'no such.zip', tmp_path/'out', None)
     assert not (tmp_path/'out').exists()
 
 
-@pytest.mark.parametrize('version,beta,ok', [('1.8.0', 0, True), ('1.8.0', 2, True), ('0.0.1', 9, True), ('9.9.9', 0, True),
-                                             ('17.6', 0, False), ('1.8.0', 10, False)])
-def test_version_ok(version, beta, ok):
-    assert build.version_ok(version, beta) == ok
+@pytest.mark.parametrize('version,ok', [('0.1.0', True), ('1.8.0', True), ('35.35.35', True), ('10.0.0', True),
+                                        ('36.0.0', False), ('0.0.36', False), ('17.6', False), ('1.08.0', False)])
+def test_version_ok(version, ok):
+    assert build.version_ok(version) == ok
+
+
+@pytest.mark.parametrize('version,tag', [('0.1.0', 'V010t'), ('0.12.3', 'V0C3t'), ('1.0.0', 'V100t'), ('35.35.35', 'VZZZt')])
+def test_tag(version, tag):
+    assert build.tag(version) == tag
+
+
+def test_version_is_the_repo_files():
+    assert build.VERSION == (build.ROOT.parent/'VERSION').read_text().strip() and build.TAG == build.tag(build.VERSION)

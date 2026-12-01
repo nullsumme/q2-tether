@@ -146,7 +146,8 @@ changed and reads back what you did. The full contract is in [protocol.md](proto
 
 ### Firmware
 
-You need an `update.tar` built from this repository (see [Build from source](#build-from-source)).
+Download `update.tar` from the [latest release](https://github.com/nullsumme/q2-tether/releases/latest), or build
+it yourself (see [Build from source](#build-from-source)).
 
 1. Copy `update.tar` to the **root** of the Q2's microSD card.
 2. Put the card in the Q2 and open **Settings › System › System Update › TF card update**.
@@ -157,7 +158,10 @@ you: **Device › Install firmware…**, then confirm on the Q2.
 
 ### Companion
 
-The companion is a macOS app for now. Build it as described below and move `Q2-Tether.app` to `/Applications`.
+The companion is a macOS app for now. Download `Q2-Tether-<version>-macos.zip` from the
+[latest release](https://github.com/nullsumme/q2-tether/releases/latest), unzip it and move `Q2-Tether.app` to
+`/Applications`. It isn't notarized by Apple yet, so the first time macOS refuses to open it: open **System Settings ›
+Privacy & Security** and choose **Open Anyway**.
 
 1. Open Q2-Tether and add the folders your music lives in.
 2. On the Q2, turn on Wi-Fi and open **Quick Settings › Sync**.
@@ -264,5 +268,7 @@ the emulator that made fast iteration possible. Lyrics come from [LRCLIB](https:
 
 [GPL-3.0](LICENSE), like the projects it builds on.
 
-Tether is an independent project and not affiliated with or endorsed by Shanling. "Shanling" and "Q2" are
+The Shanling firmware included in release images (`update.tar`) remains Shanling's: releases are built from its
+official V1.36 download, unchanged except for Tether's patches. Tether is an independent project and not affiliated
+with or endorsed by Shanling. "Shanling" and "Q2" are
 trademarks of their owner. The albums, artists and shows in the screenshots are made up for this page.

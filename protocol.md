@@ -130,7 +130,7 @@ All paths are under `/v1`. "Signed" calls need the headers above.
 
 ```json
 {"tether": 1, "device_id": "q2-6f1c…", "name": "Pocket", "model": "Shanling Q2",
- "firmware": "Tether 1.9.5 dev 44", "version": "V044i", "features": ["firmware"], "paired": false}
+ "firmware": "Tether 0.1.0 dev 44", "version": "V044i", "features": ["firmware"], "paired": false}
 ```
 `paired` is true when the request carries a valid signature. `version` is the installed firmware's updater identity
 (the second line of its `firmware_v20.info`, see Firmware). `features` lists optional calls this Q2 has; `firmware` is

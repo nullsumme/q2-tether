@@ -137,10 +137,13 @@ def test_validate_refuses_wrong_checksum_lines(tmp_path, scripts, line2, line3):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """release's module globals pointed at a temporary checkout."""
-    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    """release's module globals pointed at a temporary checkout: firmware/ in it, CHANGELOG.md beside."""
+    root = tmp_path/'firmware'
+    root.mkdir()
+    (tmp_path/'CHANGELOG.md').write_text(f'# Changelog\n\n## {release.VERSION}\n\n- New.\n\n## 0.0.1\n\n- Old.\n')
+    monkeypatch.setattr(release, 'ROOT', root)
     monkeypatch.setattr(release, 'source_sha256', lambda: 'source')
-    return tmp_path
+    return root
 
 
 class Packaging:
@@ -164,14 +167,16 @@ def test_package(repo, monkeypatch, tmp_path, capsys):
     p = Packaging(monkeypatch)
     out = tmp_path/'nested/release'
     release.package(pathlib.Path('stock.zip'), out)
-    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt')
+    assert p.calls[0] == ('git', '-C', repo, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt',
+                          '../VERSION')
     assert p.calls[1] == p.calls[2] == ('git', '-C', repo, 'rev-parse', 'HEAD')
     logo = repo/'assets/boot-logo.jpg'
     assert p.builds == [(pathlib.Path('stock.zip'), out/'build', logo), (pathlib.Path('stock.zip'), out/'build-repeat', logo)]
     assert p.validated == [out/'build']
     assert (out/release.ASSET).read_bytes() == b'tar'
+    assert (out/'release-notes.md').read_text() == '- New.\n'
     record = json.loads((out/'release.json').read_text())
-    assert record == dict(tag=release.VERSION, revision='rev', source_sha256='source', assets={'update.tar': sha(b'tar')})
+    assert record == dict(tag='v'+release.VERSION, revision='rev', source_sha256='source', assets={'update.tar': sha(b'tar')})
     assert (out/'release.json').read_text().endswith('}\n') and '\n  "tag"' in (out/'release.json').read_text()
     assert capsys.readouterr().out == f'Validated and reproducible: {out}\n'
 
@@ -183,13 +188,32 @@ def test_package_wants_a_fresh_directory(repo, monkeypatch, tmp_path):
     assert not p.calls
 
 
-def test_package_wants_three_single_digits(repo, monkeypatch, tmp_path):
+@pytest.mark.parametrize('version', ['1.76', '0.36.0', '0.01.0', '1.2', '1.2.3.4'])
+def test_package_wants_x_y_z(repo, monkeypatch, tmp_path, version):
     # refused before the output folder is made, so a rerun with a fixed VERSION finds it fresh
     p = Packaging(monkeypatch)
-    monkeypatch.setattr(release, 'VERSION', '1.76')
-    with pytest.raises(ValueError, match='^VERSION must be three single digits'):
+    monkeypatch.setattr(release, 'VERSION', version)
+    with pytest.raises(ValueError, match='^VERSION must be x.y.z, each part 0-35'):
         release.package(pathlib.Path('stock.zip'), tmp_path/'out')
     assert not (tmp_path/'out').exists() and not p.calls
+
+
+@pytest.mark.parametrize('changelog,message', [
+    ('# Changelog\n\n## 0.0.1\n\n- Old.\n', "newest section isn't"),
+    ('# Changelog\n', "newest section isn't"),
+    ('# Changelog\n\n## {v}\n\n## 0.0.1\n\n- Old.\n', 'says nothing under'),
+])
+def test_package_wants_a_changelog_section(repo, monkeypatch, tmp_path, changelog, message):
+    p = Packaging(monkeypatch)
+    (repo.parent/'CHANGELOG.md').write_text(changelog.format(v=release.VERSION))
+    with pytest.raises(ValueError, match=message):
+        release.package(pathlib.Path('stock.zip'), tmp_path/'out')
+    assert not (tmp_path/'out').exists() and not p.calls
+
+
+def test_notes_take_the_last_section_to_the_end(repo):
+    (repo.parent/'CHANGELOG.md').write_text(f'## {release.VERSION}\n\n- Only.\n- Two.\n')
+    assert release.notes() == '- Only.\n- Two.\n'
 
 
 def test_package_wants_committed_inputs(repo, monkeypatch, tmp_path):

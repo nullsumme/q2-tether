@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Package a release locally: two builds that must match byte for byte, validated by every release suite."""
+"""Package a release: two builds that must match byte for byte, validated by every release suite, and the release notes
+(this version's CHANGELOG.md section). .github/workflows/release.yml runs it for a pushed tag; dev/release.sh makes the tag."""
 import argparse
 import hashlib
 import importlib.util
@@ -8,9 +9,19 @@ import pathlib
 import subprocess
 import sys
 import tarfile
-from build import ROOT, VERSION, BETA, TAG, ZIP_SHA, DEMO_SHA, build, check, need, run, sha, source_sha256, version_ok
+from build import ROOT, VERSION, TAG, ZIP_SHA, DEMO_SHA, build, check, need, run, sha, source_sha256, version_ok
 
 ASSET = 'update.tar'
+
+
+def notes():
+    """This version's section of the repo's CHANGELOG.md: its lines under `## <VERSION>`, which must be the newest."""
+    lines = (ROOT.parent/'CHANGELOG.md').read_text().splitlines()
+    heads = [i for i, line in enumerate(lines) if line.startswith('## ')]
+    check(heads and lines[heads[0]] == f'## {VERSION}', f"CHANGELOG.md's newest section isn't ## {VERSION}")
+    text = '\n'.join(lines[heads[0]+1:heads[1] if len(heads) > 1 else len(lines)]).strip()
+    check(text, f'CHANGELOG.md says nothing under ## {VERSION}')
+    return text + '\n'
 
 
 def validate(directory):
@@ -49,9 +60,11 @@ def suites(directory):
 
 
 def package(stock, out):
-    check(version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
+    check(version_ok(VERSION), f'VERSION must be x.y.z, each part 0-35: {VERSION}')
     check(not out.exists(), 'Release output must be a fresh directory')
-    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt').strip(),
+    text = notes()  # before anything is built
+    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt',
+                     '../VERSION').strip(),
           'Commit the build inputs before packaging')
     out.mkdir(parents=True)
     source = source_sha256()
@@ -66,7 +79,8 @@ def package(stock, out):
     checksums = {ASSET: sha(data)}
     check(source == source_sha256() and revision == run('git', '-C', ROOT, 'rev-parse', 'HEAD').strip(),
           'Source changed during release build')
-    record = dict(tag=VERSION, revision=revision, source_sha256=source, assets=checksums)
+    (out/'release-notes.md').write_text(text)
+    record = dict(tag='v'+VERSION, revision=revision, source_sha256=source, assets=checksums)
     (out/'release.json').write_text(json.dumps(record, indent=2)+'\n')
     print(f'Validated and reproducible: {out}')
 

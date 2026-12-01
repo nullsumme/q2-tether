@@ -28,7 +28,7 @@ pub struct FirmwareFile {
     pub path: PathBuf,
     pub size: u64,
     pub sha256: String,
-    /// The updater identity from `firmware_v20.info`: `V044i`, `V1950`, `V1.36`.
+    /// The updater identity from `firmware_v20.info`: `V010t`, `V044i`, `V1.36`.
     pub version: String,
     pub flavor: Flavor,
 }
@@ -44,7 +44,8 @@ impl FirmwareFile {
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Flavor {
-    /// Tether's: `V`, three base-36 digits, then a digit or `i` (`V044i`, `V1950`).
+    /// Tether's: `V`, three base-36 digits, then `t` for a release (`V010t` is 0.1.0) or `i` for a dev build (`V044i`).
+    /// q2-pod's end in a digit (`V1970`) and older ones in `I`: Other, as they have no Tether link.
     Tether,
     /// Shanling's stock firmware (`V1.36`): no link, so neither the link nor this app work after it.
     Stock,
@@ -59,7 +60,7 @@ impl Flavor {
             return Flavor::Other;
         }
         let base36 = |c: u8| c.is_ascii_digit() || c.is_ascii_uppercase();
-        if b[1..4].iter().all(|&c| base36(c)) && (b[4].is_ascii_digit() || b[4] == b'i' || b[4] == b'I') {
+        if b[1..4].iter().all(|&c| base36(c)) && (b[4] == b't' || b[4] == b'i') {
             return Flavor::Tether;
         }
         if b[1].is_ascii_digit() && b[2] == b'.' && b[3].is_ascii_digit() && b[4].is_ascii_digit() {
@@ -141,13 +142,13 @@ mod tests {
 
     #[test]
     fn flavors() {
-        for v in ["V044i", "V1950", "V00AI", "V1802", "V101I", "VZZZi"] {
+        for v in ["V044i", "V010t", "V0C3t", "VZZZi"] {
             assert_eq!(Flavor::of(v), Flavor::Tether, "{v}");
         }
         for v in ["V1.36", "V1.34"] {
             assert_eq!(Flavor::of(v), Flavor::Stock, "{v}");
         }
-        for v in ["V044", "v044i", "V04xi", "X1.36", "V044ii", ""] {
+        for v in ["V044", "v044i", "V04xi", "X1.36", "V044ii", "", "V1970", "V1802", "V101I", "V00AI", "V010T"] {
             assert_eq!(Flavor::of(v), Flavor::Other, "{v}");
         }
     }

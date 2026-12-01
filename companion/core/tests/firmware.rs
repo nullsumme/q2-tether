@@ -301,13 +301,13 @@ async fn ok_on_the_q2_flashes_and_it_comes_back_with_the_new_version() {
 #[tokio::test]
 async fn firmware_auto_flashes_by_itself() {
     let r = rig(|o| o.firmware_auto = Some((Answer::Ok, Duration::from_millis(300)))).await;
-    let tar = update_tar(r.dir.path(), "V1950");
+    let tar = update_tar(r.dir.path(), "V010t");
     let (_events, on) = recorder();
     let report = install(r.client.clone(), &tar, &quick(), &on, &AtomicBool::new(false)).await.unwrap();
-    assert_eq!((report.outcome, report.version.as_deref()), (Outcome::Updated, Some("V1950")));
+    assert_eq!((report.outcome, report.version.as_deref()), (Outcome::Updated, Some("V010t")));
     // Installing it again is the same version now.
     let err = install(r.client.clone(), &tar, &quick(), &on, &AtomicBool::new(false)).await.unwrap_err();
-    assert!(matches!(err, FirmwareError::SameVersion { ref version } if version == "V1950"), "{err}");
+    assert!(matches!(err, FirmwareError::SameVersion { ref version } if version == "V010t"), "{err}");
 }
 
 #[tokio::test]

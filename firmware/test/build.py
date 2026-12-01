@@ -11,7 +11,7 @@ tags = [dev_tag(n) for n in range(1, 36**3)]
 assert tags[:2] == ['V001i', 'V002i'] and tags[35] == 'V010i' and tags[-1] == 'VZZZi'
 assert len(set(tags)) == len(tags) and all(len(t) == 5 for t in tags) and TAG not in tags
 assert dev_tag(36**3) == 'V001i'
-assert re.fullmatch(r'V\d{4}', TAG), TAG  # a release's V1800, its beta 2's V1802
+assert re.fullmatch(r'V[0-9A-Z]{3}t', TAG), TAG  # a release's: V010t for 0.1.0
 print('Dev build tag checks passed.')
 
 def boot_check():
