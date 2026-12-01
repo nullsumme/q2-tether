@@ -62,6 +62,7 @@ jobs:
             ${{ runner.temp }}/release/release-notes.md
             ${{ runner.temp }}/release/build/manifest.json
           if-no-files-found: error
+          retention-days: 7  # the release keeps its own copies; artifacts count against the account's 500 MB
 
   app:
     runs-on: macos-latest
@@ -90,6 +91,7 @@ jobs:
           name: app
           path: dist/*.zip
           if-no-files-found: error
+          retention-days: 7  # the release keeps its own copies; artifacts count against the account's 500 MB
 
   release:
     needs: [firmware, app]
