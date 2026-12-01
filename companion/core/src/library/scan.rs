@@ -96,6 +96,11 @@ fn scan_folder(
     report: &mut ScanReport,
     progress: &mut dyn FnMut(&ScanProgress),
 ) -> Result<()> {
+    // A folder on a drive that isn't connected: keep its tracks rather than drop them all.
+    if !Path::new(root).is_dir() {
+        report.errors.push((root.to_string(), "the folder isn't there (is its drive connected?)".into()));
+        return Ok(());
+    }
     let known: HashMap<String, (i64, i64, i64)> = {
         let c = lib.db.conn();
         let mut st = c.prepare("SELECT path, id, size, mtime FROM tracks WHERE folder_id = ?1")?;
@@ -145,6 +150,12 @@ fn scan_folder(
         progress(&ScanProgress { folder: root.to_string(), done: (n * BATCH + batch.len()).min(total), total });
     }
 
+    // Every file gone at once is far likelier an unmounted share (an empty mount point) than a deliberate wipe:
+    // keep the tracks; removing the folder from the library drops them.
+    if seen.is_empty() && !known.is_empty() {
+        report.errors.push((root.to_string(), "the folder is empty (is its drive connected?)".into()));
+        return Ok(());
+    }
     let gone: Vec<i64> = known.iter().filter(|(p, _)| !seen.contains(*p)).map(|(_, v)| v.0).collect();
     if !gone.is_empty() {
         let mut c = lib.db.conn();

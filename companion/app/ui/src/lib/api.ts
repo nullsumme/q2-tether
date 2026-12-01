@@ -84,6 +84,9 @@ export const api = {
 
 export const events = {
   scan: (f: (p: T.ScanProgress) => void): Promise<UnlistenFn> => listen<T.ScanProgress>("library:scan", (e) => f(e.payload)),
+  /** A background rescan (at launch, or a folder's files changed) added, updated or removed tracks. */
+  libraryChanged: (f: (r: T.ScanReport) => void): Promise<UnlistenFn> =>
+    listen<T.ScanReport>("library:changed", (e) => f(e.payload)),
   download: (f: (p: T.DownloadProgress) => void): Promise<UnlistenFn> =>
     listen<T.DownloadProgress>("podcasts:download", (e) => f(e.payload)),
   sync: (f: (p: T.SyncProgress) => void): Promise<UnlistenFn> => listen<T.SyncProgress>("sync:progress", (e) => f(e.payload)),

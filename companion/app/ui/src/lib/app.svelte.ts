@@ -88,6 +88,7 @@ class AppStore {
     try {
       await Promise.all([
         events.scan((p) => this.onScan(p)),
+        events.libraryChanged(() => void this.libraryChanged()),
         events.sync((p) => {
           const run = this.syncFor(p.device_id);
           const started = run.running;
@@ -213,6 +214,13 @@ class AppStore {
     await this.loadLibrary().catch(() => {});
     this.scan = null;
     if (total.errors.length) this.say(`${total.errors.length} files couldn't be read`, true);
+    this.schedulePlan();
+  }
+
+  /** A background rescan changed the library: new badges and plan (a scan the UI runs reloads at its end). */
+  private async libraryChanged() {
+    if (this.scan) return;
+    await this.loadLibrary().catch(() => {});
     this.schedulePlan();
   }
 

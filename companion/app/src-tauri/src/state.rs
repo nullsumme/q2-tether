@@ -53,6 +53,8 @@ pub struct AppState {
     pub online: Mutex<HashMap<String, Status>>,
     /// The desktop player.
     pub player: Player,
+    /// Held while a library scan runs: the UI's and the folder watcher's take turns.
+    pub scan_lock: Arc<Mutex<()>>,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             syncs: Mutex::new(HashMap::new()),
             firmware: Mutex::new(HashMap::new()),
             online: Mutex::new(HashMap::new()),
+            scan_lock: Arc::default(),
         })
     }
 

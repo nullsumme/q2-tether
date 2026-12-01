@@ -1,10 +1,11 @@
 //! The Tauri shell: opens the core in the app data folder, exposes it to the web UI as commands and events
 //! runs the desktop player (emitting `player:state`), and runs the background loop that watches
-//! paired Q2s.
+//! paired Q2s, and keeps the library in step with its folders (`watch`).
 
 mod commands;
 mod dialogs;
 mod state;
+mod watch;
 
 use tauri::{Emitter, Manager};
 
@@ -27,6 +28,7 @@ pub fn run() {
                 scope.allow_directory(&f.path, true)?;
             }
             app.manage(st);
+            app.manage(watch::FolderWatch::start(app.handle()));
             state::spawn_background(app.handle().clone());
             Ok(())
         })

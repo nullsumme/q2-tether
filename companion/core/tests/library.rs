@@ -82,6 +82,22 @@ fn rescan_is_incremental() {
     let titles: Vec<String> = lib.tracks(&TrackFilter::default()).unwrap().into_iter().map(|t| t.title).collect();
     assert_eq!(titles, ["One (Remaster)", "Three"]);
 
+    // A folder that is gone (an unplugged drive) keeps its tracks.
+    let away = d.path().join("Away");
+    std::fs::rename(&music, &away).unwrap();
+    let r = lib.scan(&mut |_| {}).unwrap();
+    assert_eq!((r.added, r.updated, r.removed, r.errors.len()), (0, 0, 0, 1));
+    assert_eq!(lib.tracks(&TrackFilter::default()).unwrap().len(), 2);
+    std::fs::rename(&away, &music).unwrap();
+    // So does one that is suddenly empty (an unmounted share's mount point).
+    std::fs::rename(&music, &away).unwrap();
+    std::fs::create_dir(&music).unwrap();
+    let r = lib.scan(&mut |_| {}).unwrap();
+    assert_eq!((r.removed, r.errors.len()), (0, 1));
+    assert_eq!(lib.tracks(&TrackFilter::default()).unwrap().len(), 2);
+    std::fs::remove_dir(&music).unwrap();
+    std::fs::rename(&away, &music).unwrap();
+
     // Removing the folder empties the library; the files stay.
     lib.remove_folder(lib.folders().unwrap()[0].id).unwrap();
     assert!(lib.albums().unwrap().is_empty());

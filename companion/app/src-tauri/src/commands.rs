@@ -19,6 +19,7 @@ use tether_core::sync::{
 use tether_core::{Error, Result};
 
 use crate::state::{AppState, FirmwareProgress, Settings, SyncProgress, computer_name, run_wifi_sync};
+use crate::watch::FolderWatch;
 
 type S<'a> = State<'a, AppState>;
 
@@ -123,22 +124,32 @@ pub fn library_folders(st: S<'_>) -> Result<Vec<Folder>> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn library_add_folder(app: AppHandle, st: S<'_>, path: String) -> Result<Folder> {
+pub fn library_add_folder(app: AppHandle, st: S<'_>, watch: State<'_, FolderWatch>, path: String) -> Result<Folder> {
+    // Folders inside the new one merge into it: stop watching those.
+    let before = st.lib.folders()?;
     let f = st.lib.add_folder(&path)?;
+    let after = st.lib.folders()?;
+    for old in before.iter().filter(|o| !after.iter().any(|a| a.id == o.id)) {
+        watch.remove(old.id);
+    }
+    watch.add(f.id, &f.path);
     let _ = app.asset_protocol_scope().allow_directory(&f.path, true);
     Ok(f)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn library_remove_folder(st: S<'_>, id: i64) -> Result<()> {
-    st.lib.remove_folder(id)
+pub fn library_remove_folder(st: S<'_>, watch: State<'_, FolderWatch>, id: i64) -> Result<()> {
+    st.lib.remove_folder(id)?;
+    watch.remove(id);
+    Ok(())
 }
 
 /// Scans one folder or all; emits `library:scan` (ScanProgress) as it goes.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn library_scan(app: AppHandle, st: S<'_>, folder_id: Option<i64>) -> Result<ScanReport> {
-    let lib = st.lib.clone();
+    let (lib, lock) = (st.lib.clone(), st.scan_lock.clone());
     tauri::async_runtime::spawn_blocking(move || {
+        let _scanning = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut progress = |p: &ScanProgress| {
             let _ = app.emit("library:scan", p);
         };
