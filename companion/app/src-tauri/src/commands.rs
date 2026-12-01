@@ -427,6 +427,18 @@ pub fn devices_set_active(st: S<'_>, device_id: String) -> Result<()> {
     st.db.set_setting("settings", &s)
 }
 
+/// Names a paired Q2 on this computer (two Q2s both called "Shanling Q2" can't be told apart otherwise).
+#[tauri::command(rename_all = "snake_case")]
+pub fn devices_rename(st: S<'_>, device_id: String, name: String) -> Result<DeviceView> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(Error::Invalid("a name has 1 to 40 characters".into()));
+    }
+    st.store.modify(&device_id, |d| d.name = name.to_string())?;
+    let d = st.store.get(&device_id).ok_or_else(|| Error::NotFound(format!("device {device_id}")))?;
+    device_view(&st, d)
+}
+
 /// Unpairs (on the Q2 too, when it can be reached).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn devices_forget(st: S<'_>, device_id: String) -> Result<()> {

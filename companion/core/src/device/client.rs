@@ -38,7 +38,7 @@ pub const DEFAULT_PORT: u16 = 7474;
 
 /// Normalises what the user typed (`host`, `host:port`, `[v6]:port`) to `host:port`.
 pub fn normalize_host(input: &str) -> String {
-    let s = input.trim().trim_start_matches("http://").trim_end_matches('/');
+    let s = input.trim().trim_start_matches("http://").trim_end_matches('/').trim_end_matches(':');
     if s.parse::<std::net::SocketAddr>().is_ok() {
         return s.to_string();
     }
@@ -406,7 +406,9 @@ impl DeviceClient {
     }
 
     /// Tells the Q2 a batch is complete, waiting out `409 busy` (its `Retry-After`, at most 30 s a time).
-    pub async fn commit(&self, added: &[String], removed: &[String]) -> Result<()> {
+    /// `POST /v1/commit`: true when the Q2's library took it now, false when the Q2 holds it until it may change its
+    /// library (nothing playing, back on Home).
+    pub async fn commit(&self, added: &[String], removed: &[String]) -> Result<bool> {
         let body = json!({"added": added, "removed": removed});
         let mut tries = 0;
         loop {
@@ -415,7 +417,7 @@ impl DeviceClient {
                     tries += 1;
                     tokio::time::sleep(Duration::from_secs(retry_after.unwrap_or(5).clamp(1, 30))).await;
                 }
-                other => return other.map(|_| ()),
+                other => return other.map(|v| v.get("library").and_then(Value::as_str) != Some("pending")),
             }
         }
     }

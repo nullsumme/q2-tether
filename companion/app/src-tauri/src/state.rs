@@ -186,6 +186,12 @@ pub struct FirmwareProgress {
     pub event: tether_core::firmware::FirmwareEvent,
 }
 
+/// `devices:journal` payload: what happened on this Q2 was taken into the library without a sync.
+#[derive(Clone, Serialize)]
+pub struct DeviceJournal {
+    pub device_id: String,
+}
+
 /// `devices:status` payload.
 #[derive(Clone, Serialize)]
 pub struct DeviceSeen {
@@ -196,6 +202,17 @@ pub struct DeviceSeen {
 
 /// Runs a whole Wi-Fi sync, emitting `sync:progress`.
 pub async fn run_wifi_sync(app: &AppHandle, device_id: &str, opts: SyncOptions) -> Result<SyncReport> {
+    Ok(wifi_sync(app, device_id, opts, false).await?.unwrap_or_default())
+}
+
+/// A Wi-Fi sync; with `only_if_needed`, first a quiet look (journal, plan) and no sync at all when it would do
+/// nothing (`None`), so an automatic sync every minute doesn't show an empty one.
+async fn wifi_sync(
+    app: &AppHandle,
+    device_id: &str,
+    opts: SyncOptions,
+    only_if_needed: bool,
+) -> Result<Option<SyncReport>> {
     let st = app.state::<AppState>();
     let Some(cancel) = st.begin_sync(device_id) else {
         return Err(Error::Invalid("a sync or firmware install of this Q2 is already running".into()));
@@ -203,13 +220,24 @@ pub async fn run_wifi_sync(app: &AppHandle, device_id: &str, opts: SyncOptions) 
     let result = async {
         let (client, _) = st.reach(device_id).await?;
         let mut target = WifiTarget::new(client);
+        if only_if_needed {
+            let quiet = |_: SyncEvent| {};
+            let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &quiet, cancel: &cancel };
+            let needed = sync::sync_needed(&mut target, &cx, opts).await?;
+            if needed.journal_events > 0 {
+                let _ = app.emit("devices:journal", DeviceJournal { device_id: device_id.to_string() });
+            }
+            if !needed.sync {
+                return Ok(None);
+            }
+        }
         let emitter = app.clone();
         let id = device_id.to_string();
         let events = move |event: SyncEvent| {
             let _ = emitter.emit("sync:progress", SyncProgress { device_id: id.clone(), event });
         };
         let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &events, cancel: &cancel };
-        sync::sync(&mut target, &cx, opts).await
+        sync::sync(&mut target, &cx, opts).await.map(Some)
     }
     .await;
     st.end_sync(device_id);
@@ -241,7 +269,7 @@ pub fn spawn_background(app: AppHandle) {
                 if settings.sync_while_charging && status.is_some_and(|s| s.charging && s.card.present) {
                     let opts =
                         SyncOptions { apply_removes: !settings.ask_before_removing, plan: PlanOptions::default() };
-                    if let Err(e) = run_wifi_sync(&app, &dev.device_id, opts).await {
+                    if let Err(e) = wifi_sync(&app, &dev.device_id, opts, true).await {
                         tracing::warn!("auto sync of {}: {e}", dev.device_id);
                     }
                 }

@@ -39,20 +39,28 @@
     looking = false;
   }
 
+  // What came from the Q2: again when a quiet background check took its journal.
+  $effect(() => {
+    const id = d?.device_id;
+    if (!id) return;
+    void app.journalTicks[id];
+    void api
+      .journal(id, 50)
+      .then((j) => (journal = j))
+      .catch(() => (journal = []));
+  });
+
   $effect(() => {
     const dev = d;
     if (!dev) return;
-    journal = null;
-    void api
-      .journal(dev.device_id, 50)
-      .then((j) => (journal = j))
-      .catch(() => (journal = []));
     if (dev.device_id !== app.active?.device_id && dev.online) {
       ownPlan = null;
       api
         .plan({ via: "wifi", device_id: dev.device_id })
         .then((p) => ((ownPlan = p), (ownPlanError = null)))
         .catch((e) => (ownPlanError = errorText(e)));
+    } else if (dev.online) {
+      app.schedulePlan(0); // a switch flipped just before coming here may not be in the plan yet
     }
   });
 
@@ -60,6 +68,27 @@
   $effect(() => {
     if (run && !run.running && run.report && d) void api.journal(d.device_id, 50).then((j) => (journal = j));
   });
+
+  let renaming = $state(false);
+  let nameDraft = $state("");
+
+  function startRename() {
+    if (!d) return;
+    nameDraft = d.name;
+    renaming = true;
+  }
+
+  async function saveName() {
+    if (!renaming || !d) return;
+    renaming = false;
+    const name = nameDraft.trim();
+    if (name && name !== d.name) await app.rename(d.device_id, name);
+  }
+
+  function focusSelect(el: HTMLInputElement) {
+    el.focus();
+    el.select();
+  }
 
   function syncNow() {
     if (d) void app.startSync(d.device_id);
@@ -121,7 +150,22 @@
     <div class="head">
       <DeviceGlyph size={64} />
       <div class="who">
-        <h1>{d.name}</h1>
+        {#if renaming}
+          <input
+            class="rename"
+            aria-label="Name of this Q2"
+            maxlength="40"
+            bind:value={nameDraft}
+            use:focusSelect
+            onblur={saveName}
+            onkeydown={(e) => {
+              if (e.key === "Enter") void saveName();
+              else if (e.key === "Escape") renaming = false;
+            }}
+          />
+        {:else}
+          <h1><button class="name-btn" title="Rename this Q2 on this computer" onclick={startRename}>{d.name}</button></h1>
+        {/if}
         <div class="muted sub">
           {[hello?.model ?? "Shanling Q2", hello ? (/^tether\b/i.test(hello.firmware) ? hello.firmware : `Tether ${hello.firmware}`) : null, status?.card.present ? `${bytes(status.card.total)} card` : null, d.host]
             .filter(Boolean)
@@ -177,6 +221,9 @@
               {run.phase === "cancelled" ? "Sync cancelled" : r.failed.length ? "Synced, with errors" : "Synced"} ·
               {plural(r.added.length, "file")} added · {r.removed.length} removed · {bytes(r.bytes)}
             </span>
+            {#if r.library_pending}
+              <span class="muted small">{d.name} updates its library once nothing plays and it is back on Home.</span>
+            {/if}
             {#if r.removes_held}
               <span class="muted small">{plural(r.removes_held, "file")} waiting for your OK to leave: look at the plan and press Sync now.</span>
             {/if}
@@ -288,6 +335,26 @@
   h1 {
     font-size: 26px;
     font-weight: 700;
+  }
+  .name-btn {
+    all: unset;
+    cursor: text;
+    border-radius: 6px;
+  }
+  .name-btn:hover,
+  .name-btn:focus-visible {
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
+  .rename {
+    font: inherit;
+    font-size: 26px;
+    font-weight: 700;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 0 4px;
+    width: 18ch;
   }
   .sub {
     margin-top: 4px;

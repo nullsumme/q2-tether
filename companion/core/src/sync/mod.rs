@@ -8,7 +8,9 @@ pub mod plan;
 pub mod state;
 pub mod target;
 
-pub use execute::{Context, SyncEvent, SyncOptions, SyncReport, execute, prepare, sync, take_journal};
+pub use execute::{
+    Context, Needed, SyncEvent, SyncOptions, SyncReport, execute, prepare, sync, sync_needed, take_journal,
+};
 pub use journal::{ItemKind, JournalImport, LogEntry};
 pub use plan::{Plan, PlanAdd, PlanOptions, PlanRemove, Source, plan};
 pub use target::{Target, UsbCard, UsbTarget, WifiTarget, find_usb_cards};

@@ -37,7 +37,8 @@ pub trait Target: Send {
     /// Deletes a managed file.
     fn delete(&mut self, path: &str) -> impl Future<Output = Result<()>> + Send;
     /// Tells the Q2's Library what changed.
-    fn commit(&mut self, added: &[String], removed: &[String]) -> impl Future<Output = Result<()>> + Send;
+    /// Hands the library changes over; true when they are in the Q2's library now, false when it applies them later.
+    fn commit(&mut self, added: &[String], removed: &[String]) -> impl Future<Output = Result<bool>> + Send;
 }
 
 /// A refusal with a protocol code, as the link would answer.
@@ -126,7 +127,7 @@ impl Target for WifiTarget {
         }
     }
 
-    async fn commit(&mut self, added: &[String], removed: &[String]) -> Result<()> {
+    async fn commit(&mut self, added: &[String], removed: &[String]) -> Result<bool> {
         Ok(self.client.commit(added, removed).await?)
     }
 }
@@ -332,7 +333,7 @@ impl Target for UsbTarget {
         self.save_manifest()
     }
 
-    async fn commit(&mut self, added: &[String], removed: &[String]) -> Result<()> {
+    async fn commit(&mut self, added: &[String], removed: &[String]) -> Result<bool> {
         // A commit the Q2 hasn't applied yet (not ejected since) is merged with this one.
         let path = self.tether("commit.json");
         let mut c: CommitFile =
@@ -350,6 +351,7 @@ impl Target for UsbTarget {
             }
         }
         crate::write_atomic(&path, &serde_json::to_vec(&c).map_err(std::io::Error::other)?)?;
-        Ok(())
+        // The Q2 applies it when the drive is ejected, which the USB sync already tells the user.
+        Ok(true)
     }
 }

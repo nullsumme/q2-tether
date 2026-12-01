@@ -203,6 +203,41 @@ async fn wifi_sync_end_to_end() {
 }
 
 #[tokio::test]
+async fn nothing_to_do_and_a_held_library() {
+    let app = App::new();
+    library(&app);
+    let card = app.dir.path().join("card");
+    let (q2, client) = pair(&app, &card).await;
+    let scratch = app.scratch();
+    let cx = cx!(app, &scratch);
+    let mut wifi = WifiTarget::new(client.clone());
+    let opts = SyncOptions::default();
+
+    assert!(!sync_needed(&mut wifi, &cx, opts).await.unwrap().sync, "nothing switched on: no sync");
+    app.lib.set_on_device(Item::Album(app.album("Paper Satellites")), true).unwrap();
+    assert!(sync_needed(&mut wifi, &cx, opts).await.unwrap().sync);
+
+    q2.set_library_held(true);
+    let report = sync(&mut wifi, &cx, opts).await.unwrap();
+    assert_eq!(report.added.len(), 2);
+    assert!(report.library_pending, "the Q2 answered pending");
+    assert!(!sync_needed(&mut wifi, &cx, opts).await.unwrap().sync, "a held commit is the Q2's, not sent again");
+
+    q2.set_library_held(false);
+    let played = &report.added[0];
+    q2.push_event(json!({"type": "played", "path": played}));
+    let n = sync_needed(&mut wifi, &cx, opts).await.unwrap();
+    assert_eq!((n.sync, n.journal_events), (false, 1), "the journal is taken even when there is nothing to sync");
+    app.lib.set_on_device(Item::Album(app.album("Paper Satellites")), false).unwrap();
+    assert!(sync_needed(&mut wifi, &cx, opts).await.unwrap().sync, "removes it may carry out");
+    let held = SyncOptions { apply_removes: false, ..opts };
+    assert!(!sync_needed(&mut wifi, &cx, held).await.unwrap().sync, "removes that wait for the user aren't work");
+    let report = sync(&mut wifi, &cx, opts).await.unwrap();
+    assert_eq!(report.removed.len(), 2);
+    assert!(!report.library_pending);
+}
+
+#[tokio::test]
 async fn fresh_library_adopts_what_is_on_the_card() {
     let app = App::new();
     library(&app);

@@ -54,6 +54,8 @@ class AppStore {
   usbCards = $state<T.UsbCard[]>([]);
   /** The current or last sync per device. */
   syncs = $state<Record<string, SyncRun>>({});
+  /** Bumped when a Q2's journal was taken into the library: the device page reloads what came from it. */
+  journalTicks = $state<Record<string, number>>({});
   /** The current or last firmware install (or card copy) per device. */
   firmware = $state<Record<string, FirmwareRun>>({});
 
@@ -86,8 +88,15 @@ class AppStore {
     try {
       await Promise.all([
         events.scan((p) => this.onScan(p)),
-        events.sync((p) => this.syncFor(p.device_id).onEvent(p.event)),
+        events.sync((p) => {
+          const run = this.syncFor(p.device_id);
+          const started = run.running;
+          run.onEvent(p.event);
+          // An automatic sync the UI didn't start: what it changed shows once it is over.
+          if (p.event.type === "done" && !started) void this.afterSync();
+        }),
         events.deviceStatus((p) => this.onDeviceSeen(p)),
+        events.deviceJournal((p) => this.journalTaken(p.device_id)),
         events.firmware((p) => this.firmwareFor(p.device_id).onEvent(p.event)),
         events.download((p) => (this.downloads = { ...this.downloads, [p.episode_id]: p })),
       ]);
@@ -300,6 +309,11 @@ class AppStore {
     nav.go({ name: "device" });
   }
 
+  async rename(id: string, name: string) {
+    const v = await this.run(api.rename(id, name), "Couldn't rename the Q2");
+    if (v) this.updateDevice(v);
+  }
+
   async saveSettings(s: T.Settings) {
     const old = this.settings;
     this.settings = s;
@@ -353,8 +367,19 @@ class AppStore {
       run.fail(errorText(e));
     }
     if (d) d.syncing = false;
+    await this.afterSync();
+  }
+
+  private journalTaken(id: string) {
+    this.journalTicks = { ...this.journalTicks, [id]: (this.journalTicks[id] ?? 0) + 1 };
+    void this.loadLibrary().catch(() => {}); // plays and hearts change the library's lists
+    void this.loadPodcasts().catch(() => {});
+  }
+
+  /** After a sync: the Q2's status asked again (its card changed), the library, podcasts and plan reloaded. */
+  private async afterSync() {
     await Promise.all([this.loadDevices(), this.loadLibrary(), this.loadPodcasts()]).catch(() => {});
-    this.schedulePlan(0);
+    await this.lookForDevices();
   }
 
   // ---- Firmware

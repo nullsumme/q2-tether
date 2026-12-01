@@ -62,6 +62,7 @@ export const api = {
   deviceStatus: (device_id: string) => invoke<T.DeviceView>("devices_status", { device_id }),
   setActive: (device_id: string) => invoke<null>("devices_set_active", { device_id }),
   forget: (device_id: string) => invoke<null>("devices_forget", { device_id }),
+  rename: (device_id: string, name: string) => invoke<T.DeviceView>("devices_rename", { device_id, name }),
   journal: (device_id: string, limit?: number) => invoke<T.LogEntry[]>("devices_journal", { device_id, limit }),
   usbCards: () => invoke<T.UsbCard[]>("devices_usb_cards"),
   plan: (target: T.TargetRef, options?: T.PlanOptions) => invoke<T.Plan>("devices_plan", { target, options }),
@@ -88,6 +89,8 @@ export const events = {
   sync: (f: (p: T.SyncProgress) => void): Promise<UnlistenFn> => listen<T.SyncProgress>("sync:progress", (e) => f(e.payload)),
   deviceStatus: (f: (p: T.DeviceSeen) => void): Promise<UnlistenFn> =>
     listen<T.DeviceSeen>("devices:status", (e) => f(e.payload)),
+  deviceJournal: (f: (p: { device_id: string }) => void): Promise<UnlistenFn> =>
+    listen<{ device_id: string }>("devices:journal", (e) => f(e.payload)),
   firmware: (f: (p: T.FirmwareProgress) => void): Promise<UnlistenFn> =>
     listen<T.FirmwareProgress>("firmware:progress", (e) => f(e.payload)),
 };

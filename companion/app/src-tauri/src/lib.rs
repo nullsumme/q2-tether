@@ -67,6 +67,7 @@ pub fn run() {
             commands::devices_status,
             commands::devices_set_active,
             commands::devices_forget,
+            commands::devices_rename,
             commands::devices_journal,
             commands::devices_usb_cards,
             commands::devices_plan,

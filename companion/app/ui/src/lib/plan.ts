@@ -65,16 +65,18 @@ export function planRows(plan: Plan, albums: AlbumView[]): PlanRow[] {
   return rows;
 }
 
-/** "+2 albums · 3 episodes", "−1 album", or "" when nothing changes. */
+/** "+2 albums · 1 playlist · 3 episodes", "−1 item", or "" when nothing changes. Songs that only come with a
+ * playlist count as the playlist, not as their albums. */
 export function planSummary(plan: Plan | null): string {
   if (!plan) return "";
   const parts: string[] = [];
-  const musicGroups = new Set(plan.adds.filter((a) => a.kind === "music").map((a) => a.group)).size;
+  const ownMusic = plan.adds.filter((a) => a.kind === "music" && !a.reason.startsWith("In playlist"));
+  const musicGroups = new Set(ownMusic.map((a) => a.group)).size;
   const eps = plan.adds.filter((a) => a.kind === "podcast").length;
   const lists = plan.adds.filter((a) => a.kind === "playlist").length;
   if (musicGroups) parts.push("+" + plural(musicGroups, "album"));
+  if (lists) parts.push((parts.length ? "" : "+") + plural(lists, "playlist"));
   if (eps) parts.push((parts.length ? "" : "+") + plural(eps, "episode"));
-  if (lists && !parts.length) parts.push("+" + plural(lists, "playlist"));
   if (!parts.length && plan.removes.length) {
     const g = new Set(plan.removes.map((r) => r.group ?? r.path)).size;
     parts.push("−" + plural(g, plan.removes.every((r) => r.kind === "podcast") ? "episode" : "item"));

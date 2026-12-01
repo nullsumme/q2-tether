@@ -259,8 +259,20 @@ async fn delete_and_commit() {
     assert!(r.card.join("Music").exists());
 
     r.q2.set_library_busy(Some(Duration::from_millis(500)));
-    r.client.commit(&[], &[path.to_string()]).await.unwrap();
+    assert!(r.client.commit(&[], &[path.to_string()]).await.unwrap(), "applied once the scan is over");
     assert_eq!(r.q2.commits(), vec![json!({"added": [], "removed": [path]})]);
+
+    r.q2.set_library_held(true);
+    assert!(!r.client.commit(&[path.to_string()], &[]).await.unwrap(), "held: the Q2 applies it later");
+}
+
+#[test]
+fn addresses_as_typed() {
+    use tether_core::device::normalize_host;
+    assert_eq!(normalize_host("192.168.1.42"), "192.168.1.42:7474");
+    assert_eq!(normalize_host("127.0.0.1:"), "127.0.0.1:7474");
+    assert_eq!(normalize_host(" http://pocket.local:8080/ "), "pocket.local:8080");
+    assert_eq!(normalize_host("::1"), "[::1]:7474");
 }
 
 #[tokio::test]

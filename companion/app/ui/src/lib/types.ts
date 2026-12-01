@@ -225,6 +225,7 @@ export type SyncReport = {
   bytes: number;
   removes_held: number;
   stopped: string | null;
+  library_pending: boolean;
 };
 export type SyncEvent =
   | { type: "journal"; events: number }

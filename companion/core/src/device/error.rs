@@ -109,7 +109,7 @@ pub enum DeviceError {
         /// `busy`: the `Retry-After` header, seconds.
         retry_after: Option<u64>,
     },
-    #[error("can't reach the Q2: {0}")]
+    #[error("can't reach the Q2: {}", transport_text(.0))]
     Transport(#[from] reqwest::Error),
     #[error("unexpected answer from the Q2: {0}")]
     Protocol(String),
@@ -143,3 +143,16 @@ impl DeviceError {
 }
 
 pub type Result<T, E = DeviceError> = std::result::Result<T, E>;
+
+/// A transport error in words a person can act on.
+fn transport_text(e: &reqwest::Error) -> &'static str {
+    if e.is_builder() {
+        "that isn't an address (try 192.168.1.42 or pocket.local)"
+    } else if e.is_timeout() {
+        "it didn't answer in time"
+    } else if e.is_connect() {
+        "nothing answers there: is Sync on on the Q2, and is it on this Wi-Fi?"
+    } else {
+        "the connection broke off: is Sync still on on the Q2?"
+    }
+}

@@ -83,6 +83,9 @@ pub struct SyncReport {
     pub removes_held: usize,
     /// Stopped early (cancelled, card full, link lost).
     pub stopped: Option<String>,
+    /// The files are on the card, but the Q2 puts them in its library later: it doesn't change its library while
+    /// a song plays or a list is open.
+    pub library_pending: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
@@ -130,6 +133,29 @@ pub async fn prepare<T: Target>(target: &mut T, cx: &Context<'_>, opts: PlanOpti
     let manifest = target.manifest().await?;
     let free = target.free_space().await?;
     plan(cx.lib, cx.pods, &manifest, free, opts)
+}
+
+/// What [`sync_needed`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Needed {
+    /// A sync would add, remove or commit something.
+    pub sync: bool,
+    /// Journal events taken (already in the library).
+    pub journal_events: usize,
+}
+
+/// Whether a sync would do anything: takes the journal (so what happened on the Q2 lands in the library either
+/// way), then looks for adds, removes it may carry out, or a commit a failed sync left to send.
+pub async fn sync_needed<T: Target>(target: &mut T, cx: &Context<'_>, opts: SyncOptions) -> Result<Needed> {
+    let journal_events = take_journal(target, cx).await?;
+    let manifest = target.manifest().await?;
+    let free = target.free_space().await?;
+    let p = plan(cx.lib, cx.pods, &manifest, free, opts.plan)?;
+    let key = format!("pending_commit/{}", target.device_id());
+    let (added, removed): (Vec<String>, Vec<String>) = cx.lib.db().setting(&key)?.unwrap_or_default();
+    let sync =
+        !p.adds.is_empty() || (opts.apply_removes && !p.removes.is_empty()) || !added.is_empty() || !removed.is_empty();
+    Ok(Needed { sync, journal_events })
 }
 
 /// A whole sync: [`prepare`], then [`execute`].
@@ -233,9 +259,12 @@ pub async fn execute<T: Target>(target: &mut T, cx: &Context<'_>, p: &Plan, opts
     removed.extend(report.removed.iter().cloned());
     if !added.is_empty() || !removed.is_empty() {
         emit(SyncEvent::Committing);
-        if let Err(e) = target.commit(&added, &removed).await {
-            db.set_setting(&key, &(added, removed))?;
-            return Err(e);
+        match target.commit(&added, &removed).await {
+            Ok(applied) => report.library_pending = !applied,
+            Err(e) => {
+                db.set_setting(&key, &(added, removed))?;
+                return Err(e);
+            }
         }
         db.set_setting(&key, &(Vec::<String>::new(), Vec::<String>::new()))?;
     }

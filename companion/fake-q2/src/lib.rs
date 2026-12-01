@@ -141,6 +141,7 @@ impl FakeQ2 {
             journal_last: 0,
             commits: vec![],
             busy_until: None,
+            library_held: false,
             interrupt_after: None,
             progress: (None, None),
             version: opts.version.clone(),
@@ -220,6 +221,11 @@ impl FakeQ2 {
     /// Makes the Library busy (a scan running) for the given time: commits answer `409 busy`.
     pub fn set_library_busy(&self, for_: Option<Duration>) {
         self.shared.lock().busy_until = for_.map(|d| Instant::now() + d);
+    }
+
+    /// Holds the library (a song playing, a list open): commits answer `202 {"library": "pending"}`.
+    pub fn set_library_held(&self, held: bool) {
+        self.shared.lock().library_held = held;
     }
 
     /// The next upload chunk keeps only its first `bytes` bytes, then the connection breaks, as when Wi-Fi drops.
@@ -445,6 +451,8 @@ struct State {
     journal_last: u64,
     commits: Vec<Value>,
     busy_until: Option<Instant>,
+    /// Commits answer `202 pending`, as when a song plays or a list is open on the Q2.
+    library_held: bool,
     interrupt_after: Option<u64>,
     /// The sync's progress the desktop last announced ("Syncing · 3 of 12").
     progress: (Option<u64>, Option<u64>),
@@ -1000,6 +1008,9 @@ async fn commit(AxState(sh): S, method: Method, uri: OriginalUri, headers: Heade
         return Err(e);
     }
     st.commits.push(v);
+    if st.library_held {
+        return ok(202, json!({"library": "pending"}));
+    }
     ok(200, json!({"library": "updated"}))
 }
 
