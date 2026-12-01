@@ -300,5 +300,5 @@ pub fn computer_name() -> String {
             return name;
         }
     }
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Tether Companion".into())
+    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Q2-Tether".into())
 }

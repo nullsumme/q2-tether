@@ -1,5 +1,5 @@
 /* q2link, the Tether link (docs/internals.md#tether-link; companion/docs/protocol.md is the
- * contract): HTTP/1.1 on PORT and the discovery datagram on DISC_PORT, for Tether Companion on a
+ * contract): HTTP/1.1 on PORT and the discovery datagram on DISC_PORT, for Q2-Tether on a
  * desktop to pair, read the card's manifest and status, and upload and delete the files it manages.
  * demo starts it (link_ui.c) with the Q2's name and firmware, and stops it with SIGTERM; SIGUSR1
  * cancels a pairing shown on the screen. It tells demo what to show in STATE_FILE and reads the

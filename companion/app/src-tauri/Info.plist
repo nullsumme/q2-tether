@@ -4,6 +4,6 @@
 <dict>
 	<!-- macOS asks before an app talks to devices on the local network; without this the Q2's link is blocked. -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Tether Companion finds your Shanling Q2 on this Wi-Fi and syncs music to it.</string>
+	<string>Q2-Tether finds your Shanling Q2 on this Wi-Fi and syncs music to it.</string>
 </dict>
 </plist>

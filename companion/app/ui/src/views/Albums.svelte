@@ -64,7 +64,7 @@
       <ProgressBar value={app.scan.total ? app.scan.done / app.scan.total : 0} width="320px" />
     </div>
   {:else if !app.albums.length}
-    <EmptyState title="No music yet" text="Tether found no songs in your folders. Add a folder with music, or check the ones you added.">
+    <EmptyState title="No music yet" text="Q2-Tether found no songs in your folders. Add a folder with music, or check the ones you added.">
       <button class="btn btn-primary" onclick={() => void app.addFolder()}>Add folder…</button>
       <button class="btn btn-outline" onclick={() => nav.go({ name: "folders" })}>Folders</button>
     </EmptyState>

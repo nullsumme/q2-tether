@@ -150,7 +150,7 @@
   {/snippet}
 
   {#if !show}
-    <EmptyState title="No podcasts yet" text="Paste a show's feed address in the field at the top. Tether checks it every few hours and puts the episodes you choose on the Q2." />
+    <EmptyState title="No podcasts yet" text="Paste a show's feed address in the field at the top. Q2-Tether checks it every few hours and puts the episodes you choose on the Q2." />
   {:else}
     <div class="head">
       <span class="art"><Cover art={null} title={show.title} radius={10} /></span>

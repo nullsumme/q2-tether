@@ -101,5 +101,5 @@ pub fn run() {
             dialogs::dialog_open,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Tether Companion");
+        .expect("error while running Q2-Tether");
 }

@@ -313,7 +313,7 @@ impl Podcasts {
     /// `dir` is the app-managed folder downloads go to.
     pub fn new(db: Arc<Db>, dir: impl Into<PathBuf>) -> Podcasts {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("TetherCompanion/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Q2-Tether/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(15))
             .build()
             .expect("HTTP client");

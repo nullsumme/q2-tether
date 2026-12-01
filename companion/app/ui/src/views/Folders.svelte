@@ -11,7 +11,7 @@
       <h1>Folders</h1>
       <button class="btn btn-outline btn-small" disabled={!app.folders.length || !!app.scan} onclick={() => app.queueScan()}>Read all again</button>
     </div>
-    <p class="muted">Tether reads these folders and plays the files where they are. It writes nothing into them.</p>
+    <p class="muted">Q2-Tether reads these folders and plays the files where they are. It writes nothing into them.</p>
     <FolderList />
     {#if app.scan}<ScanCard />{/if}
   </div>

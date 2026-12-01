@@ -1,6 +1,6 @@
 [package]
 name = "tether-core"
-description = "Tether Companion's core: library index, podcasts, sync planner and the Q2 link"
+description = "Q2-Tether's core: library index, podcasts, sync planner and the Q2 link"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

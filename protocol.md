@@ -1,6 +1,6 @@
 # Tether link protocol, version 1
 
-How Tether Companion (the desktop app) and a Shanling Q2 running Tether firmware talk. Both sides build against this
+How Q2-Tether (the desktop app) and a Shanling Q2 running Tether firmware talk. Both sides build against this
 file; a change to it changes both. The Q2 side is the `tether-link` helper in the firmware repo
 (github.com/nullsumme/q2-tether, `firmware/src/helpers/link.c`); the desktop side is `core/src/device/` here.
 
@@ -301,6 +301,6 @@ and picks System Update → TF card update on the Q2. A mounted card without a m
 
 ## Versioning
 
-`hello` carries `"tether": 1`. A desktop that meets a higher number it doesn't know says "Update Tether Companion";
+`hello` carries `"tether": 1`. A desktop that meets a higher number it doesn't know says "Update Q2-Tether";
 a lower one, "Update the Q2's firmware". Additions that old peers can ignore (new fields, new event types) keep
 version 1; anything else is version 2.

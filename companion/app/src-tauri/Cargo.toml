@@ -1,6 +1,6 @@
 [package]
 name = "tether-companion"
-description = "Tether Companion: the desktop app (Tauri shell around tether-core)"
+description = "Q2-Tether: the desktop app (Tauri shell around tether-core)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

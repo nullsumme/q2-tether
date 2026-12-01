@@ -70,14 +70,14 @@
 
 <div class="window">
   {#if app.fatal}
-    <TitleBar title="Tether" history={false} />
+    <TitleBar title="Q2-Tether" history={false} />
     <div class="center" role="alert">
-      <h1>Tether couldn't start</h1>
+      <h1>Q2-Tether couldn't start</h1>
       <p class="muted">{app.fatal}</p>
       <button class="btn btn-outline" onclick={() => location.reload()}>Try again</button>
     </div>
   {:else if !app.ready}
-    <TitleBar title="Tether" history={false} />
+    <TitleBar title="Q2-Tether" history={false} />
     <div class="center"><Spinner label="Opening your library" size={22} /></div>
   {:else if nav.route.name === "welcome"}
     <Welcome />

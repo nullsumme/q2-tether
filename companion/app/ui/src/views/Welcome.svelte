@@ -9,7 +9,7 @@
   const computer = navigator.userAgent.includes("Mac") ? "Mac" : "computer";
 </script>
 
-<TitleBar title="Welcome to Tether" history={false}>
+<TitleBar title="Welcome to Q2-Tether" history={false}>
   {#snippet right()}
     <div class="steps" aria-label="Setup steps">
       <span class="step on" aria-current="step">1 Music</span>
@@ -21,14 +21,15 @@
 
 <main class="welcome">
   <div class="wrap">
-    <section class="intro" aria-label="What Tether does">
+    <section class="intro" aria-label="What Q2-Tether does">
       <div class="brand">
         <span class="logo" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
-            ><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="12" r="3"></circle><path d="M9 12h6"></path></svg
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            ><circle cx="3.1" cy="12" r="2.2" fill="currentColor" stroke="none"></circle><circle cx="20.9" cy="12" r="2.2" fill="currentColor" stroke="none"
+            ></circle><path d="M3.1 12C6.2 4.3 8.9 4.3 12 12S17.8 19.7 20.9 12"></path></svg
           >
         </span>
-        <span class="name">Tether</span>
+        <span class="name">Q2-Tether</span>
       </div>
       <h1>Your music on this {computer},<br />the parts you choose on the Q2.</h1>
       <ul>
@@ -60,12 +61,12 @@
     <section class="card folders" aria-label="Music folders">
       <div>
         <h2>Where is your music?</h2>
-        <div class="muted sub">Add the folders Tether should read. Read them again from Folders when you add music.</div>
+        <div class="muted sub">Add the folders Q2-Tether should read. Read them again from Folders when you add music.</div>
       </div>
       <FolderList />
       <ScanCard />
       <div class="foot">
-        <span class="faint small">Tether only reads these folders. It writes nothing into them.</span>
+        <span class="faint small">Q2-Tether only reads these folders. It writes nothing into them.</span>
         <button class="btn btn-outline" disabled={!app.folders.length} onclick={() => nav.go({ name: "albums" })}>Open library</button>
         {#if !paired}
           <button class="btn btn-primary" disabled={!app.folders.length} onclick={() => (nav.go({ name: "device" }), (nav.pairing = true))}>Next: pair a Q2</button>

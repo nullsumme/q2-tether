@@ -113,7 +113,7 @@ pub enum DeviceError {
     Transport(#[from] reqwest::Error),
     #[error("unexpected answer from the Q2: {0}")]
     Protocol(String),
-    #[error("the Q2 speaks link version {device}; update Tether Companion")]
+    #[error("the Q2 speaks link version {device}; update Q2-Tether")]
     DesktopTooOld { device: u32 },
     #[error("the Q2 speaks link version {device}; update the Q2's firmware")]
     FirmwareTooOld { device: u32 },

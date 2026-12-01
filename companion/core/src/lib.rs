@@ -1,4 +1,4 @@
-//! Tether Companion's core, with no UI code: the Q2 link ([`device`]), the music library ([`library`]),
+//! Q2-Tether's core, with no UI code: the Q2 link ([`device`]), the music library ([`library`]),
 //! podcasts ([`podcasts`]), the sync planner and executor ([`sync`]), the desktop player ([`player`]) and firmware
 //! installs ([`firmware`]).
 //!
