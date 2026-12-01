@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use rusqlite::{OptionalExtension, Row, params};
@@ -298,6 +298,9 @@ pub fn episode_extension(url: &str, mime: Option<&str>) -> String {
     })
 }
 
+/// How often a download reports its progress.
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+
 /// Podcasts. Cheap to clone.
 #[derive(Clone)]
 pub struct Podcasts {
@@ -510,7 +513,9 @@ impl Podcasts {
         Ok(())
     }
 
-    /// Downloads an episode (again, if the file is gone). `progress` gets (bytes so far, total if known).
+    /// Downloads an episode (again, if the file is gone). `progress` gets (bytes so far, total if known): on the first
+    /// chunk, then at most every [`PROGRESS_EVERY`], then once at the end (network chunks are a few KB, and a UI
+    /// handed every one of them freezes).
     pub async fn download(
         &self,
         episode_id: i64,
@@ -531,14 +536,19 @@ impl Podcasts {
         let mut file = tokio::fs::File::create(&part).await?;
         let mut hash = Sha256::new();
         let mut done = 0u64;
+        let mut reported: Option<Instant> = None;
         let mut stream = res.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk?;
             hash.update(&chunk);
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
-            progress(done, total);
+            if reported.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
+                reported = Some(Instant::now());
+                progress(done, total);
+            }
         }
+        progress(done, total);
         file.sync_all().await?;
         drop(file);
         if done == 0 {

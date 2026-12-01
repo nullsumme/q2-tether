@@ -48,8 +48,15 @@ async fn subscribe_download_and_rules() {
     assert!(titles(&pods.wanted_on_device(&on).unwrap()).is_empty());
 
     // Downloads.
-    let mut seen = 0;
-    let path = pods.download(eps[2].id, &mut |n, _| seen = n).await.unwrap();
+    let (mut seen, mut calls) = (0, 0);
+    let path = pods
+        .download(eps[2].id, &mut |n, _| {
+            seen = n;
+            calls += 1;
+        })
+        .await
+        .unwrap();
+    assert!(calls <= 2, "a quick download reports its first chunk and its end, not every chunk ({calls})");
     assert!(path.starts_with(d.path().join("podcasts")));
     assert_eq!(path.extension().unwrap(), "mp3");
     let e = pods.episode(eps[2].id).unwrap();
