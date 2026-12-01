@@ -8,7 +8,7 @@
 # (actions/setup-python's $pythonLocation; see docs/building.md#firmware-tests), mounted read-only where it is.
 set -eu
 here=$(dirname "$(realpath "$0")")
-root=$(git -C "$here" rev-parse --show-toplevel)
+root=$(realpath "$here/../..")  # firmware/, which the paths below and the test tree are relative to
 source=$(realpath --relative-to="$root" "$1")
 mutants=$(realpath "$2")
 results=$(realpath -m "$3")
@@ -17,7 +17,7 @@ shift 3
 # Each file's test, the flags that test builds it with, and what else in the repository the test reads.
 # mp3_gapless.py wraps the file in code that calls the static mp3_trim, which is unused on its own.
 # A test/fw file is the one named for the source, against the library test/fw/host.py builds from the tree.
-fw=
+fw= version=
 case $source in
 src/ui/library/library_scope.c)
     test=test/library_scope.py
@@ -36,7 +36,8 @@ src/ui/lockscreen/lockscreen.c|src/ui/playback/headset.c|src/ui/nowplaying/visua
     name=${source##*/}
     test=test/fw/test_${name%.c}.py
     fw=1
-    mounts='src stock tools assets test/fw pyproject.toml' ;;
+    mounts='src stock tools assets test/fw pyproject.toml'
+    version=1 ;;  # tools/build.py reads the repo's VERSION, beside firmware/: /VERSION beside /tree
 *)
     echo "$0: no test wired up for $source" >&2
     exit 2 ;;
@@ -51,6 +52,7 @@ else
     set -- "$image" python3 /run.py --source "$source" --test "$test" --cflags="$cflags" "$@"
 fi
 for path in $mounts; do set -- -v "$root/$path:/tree/$path:ro" "$@"; done
+[ -z "$version" ] || set -- -v "$root/../VERSION:/VERSION:ro" "$@"
 touch "$results"
 sed -i '$ { /}$/!d }' "$results"  # a line cut by a stop
 exec docker run --rm --init --network none --read-only --tmpfs /tmp:size=1g,mode=1777,exec \

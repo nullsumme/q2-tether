@@ -1205,4 +1205,5 @@ def test_tag(version, tag):
 
 
 def test_version_is_the_repo_files():
-    assert build.VERSION == (build.ROOT.parent/'VERSION').read_text().strip() and build.TAG == build.tag(build.VERSION)
+    assert build.VERSION_FILE.name == 'VERSION' and build.VERSION == build.VERSION_FILE.read_text().strip()
+    assert build.TAG == build.tag(build.VERSION)

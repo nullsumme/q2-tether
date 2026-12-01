@@ -13,7 +13,9 @@ BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 # (dev/release.sh). The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
 # differ from the installed one: V, each part as one base-36 digit, then t, so 0.1.0 is V010t and 0.12.3 V0C3t. A --dev
 # build's ends in i (dev_tag), q2-pod's in a digit (V1970) and stock's is V1.36, so none equals another.
-VERSION = (ROOT.parent/'VERSION').read_text().strip()
+# Beside firmware/ in the repo; one more up from mutmut's copy (firmware/mutants), and test/cmut mounts it at /VERSION.
+VERSION_FILE = next((d/'VERSION' for d in (ROOT.parent, ROOT.parent.parent) if (d/'VERSION').is_file()), ROOT.parent/'VERSION')
+VERSION = VERSION_FILE.read_text().strip()
 
 def version_ok(version):
     """Three parts of 0-35 without leading zeros, as tag() packs each into one base-36 digit."""
