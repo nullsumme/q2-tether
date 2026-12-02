@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Package a release: two builds that must match byte for byte, validated by every release suite, and the release notes
-(this version's CHANGELOG.md section). .github/workflows/release.yml runs it for a pushed tag; dev/release.sh makes the tag."""
+(this version's firmware/CHANGELOG.md section). .github/workflows/release.yml runs it for a pushed tag; dev/release.sh makes the tag."""
 import argparse
 import hashlib
 import importlib.util
@@ -16,9 +16,9 @@ ASSET = 'update.tar'
 
 
 def notes():
-    """This version's section of the repo's CHANGELOG.md: its lines under `## <VERSION>`, which must be the newest. A dry
+    """This version's section of firmware/CHANGELOG.md: its lines under `## <VERSION>`, which must be the newest. A dry
     run (no tag) also takes a newest `## Unreleased`, which dev/release.sh renames before it tags."""
-    lines = (ROOT.parent/'CHANGELOG.md').read_text().splitlines()
+    lines = (ROOT/'CHANGELOG.md').read_text().splitlines()
     heads = [i for i, line in enumerate(lines) if line.startswith('## ')]
     names = [f'## {VERSION}'] + (['## Unreleased'] if os.environ.get('GITHUB_REF_TYPE') != 'tag' else [])
     check(heads and lines[heads[0]] in names, f"CHANGELOG.md's newest section isn't ## {VERSION}")
@@ -67,7 +67,7 @@ def package(stock, out):
     check(not out.exists(), 'Release output must be a fresh directory')
     text = notes()  # before anything is built
     check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'src', 'stock', 'tools', 'assets', 'test', 'requirements.txt',
-                     '../VERSION').strip(),
+                     'VERSION').strip(),
           'Commit the build inputs before packaging')
     out.mkdir(parents=True)
     source = source_sha256()
@@ -83,7 +83,7 @@ def package(stock, out):
     check(source == source_sha256() and revision == run('git', '-C', ROOT, 'rev-parse', 'HEAD').strip(),
           'Source changed during release build')
     (out/'release-notes.md').write_text(text)
-    record = dict(tag='v'+VERSION, revision=revision, source_sha256=source, assets=checksums)
+    record = dict(tag='fw-v'+VERSION, revision=revision, source_sha256=source, assets=checksums)
     (out/'release.json').write_text(json.dumps(record, indent=2)+'\n')
     print(f'Validated and reproducible: {out}')
 

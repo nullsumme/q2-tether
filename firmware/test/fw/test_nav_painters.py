@@ -1304,17 +1304,38 @@ def test_a_power_page_without_stock_s_named_row_is_left_alone(fw):
     assert ui.text(title) == 'Sleep Timer' and tr_texts(fw, title) == []
 
 
-def test_system_update_hides_stock_s_online_update_and_keeps_the_tf_card_s(fw):
-    """Stock's second row would fetch Shanling's own firmware: hidden, its taps too. The TF card's stays."""
-    ui, win, view, settings, build = settings_page(fw, 'fwupdate_page', 'scroll_view_fwupdate', 2)
+def system_update(fw, **config):
+    ui, win, view, settings, build = settings_page(fw, 'fwupdate_page', 'scroll_view_fwupdate', 2, **config)
 
     def stock(*_):
         build()
         return 3
     fw.mock('stock_fwupdate_trampoline', stock)
     assert fw.fn('ringnav_fwupdate', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
-    tf, online = view.children
+    return ui, view, settings
+
+
+def test_system_update_hides_stock_s_online_update_and_keeps_the_tf_card_s(fw):
+    """Stock's second row would fetch Shanling's own firmware: hidden, its taps too. The TF card's stays, under
+    Software Update's Version, Channel and Check for Updates."""
+    ui, view, settings = system_update(fw)
+    version, channel, check, tf, online = view.children
     assert tf.visible and not online.visible
+    assert [ui.text(label_of(r)) for r in (version, channel, check)] == [
+        f'Version: {host.tools_build.VERSION}', 'Channel: Stable', 'Check for Updates']
+
+
+def test_software_update_s_channel_switches_and_saves(fw):
+    ui, view, settings = system_update(fw)
+    channel = view.children[1]
+    click(ui, channel)
+    assert ui.text(label_of(channel)) == 'Channel: Development'
+    assert settings.written == [('UPDATECHANNEL', b'dev')]
+
+
+def test_software_update_shows_the_saved_channel(fw):
+    ui, view, settings = system_update(fw, UPDATECHANNEL=b'dev')
+    assert ui.text(label_of(view.children[1])) == 'Channel: Development'
 
 
 def test_standby_limit_cycles_its_four_choices_and_saves_each(fw):

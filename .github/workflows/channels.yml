@@ -1,0 +1,210 @@
+# The update channels, on the `updates` prerelease (never "latest"): firmware-stable.json, firmware-dev.json,
+# app-stable.json and app-dev.json, which the Q2's Software Update and the app read (dev/channel-manifest.py).
+# - Development: every push to main builds what it changed (firmware/, companion/, protocol.md) and puts the files on the
+#   `dev` prerelease, its tag moved to that commit, then rewrites the -dev.json.
+# - Stable: publishing a fw-v or app-v release (the draft release.yml left) copies its firmware.json or app.json to
+#   the -stable.json.
+name: Channels
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: channels-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}  # a newer main replaces a dev build on its way
+
+env:
+  STOCK_URL: https://drive.usercontent.google.com/download?id=1HyST2-QkhUa6BdJP_ljBjkICxd-u8act&export=download&confirm=t
+
+jobs:
+  changes:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    outputs:
+      firmware: ${{ steps.diff.outputs.firmware }}
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then files=$(git diff --name-only "$BEFORE" HEAD); else files=all; fi
+          changed() { [ "$files" = all ] || grep -qE "$1" <<<"$files"; }
+          if changed '^(firmware/|protocol\.md$)'; then echo firmware=true >> "$GITHUB_OUTPUT"; fi
+          if changed '^(companion/|protocol\.md$)'; then echo app=true >> "$GITHUB_OUTPUT"; fi
+
+  dev-firmware:
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-channels-${{ hashFiles('.github/workflows/channels.yml') }}
+          restore-keys: apt-channels-
+      - name: Build tools
+        run: >-
+          mkdir -p ~/apt-archives/partial && sudo apt-get update && sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives"
+          clang lld llvm squashfs-tools imagemagick unzip && sudo chown -R "$USER" ~/apt-archives
+          && pip install -r firmware/requirements.txt
+      - name: Stock firmware's hash
+        id: stock
+        run: echo "sha=$(sed -n "s/^ZIP_SHA = '\(.*\)'$/\1/p" firmware/tools/build.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/stock
+          key: shanling-q2-${{ steps.stock.outputs.sha }}
+      - name: Fetch Shanling's firmware
+        run: |
+          zip=~/stock/q2.zip
+          if [ ! -f "$zip" ]; then
+            mkdir -p ~/stock
+            curl -fsSL --retry 3 -o "$zip" "$STOCK_URL" || { echo "::error::Couldn't download Shanling's firmware"; exit 1; }
+          fi
+          echo "${{ steps.stock.outputs.sha }}  $zip" | sha256sum -c - || { rm -f "$zip"; exit 1; }
+      - name: Build the Development channel's firmware
+        working-directory: firmware
+        run: python3 tools/build.py ~/stock/q2.zip --out "$RUNNER_TEMP/dev" --channel dev --build-number "$(git rev-list --count HEAD)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dev-firmware
+          path: |
+            ${{ runner.temp }}/dev/update.tar
+            ${{ runner.temp }}/dev/manifest.json
+          if-no-files-found: error
+          retention-days: 3
+
+  dev-app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companion
+      - name: Build Q2-Tether for Apple silicon and Intel
+        working-directory: companion/app
+        run: npm ci && npx tauri build --bundles app --target universal-apple-darwin
+      - name: Zip it
+        run: |
+          app=$(find companion -maxdepth 8 -type d -path '*universal-apple-darwin/release/bundle/macos/Q2-Tether.app' | head -1)
+          [ -n "$app" ] || { echo "::error::No Q2-Tether.app"; exit 1; }
+          mkdir -p dist && ditto -c -k --keepParent "$app" dist/Q2-Tether-dev-macos.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dev-app
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  dev-app-windows:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companion
+      - name: Build Q2-Tether.exe
+        working-directory: companion/app
+        run: npm ci && npx tauri build --no-bundle
+      - run: mkdir -p dist && cp companion/target/release/tether-companion.exe dist/Q2-Tether-dev-windows-x64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dev-app-windows
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  dev-publish:
+    needs: [changes, dev-firmware, dev-app, dev-app-windows]
+    if: >-
+      always() && github.event_name == 'push' && !cancelled() && !contains(needs.*.result, 'failure')
+      && (needs.changes.outputs.firmware == 'true' || needs.changes.outputs.app == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: https://github.com/${{ github.repository }}/releases/download/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: dist
+      - name: The dev and updates prereleases
+        run: |
+          git tag -f dev HEAD && git push -f origin refs/tags/dev
+          gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --latest=false --verify-tag \
+            --title "Development builds" --notes "The newest build of main: firmware and app as each last changed. Not for everyday use."
+          gh release view updates >/dev/null 2>&1 || gh release create updates --prerelease --latest=false --target main \
+            --title "Update channels" --notes "The manifests the Q2's Software Update and Q2-Tether read. Nothing to download by hand."
+      - name: Firmware
+        if: needs.changes.outputs.firmware == 'true'
+        run: |
+          gh release upload dev dist/dev-firmware/update.tar --clobber
+          dev/channel-manifest.py firmware dist/dev-firmware "$BASE/update.tar" > firmware-dev.json
+          gh release upload updates firmware-dev.json --clobber
+      - name: App
+        if: needs.changes.outputs.app == 'true'
+        run: |
+          gh release upload dev dist/dev-app/Q2-Tether-dev-macos.zip dist/dev-app-windows/Q2-Tether-dev-windows-x64.exe --clobber
+          dev/channel-manifest.py app "$(cat companion/VERSION) dev $(git rev-list --count HEAD)" "$(git rev-list --count HEAD)" \
+            "$BASE/Q2-Tether-dev-macos.zip" "$BASE/Q2-Tether-dev-windows-x64.exe" > app-dev.json
+          gh release upload updates app-dev.json --clobber
+
+  stable:
+    if: github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'fw-v') || startsWith(github.event.release.tag_name, 'app-v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: The published release's manifest becomes the Stable channel's
+        run: |
+          case $TAG in fw-v*) kind=firmware ;; *) kind=app ;; esac
+          gh release view updates --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create updates --repo "$GITHUB_REPOSITORY" \
+            --prerelease --latest=false --target main --title "Update channels" \
+            --notes "The manifests the Q2's Software Update and Q2-Tether read. Nothing to download by hand."
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$kind.json" --output "$kind-stable.json"
+          gh release upload updates "$kind-stable.json" --repo "$GITHUB_REPOSITORY" --clobber

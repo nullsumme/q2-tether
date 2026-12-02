@@ -145,7 +145,7 @@
       {#if hello}
         <div class="b">{hello.firmware || "Tether"}</div>
         <div class="muted small">
-          {installed ? `Version ${installed} · on ${name}` : `On ${name}`}
+          {installed ? `Version ${installed} · protocol ${hello.tether} · on ${name}` : `On ${name}`}
         </div>
       {:else}
         <div class="b">Unknown</div>

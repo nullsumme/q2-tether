@@ -1,11 +1,13 @@
-# A release: dev/release.sh pushes a tag vX.Y.Z; this builds update.tar (from Shanling's official V1.36 download) and
-# the apps (macOS zip, portable Windows exe), and leaves a draft release with them to publish by hand. Run by hand (Actions tab) it is a dry run:
-# the same builds, kept as the run's artifacts, no release.
+# A release of the firmware or of the app, each on its own (protocol.md, Versioning): dev/release.sh pushes a tag.
+# fw-vX.Y.Z builds update.tar (from Shanling's official V1.36 download) and leaves a draft with it and firmware.json;
+# app-vX.Y.Z builds the apps (macOS zip, portable Windows exe) and leaves a draft with them and app.json. Publishing a
+# draft (by hand) makes channels.yml put its .json on the `updates` release as the Stable channel's. Run by hand
+# (Actions tab) it is a dry run: every build, kept as the run's artifacts, no release.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['fw-v*', 'app-v*']
   workflow_dispatch:
 
 permissions:
@@ -19,10 +21,13 @@ env:
 
 jobs:
   firmware:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'fw-v')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
       - name: Versions match the tag
         if: github.ref_type == 'tag'
         run: dev/release.sh --check "$GITHUB_REF_NAME"
@@ -71,10 +76,14 @@ jobs:
           retention-days: 7  # the release keeps its own copies; artifacts count against the account's 500 MB
 
   app:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'app-v')
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Versions match the tag
+        if: github.ref_type == 'tag'
+        run: dev/release.sh --check "$GITHUB_REF_NAME"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -91,15 +100,16 @@ jobs:
         run: |
           app=$(find companion -maxdepth 8 -type d -path '*universal-apple-darwin/release/bundle/macos/Q2-Tether.app' | head -1)
           [ -n "$app" ] || { echo "::error::No Q2-Tether.app"; exit 1; }
-          mkdir -p dist && ditto -c -k --keepParent "$app" "dist/Q2-Tether-$(cat VERSION)-macos.zip"
+          mkdir -p dist && ditto -c -k --keepParent "$app" "dist/Q2-Tether-$(cat companion/VERSION)-macos.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app
           path: dist/*.zip
           if-no-files-found: error
-          retention-days: 7  # the release keeps its own copies; artifacts count against the account's 500 MB
+          retention-days: 7
 
   app-windows:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'app-v')
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -121,17 +131,17 @@ jobs:
         run: |
           exe=companion/target/release/tether-companion.exe  # cargo's name; the bundles would call it Q2-Tether
           [ -f "$exe" ] || { echo "::error::No $exe"; exit 1; }
-          mkdir -p dist && cp "$exe" "dist/Q2-Tether-$(cat VERSION)-windows-x64.exe"
+          mkdir -p dist && cp "$exe" "dist/Q2-Tether-$(cat companion/VERSION)-windows-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app-windows
           path: dist/*.exe
           if-no-files-found: error
-          retention-days: 7  # the release keeps its own copies; artifacts count against the account's 500 MB
+          retention-days: 7
 
-  release:
-    needs: [firmware, app, app-windows]
-    if: github.ref_type == 'tag'
+  release-firmware:
+    needs: firmware
+    if: startsWith(github.ref_name, 'fw-v') && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -139,19 +149,59 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: firmware
+          path: dist
+      - name: Release files and notes
+        run: |
+          cp dist/update.tar update.tar && cp dist/build/manifest.json dist/manifest.json
+          dev/channel-manifest.py firmware dist \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/update.tar" > firmware.json
+          code=$(python3 -c 'import json; print(json.load(open("firmware.json"))["code"])')
+          { cat dist/release-notes.md
+            echo
+            echo 'SHA-256:'
+            echo "- update.tar ($code): \`$(sha256sum update.tar | cut -d' ' -f1)\`"
+          } > notes.md
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: update.tar
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false
+          --title "Tether firmware ${GITHUB_REF_NAME#fw-v}" --notes-file notes.md update.tar firmware.json
+
+  release-app:
+    needs: [app, app-windows]
+    if: startsWith(github.ref_name, 'app-v') && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: dist
       - name: Release files and notes
         run: |
-          mv dist/firmware/update.tar dist/app/*.zip dist/app-windows/*.exe .
+          mv dist/app/*.zip dist/app-windows/*.exe .
           app=$(ls Q2-Tether-*-macos.zip)
           win=$(ls Q2-Tether-*-windows-x64.exe)
-          code=$(python3 -c 'import json; print(json.load(open("dist/firmware/manifest.json"))["version"])')
-          { cat dist/firmware/release-notes.md
+          version=$(cat companion/VERSION)
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          dev/channel-manifest.py app "$version" "$(git rev-list --count HEAD)" "$base/$app" "$base/$win" > app.json
+          { dev/channel-manifest.py notes companion/CHANGELOG.md "$version"
             echo
             echo 'SHA-256:'
-            echo "- update.tar ($code): \`$(sha256sum update.tar | cut -d' ' -f1)\`"
             echo "- $app: \`$(sha256sum "$app" | cut -d' ' -f1)\`"
             echo "- $win: \`$(sha256sum "$win" | cut -d' ' -f1)\`"
           } > notes.md
@@ -160,7 +210,6 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
-            update.tar
             ${{ env.APP }}
             ${{ env.WIN }}
       - name: Draft release
@@ -168,4 +217,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag
-          --title "Tether ${GITHUB_REF_NAME#v}" --notes-file notes.md update.tar "$APP" "$WIN"
+          --title "Q2-Tether ${GITHUB_REF_NAME#app-v}" --notes-file notes.md "$APP" "$WIN" app.json

@@ -301,6 +301,24 @@ and picks System Update → TF card update on the Q2. A mounted card without a m
 
 ## Versioning
 
-`hello` carries `"tether": 1`. A desktop that meets a higher number it doesn't know says "Update Q2-Tether";
-a lower one, "Update the Q2's firmware". Additions that old peers can ignore (new fields, new event types) keep
-version 1; anything else is version 2.
+The firmware (`firmware/VERSION`, tags `fw-vX.Y.Z`) and the app (`companion/VERSION`, tags `app-vX.Y.Z`) have version
+numbers of their own and are released apart (`dev/release.sh`). Whether they work together is this protocol's
+version alone, never theirs: `hello` carries it as `"tether": 1`.
+
+- The firmware speaks one version. The app speaks a range, `PROTOCOL_OLDEST` to `PROTOCOL_VERSION`
+  (`companion/core/src/device/types.rs`). A desktop that meets a higher number than its range says "Update
+  Q2-Tether"; a lower one, "Update the Q2's firmware".
+- Additions that old peers can ignore keep the version: a new field or event type, or a new call the Q2 names in
+  `hello`'s `features` (the desktop uses a call only when the Q2 lists it). Either side then ships alone, in any order.
+- Anything else (a call or field removed, renamed or changed in meaning) is the next version. The app ships first,
+  speaking both, then the firmware.
+- `hello`, pairing, uploading a file and the Firmware calls never change, in any version: any desktop can always put
+  a matching firmware on any Q2.
+
+The Q2 also updates itself (System Update's Software Update, `firmware/src/ui/system/update.c`) from the update
+channels: the `updates` prerelease holds `firmware-stable.json` (the newest published `fw-v` release) and
+`firmware-dev.json` (the newest build of main), written by `.github/workflows/channels.yml` with
+`dev/channel-manifest.py`. Each is `{"channel", "version", "code", "build", "url", "size", "sha256", "tether"}`, all
+strings: `version` is what the Q2 shows (`0.1.0`, `0.1.0 dev 3801`), `code` the updater identity (`V010t`, or
+`V2XKd` for the Development channel, whose builds end in `d`), `build` main's commit count, which orders builds within
+a channel. A local `dev/build-firmware.sh` build ends in `i`.

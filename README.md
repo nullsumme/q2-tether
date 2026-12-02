@@ -146,20 +146,27 @@ changed and reads back what you did. The full contract is in [protocol.md](proto
 
 ### Firmware
 
-Download `update.tar` from the [latest release](https://github.com/nullsumme/q2-tether/releases/latest), or build
-it yourself (see [Build from source](#build-from-source)).
+Download `update.tar` from the newest **Tether firmware** release on the
+[releases page](https://github.com/nullsumme/q2-tether/releases), or build it yourself (see
+[Build from source](#build-from-source)).
 
 1. Copy `update.tar` to the **root** of the Q2's microSD card.
 2. Put the card in the Q2 and open **Settings › System › System Update › TF card update**.
 3. Wait until the Q2 restarts with the Tether logo.
 
-Updating again works the same way and keeps your settings. Once the companion is paired, it can do all of this for
-you: **Device › Install firmware…**, then confirm on the Q2.
+Updating keeps your settings. Once Tether runs, the Q2 updates itself: **Settings › System › System Update** shows
+the installed version; pick a **Channel** (Stable: releases; Development: the newest build of main, for testing)
+and choose **Check for Updates** while on Wi-Fi. A newer firmware downloads to the card and installs after you
+confirm. The companion can install firmware too: **Device › Install firmware…**, then confirm on the Q2.
+
+Firmware and app have version numbers of their own and are released separately. They work together whenever they
+speak the same link protocol, whose number the app shows in its sidebar and on the device page (see
+[protocol.md](protocol.md#versioning)).
 
 ### Companion
 
-The companion runs on macOS and Windows. Get it from the
-[latest release](https://github.com/nullsumme/q2-tether/releases/latest):
+The companion runs on macOS and Windows. Get it from the newest **Q2-Tether** release on the
+[releases page](https://github.com/nullsumme/q2-tether/releases):
 
 - **macOS:** download `Q2-Tether-<version>-macos.zip`, unzip it and move `Q2-Tether.app` to `/Applications`. It isn't
   notarized by Apple yet, so the first time macOS refuses to open it: open **System Settings › Privacy & Security**

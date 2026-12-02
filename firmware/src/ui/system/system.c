@@ -633,7 +633,8 @@ void power_poll(void) {
 
 /* systemset_fwupdate_page_init: stock's System Update, its TF card update and its online update,
  * which would fetch Shanling's own firmware: that row hides, and its taps with it. The TF card's
- * stays, as the Tether link's update uses it (link_ui.c). */
+ * stays, as the Tether link's update and Software Update use it (link_ui.c, update.c), under
+ * Software Update's rows. */
 extern int stock_fwupdate_trampoline(widget_t *win, void *ctx);
 int ringnav_fwupdate(widget_t *win, void *ctx) {
     int result = stock_fwupdate_trampoline(win, ctx);
@@ -641,6 +642,7 @@ int ringnav_fwupdate(widget_t *win, void *ctx) {
     if (view && widget_count_children(view) == 2) {
         widget_set_visible(widget_get_child(view, 1), 0, 0);
         widget_set_sensitive(widget_get_child(view, 1), 0);
+        update_rows(view);
     }
     return result;
 }

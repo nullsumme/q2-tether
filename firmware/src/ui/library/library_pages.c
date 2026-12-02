@@ -1006,9 +1006,10 @@ int ringnav_folder_click(void *ctx, event_t *event) {
 
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
  * USB storage: what writes to it ends first, so nothing keeps it busy: Download Album Lyrics' job,
- * playlist art's worker and the song durations' (durations.c). */
+ * Software Update's download, playlist art's worker and the song durations' (durations.c). */
 int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     album_lyrics_stop();
+    update_stop();
     playlist_art_stop();
     durations_shutdown(0);
     return stock_usbmode_trampoline(a, b, c, d);

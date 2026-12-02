@@ -571,6 +571,10 @@ void journal_request(const char *path, int remove);
 /* hotspot_ui.c: Wi-Fi setup from a phone, q2hotspot running; power_poll's */
 int hotspot_running(void);
 void hotspot_poll(void);
+/* update.c: Software Update's rows on System Update, its download running, and stopped */
+void update_rows(widget_t *view);
+int update_busy(void);
+void update_stop(void);
 
 /* smart_wifi.c */
 void smart_wake(void); /* Smart Wi-Fi's radio back now, if it had it off */

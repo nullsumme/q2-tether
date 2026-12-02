@@ -33,12 +33,16 @@ nightly (from scratch on Sundays), Release on a tag. dev/test.sh on the box stay
 
 ## Releasing
 
-One version for firmware and app, `x.y.z` (each part 0-35), in the root `VERSION` file; the updater's code is `V010t`
-for 0.1.0 (dev builds keep `V044i`). Add a line under `## Unreleased` in `CHANGELOG.md` for each change people will
-notice. `dev/release.sh X.Y.Z` stamps the version into the app's manifests, runs `dev/test.sh full`, commits, tags
-`vX.Y.Z` and pushes; the tag starts `.github/workflows/release.yml`, which downloads Shanling's V1.36 ZIP, builds
-`update.tar` twice (must match) with every release suite, builds the universal macOS app and the portable Windows
-exe, and leaves a draft release. The user publishes it. Running the workflow by hand is a dry run (artifacts only).
+Firmware and app are released apart, each with its own `x.y.z` (firmware parts 0-35): `firmware/VERSION` +
+`firmware/CHANGELOG.md`, `companion/VERSION` + `companion/CHANGELOG.md`. Whether they work together is only the link
+protocol's number (protocol.md, Versioning): add calls behind `features`, bump `tether` only for breaking changes (app
+first). Add a line under `## Unreleased` in the part's changelog for each change people will notice.
+`dev/release.sh firmware X.Y.Z` (runs `dev/test.sh full`, tags `fw-vX.Y.Z`) or `dev/release.sh app X.Y.Z` (cargo
+tests, tags `app-vX.Y.Z`) stamps, commits, tags and pushes; `.github/workflows/release.yml` builds that part (firmware:
+update.tar twice, must match, every release suite) and leaves a draft. Publishing it (`gh release edit TAG
+--draft=false`, only with the user's go-ahead) makes `channels.yml` copy its firmware.json/app.json to the `updates`
+prerelease as the Stable channel. Every push to main builds the Development channel (`dev` prerelease, `-dev.json`)
+for what it changed. Updater codes: `V010t` stable, `V2XKd` Development (main's commit count), `V05Qi` local builds.
 
 ## Working lean
 

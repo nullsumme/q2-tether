@@ -86,9 +86,9 @@ async fn json_body<T: DeserializeOwned>(res: reqwest::Response) -> Result<T> {
 
 fn check_version(tether: u32) -> Result<()> {
     match tether {
-        PROTOCOL_VERSION => Ok(()),
         v if v > PROTOCOL_VERSION => Err(DeviceError::DesktopTooOld { device: v }),
-        v => Err(DeviceError::FirmwareTooOld { device: v }),
+        v if v < PROTOCOL_OLDEST => Err(DeviceError::FirmwareTooOld { device: v }),
+        _ => Ok(()),
     }
 }
 

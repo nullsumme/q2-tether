@@ -3,8 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The protocol version this desktop speaks.
+/// The newest protocol version this desktop speaks (protocol.md, Versioning: hello's `tether`).
 pub const PROTOCOL_VERSION: u32 = 1;
+/// The oldest one it still speaks: a Q2 between the two works; the app understands a range, the firmware one number.
+pub const PROTOCOL_OLDEST: u32 = 1;
 
 /// `GET /v1/hello`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

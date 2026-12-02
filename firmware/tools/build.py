@@ -9,12 +9,12 @@ from layout import ROOT, includes, source
 ZIP_SHA = '4e298cab6c12d86cfc55565645f7e3ae11d3fb44677a93ca13991e7184ecec4e'
 DEMO_SHA = 'e65d638d6e70332b4c3193af8ac2044941ec0157d20e41e40233aac5b0c2c59f'
 BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-# Tether's version (major.minor.patch, each 0-35) is the repo root's VERSION file, shared with the companion app
-# (dev/release.sh). The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
+# The firmware's version (major.minor.patch, each 0-35) is firmware/VERSION; the companion app has its own
+# (companion/VERSION, dev/release.sh). The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
 # differ from the installed one: V, each part as one base-36 digit, then t, so 0.1.0 is V010t and 0.12.3 V0C3t. A --dev
 # build's ends in i (dev_tag), q2-pod's in a digit (V1970) and stock's is V1.36, so none equals another.
-# Beside firmware/ in the repo; one more up from mutmut's copy (firmware/mutants), and test/cmut mounts it at /VERSION.
-VERSION_FILE = next((d/'VERSION' for d in (ROOT.parent, ROOT.parent.parent) if (d/'VERSION').is_file()), ROOT.parent/'VERSION')
+# In firmware/; one up from mutmut's copy (firmware/mutants), and test/cmut mounts it at /tree/VERSION.
+VERSION_FILE = next((d/'VERSION' for d in (ROOT, ROOT.parent) if (d/'VERSION').is_file()), ROOT/'VERSION')
 VERSION = VERSION_FILE.read_text().strip()
 
 def version_ok(version):
@@ -28,12 +28,13 @@ def tag(version):
 
 TAG = tag(VERSION) if version_ok(VERSION) else ''  # build() refuses a bad VERSION before using it
 
-def dev_tag(number):
+def dev_tag(number, end='i'):
     """--dev build number's tag: V, three base-36 digits and i (V00Ai), so no two test builds share a
-    tag, and none equals a release's, and the updater takes each."""
+    tag, and none equals a release's, and the updater takes each. The Development channel's builds (--channel dev,
+    numbered by main's commits) end in d instead, so none equals a local --dev build's."""
     digits, n = '', (number - 1) % (36**3 - 1) + 1  # 1..ZZZ, then round again
     for _ in range(3): n, d = divmod(n, 36); digits = BASE36[d] + digits
-    return 'V' + digits + 'i'
+    return 'V' + digits + end
 BASE = 0xb00000
 SCRATCH = 0xbf0000  # 960 KB of payload text below it
 SCRATCH_MAX = 0x40000  # the most its state may fill, 256 KB: the segment is demo's last, the heap after it
@@ -1118,6 +1119,16 @@ def source_sha256():
         h.update(path.read_bytes())
     return h.hexdigest()
 
+def commit_count():
+    """The build number of a channel build (stable or dev): main's commits up to HEAD, so a later build of main has a
+    higher one (the Q2's Software Update compares them). 0 without git history (a source archive)."""
+    if not (ROOT/'.git').exists() and not (ROOT.parent/'.git').exists(): return 0
+    try:
+        check(run('git', '-C', ROOT, 'rev-parse', '--is-shallow-repository').strip() != 'true',
+              'A shallow clone has no build number: fetch the whole history (actions/checkout fetch-depth: 0)')
+        return int(run('git', '-C', ROOT, 'rev-list', '--count', 'HEAD'))
+    except (OSError, subprocess.CalledProcessError): return 0
+
 def dev_build():
     """The next --dev build number, past the untracked .build-number's and the one in the git directory
     every worktree of this checkout shares, so a second worktree's first build is not the first's V001i.
@@ -1722,7 +1733,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'carousel.c', 'list_paint.c', 'settings_pages.c', 'status_bar.c', 'now_playing.c', 'editors.c', 'page_paint.c', 'row_layout.c', 'library_pages.c', 'playback_hooks.c', 'input.c', 'theme_engine.c', 'playlists.c', 'flat_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c']
+NAVIGATION = ['navigation.c', 'carousel.c', 'list_paint.c', 'settings_pages.c', 'status_bar.c', 'now_playing.c', 'editors.c', 'page_paint.c', 'row_layout.c', 'library_pages.c', 'playback_hooks.c', 'input.c', 'theme_engine.c', 'playlists.c', 'flat_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c', 'update.c', 'sha256.c']
 
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
@@ -1856,7 +1867,7 @@ def patch_bluealsa(raw):
 
 STOCK_VERSION = 'V1.36'
 
-def stock_header(context, ranges, dev=0):
+def stock_header(context, ranges, dev=0, channel='stable', number=0):
     """stock.h, which the payload's C includes: context maps each CONTEXT_DATA name to the C address of
     its data (demo's symbol on the Q2; test/fw/host.py's own array), ranges are the fonts' range macros
     (subset_font)."""
@@ -1870,25 +1881,37 @@ def stock_header(context, ranges, dev=0):
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
     # About: the stock firmware's version on its own row, and this build's on the CFW. Version row.
-    header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else ""}"',
-               f'#define Q2POD_ID "{dev_tag(dev) if dev else TAG}"',  # link_ui.c: the updater identity, firmware_v20.info's second line
+    # A build is a local --dev one (dev, its counter), the Development channel's (channel dev, main's commit count) or a
+    # stable one (its commit count, 0 unknown): update.c compares TETHER_BUILD within a channel.
+    if dev: channel, number = 'local', dev
+    ident = TAG if channel == 'stable' else dev_tag(number, 'i' if channel == 'local' else 'd')
+    header += [f'#define STOCK_VERSION "{STOCK_VERSION}"',
+               f'#define Q2POD_VERSION "{VERSION}{"" if channel == "stable" else f" dev {number}"}"',
+               f'#define Q2POD_ID "{ident}"',  # link_ui.c: the updater identity, firmware_v20.info's second line
+               f'#define TETHER_CHANNEL "{channel}"', f'#define TETHER_BUILD {number}u',  # update.c
                f'#define Q2POD_DEV {1 if dev else 0}',  # navigation.c stale_note
                f'#define Q2POD_UA "Tether/{VERSION} (https://github.com/nullsumme/q2-tether)"']  # onlinematch.c, as MusicBrainz asks
     from art import corner_table
     header.append(f'#define ROUND_COVER {corner_table()}')  # navigation.c paint_round_rows
     return '\n'.join(header)+'\n'
 
-def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutate block
+def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', number=None):  # pragma: no mutate block
+    """dev: a local test build (its own counter, the remote and logs); channel 'dev': the Development channel's build
+    of main, otherwise a release's (number: main's commit count, from git when None)."""
     check(dev or version_ok(VERSION), f'VERSION must be x.y.z, each part 0-35: {VERSION}')
+    check(channel in ('stable', 'dev') and not (dev and channel == 'dev'), f'Unknown channel {channel}')
     version = TAG
     out.mkdir(parents=True, exist_ok=True)
     check(not (out/'update.tar').exists(), 'Output already exists; use a fresh --out directory')
-    if dev:
-        dev = dev_build()
-        version = dev_tag(dev)
     source = source_sha256()
     raw = zip_path.read_bytes()
     check(sha(raw) == ZIP_SHA, 'Unsupported ZIP: SHA-256 differs from audited original')
+    if number is None: number = 0 if dev else commit_count()
+    check(channel == 'stable' or 0 < number < 36**3, f'A dev channel build needs a build number 1-46655: {number}')
+    if channel == 'dev': version = dev_tag(number, 'd')
+    if dev:
+        dev = dev_build()
+        version = dev_tag(dev)
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         tarbytes = z.read('Q2 Firmware V1.36/update.tar')
     with tarfile.open(fileobj=io.BytesIO(tarbytes)) as t:
@@ -1949,7 +1972,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
     from theme import builtin, emit, geometry_sets
     tether = builtin()
     (out/'stock.h').write_text(stock_header({name: f'0x{syms[name]:x}u' for name in CONTEXT_DATA},
-                                            [bold_ranges, GLYPH_FALLBACK_MACRO], dev))
+                                            [bold_ranges, GLYPH_FALLBACK_MACRO], dev, channel, number))
     set_pages, redirects = {}, {}
     ui = 'release/assets/default/raw/ui/'
     for i, g in enumerate(geometry_sets(tether)[1:], 1):
@@ -2368,7 +2391,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False):  # pragma: no mutat
         rootfs_sha256=sha(newsq.read_bytes()), kernel_sha256=sha(blobs['recovery-update/xImage']),
         patch_bytes=len(payload), ring_step_pixels=RING_STEP,
         audio_extension_calls=[dict(address=hex(a), original='0x0320f809', replacement=hex(jal(ps['ringnav_audio_extension']))) for a in AUDIO_EXTENSION_CALLS],
-        version=version, dev=dev, peq=audio, bluealsa_sha256=sha(bluealsa), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
+        version=version, dev=dev, channel='local' if dev else channel, build_number=dev or number, peq=audio, bluealsa_sha256=sha(bluealsa), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
         patch_symbols={n:hex(v) for n,v in ps.items() if n.startswith('stock_')},
         tools={t:run(t,'--version').splitlines()[0] for t in ['clang','ld.lld','llvm-objcopy']} |
               {'imagemagick': imagemagick('-version', data=b'').decode().splitlines()[0]})
@@ -2384,8 +2407,11 @@ if __name__ == '__main__':
     ap.add_argument('--dev', action='store_true',
                     help='development build: tag from the next build number (V001i, V002i...); never a release input')
     ap.add_argument('--stock-flac', action='store_true', help="stock FLAC decoder paths, not the fast paths")
+    ap.add_argument('--channel', choices=('stable', 'dev'), default='stable',
+                    help="dev: the Development channel's build of main (V0YAd), a release's otherwise")
+    ap.add_argument('--build-number', type=int, help="main's commit count (default: git rev-list --count HEAD)")
     a=ap.parse_args()
     try:
-        build(a.zip,a.out.resolve(),a.logo,a.dev,a.stock_flac)
+        build(a.zip,a.out.resolve(),a.logo,a.dev,a.stock_flac,a.channel,a.build_number)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
         ap.error(str(exc))
