@@ -149,7 +149,8 @@ mod tests {
         for v in ["V1.36", "V1.34"] {
             assert_eq!(Flavor::of(v), Flavor::Stock, "{v}");
         }
-        for v in ["V044", "v044i", "V04xi", "X1.36", "V044ii", "", "V1970", "V1802", "V101I", "V00AI", "V010T", "V2XKD"] {
+        for v in ["V044", "v044i", "V04xi", "X1.36", "V044ii", "", "V1970", "V1802", "V101I", "V00AI", "V010T", "V2XKD"]
+        {
             assert_eq!(Flavor::of(v), Flavor::Other, "{v}");
         }
     }

@@ -71,6 +71,39 @@ def test_dev_build_after_an_empty_counter(tmp_path, monkeypatch):
     assert build.dev_build() == 1 and (tmp_path/'.build-number').read_text() == '1\n'
 
 
+@pytest.mark.parametrize('number,end,tag', [(3782, 'd', 'V2X2d'), (1, 'i', 'V001i')])
+def test_dev_tag_ends(number, end, tag):
+    assert build.dev_tag(number, end) == tag
+
+
+def test_commit_count_is_main_s_commits(tmp_path, monkeypatch):
+    (tmp_path/'firmware').mkdir()
+    (tmp_path/'.git').mkdir()  # the monorepo's, beside firmware/
+    monkeypatch.setattr(build, 'ROOT', tmp_path/'firmware')
+    calls = []
+    monkeypatch.setattr(build, 'run', lambda *args: calls.append(args[3:]) or ('false\n' if 'rev-parse' in args else '3782\n'))
+    assert build.commit_count() == 3782
+    assert calls == [('rev-parse', '--is-shallow-repository'), ('rev-list', '--count', 'HEAD')]
+
+
+def test_commit_count_refuses_a_shallow_clone(tmp_path, monkeypatch):
+    (tmp_path/'.git').mkdir()
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'run', lambda *args: 'true\n')
+    with pytest.raises(ValueError, match='^A shallow clone has no build number'):
+        build.commit_count()
+
+
+def test_commit_count_without_git(tmp_path, monkeypatch):
+    (tmp_path/'firmware').mkdir()
+    monkeypatch.setattr(build, 'ROOT', tmp_path/'firmware')
+    monkeypatch.setattr(build, 'run', lambda *args: pytest.fail('asked git'))
+    assert build.commit_count() == 0  # a source archive
+    (tmp_path/'.git').mkdir()
+    monkeypatch.setattr(build, 'run', refuse_git)  # git missing or broken
+    assert build.commit_count() == 0
+
+
 def test_dev_build_ignores_an_enclosing_repository(tmp_path, monkeypatch):
     # A source archive unpacked inside another repo has no .git of its own: git must not be asked.
     monkeypatch.setattr(build, 'ROOT', tmp_path)
