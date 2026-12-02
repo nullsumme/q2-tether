@@ -30,7 +30,11 @@ class AppStore {
   settings = $state<T.Settings>({
     podcast_refresh_hours: 6,
     active_device: null,
+    update_channel: "stable",
+    auto_update: true,
   });
+  /** Q2-Tether's own update (the settings sheet, the restart toast). */
+  update = $state<T.UpdateState>({ phase: "idle" });
 
   folders = $state<T.Folder[]>([]);
   albums = $state<T.AlbumView[]>([]);
@@ -55,8 +59,8 @@ class AppStore {
   /** The current or last firmware install (or card copy) per device. */
   firmware = $state<Record<string, FirmwareRun>>({});
 
-  /** A message for the bottom-of-window toast. */
-  toast = $state<{ text: string; error: boolean } | null>(null);
+  /** A message for the bottom-of-window toast, with a button when it offers something. */
+  toast = $state<{ text: string; error: boolean; action?: { label: string; run: () => void } } | null>(null);
   query = $state("");
   /** The open confirmation dialog, answered through `resolve`. */
   asking = $state<{ title: string; text: string; ok: string; danger: boolean; resolve: (yes: boolean) => void } | null>(null);
@@ -95,10 +99,17 @@ class AppStore {
         events.deviceStatus((p) => this.onDeviceSeen(p)),
         events.deviceJournal((p) => this.journalTaken(p.device_id)),
         events.firmware((p) => this.firmwareFor(p.device_id).onEvent(p.event)),
+        events.update((u) => this.onUpdate(u)),
       ]);
-      const [info, settings, folders] = await Promise.all([api.appInfo(), api.settingsGet(), api.folders()]);
+      const [info, settings, folders, update] = await Promise.all([
+        api.appInfo(),
+        api.settingsGet(),
+        api.folders(),
+        api.updateState(),
+      ]);
       this.info = info;
       this.settings = settings;
+      this.update = update;
       this.folders = folders;
       if (!folders.length) nav.replace({ name: "welcome" });
       await Promise.all([this.loadLibrary(), this.loadPodcasts(), this.loadDevices()]);
@@ -114,6 +125,34 @@ class AppStore {
     this.toast = { text, error };
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => (this.toast = null), error ? 8000 : 4000);
+  }
+
+  private onUpdate(u: T.UpdateState) {
+    const was = this.update.phase;
+    this.update = u;
+    // A build that downloaded by itself: offered once, until dismissed (it goes in at the quit anyway).
+    if (u.phase === "ready" && was !== "ready" && !nav.settings) {
+      clearTimeout(this.toastTimer);
+      this.toast = {
+        text: `Q2-Tether ${u.offer.version} is ready. It installs when you quit, or now:`,
+        error: false,
+        action: { label: "Restart to Update", run: () => void this.restartToUpdate() },
+      };
+    }
+  }
+
+  async checkForUpdates(channel = this.settings.update_channel) {
+    this.update = { phase: "checking" };
+    this.update = await api.updateCheck(channel).catch((e) => ({ phase: "failed" as const, why: errorText(e) }));
+  }
+
+  async installUpdate() {
+    this.update = await api.updateInstall().catch((e) => ({ phase: "failed" as const, why: errorText(e) }));
+  }
+
+  async restartToUpdate() {
+    this.toast = null;
+    await this.run(api.updateRestart(), "Couldn't install the update");
   }
 
   /** Asks in a dialog; answers whether the user said yes. */

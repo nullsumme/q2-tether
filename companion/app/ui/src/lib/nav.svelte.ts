@@ -18,6 +18,8 @@ class Nav {
   forward = $state<Route[]>([]);
   /** The pairing sheet, over whatever page is open. */
   pairing = $state(false);
+  /** The settings sheet, likewise. */
+  settings = $state(false);
 
   go(r: Route) {
     if (JSON.stringify(r) === JSON.stringify(this.route)) return;

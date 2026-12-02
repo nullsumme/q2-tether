@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The window: the current page over the player bar, the pairing sheet, dialogs and toasts.
+  // The window: the current page over the player bar, the pairing and settings sheets, dialogs and toasts.
   import "./app.css";
   import { onMount } from "svelte";
   import { app } from "./lib/app.svelte";
@@ -9,6 +9,7 @@
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import PairSheet from "./components/PairSheet.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
+  import SettingsSheet from "./components/SettingsSheet.svelte";
   import Spinner from "./components/Spinner.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toast from "./components/Toast.svelte";
@@ -62,6 +63,11 @@
       void now.toggle();
     } else if (e.key === "Escape" && nav.pairing) {
       nav.pairing = false;
+    } else if (e.key === "Escape" && nav.settings) {
+      nav.settings = false;
+    } else if (mod && e.key === ",") {
+      e.preventDefault();
+      nav.settings = true;
     }
   }
 </script>
@@ -107,6 +113,7 @@
 </div>
 
 {#if nav.pairing && app.ready}<PairSheet />{/if}
+{#if nav.settings && app.ready}<SettingsSheet />{/if}
 <ConfirmDialog />
 <Toast />
 

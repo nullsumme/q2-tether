@@ -4840,6 +4840,7 @@ name = "tether-companion"
 version = "0.1.0"
 dependencies = [
  "notify-debouncer-mini",
+ "reqwest",
  "rfd",
  "serde",
  "serde_json",

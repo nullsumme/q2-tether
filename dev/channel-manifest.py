@@ -3,7 +3,9 @@
 `updates` release (.github/workflows/channels.yml). The Q2's Software Update (firmware/src/ui/system/update.c) reads
 the firmware's; every value is a JSON string, as the Q2's cJSON reads strings alone.
   dev/channel-manifest.py firmware BUILD_DIR URL   BUILD_DIR: tools/build.py's --out (update.tar, manifest.json)
-  dev/channel-manifest.py app VERSION BUILD URL...  the app's files' download URLs
+  dev/channel-manifest.py app CHANNEL VERSION BUILD BASE FILE...  the app's files, downloadable at BASE/<name>;
+      each one's computer (platforms: macos, windows-x64) comes from its name, for Q2-Tether's own updater
+      (companion/core/src/update.rs)
   dev/channel-manifest.py notes CHANGELOG VERSION      that version's section of a changelog, as release notes
 Prints the JSON (or the notes)."""
 import hashlib
@@ -27,8 +29,18 @@ def firmware(build_dir, url):
                 sha256=m['update_sha256'], tether=PROTOCOL)
 
 
-def app(version, build, *urls):
-    return dict(version=version, build=str(build), files=list(urls), tether=PROTOCOL)
+PLATFORMS = {'-macos.zip': 'macos', '-windows-x64.exe': 'windows-x64'}
+
+
+def app(channel, version, build, base, *files):
+    assert channel in ('stable', 'dev'), channel
+    platforms = {}
+    for f in map(pathlib.Path, files):
+        key = next(v for k, v in PLATFORMS.items() if f.name.endswith(k))
+        data = f.read_bytes()
+        platforms[key] = dict(url=f'{base}/{f.name}', size=str(len(data)), sha256=hashlib.sha256(data).hexdigest())
+    return dict(channel=channel, version=version, build=str(build), files=[p['url'] for p in platforms.values()],
+                platforms=platforms, tether=PROTOCOL)
 
 
 def notes(changelog, version):

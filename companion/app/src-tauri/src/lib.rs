@@ -1,10 +1,11 @@
 //! The Tauri shell: opens the core in the app data folder, exposes it to the web UI as commands and events
 //! runs the desktop player (emitting `player:state`), and runs the background loop that watches
-//! paired Q2s, and keeps the library in step with its folders (`watch`).
+//! paired Q2s, keeps the library in step with its folders (`watch`) and keeps Q2-Tether itself up to date (`update`).
 
 mod commands;
 mod dialogs;
 mod state;
+mod update;
 mod watch;
 
 use tauri::{Emitter, Manager};
@@ -30,12 +31,18 @@ pub fn run() {
             app.manage(st);
             app.manage(watch::FolderWatch::start(app.handle()));
             state::spawn_background(app.handle().clone());
+            app.manage(update::Updater::new());
+            update::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::settings_get,
             commands::settings_set,
+            commands::update_state,
+            commands::update_check,
+            commands::update_install,
+            commands::update_restart,
             commands::library_folders,
             commands::library_add_folder,
             commands::library_remove_folder,
@@ -98,6 +105,14 @@ pub fn run() {
             commands::player_set_device,
             dialogs::dialog_open,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Q2-Tether");
+        .build(tauri::generate_context!())
+        .expect("error while running Q2-Tether")
+        .run(|app, event| {
+            // An update downloaded and not restarted for goes in as the app quits.
+            if let tauri::RunEvent::Exit = event
+                && let Err(e) = app.state::<update::Updater>().apply()
+            {
+                tracing::warn!("update at quit: {e}");
+            }
+        });
 }

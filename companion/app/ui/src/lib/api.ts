@@ -21,6 +21,12 @@ export const api = {
   settingsGet: () => invoke<T.Settings>("settings_get"),
   settingsSet: (settings: T.Settings) => invoke<null>("settings_set", { settings }),
 
+  // Q2-Tether's own updates
+  updateState: () => invoke<T.UpdateState>("update_state"),
+  updateCheck: (channel: T.Channel) => invoke<T.UpdateState>("update_check", { channel }),
+  updateInstall: () => invoke<T.UpdateState>("update_install"),
+  updateRestart: () => invoke<null>("update_restart"),
+
   // Library
   folders: () => invoke<T.Folder[]>("library_folders"),
   addFolder: (path: string) => invoke<T.Folder>("library_add_folder", { path }),
@@ -92,4 +98,5 @@ export const events = {
     listen<{ device_id: string }>("devices:journal", (e) => f(e.payload)),
   firmware: (f: (p: T.FirmwareProgress) => void): Promise<UnlistenFn> =>
     listen<T.FirmwareProgress>("firmware:progress", (e) => f(e.payload)),
+  update: (f: (s: T.UpdateState) => void): Promise<UnlistenFn> => listen<T.UpdateState>("update:state", (e) => f(e.payload)),
 };

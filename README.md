@@ -71,6 +71,7 @@ You can use the firmware on its own, like any player you copy music onto. The co
 - **Podcasts** by feed address: the latest episodes ride along, played ones drop off
 - **Plays, hearts and podcast positions** come back from the Q2 into the app
 - **Firmware updates** installed from the app, confirmed on the player
+- **Updates itself** from the Stable or Development channel, chosen in Settings
 - **Private by design**: found on your local network, paired with a six-digit code, nothing goes through the internet
 
 ## On the player
@@ -161,6 +162,9 @@ The companion runs on macOS and Windows. Get it from the newest **Q2-Tether** re
 - **Windows 10 or 11:** download `Q2-Tether-<version>-windows-x64.exe` and run it; there's nothing to install. It isn't
   signed yet, so SmartScreen warns the first time: choose **More info › Run anyway**. Your Wi-Fi should be a
   **Private network** in Windows' settings, or the app may not find the Q2.
+
+After that the app keeps itself up to date: **Settings** picks the channel (Stable or Development, as on the Q2), a
+newer build downloads in the background and installs when you restart the app or quit it.
 
 1. Open Q2-Tether and add the folders your music lives in.
 2. On the Q2, turn on Wi-Fi and join your network.

@@ -16,9 +16,11 @@ use tether_core::sync::{
     self, Context, ItemKind, LogEntry, Plan, PlanOptions, SyncEvent, SyncOptions, SyncReport, UsbCard, UsbTarget,
     WifiTarget,
 };
+use tether_core::update::Channel;
 use tether_core::{Error, Result};
 
 use crate::state::{AppState, FirmwareProgress, Settings, SyncProgress, computer_name, run_wifi_sync};
+use crate::update::{UpdateState, Updater};
 use crate::watch::FolderWatch;
 
 type S<'a> = State<'a, AppState>;
@@ -28,15 +30,47 @@ pub struct AppInfo {
     version: &'static str,
     data_dir: String,
     computer_name: String,
+    /// The channel and build number this build came from (no channel: a local build).
+    build: tether_core::update::Build,
+    /// Why this copy can't update itself (a debug build, not an installed app), if it can't.
+    update_blocked: Option<String>,
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn app_info(st: S<'_>) -> AppInfo {
+pub fn app_info(st: S<'_>, up: State<'_, Updater>) -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         data_dir: st.data_dir.display().to_string(),
         computer_name: computer_name(),
+        build: up.build.clone(),
+        update_blocked: up.target.as_ref().err().cloned(),
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Q2-Tether's own updates (update.rs)
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn update_state(up: State<'_, Updater>) -> UpdateState {
+    up.state()
+}
+
+/// Check for Updates (the sheet's button, and a change of channel).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn update_check(app: AppHandle, up: State<'_, Updater>, channel: Channel) -> Result<UpdateState> {
+    Ok(up.check(&app, channel).await)
+}
+
+/// Install: download the offered build of the other channel (or, for a local build, any).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn update_install(app: AppHandle, up: State<'_, Updater>) -> Result<UpdateState> {
+    Ok(up.install(&app).await)
+}
+
+/// Restart to Update.
+#[tauri::command(rename_all = "snake_case")]
+pub fn update_restart(app: AppHandle, up: State<'_, Updater>) -> Result<()> {
+    up.restart(&app)
 }
 
 #[tauri::command(rename_all = "snake_case")]

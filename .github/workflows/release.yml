@@ -81,6 +81,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
       - name: Versions match the tag
         if: github.ref_type == 'tag'
         run: dev/release.sh --check "$GITHUB_REF_NAME"
@@ -95,7 +97,9 @@ jobs:
           workspaces: companion
       - name: Build Q2-Tether for Apple silicon and Intel
         working-directory: companion/app
-        run: npm ci && npx tauri build --bundles app --target universal-apple-darwin
+        env:
+          TETHER_CHANNEL: stable  # the app's updater knows its channel and build (core/src/update.rs)
+        run: npm ci && TETHER_BUILD=$(git rev-list --count HEAD) npx tauri build --bundles app --target universal-apple-darwin
       - name: Zip it
         run: |
           app=$(find companion -maxdepth 8 -type d -path '*universal-apple-darwin/release/bundle/macos/Q2-Tether.app' | head -1)
@@ -117,6 +121,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -126,7 +132,9 @@ jobs:
           workspaces: companion
       - name: Build Q2-Tether.exe (portable, no installer; Windows' WebView2 draws it)
         working-directory: companion/app
-        run: npm ci && npx tauri build --no-bundle
+        env:
+          TETHER_CHANNEL: stable  # the app's updater knows its channel and build (core/src/update.rs)
+        run: npm ci && TETHER_BUILD=$(git rev-list --count HEAD) npx tauri build --no-bundle
       - name: Name it
         run: |
           exe=companion/target/release/tether-companion.exe  # cargo's name; the bundles would call it Q2-Tether
@@ -198,7 +206,7 @@ jobs:
           win=$(ls Q2-Tether-*-windows-x64.exe)
           version=$(cat companion/VERSION)
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          dev/channel-manifest.py app "$version" "$(git rev-list --count HEAD)" "$base/$app" "$base/$win" > app.json
+          dev/channel-manifest.py app stable "$version" "$(git rev-list --count HEAD)" "$base" "$app" "$win" > app.json
           { dev/channel-manifest.py notes companion/CHANGELOG.md "$version"
             echo
             echo 'SHA-256:'

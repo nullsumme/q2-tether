@@ -1,11 +1,46 @@
 // The payloads of the Tauri commands and events, as app/src-tauri/src/commands.rs defines them (snake_case throughout).
 
+export type Channel = "stable" | "dev";
+
 export type Settings = {
   podcast_refresh_hours: number;
   active_device: string | null;
+  /** Q2-Tether's own update channel. */
+  update_channel: Channel;
+  auto_update: boolean;
 };
 
-export type AppInfo = { version: string; data_dir: string; computer_name: string };
+/** The channel and build number this build came from; no channel: a local build. */
+export type Build = { version: string; channel: Channel | null; build: number };
+
+export type AppInfo = {
+  version: string;
+  data_dir: string;
+  computer_name: string;
+  build: Build;
+  /** Why this copy can't update itself (a debug build, not an installed app). */
+  update_blocked: string | null;
+};
+
+// ---- Q2-Tether's updates (app/src-tauri/src/update.rs)
+export type Offer = {
+  channel: Channel;
+  version: string;
+  build: number;
+  url: string;
+  sha256: string;
+  size: number;
+  /** A newer build of this build's own channel (downloaded by itself); otherwise it waits for Install. */
+  automatic: boolean;
+};
+export type UpdateState =
+  | { phase: "idle" }
+  | { phase: "checking" }
+  | { phase: "latest" }
+  | { phase: "found"; offer: Offer }
+  | { phase: "downloading"; offer: Offer; got: number }
+  | { phase: "ready"; offer: Offer }
+  | { phase: "failed"; why: string };
 
 // ---- Library
 export type ItemKind = "album" | "playlist" | "track";

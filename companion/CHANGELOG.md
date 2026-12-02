@@ -6,6 +6,11 @@ to the version.
 
 ## Unreleased
 
+- Q2-Tether updates itself: **Settings** (⌘, or Ctrl+, or the bottom of the sidebar) picks the update channel, Stable
+  or Development, like the Q2's Software Update. A newer build of your channel downloads in the background, checked
+  against the channel's SHA-256, and goes in when you choose **Restart to Update** or quit. Switching channel offers
+  the other channel's build to install. Builds before this one (0.1.0) don't update themselves: install this one by
+  hand once.
 - Sync is direct: whatever you switch on or off goes to the Q2 (or leaves it) right away whenever it is on your
   Wi-Fi, removals included. "Sync now" and the "Sync automatically" and "Ask before removing" settings are gone;
   over USB you still press "Sync over USB".

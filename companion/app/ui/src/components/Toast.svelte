@@ -6,6 +6,10 @@
   {#if app.toast}
     <div class="toast" class:error={app.toast.error} role={app.toast.error ? "alert" : "status"}>
       <span>{app.toast.text}</span>
+      {#if app.toast.action}
+        {@const a = app.toast.action}
+        <button class="btn btn-primary btn-small act" onclick={a.run}>{a.label}</button>
+      {/if}
       <button aria-label="Dismiss" onclick={() => (app.toast = null)}>×</button>
     </div>
   {/if}
@@ -39,7 +43,13 @@
       0 0 0 1px rgba(255, 107, 97, 0.45),
       0 20px 50px -10px rgba(0, 0, 0, 0.8);
   }
-  button {
+  .act {
+    width: auto;
+    height: 28px;
+    color: var(--accent-ink);
+    font-size: inherit;
+  }
+  button:not(.act) {
     width: 24px;
     height: 24px;
     border-radius: 6px;

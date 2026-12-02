@@ -15,6 +15,7 @@ use tether_core::library::Library;
 use tether_core::player::{Player, PlayerState};
 use tether_core::podcasts::Podcasts;
 use tether_core::sync::{self, Context, PlanOptions, SyncEvent, SyncOptions, SyncReport, WifiTarget};
+use tether_core::update::Channel;
 use tether_core::{Error, Result};
 use tokio::sync::Notify;
 
@@ -26,11 +27,20 @@ pub struct Settings {
     pub podcast_refresh_hours: u32,
     /// The device the library's "on the Q2" badges refer to (default: the first paired one).
     pub active_device: Option<String>,
+    /// Q2-Tether's own update channel (default: the one this build came from, else Stable).
+    pub update_channel: Channel,
+    /// Check, download and offer newer builds of that channel by itself (crate::update).
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { podcast_refresh_hours: 6, active_device: None }
+        Settings {
+            podcast_refresh_hours: 6,
+            active_device: None,
+            update_channel: crate::update::this_build().channel.unwrap_or(Channel::Stable),
+            auto_update: true,
+        }
     }
 }
 

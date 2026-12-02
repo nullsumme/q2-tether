@@ -1,5 +1,5 @@
 # The update channels, on the `updates` prerelease (never "latest"): firmware-stable.json, firmware-dev.json,
-# app-stable.json and app-dev.json, which the Q2's Software Update and the app read (dev/channel-manifest.py).
+# app-stable.json and app-dev.json, which the Q2's Software Update and the app's updater read (dev/channel-manifest.py).
 # - Development: every push to main builds what it changed (firmware/, companion/, protocol.md) and puts the files on the
 #   `dev` prerelease, its tag moved to that commit, then rewrites the -dev.json.
 # - Stable: publishing a fw-v or app-v release (the draft release.yml left) copies its firmware.json or app.json to
@@ -102,6 +102,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -113,7 +115,9 @@ jobs:
           workspaces: companion
       - name: Build Q2-Tether for Apple silicon and Intel
         working-directory: companion/app
-        run: npm ci && npx tauri build --bundles app --target universal-apple-darwin
+        env:
+          TETHER_CHANNEL: dev  # the app's updater knows its channel and build (core/src/update.rs)
+        run: npm ci && TETHER_BUILD=$(git rev-list --count HEAD) npx tauri build --bundles app --target universal-apple-darwin
       - name: Zip it
         run: |
           app=$(find companion -maxdepth 8 -type d -path '*universal-apple-darwin/release/bundle/macos/Q2-Tether.app' | head -1)
@@ -136,6 +140,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the build number is main's commit count
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -145,7 +151,9 @@ jobs:
           workspaces: companion
       - name: Build Q2-Tether.exe
         working-directory: companion/app
-        run: npm ci && npx tauri build --no-bundle
+        env:
+          TETHER_CHANNEL: dev  # the app's updater knows its channel and build (core/src/update.rs)
+        run: npm ci && TETHER_BUILD=$(git rev-list --count HEAD) npx tauri build --no-bundle
       - run: mkdir -p dist && cp companion/target/release/tether-companion.exe dist/Q2-Tether-dev-windows-x64.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -203,8 +211,8 @@ jobs:
         if: needs.changes.outputs.app == 'true'
         run: |
           gh release upload dev dist/dev-app/Q2-Tether-dev-macos.zip dist/dev-app-windows/Q2-Tether-dev-windows-x64.exe --clobber
-          dev/channel-manifest.py app "$(cat companion/VERSION) dev $(git rev-list --count HEAD)" "$(git rev-list --count HEAD)" \
-            "$BASE/Q2-Tether-dev-macos.zip" "$BASE/Q2-Tether-dev-windows-x64.exe" > app-dev.json
+          dev/channel-manifest.py app dev "$(cat companion/VERSION) dev $(git rev-list --count HEAD)" "$(git rev-list --count HEAD)" \
+            "$BASE" dist/dev-app/Q2-Tether-dev-macos.zip dist/dev-app-windows/Q2-Tether-dev-windows-x64.exe > app-dev.json
           gh release upload updates app-dev.json --clobber
 
   stable:
