@@ -1,5 +1,5 @@
-// One sync of one Q2, followed from its `sync:progress` events: overall progress, per-file states, the rows of the
-// "This sync" list, and how it ended (done, paused, cancelled, the Wi-Fi dropped, failed).
+// One sync of one Q2, followed from its `sync:progress` events: overall progress, per-file states, the queue of what
+// is still to go, and how it ended (done, paused, cancelled, the Wi-Fi dropped, failed).
 
 import type * as T from "./types";
 
@@ -16,19 +16,17 @@ export type Phase =
   | "dropped"
   | "failed";
 
-type FileRow = { path: string; kind: T.PlanKind | null; add: boolean; title: string; group: string; size: number; done: number; state: FileState; error?: string };
-
-export type SyncRow = {
-  key: string;
-  add: boolean;
+/** One file of the sync. `seq` is its place in the order the sync works through them (removes, then adds). */
+export type QueueFile = {
+  path: string;
+  seq: number;
   kind: T.PlanKind | null;
+  add: boolean;
   title: string;
-  files: number;
+  group: string;
   size: number;
   done: number;
-  /** Of the group's files: how many are through. */
-  through: number;
-  state: "waiting" | "sending" | "removing" | "sent" | "removed" | "failed";
+  state: FileState;
   error?: string;
 };
 
@@ -46,7 +44,7 @@ export class SyncRun {
   overallDone = $state(0);
   overallTotal = $state(0);
   journalEvents = $state(0);
-  files = $state<Record<string, FileRow>>({});
+  files = $state<Record<string, QueueFile>>({});
   report = $state<T.SyncReport | null>(null);
   error = $state<string | null>(null);
   startedAt = 0;
@@ -73,28 +71,43 @@ export class SyncRun {
     this.rate = null;
     this.rateFrom = null;
     this.startedAt = Date.now();
-    const files: Record<string, FileRow> = {};
-    for (const a of plan?.adds ?? [])
-      files[a.path] = { path: a.path, kind: a.kind, add: true, title: a.title, group: a.group, size: a.size, done: 0, state: "waiting" };
-    for (const r of plan?.removes ?? [])
+    this.files = {};
+    this.load(plan?.adds ?? [], plan?.removes ?? []);
+  }
+
+  /** The sync's files from a plan, in the order it works through them; files already followed keep their state. */
+  private load(adds: T.PlanAdd[], removes: T.PlanRemove[]) {
+    const old = this.files;
+    const files: Record<string, QueueFile> = {};
+    let seq = 0;
+    for (const r of removes)
       files[r.path] = {
         path: r.path,
+        seq: seq++,
         kind: r.kind,
         add: false,
-        title: r.title ?? r.path,
+        title: r.title ?? r.path.split("/").pop() ?? r.path,
         group: r.group ?? r.title ?? r.path,
         size: r.size,
         done: 0,
         state: "waiting",
       };
+    for (const a of adds)
+      files[a.path] = { path: a.path, seq: seq++, kind: a.kind, add: true, title: a.title, group: a.group, size: a.size, done: 0, state: "waiting" };
+    for (const f of Object.values(old)) {
+      const n = files[f.path];
+      if (!n) files[f.path] = { ...f, seq: seq++ };
+      else if (f.state !== "waiting") Object.assign(n, { state: f.state, done: f.done, error: f.error });
+    }
     this.files = files;
   }
 
-  private file(path: string, add: boolean, title?: string, size = 0): FileRow {
+  private file(path: string, add: boolean, title?: string, size = 0): QueueFile {
     let f = this.files[path];
     if (!f) {
       const name = title ?? path.split("/").pop() ?? path;
-      this.files[path] = { path, kind: null, add, title: name, group: groupOf(path, title), size, done: 0, state: "waiting" };
+      const seq = Object.keys(this.files).length;
+      this.files[path] = { path, seq, kind: null, add, title: name, group: groupOf(path, title), size, done: 0, state: "waiting" };
       f = this.files[path];
     }
     return f;
@@ -113,6 +126,8 @@ export class SyncRun {
       case "planned":
         this.planned = { adds: e.adds, removes: e.removes, add_bytes: e.add_bytes, remove_bytes: e.remove_bytes };
         this.overallTotal = e.add_bytes;
+        // The plan the core actually carries out (it can differ from the one shown, and an automatic sync has none).
+        if (e.add_files) this.load(e.add_files, e.remove_files ?? []);
         break;
       case "removing": {
         this.phase = "removing";
@@ -231,43 +246,26 @@ export class SyncRun {
     return { through: all.filter((f) => f.state === "sent" || f.state === "removed").length, total: all.length };
   }
 
-  /** Files grouped as the plan groups them (an album, a show, the playlists), adds first in plan order. */
-  get rows(): SyncRow[] {
-    const groups = new Map<string, FileRow[]>();
+  /** What is still to go: the file in progress, then the waiting ones in sending order, then what failed. */
+  get queue(): QueueFile[] {
+    const rank = (f: QueueFile) => (f.state === "sending" || f.state === "removing" ? 0 : f.state === "failed" ? 2 : 1);
+    return Object.values(this.files)
+      .filter((f) => f.state !== "sent" && f.state !== "removed")
+      .sort((a, b) => rank(a) - rank(b) || a.seq - b.seq);
+  }
+
+  /** What already went through. */
+  get through(): { sent: number; sentBytes: number; removed: number } {
+    let sent = 0,
+      sentBytes = 0,
+      removed = 0;
     for (const f of Object.values(this.files)) {
-      const k = (f.add ? "+" : "−") + f.group;
-      const g = groups.get(k);
-      if (g) g.push(f);
-      else groups.set(k, [f]);
+      if (f.state === "sent") {
+        sent++;
+        sentBytes += f.size;
+      } else if (f.state === "removed") removed++;
     }
-    const rows: SyncRow[] = [];
-    for (const [key, fs] of groups) {
-      const add = fs[0].add;
-      const size = fs.reduce((n, f) => n + f.size, 0);
-      const done = fs.reduce((n, f) => n + (f.state === "sent" || f.state === "removed" ? f.size : f.done), 0);
-      const through = fs.filter((f) => f.state === "sent" || f.state === "removed").length;
-      const failed = fs.find((f) => f.state === "failed");
-      let state: SyncRow["state"] = "waiting";
-      if (failed) state = "failed";
-      else if (through === fs.length) state = add ? "sent" : "removed";
-      else if (fs.some((f) => f.state === "sending" || (f.state === "sent" && through < fs.length))) state = "sending";
-      else if (fs.some((f) => f.state === "removing" || f.state === "removed")) state = "removing";
-      rows.push({
-        key,
-        add,
-        kind: fs[0].kind,
-        title: fs.length === 1 ? fs[0].title : fs[0].group,
-        files: fs.length,
-        size,
-        done,
-        through,
-        state,
-        error: failed?.error,
-      });
-    }
-    // As the mock: what went through on top, then what is going, then what waits; adds before removes.
-    const order = { sent: 0, removed: 0, sending: 1, removing: 1, failed: 2, waiting: 3 };
-    return rows.sort((a, b) => order[a.state] - order[b.state] || Number(b.add) - Number(a.add));
+    return { sent, sentBytes, removed };
   }
 }
 

@@ -152,6 +152,11 @@ async fn wifi_sync_end_to_end() {
         let ev = app.events.lock().unwrap();
         assert!(ev.iter().any(|e| matches!(e, SyncEvent::Uploading { .. })));
         assert!(matches!(ev.last(), Some(SyncEvent::Done { .. })));
+        let queued = ev.iter().find_map(|e| match e {
+            SyncEvent::Planned { add_files, .. } => Some(add_files.iter().map(|a| a.path.clone()).collect::<Vec<_>>()),
+            _ => None,
+        });
+        assert_eq!(queued, Some(report.added.clone()), "the whole queue is known up front, in sending order");
     }
 
     // Nothing to do the second time.

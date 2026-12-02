@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use super::journal::{self, ItemKind};
 use super::paths::with_suffix;
-use super::plan::{Plan, PlanAdd, PlanOptions, Source, m3u, plan};
+use super::plan::{Plan, PlanAdd, PlanOptions, PlanRemove, Source, m3u, plan};
 use super::state;
 use super::target::Target;
 use crate::device::{DeviceError, ErrorCode, UploadRequest};
@@ -29,12 +29,16 @@ pub enum SyncEvent {
     Journal {
         events: usize,
     },
-    /// The plan this sync carries out.
+    /// The plan this sync carries out, with every file in it so the UI can show the queue from the start.
     Planned {
         adds: usize,
         removes: usize,
         add_bytes: u64,
         remove_bytes: u64,
+        /// The files that go over, in the order they are sent.
+        add_files: Vec<PlanAdd>,
+        /// The files that are removed (before the adds); empty when removes are held.
+        remove_files: Vec<PlanRemove>,
     },
     Removing {
         index: usize,
@@ -205,6 +209,8 @@ pub async fn execute<T: Target>(target: &mut T, cx: &Context<'_>, p: &Plan, opts
         removes: p.removes.len(),
         add_bytes: p.add_bytes,
         remove_bytes: p.remove_bytes,
+        add_files: p.adds.clone(),
+        remove_files: if opts.apply_removes { p.removes.clone() } else { Vec::new() },
     });
 
     if opts.apply_removes {

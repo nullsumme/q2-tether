@@ -1,10 +1,9 @@
 <script lang="ts">
   // A running (or paused, or interrupted) sync: overall progress, pause/cancel, the USB hint, the Wi-Fi-dropped
-  // banner, and "This sync" with each item's state (design/companion/Syncing.html).
+  // banner, and the queue: every file still to go, the one in progress on top (design/companion/Syncing.html).
   import { app } from "../lib/app.svelte";
   import { bytes, left, plural } from "../lib/format";
-  import { groupTitle } from "../lib/plan";
-  import type { SyncRun, SyncRow } from "../lib/sync.svelte";
+  import type { SyncRun, QueueFile } from "../lib/sync.svelte";
   import type { DeviceView } from "../lib/types";
   import Cover from "./Cover.svelte";
   import ProgressBar from "./ProgressBar.svelte";
@@ -39,31 +38,32 @@
   });
   const eta = $derived(run.eta);
   const counts = $derived(run.counts);
-  const rows = $derived(run.rows);
-  const addBytes = $derived(rows.filter((r) => r.add).reduce((n, r) => n + r.size, 0));
-  const removeBytes = $derived(rows.filter((r) => !r.add).reduce((n, r) => n + r.size, 0));
+  const queue = $derived(run.queue);
+  const through = $derived(run.through);
+  const leftBytes = $derived(queue.filter((f) => f.add).reduce((n, f) => n + f.size - f.done, 0));
   const art = $derived(new Map(app.albums.map((a) => [`${a.artist} – ${a.title}`, a.art])));
 
-  function rowTitle(r: SyncRow): string {
-    if (r.files <= 1) return r.title;
-    const t = r.kind === "podcast" ? r.title : groupTitle(r.title);
-    if (r.state === "sending") return `${t} · ${r.kind === "podcast" ? "episode" : "song"} ${Math.min(r.through + 1, r.files)} of ${r.files}`;
-    if (r.state === "removing") return `${t} · ${r.through} of ${plural(r.files, "file")}`;
-    return `${t} · ${plural(r.files, r.kind === "podcast" ? "episode" : r.kind === "playlist" ? "playlist" : "song")}`;
+  /** A song without its artist when the album says it already ("Artist – Song" in "Artist – Album"). */
+  function fileTitle(f: QueueFile): string {
+    const i = f.title.indexOf(" – ");
+    if (f.kind === "music" && i > 0 && f.group.startsWith(f.title.slice(0, i + 3))) return f.title.slice(i + 3);
+    return f.title;
   }
-  function stateText(r: SyncRow): string {
-    if (r.state === "sent") return "Sent ✓";
-    if (r.state === "removed") return "Removed ✓";
-    if (r.state === "failed") return "Failed";
-    if (paused || !run.running) return r.state === "waiting" ? "Waiting" : "Paused";
-    if (r.state === "sending") return "Sending";
-    if (r.state === "removing") return "Removing";
+  function fileSub(f: QueueFile): string {
+    if (f.kind === "playlist") return "Playlist";
+    return f.add ? f.group : `${f.group} · removed from ${name}`;
+  }
+  function stateText(f: QueueFile): string {
+    if (f.state === "failed") return "Failed";
+    if (paused || !run.running) return f.state === "waiting" ? "Waiting" : "Paused";
+    if (f.state === "sending") return "Sending";
+    if (f.state === "removing") return "Removing";
     return "Waiting";
   }
-  function sizeText(r: SyncRow): string {
-    if (!r.add) return bytes(-r.size);
-    if (r.state === "sending" && r.done > 0) return `${bytes(r.done)} of ${bytes(r.size)}`;
-    return bytes(r.size);
+  function sizeText(f: QueueFile): string {
+    if (!f.add) return bytes(-f.size);
+    if (f.state === "sending" && f.done > 0) return `${bytes(f.done)} of ${bytes(f.size)}`;
+    return bytes(f.size);
   }
 
   async function switchToUsb() {
@@ -144,38 +144,51 @@
     {/if}
   </div>
 
-  <section class="card list" aria-label="This sync">
+  <section class="card list" aria-label="Queue">
     <div class="list-head">
-      <span class="h2">This sync</span>
-      <span class="muted">+{bytes(addBytes)}{removeBytes ? ` · ${bytes(-removeBytes)}` : ""}</span>
+      <span class="h2">Queue</span>
+      {#if queue.length}<span class="muted tnum">{queue.length} to go{leftBytes ? ` · ${bytes(leftBytes)}` : ""}</span>{/if}
     </div>
-    {#if !rows.length}
-      <div class="muted small pad">{run.planned ? `${plural(run.planned.adds, "file")} to send, ${plural(run.planned.removes, "file")} to remove` : "Working out what goes over…"}</div>
+    {#if !queue.length}
+      <div class="muted small pad">
+        {#if run.planned || through.sent || through.removed}Everything is on {name}{run.running ? ", finishing…" : "."}{:else}Working out what goes over…{/if}
+      </div>
     {/if}
     <ul>
-      {#each rows as r (r.key)}
-        <li>
-          <span class="sign" class:add={r.add} aria-label={r.add ? "Goes over" : "Leaves"}>{r.add ? "+" : "−"}</span>
+      {#each queue as f (f.path)}
+        <li class:active={f.state === "sending" || f.state === "removing"}>
+          <span class="sign" class:add={f.add} aria-label={f.add ? "Goes over" : "Leaves"}>{f.add ? "+" : "−"}</span>
           <span class="thumb">
-            {#if r.kind === "playlist"}<span class="pl" aria-hidden="true">P</span>{:else}<Cover art={art.get(r.title) ?? null} title={r.title} radius={5} />{/if}
+            {#if f.kind === "playlist"}<span class="pl" aria-hidden="true">P</span>{:else}<Cover art={art.get(f.group) ?? null} title={f.group} radius={5} />{/if}
           </span>
           <span class="body">
-            <span class="t ellipsis" class:done={r.state === "sent" || r.state === "removed"}>{rowTitle(r)}</span>
-            {#if r.state === "sending" || r.state === "removing"}
+            <span class="t ellipsis" title={f.title}>{fileTitle(f)}</span>
+            {#if f.state === "sending" || f.state === "removing"}
               <ProgressBar
-                value={r.add ? (r.size ? r.done / r.size : 0) : r.files ? r.through / r.files : 0}
+                value={f.add ? (f.size ? f.done / f.size : 0) : 0}
                 height={3}
                 width="260px"
-                color={paused || !run.running ? "var(--text-3)" : r.add ? "var(--accent)" : "var(--red)"}
+                color={paused || !run.running ? "var(--text-3)" : f.add ? "var(--accent)" : "var(--red)"}
               />
+            {:else}
+              <span class="sub muted small ellipsis">{fileSub(f)}</span>
             {/if}
-            {#if r.error}<span class="err small ellipsis" title={r.error}>{r.error}</span>{/if}
+            {#if f.error}<span class="err small ellipsis" title={f.error}>{f.error}</span>{/if}
           </span>
-          <span class="size tnum">{sizeText(r)}</span>
-          <span class="state {r.state}" class:quiet={(paused || !run.running) && (r.state === "sending" || r.state === "removing")}>{stateText(r)}</span>
+          <span class="size tnum">{sizeText(f)}</span>
+          <span class="state {f.state}" class:quiet={(paused || !run.running) && (f.state === "sending" || f.state === "removing")}>{stateText(f)}</span>
         </li>
       {/each}
     </ul>
+    {#if through.sent || through.removed}
+      <div class="through small tnum">
+        <span class="ok">✓</span>
+        {#if through.sent}{plural(through.sent, "file")} sent · {bytes(through.sentBytes)}{/if}{#if through.sent && through.removed} · {/if}{#if through.removed}{plural(
+            through.removed,
+            "file",
+          )} removed{/if}
+      </div>
+    {/if}
   </section>
 </div>
 
@@ -288,6 +301,8 @@
     list-style: none;
     margin: 0;
     padding: 0;
+    max-height: 520px;
+    overflow-y: auto;
   }
   li {
     display: flex;
@@ -337,9 +352,19 @@
   .t {
     font-weight: 600;
   }
-  .t.done {
+  li:not(.active) .t {
     font-weight: 400;
+  }
+  .through {
+    display: flex;
+    gap: 6px;
+    padding: 10px 0 4px;
+    border-top: 1px solid var(--card);
     color: var(--text-2);
+  }
+  .ok {
+    color: var(--green);
+    font-weight: 700;
   }
   .err {
     color: var(--red);

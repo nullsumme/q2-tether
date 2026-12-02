@@ -262,7 +262,17 @@ export type SyncReport = {
 };
 export type SyncEvent =
   | { type: "journal"; events: number }
-  | { type: "planned"; adds: number; removes: number; add_bytes: number; remove_bytes: number }
+  | {
+      type: "planned";
+      adds: number;
+      removes: number;
+      add_bytes: number;
+      remove_bytes: number;
+      /** The files that go over, in sending order. */
+      add_files: PlanAdd[];
+      /** The files removed first; empty when removes are held. */
+      remove_files: PlanRemove[];
+    }
   | { type: "removing"; index: number; total: number; path: string }
   | { type: "downloading"; path: string; done: number; total: number | null }
   | {
