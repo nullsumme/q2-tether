@@ -155,7 +155,7 @@ fn m3u_import() {
     let lib = lib(d.path());
     lib.add_folder(&music).unwrap();
     lib.scan(&mut |_| {}).unwrap();
-    let abs = std::fs::canonicalize(music.join("A/01.wav")).unwrap();
+    let abs = dunce::canonicalize(music.join("A/01.wav")).unwrap();
     let m3u = music.join("Mix.m3u8");
     std::fs::write(
         &m3u,

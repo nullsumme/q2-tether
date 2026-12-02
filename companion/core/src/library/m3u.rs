@@ -26,7 +26,7 @@ fn entry_path(base: &Path, line: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn import(lib: &Library, path: &Path) -> Result<(i64, Vec<String>)> {
-    let path = std::fs::canonicalize(path)?;
+    let path = dunce::canonicalize(path)?;
     let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
     let base = path.parent().unwrap_or(Path::new("/"));
     let mut ids = vec![];
@@ -38,7 +38,7 @@ pub(super) fn import(lib: &Library, path: &Path) -> Result<(i64, Vec<String>)> {
             }
             continue;
         };
-        let p = std::fs::canonicalize(&p).unwrap_or(p);
+        let p = dunce::canonicalize(&p).unwrap_or(p);
         match lib.track_by_path(&p.to_string_lossy())? {
             Some(id) => ids.push(id),
             None => missing.push(line.trim().to_string()),

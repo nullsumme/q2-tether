@@ -200,7 +200,7 @@ impl Library {
 
     /// Adds a folder (not scanned yet). A folder inside one already added, or the same one, is refused.
     pub fn add_folder(&self, path: impl AsRef<Path>) -> Result<Folder> {
-        let path = std::fs::canonicalize(path.as_ref())?;
+        let path = dunce::canonicalize(path.as_ref())?;
         if !path.is_dir() {
             return Err(Error::Invalid(format!("{} is not a folder", path.display())));
         }

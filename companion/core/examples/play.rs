@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         match a.as_str() {
             "--secs" => secs = args.next().ok_or("--secs N")?.parse()?,
             "--from" => from = args.next().ok_or("--from S")?.parse()?,
-            _ => files.push(std::fs::canonicalize(&a)?),
+            _ => files.push(dunce::canonicalize(&a)?),
         }
     }
     if files.is_empty() {
