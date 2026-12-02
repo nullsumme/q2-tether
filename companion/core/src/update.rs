@@ -212,6 +212,7 @@ pub fn installed_at() -> Result<PathBuf> {
     }
 }
 
+#[cfg(any(target_os = "macos", windows))]
 fn cant_replace(target: &Path, e: std::io::Error) -> Error {
     let at = target.parent().unwrap_or(target).display();
     Error::Invalid(format!("Q2-Tether can't replace itself in {at} ({e}): download the new build by hand"))
@@ -308,6 +309,7 @@ pub fn clean_up() {
 /// Starts the app at `target` once this process (pid) has quit, so the two never run at once.
 pub fn relaunch(target: &Path) -> Result<()> {
     let pid = std::process::id().to_string();
+    #[cfg_attr(not(any(target_os = "macos", windows)), allow(unused_variables, unused_mut))]
     let mut cmd: std::process::Command;
     #[cfg(target_os = "macos")]
     {
