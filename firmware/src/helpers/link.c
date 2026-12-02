@@ -475,6 +475,24 @@ static void mf_load(void) {
     mf_save();
 }
 
+/* What the manifest lists that is no longer on the card dropped (folders deleted over USB storage,
+ * the card emptied but for .tether): the desktop sends those again instead of counting them as
+ * there */
+static void mf_prune(void) {
+    char full[sizeof CARD + PATH_MAX_BYTES + 2];
+    unsigned mode, gone = 0;
+    long long mtime;
+    for (unsigned i = L.mf.n; i-- > 0;) {
+        card_path(full, sizeof full, L.mf.f[i].path);
+        if (!stat_of(full, &mode, &mtime)) continue;
+        mf_drop(&L.mf, (int)i);
+        ++gone;
+    }
+    if (!gone) return;
+    ++L.mf.generation;
+    mf_save();
+}
+
 static void cl_fill(jw_t *w) { clients_write(&L.cl, w); }
 
 static void cl_save(void) {
@@ -1486,11 +1504,15 @@ static void journal_ack(u64 upto) {
 }
 
 /* q2link --card, when the card is mounted (boot, USB storage's end): its manifest read, written
- * for this Q2 when it has none or another device_id (mf_load), and MANAGED written from it; a USB
- * sync's commit.json handed to demo as a commit and deleted, its journal-ack.json taken */
+ * for this Q2 when it has none or another device_id (mf_load), files gone from the card dropped
+ * from it (mf_prune), and MANAGED written from it; a USB sync's commit.json handed to demo as a
+ * commit and deleted, its journal-ack.json taken */
 static int card_back(void) {
     load_identity();
-    if (card_present()) mf_load(); /* this Q2's manifest, a USB sync's taken */
+    if (card_present()) { /* this Q2's manifest, a USB sync's taken */
+        mf_load();
+        mf_prune();
+    }
     long n = read_file(USB_COMMIT, body, sizeof body);
     int bad = 0;
     if (n >= 0 && (commit_write(body, (unsigned)n, &bad) || bad))

@@ -210,7 +210,11 @@ impl UsbTarget {
         let root = root.into();
         let bytes = std::fs::read(root.join(".tether/manifest.json"))
             .map_err(|e| Error::Invalid(format!("{} is not a Tether card ({e})", root.display())))?;
-        let manifest = serde_json::from_slice(&bytes).map_err(|e| Error::Invalid(format!("bad manifest: {e}")))?;
+        let mut manifest: Manifest =
+            serde_json::from_slice(&bytes).map_err(|e| Error::Invalid(format!("bad manifest: {e}")))?;
+        // Files deleted from the card by hand aren't there to keep: they go again (the Q2 drops them too at its
+        // next mount).
+        manifest.files.retain(|f| root.join(&f.path).is_file());
         Ok(UsbTarget { root, manifest })
     }
 

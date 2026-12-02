@@ -326,6 +326,13 @@ async fn usb_sync() {
     let leftovers: Vec<_> = walk(&card).into_iter().filter(|p| p.contains("tether-part")).collect();
     assert!(leftovers.is_empty());
 
+    // Deleted from the card by hand (the manifest still lists it): sent again, not counted as there.
+    std::fs::remove_dir_all(card.join("Music/Kaito Sora/Paper Satellites")).unwrap();
+    let mut usb = UsbTarget::open(&card).unwrap();
+    assert_eq!(prepare(&mut usb, &cx, PlanOptions::default()).await.unwrap().adds.len(), 2);
+    assert_eq!(sync(&mut usb, &cx, SyncOptions::default()).await.unwrap().added.len(), 2);
+    assert!(card.join("Music/Kaito Sora/Paper Satellites/01 Orbit.wav").exists());
+
     // Switched off before the card was ejected: the pending commit is merged.
     app.lib.set_on_device(Item::Album(app.album("Paper Satellites")), false).unwrap();
     let mut usb = UsbTarget::open(&card).unwrap();

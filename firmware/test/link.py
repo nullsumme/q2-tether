@@ -642,6 +642,8 @@ def link_checks(tmp):
     assert srv.commit.read_text().splitlines()[1:] == [f'-{srv.card}/Music/B/b.mp3']
     # the card back from USB storage: its commit.json handed over and deleted (a bad one deleted too), its
     # journal-ack.json taken, the managed list written from its manifest
+    (srv.card/'Music/U').mkdir(parents=True, exist_ok=True)
+    (srv.card/'Music/U/u.flac').write_bytes(b'u' * 7)  # the manifest's one file, on the card
     usb = srv.card/'.tether/commit.json'
     usb.write_text(json.dumps({'added': ['Music/U/u.flac'], 'removed': []}))
     (srv.card/'.tether/journal-ack.json').write_text('{"acked": 3}')
@@ -669,6 +671,12 @@ def link_checks(tmp):
     assert json.loads(mf.read_text()) == {'v': 1, 'device_id': device, 'generation': 0, 'files': []}
     (tmp/'kept.json').rename(mf)
     assert subprocess.run([str(srv.exe), '--card']).returncode == 0
+    # a file gone from the card (deleted over USB storage, the card emptied but for .tether): dropped from the
+    # manifest, its generation raised, so the desktop sends it again instead of counting it as there
+    (srv.card/'Music/U/u.flac').unlink()
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0
+    assert json.loads(mf.read_text()) == {**usb_manifest, 'generation': 52, 'files': []}
+    assert subprocess.run([str(srv.exe), '--card']).returncode == 0 and json.loads(mf.read_text())['generation'] == 52
 
     # the journal: what demo wrote, past an after and the acknowledged ones; an ack; the status's last
     events = [{'seq': i, 'at': 1764330000 + i, 'type': 'played', 'path': f'Music/U/{i}.flac'} for i in range(1, 8)]

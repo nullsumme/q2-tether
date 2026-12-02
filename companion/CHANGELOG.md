@@ -9,6 +9,7 @@ to the version.
 - Pairing a Q2 closes the pairing sheet again: a Q2's history could hold the same event twice (a plan and a sync
   took the journal at once), which stopped the Device page from showing and left the sheet stuck open. Events now
   go in once, and the doubles already logged are removed.
+- A USB sync sends again what was deleted from the card by hand, instead of counting it as still there.
 
 ## 1.0.0
 
