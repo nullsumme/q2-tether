@@ -3,7 +3,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::{T, wav};
@@ -21,6 +21,7 @@ struct App {
     pods: Podcasts,
     events: Arc<Mutex<Vec<SyncEvent>>>,
     cancel: AtomicBool,
+    changes: AtomicU64,
 }
 
 impl App {
@@ -29,7 +30,7 @@ impl App {
         let db = Arc::new(Db::open(dir.path().join("app/db.sqlite")).unwrap());
         let lib = Library::new(db.clone(), dir.path().join("app/art"));
         let pods = Podcasts::new(db, dir.path().join("app/podcasts"));
-        App { dir, lib, pods, events: Arc::default(), cancel: AtomicBool::new(false) }
+        App { dir, lib, pods, events: Arc::default(), cancel: AtomicBool::new(false), changes: AtomicU64::new(0) }
     }
 
     fn music(&self) -> PathBuf {
@@ -54,6 +55,7 @@ macro_rules! cx {
             scratch: $scratch,
             events: Box::leak(Box::new(move |e: SyncEvent| events.lock().unwrap().push(e))),
             cancel: &$app.cancel,
+            changes: &$app.changes,
         }
     }};
 }
@@ -205,6 +207,73 @@ async fn wifi_sync_end_to_end() {
     let report = sync(&mut wifi, &cx, SyncOptions::default()).await.unwrap();
     assert_eq!(report.added, ["Music/Kaito Sora/Paper Satellites/01 Orbit (2).wav"]);
     assert_eq!(std::fs::read(card.join("Music/Kaito Sora/Paper Satellites/01 Orbit.wav")).unwrap(), b"mine");
+}
+
+/// Switches made while a sync runs join it: it plans again after the file in flight, sends what was switched on and
+/// takes back what was switched off, in one sync with one commit.
+#[tokio::test]
+async fn changes_during_a_sync_join_it() {
+    let app = App::new();
+    library(&app);
+    let card = app.dir.path().join("card");
+    let (q2, client) = pair(&app, &card).await;
+    let bl = app.album("Bright Lanterns");
+    let ps = app.album("Paper Satellites");
+    app.lib.set_on_device(Item::Album(bl), true).unwrap();
+
+    // After the first file: Paper Satellites on, Bright Lanterns (whose first song just went over) off.
+    let changes = Arc::new(AtomicU64::new(0));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let (lib, ch, ev) = (app.lib.clone(), changes.clone(), events.clone());
+    let on_event = move |e: SyncEvent| {
+        if matches!(e, SyncEvent::Uploaded { .. }) && ch.load(Ordering::Relaxed) == 0 {
+            lib.set_on_device(Item::Album(ps), true).unwrap();
+            lib.set_on_device(Item::Album(bl), false).unwrap();
+            ch.fetch_add(1, Ordering::Relaxed);
+        }
+        ev.lock().unwrap().push(e);
+    };
+    let scratch = app.scratch();
+    let cx = Context {
+        lib: &app.lib,
+        pods: &app.pods,
+        scratch: &scratch,
+        events: &on_event,
+        cancel: &app.cancel,
+        changes: &changes,
+    };
+    let report = sync(&mut WifiTarget::new(client.clone()), &cx, SyncOptions::default()).await.unwrap();
+
+    let ps_files =
+        ["Music/Kaito Sora/Paper Satellites/01 Orbit.wav", "Music/Kaito Sora/Paper Satellites/02 Signal.wav"];
+    assert_eq!(report.added, ps_files, "{report:?}");
+    assert!(report.removed.is_empty(), "a file sent and taken back in one sync never reached the library");
+    let mut on_card: Vec<_> = client.manifest(None).await.unwrap().unwrap().files.into_iter().map(|f| f.path).collect();
+    on_card.sort();
+    assert_eq!(on_card, ps_files);
+    let commits = q2.commits();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0]["added"], json!(ps_files));
+    assert_eq!(commits[0]["removed"], json!([]));
+
+    let plans: Vec<_> = events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            SyncEvent::Planned { add_files, remove_files, .. } => Some((
+                add_files.iter().map(|a| a.path.clone()).collect::<Vec<_>>(),
+                remove_files.iter().map(|r| r.path.clone()).collect::<Vec<_>>(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(plans.len(), 2, "{plans:?}");
+    assert_eq!(plans[0].0.len(), 3);
+    assert_eq!(
+        plans[1],
+        (ps_files.map(String::from).to_vec(), vec!["Music/Kaito Sora/Bright Lanterns/01 Lantern.wav".to_string()])
+    );
 }
 
 #[tokio::test]

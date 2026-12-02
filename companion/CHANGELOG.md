@@ -8,6 +8,8 @@ to the version.
 
 - A sync's list is now a queue of every song still to go, in the order they are sent, the one going over on top;
   what already arrived folds into one line beneath it. Before, it only showed what had started.
+- What you switch on or off while a sync runs joins that sync: its songs show in the queue at once and go over
+  right after the song in flight (or leave the queue), instead of waiting for a second sync.
 - Pairing a Q2 closes the pairing sheet again: a Q2's history could hold the same event twice (a plan and a sync
   took the journal at once), which stopped the Device page from showing and left the sheet stuck open. Events now
   go in once, and the doubles already logged are removed.

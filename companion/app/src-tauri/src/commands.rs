@@ -516,7 +516,14 @@ pub enum TargetRef {
 pub async fn devices_plan(st: S<'_>, target: TargetRef, options: Option<PlanOptions>) -> Result<Plan> {
     let no_events = |_: SyncEvent| {};
     let cancel = AtomicBool::new(false);
-    let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &no_events, cancel: &cancel };
+    let cx = Context {
+        lib: &st.lib,
+        pods: &st.pods,
+        scratch: &st.scratch,
+        events: &no_events,
+        cancel: &cancel,
+        changes: &st.changes,
+    };
     let opts = options.unwrap_or_default();
     match target {
         TargetRef::Wifi { device_id } => {
@@ -552,7 +559,14 @@ pub async fn devices_sync(
             let events = move |event: SyncEvent| {
                 let _ = app.emit("sync:progress", SyncProgress { device_id: id.clone(), event });
             };
-            let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &events, cancel: &cancel };
+            let cx = Context {
+                lib: &st.lib,
+                pods: &st.pods,
+                scratch: &st.scratch,
+                events: &events,
+                cancel: &cancel,
+                changes: &st.changes,
+            };
             let r = sync::sync(&mut usb, &cx, opts).await;
             st.end_sync(&device_id);
             r

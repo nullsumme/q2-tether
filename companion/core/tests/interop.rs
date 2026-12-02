@@ -60,9 +60,10 @@ async fn against_a_real_link() {
     lib.set_on_device(Item::Playlist(p), true).unwrap();
 
     let cancel = AtomicBool::new(false);
+    let changes = std::sync::atomic::AtomicU64::new(0);
     let events = |e: SyncEvent| println!("{e:?}");
     let scratch = dir.path().join("scratch");
-    let cx = Context { lib: &lib, pods: &pods, scratch: &scratch, events: &events, cancel: &cancel };
+    let cx = Context { lib: &lib, pods: &pods, scratch: &scratch, events: &events, cancel: &cancel, changes: &changes };
     let mut wifi = WifiTarget::new(client.clone());
     let report = sync(&mut wifi, &cx, SyncOptions::default()).await.unwrap();
     assert_eq!(report.added.len(), 4, "{report:?}");

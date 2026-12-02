@@ -75,7 +75,8 @@ export class SyncRun {
     this.load(plan?.adds ?? [], plan?.removes ?? []);
   }
 
-  /** The sync's files from a plan, in the order it works through them; files already followed keep their state. */
+  /** The sync's files from a plan, in the order it works through them. A sync plans again when something changes
+   * while it runs: files already through (or failed) stay, waiting ones the new plan dropped go. */
   private load(adds: T.PlanAdd[], removes: T.PlanRemove[]) {
     const old = this.files;
     const files: Record<string, QueueFile> = {};
@@ -96,8 +97,9 @@ export class SyncRun {
       files[a.path] = { path: a.path, seq: seq++, kind: a.kind, add: true, title: a.title, group: a.group, size: a.size, done: 0, state: "waiting" };
     for (const f of Object.values(old)) {
       const n = files[f.path];
-      if (!n) files[f.path] = { ...f, seq: seq++ };
-      else if (f.state !== "waiting") Object.assign(n, { state: f.state, done: f.done, error: f.error });
+      if (n) {
+        if (f.state !== "waiting") Object.assign(n, { state: f.state, done: f.done, error: f.error });
+      } else if (f.state !== "waiting") files[f.path] = { ...f, seq: seq++ };
     }
     this.files = files;
   }
@@ -124,8 +126,11 @@ export class SyncRun {
         this.journalEvents = e.events;
         break;
       case "planned":
+        // A second plan of the same sync covers what is left: the bytes already through come on top.
+        const through = this.planned ? this.sentBytes() : 0;
+        this.overallDone = Math.max(this.overallDone, through);
+        this.overallTotal = through + e.add_bytes;
         this.planned = { adds: e.adds, removes: e.removes, add_bytes: e.add_bytes, remove_bytes: e.remove_bytes };
-        this.overallTotal = e.add_bytes;
         // The plan the core actually carries out (it can differ from the one shown, and an automatic sync has none).
         if (e.add_files) this.load(e.add_files, e.remove_files ?? []);
         break;
@@ -174,6 +179,29 @@ export class SyncRun {
       case "done":
         this.finish(e.report);
         break;
+    }
+  }
+
+  private sentBytes(): number {
+    return Object.values(this.files).reduce((n, f) => n + (f.state === "sent" || f.state === "failed" ? f.size : 0), 0);
+  }
+
+  /** Right after a switch while this sync runs, before it plans again (once the file in flight is through): songs
+   * switched on join the queue as waiting, songs switched off leave it. The sync's next plan puts in the real list. */
+  preview(tracks: T.TrackView[], on: boolean) {
+    const key = (title: string, group: string) => `${title}\n${group}`;
+    const known = new Map(Object.values(this.files).map((f) => [key(f.title, f.group), f]));
+    let seq = Object.values(this.files).reduce((n, f) => Math.max(n, f.seq + 1), 0);
+    for (const t of tracks) {
+      const title = `${t.artist} – ${t.title}`;
+      const group = `${t.album_artist ?? t.artist} – ${t.album}`;
+      const f = known.get(key(title, group));
+      if (!on) {
+        if (f?.add && f.state === "waiting") delete this.files[f.path];
+      } else if (!f && t.device === "adding") {
+        const path = `track:${t.id}`;
+        this.files[path] = { path, seq: seq++, kind: "music", add: true, title, group, size: t.size, done: 0, state: "waiting" };
+      }
     }
   }
 

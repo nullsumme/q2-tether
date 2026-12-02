@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -64,6 +64,8 @@ pub struct AppState {
     pub scan_lock: Arc<Mutex<()>>,
     /// Wakes the background loop to sync now: something that goes on the Q2 changed.
     pub sync_soon: Arc<Notify>,
+    /// Counts those changes: a running sync plans again when it moves ([`Context::changes`]).
+    pub changes: AtomicU64,
     /// Q2s whose sync the user paused or cancelled: no automatic sync until they resume it or change something.
     pub held: Mutex<HashSet<String>>,
 }
@@ -89,6 +91,7 @@ impl AppState {
             online: Mutex::new(HashMap::new()),
             scan_lock: Arc::default(),
             sync_soon: Arc::default(),
+            changes: AtomicU64::new(0),
             held: Mutex::default(),
         })
     }
@@ -96,6 +99,7 @@ impl AppState {
     /// Something that goes on the Q2 changed (a switch, a playlist, a show's rules, the library): synced now.
     pub fn changed(&self) {
         self.held.lock().unwrap().clear();
+        self.changes.fetch_add(1, Ordering::Relaxed);
         self.sync_soon.notify_one();
     }
 
@@ -244,7 +248,14 @@ async fn wifi_sync(
         let mut target = WifiTarget::new(client);
         if only_if_needed {
             let quiet = |_: SyncEvent| {};
-            let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &quiet, cancel: &cancel };
+            let cx = Context {
+                lib: &st.lib,
+                pods: &st.pods,
+                scratch: &st.scratch,
+                events: &quiet,
+                cancel: &cancel,
+                changes: &st.changes,
+            };
             let needed = sync::sync_needed(&mut target, &cx, opts).await?;
             if needed.journal_events > 0 {
                 let _ = app.emit("devices:journal", DeviceJournal { device_id: device_id.to_string() });
@@ -258,7 +269,14 @@ async fn wifi_sync(
         let events = move |event: SyncEvent| {
             let _ = emitter.emit("sync:progress", SyncProgress { device_id: id.clone(), event });
         };
-        let cx = Context { lib: &st.lib, pods: &st.pods, scratch: &st.scratch, events: &events, cancel: &cancel };
+        let cx = Context {
+            lib: &st.lib,
+            pods: &st.pods,
+            scratch: &st.scratch,
+            events: &events,
+            cancel: &cancel,
+            changes: &st.changes,
+        };
         sync::sync(&mut target, &cx, opts).await.map(Some)
     }
     .await;

@@ -5,9 +5,10 @@
 //! One file failing doesn't stop the others; a full card or a lost link stops the adds, and what was done is still
 //! committed. A commit that fails is kept and sent with the next sync's.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::Serialize;
 
@@ -115,6 +116,9 @@ pub struct Context<'a> {
     pub scratch: &'a Path,
     pub events: &'a (dyn Fn(SyncEvent) + Send + Sync),
     pub cancel: &'a AtomicBool,
+    /// Goes up whenever what belongs on the Q2 changes (a switch, a playlist, the library). A running sync plans
+    /// again between two files when it moved, so later changes join it instead of waiting for the next sync.
+    pub changes: &'a AtomicU64,
 }
 
 /// One journal import at a time: a plan and a sync can take the journal at once, and both importing the same
@@ -178,10 +182,11 @@ pub async fn sync_needed<T: Target>(target: &mut T, cx: &Context<'_>, opts: Sync
 pub async fn sync<T: Target>(target: &mut T, cx: &Context<'_>, opts: SyncOptions) -> Result<SyncReport> {
     let journal_events = take_journal(target, cx).await?;
     (cx.events)(SyncEvent::Journal { events: journal_events });
+    let seen = cx.changes.load(Ordering::Relaxed);
     let manifest = target.manifest().await?;
     let free = target.free_space().await?;
     let p = plan(cx.lib, cx.pods, &manifest, free, opts.plan)?;
-    let mut report = execute(target, cx, &p, opts).await?;
+    let mut report = run(target, cx, p, opts, seen).await?;
     report.journal_events = journal_events;
     Ok(report)
 }
@@ -200,72 +205,119 @@ fn stop_reason(e: &Error) -> Option<String> {
 
 /// Carries out a plan made from the target's current manifest.
 pub async fn execute<T: Target>(target: &mut T, cx: &Context<'_>, p: &Plan, opts: SyncOptions) -> Result<SyncReport> {
+    let seen = cx.changes.load(Ordering::Relaxed);
+    run(target, cx, p.clone(), opts, seen).await
+}
+
+/// [`execute`], planning again from the card as it is now whenever [`Context::changes`] moves past `seen`: between
+/// two files, and once more before the commit. Each plan goes out as a `Planned` event. What failed in this sync
+/// isn't tried again in it.
+async fn run<T: Target>(
+    target: &mut T,
+    cx: &Context<'_>,
+    mut p: Plan,
+    opts: SyncOptions,
+    mut seen: u64,
+) -> Result<SyncReport> {
     let db = cx.lib.db();
     let device_id = target.device_id().to_string();
     let mut report = SyncReport { via: target.via().into(), ..Default::default() };
     let emit = cx.events;
-    emit(SyncEvent::Planned {
-        adds: p.adds.len(),
-        removes: p.removes.len(),
-        add_bytes: p.add_bytes,
-        remove_bytes: p.remove_bytes,
-        add_files: p.adds.clone(),
-        remove_files: if opts.apply_removes { p.removes.clone() } else { Vec::new() },
-    });
+    let mut failed: HashSet<String> = HashSet::new();
+    let mut failed_sources: HashSet<Source> = HashSet::new();
+    // Over the whole sync, for the progress events.
+    let (mut files_done, mut overall_done) = (0usize, 0u64);
 
-    if opts.apply_removes {
-        for (i, r) in p.removes.iter().enumerate() {
-            if cx.cancel.load(Ordering::Relaxed) {
-                report.stopped = Some("Cancelled".into());
-                break;
-            }
-            emit(SyncEvent::Removing { index: i, total: p.removes.len(), path: r.path.clone() });
-            match target.delete(&r.path).await {
-                Ok(()) => {
-                    state::unlink_path(db, &device_id, &r.path)?;
-                    report.removed.push(r.path.clone());
+    loop {
+        emit(SyncEvent::Planned {
+            adds: p.adds.len(),
+            removes: p.removes.len(),
+            add_bytes: p.add_bytes,
+            remove_bytes: p.remove_bytes,
+            add_files: p.adds.clone(),
+            remove_files: if opts.apply_removes { p.removes.clone() } else { Vec::new() },
+        });
+
+        if opts.apply_removes {
+            for (i, r) in p.removes.iter().enumerate() {
+                if cx.cancel.load(Ordering::Relaxed) {
+                    report.stopped = Some("Cancelled".into());
+                    break;
                 }
-                Err(e) => {
-                    if let Some(why) = stop_reason(&e) {
-                        report.stopped = Some(why);
-                        break;
+                emit(SyncEvent::Removing { index: i, total: p.removes.len(), path: r.path.clone() });
+                match target.delete(&r.path).await {
+                    Ok(()) => {
+                        state::unlink_path(db, &device_id, &r.path)?;
+                        // A file this sync sent and a later plan took back never reached the Q2's library.
+                        let before = report.added.len();
+                        report.added.retain(|a| *a != r.path);
+                        if report.added.len() == before {
+                            report.removed.push(r.path.clone());
+                        }
                     }
-                    emit(SyncEvent::Failed { path: r.path.clone(), error: e.to_string() });
-                    report.failed.push((r.path.clone(), e.to_string()));
+                    Err(e) => {
+                        if let Some(why) = stop_reason(&e) {
+                            report.stopped = Some(why);
+                            break;
+                        }
+                        emit(SyncEvent::Failed { path: r.path.clone(), error: e.to_string() });
+                        report.failed.push((r.path.clone(), e.to_string()));
+                        failed.insert(r.path.clone());
+                    }
                 }
+            }
+        } else {
+            report.removes_held = p.removes.len();
+        }
+
+        let overall_total = overall_done + p.adds.iter().map(|a| a.size).sum::<u64>();
+        let total = files_done + p.adds.len();
+        if report.stopped.is_none() {
+            for add in &p.adds {
+                if cx.cancel.load(Ordering::Relaxed) {
+                    report.stopped = Some("Cancelled".into());
+                    break;
+                }
+                if cx.changes.load(Ordering::Relaxed) != seen {
+                    break;
+                }
+                match place(target, cx, add, (files_done, total), (overall_done, overall_total)).await {
+                    Ok((path, size)) => {
+                        let (kind, id) = add.source.item();
+                        state::link_item(db, &device_id, &path, kind, id)?;
+                        emit(SyncEvent::Uploaded { path: path.clone() });
+                        report.bytes += size;
+                        report.removed.retain(|r| *r != path);
+                        report.added.push(path);
+                    }
+                    Err(e) => {
+                        if let Some(why) = stop_reason(&e) {
+                            report.stopped = Some(why);
+                            break;
+                        }
+                        emit(SyncEvent::Failed { path: add.path.clone(), error: e.to_string() });
+                        report.failed.push((add.path.clone(), e.to_string()));
+                        failed_sources.insert(add.source);
+                    }
+                }
+                files_done += 1;
+                overall_done += add.size;
             }
         }
-    } else {
-        report.removes_held = p.removes.len();
-    }
 
-    let overall_total: u64 = p.adds.iter().map(|a| a.size).sum();
-    let mut overall_done = 0u64;
-    if report.stopped.is_none() {
-        for (i, add) in p.adds.iter().enumerate() {
-            if cx.cancel.load(Ordering::Relaxed) {
-                report.stopped = Some("Cancelled".into());
-                break;
-            }
-            match place(target, cx, add, (i, p.adds.len()), (overall_done, overall_total)).await {
-                Ok((path, size)) => {
-                    let (kind, id) = add.source.item();
-                    state::link_item(db, &device_id, &path, kind, id)?;
-                    emit(SyncEvent::Uploaded { path: path.clone() });
-                    report.bytes += size;
-                    report.added.push(path);
-                }
-                Err(e) => {
-                    if let Some(why) = stop_reason(&e) {
-                        report.stopped = Some(why);
-                        break;
-                    }
-                    emit(SyncEvent::Failed { path: add.path.clone(), error: e.to_string() });
-                    report.failed.push((add.path.clone(), e.to_string()));
-                }
-            }
-            overall_done += add.size;
+        let now = cx.changes.load(Ordering::Relaxed);
+        if report.stopped.is_some() || now == seen {
+            break;
         }
+        // Something changed while this ran: plan again from the card as it is now (what went over is on it).
+        seen = now;
+        let manifest = target.manifest().await?;
+        let free = target.free_space().await?;
+        p = plan(cx.lib, cx.pods, &manifest, free, opts.plan)?;
+        p.adds.retain(|a| !failed_sources.contains(&a.source));
+        p.removes.retain(|r| !failed.contains(&r.path));
+        p.add_bytes = p.adds.iter().map(|a| a.size).sum();
+        p.remove_bytes = p.removes.iter().map(|r| r.size).sum();
     }
 
     // A commit that failed last time is sent along with this one.

@@ -271,7 +271,18 @@ class AppStore {
     if (item.kind === "playlist") this.playlists = await api.playlists();
     this.albums = await api.albums();
     this.schedulePlan();
+    void this.previewInSync(item, on);
     return true;
+  }
+
+  /** A switch while the active Q2 syncs shows in its queue at once; the sync itself takes it in after the file in
+   * flight. */
+  private async previewInSync(item: T.Item, on: boolean) {
+    const run = this.active ? this.syncs[this.active.device_id] : undefined;
+    if (!run?.running || item.kind === "track") return;
+    const filter: T.TrackFilter = item.kind === "album" ? { album_id: item.id } : { playlist_id: item.id };
+    const tracks = await api.tracks(filter).catch(() => [] as T.TrackView[]);
+    if (run.running) run.preview(tracks, on);
   }
 
   // ---- Podcasts
