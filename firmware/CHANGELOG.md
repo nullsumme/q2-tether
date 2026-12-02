@@ -4,7 +4,7 @@ Each release's section becomes its GitHub release notes (tag `fw-vX.Y.Z`). When 
 a line under `## Unreleased` at the top (start that section if it isn't there); `dev/release.sh firmware X.Y.Z` renames
 it to the version.
 
-## Unreleased
+## 1.0.0
 
 - The Q2 is reachable by Q2-Tether whenever its Wi-Fi is connected: the Sync tile is gone from Quick Settings,
   and Wi-Fi takes its row.
