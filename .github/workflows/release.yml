@@ -181,7 +181,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false
-          --title "Tether firmware ${GITHUB_REF_NAME#fw-v}" --notes-file notes.md update.tar firmware.json
+          --title "Q2-Tether Firmware ${GITHUB_REF_NAME#fw-v}" --notes-file notes.md update.tar firmware.json
 
   release-app:
     needs: [app, app-windows]
@@ -225,4 +225,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag
-          --title "Q2-Tether ${GITHUB_REF_NAME#app-v}" --notes-file notes.md "$APP" "$WIN" app.json
+          --title "Q2-Tether Companion ${GITHUB_REF_NAME#app-v}" --notes-file notes.md "$APP" "$WIN" app.json
