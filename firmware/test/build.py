@@ -363,14 +363,18 @@ def validate_assets(directory):
     link, flags = read('rootfs.squashfs', LINK), read('stock.squashfs', HELPER_LIKE)[36:40]
     assert sha(link) == manifest['q2link_sha256'] and link[:4] == b'\x7fELF' and link[36:40] == flags
     expected_start = read('stock.squashfs', S90PLAY).replace(*BOOT_HOOK)
-    if manifest['dev']:
+    # The key-gated remote in local test and Development builds, the logs in local test builds only
+    if manifest['dev'] or manifest['channel'] == 'dev':
         remote = read('rootfs.squashfs', REMOTE)
         assert sha(remote) == manifest['q2remote_sha256'] and remote[:4] == b'\x7fELF'
         assert remote[36:40] == flags
-        expected_start = expected_start.replace(*REMOTE_HOOK).replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK)
+        expected_start = expected_start.replace(*REMOTE_HOOK)
+    if manifest['dev']:
+        expected_start = expected_start.replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK)
         assert b'q2-wheel.log' in demo
     else:
         assert b'q2-wheel.log' not in demo and b'q2-wheel.log' not in expected_start  # a test build's diagnostic
+    if not manifest['dev'] and manifest['channel'] != 'dev':
         assert 'q2remote_sha256' not in manifest
         assert not (directory/'q2remote').exists()
         absent = subprocess.run(['unsquashfs', '-cat', str(directory/'rootfs.squashfs'), REMOTE],

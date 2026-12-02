@@ -1877,7 +1877,7 @@ def stock_header(context, ranges, dev=0, channel='stable', number=0):
 
 def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', number=None):  # pragma: no mutate block
     """dev: a local test build (its own counter, the remote and logs); channel 'dev': the Development channel's build
-    of main, otherwise a release's (number: main's commit count, from git when None)."""
+    of main, with the remote too, otherwise a release's (number: main's commit count, from git when None)."""
     check(dev or version_ok(VERSION), f'VERSION must be x.y.z, each part 0-35: {VERSION}')
     check(channel in ('stable', 'dev') and not (dev and channel == 'dev'), f'Unknown channel {channel}')
     version = TAG
@@ -1889,6 +1889,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', nu
     if number is None: number = 0 if dev else commit_count()
     check(channel == 'stable' or 0 < number < 36**3, f'A dev channel build needs a build number 1-46655: {number}')
     if channel == 'dev': version = dev_tag(number, 'd')
+    remote = dev or channel == 'dev'  # the key-gated remote: local test and Development builds
     if dev:
         dev = dev_build()
         version = dev_tag(dev)
@@ -2221,7 +2222,10 @@ def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', nu
     s90play = s90play.replace(*BOOT_HOOK)
     check(s90play.count(LOG_HOOK[0]) == 1, 'Unexpected demo loop')
     check(s90play.count(WHEEL_LOG_HOOK[0]) == 1, 'Unexpected card path')
-    (out/'S90play').write_bytes(s90play.replace(*REMOTE_HOOK).replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK) if dev else s90play)
+    # q2remote in local and Development builds (key-gated: inert without its key on the card); the logs local only
+    if remote:
+        s90play = s90play.replace(*REMOTE_HOOK)
+    (out/'S90play').write_bytes(s90play.replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK) if dev else s90play)
     (out/'config.ini').write_bytes(default_config(cat(DEFAULT_CONFIG)))
     s11logo = cat(S11LOGO)
     check(s11logo.count(LOGO_HOOK[0]) == 1, 'Unexpected S11logo_display_shell')
@@ -2277,7 +2281,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', nu
                                **hotspot_binaries(out),
                                BOLD_TTF: (FONT, bold),
                                **{'release/assets/default/raw/fonts/' + n: ('etc/hosts', (ROOT/'assets/fonts'/n).read_bytes()) for n in FONT_NOTICES},
-                               **({REMOTE: (HELPER_LIKE, compile_helper(out, cat, 'remote', 'q2remote', HELPER_LIBS[:1]))} if dev else {})}.items():
+                               **({REMOTE: (HELPER_LIKE, compile_helper(out, cat, 'remote', 'q2remote', HELPER_LIBS[:1]))} if remote else {})}.items():
         stock = need(inode(p, like.encode()), f'Missing stock inode for {path}')
         name = path.rsplit('/', 1)[-1]
         if path not in (LINK, REMOTE): (out/name).write_bytes(data)  # package the hashed bytes, as the logo
@@ -2368,7 +2372,7 @@ def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', nu
         rootfs_sha256=sha(newsq.read_bytes()), kernel_sha256=sha(blobs['recovery-update/xImage']),
         patch_bytes=len(payload), ring_step_pixels=RING_STEP,
         audio_extension_calls=[dict(address=hex(a), original='0x0320f809', replacement=hex(jal(ps['ringnav_audio_extension']))) for a in AUDIO_EXTENSION_CALLS],
-        version=version, dev=dev, channel='local' if dev else channel, build_number=dev or number, peq=audio, bluealsa_sha256=sha(bluealsa), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
+        version=version, dev=dev, channel='local' if dev else channel, build_number=dev or number, peq=audio, bluealsa_sha256=sha(bluealsa), q2link_sha256=sha((out/'q2link').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if remote else {}), compact_code=code_changes, changed_assets=changed_assets, logo_sha256=sha(logo_data),
         patch_symbols={n:hex(v) for n,v in ps.items() if n.startswith('stock_')},
         tools={t:run(t,'--version').splitlines()[0] for t in ['clang','ld.lld','llvm-objcopy']} |
               {'imagemagick': imagemagick('-version', data=b'').decode().splitlines()[0]})
