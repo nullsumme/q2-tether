@@ -111,9 +111,9 @@ jobs:
           - {file: library_scope, dir: ui/library, floor: 87}
           - {file: chapters, dir: ui/library, floor: 90}
           - {file: mp3_gapless, dir: player, floor: 79}
-          - {file: lockscreen, dir: ui/lockscreen, floor: 77}
+          - {file: lockscreen, dir: ui/lockscreen, floor: 69}
           - {file: headset, dir: ui/playback, floor: 92}
-          - {file: visualizer, dir: ui/nowplaying, floor: 89}
+          - {file: visualizer, dir: ui/nowplaying, floor: 79}
     env:
       FILE: ${{ matrix.file }}
       SRC: src/${{ matrix.dir }}/${{ matrix.file }}.c

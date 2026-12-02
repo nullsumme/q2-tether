@@ -23,7 +23,7 @@ def flat():
 def afresh():
     """As test_art's: mutmut's stats pass draws afresh in each test."""
     if os.environ.get('MUTANT_UNDER_TEST') == 'stats':
-        for f in [flat, *(f for f in vars(art).values() if hasattr(f, 'cache_clear'))]:
+        for f in [flat, tether, *(f for f in vars(art).values() if hasattr(f, 'cache_clear'))]:
             f.cache_clear()
 
 
