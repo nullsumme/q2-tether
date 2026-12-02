@@ -39,7 +39,7 @@ jobs:
         run: |
           if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then files=$(git diff --name-only "$BEFORE" HEAD); else files=all; fi
           changed() { [ "$files" = all ] || grep -qE "$1" <<<"$files"; }
-          if changed '^(firmware/|protocol\.md$)'; then echo firmware=true >> "$GITHUB_OUTPUT"; fi
+          if changed '^(firmware/|protocol\.md$|\.github/workflows/channels\.yml$)'; then echo firmware=true >> "$GITHUB_OUTPUT"; fi
           if changed '^(companion/|protocol\.md$)'; then echo app=true >> "$GITHUB_OUTPUT"; fi
 
   dev-firmware:
@@ -79,6 +79,10 @@ jobs:
             curl -fsSL --retry 3 -o "$zip" "$STOCK_URL" || { echo "::error::Couldn't download Shanling's firmware"; exit 1; }
           fi
           echo "${{ steps.stock.outputs.sha }}  $zip" | sha256sum -c - || { rm -f "$zip"; exit 1; }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:  # tools/hotspot.sh's musl toolchain and hostapd, built once per pinned set of sources (q2hotspot every time)
+          path: ~/.cache/q2-hotspot
+          key: q2-hotspot-${{ runner.os }}-${{ hashFiles('firmware/tools/hotspot.sh') }}
       - name: Build the Development channel's firmware
         working-directory: firmware
         run: python3 tools/build.py ~/stock/q2.zip --out "$RUNNER_TEMP/dev" --channel dev --build-number "$(git rev-list --count HEAD)"
