@@ -6,11 +6,12 @@
  * show in STATE_FILE and reads the battery and the player in UI_FILE, which demo writes. STATE_FILE
  * also says whether the link is in use (active=1: a request within IDLE_S, a pairing, a sync or an
  * install), for the crown's sync mark, and the desktop it last heard from (peer=, contacts= its
- * signed requests so far) for Quick Settings' card. One process, one request at a time: a request's body is read
- * before the next is looked at, from at most CONNS connections. A firmware install (protocol.md's
- * Firmware) puts the uploaded update.tar at the card's root and asks demo (an install= line in
- * STATE_FILE) to start stock's TF card update; demo's declined= in UI_FILE is the answer when it
- * didn't flash. --version is the installed updater identity. usage: q2link [--name NAME]
+ * signed requests so far) for Quick Settings' card. One process, one request at a time: a request's
+ * body is read before the next is looked at, from at most CONNS connections. A firmware install
+ * (protocol.md's Firmware) puts the uploaded update.tar at the card's root and asks demo (an
+ * install= line in STATE_FILE) to start stock's TF card update; demo's declined= in UI_FILE is the
+ * answer when it didn't flash. --version is the installed updater identity. usage: q2link [--name
+ * NAME]
  * [--firmware TEXT] [--version ID] [--port N] [--discovery N] q2link --card (the card back, or at
  * boot: the card's manifest written for this Q2, its USB sync's commit and journal ack taken,
  * link_ui.c) */
@@ -538,8 +539,8 @@ static void state_write(void) {
                                : "waiting",
                      L.cl.n, active());
     if (L.peer[0])
-        n += snprintf(s + n, sizeof s - (unsigned)n, "peer=%s\ncontacts=%llu\n", L.peer,
-                      L.contacts);
+        n +=
+            snprintf(s + n, sizeof s - (unsigned)n, "peer=%s\ncontacts=%llu\n", L.peer, L.contacts);
     if (L.pair.on)
         n += snprintf(s + n, sizeof s - (unsigned)n, "code=%s\nclient=%s\n", L.pair.code,
                       L.pair.name);

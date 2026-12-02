@@ -31,7 +31,7 @@
 #define QT_LED 8  /* its state dot, 16 in from the right: green while the link runs */
 #define QT_BAR 3  /* a sync's progress, 16 in, 6 up from its foot */
 #define GREEN 0x3ccf7c
-#define QSL_X 22  /* the sliders, QSL_W x QSL_H pills, at QSL_Y and QSL_Y + QSL_PITCH */
+#define QSL_X 22 /* the sliders, QSL_W x QSL_H pills, at QSL_Y and QSL_Y + QSL_PITCH */
 #define QSL_Y 164
 #define QSL_PITCH 48
 #define QSL_W 331
@@ -261,8 +261,8 @@ static int bright_pct(widget_t *s) {
 }
 
 /* quick_page's, in the window's coordinates: the ground and the status bar (or the card), the
- * buttons, the Q2-Tether card, the brightness slider's focus ring (its bar is tiles_scrub's), the volume
- * slider and the grab handle. pressed: the button under a finger. */
+ * buttons, the Q2-Tether card, the brightness slider's focus ring (its bar is tiles_scrub's), the
+ * volume slider and the grab handle. pressed: the button under a finger. */
 void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed) {
     bar_rect(canvas, RGBA(0), 0, 0, I(win, W_W), I(win, W_H));
     if (glass_bare()) {
