@@ -4,6 +4,7 @@
   import { nav } from "../lib/nav.svelte";
   import { ago, bytes, day, plural } from "../lib/format";
   import { planEmpty } from "../lib/plan";
+  import { computer, eject } from "../lib/platform";
   import { cardSegments, freeAfter, linkLabel, storageLabel } from "../lib/storage";
   import type { DeviceView, LogEntry, Plan } from "../lib/types";
   import DeviceGlyph from "../components/DeviceGlyph.svelte";
@@ -254,7 +255,7 @@
       {:else if status}
         {#if usb}
           <section class="card storage">
-            <span>{d.name}'s card is on this Mac as a USB drive: sync, then eject it and {d.name} takes the changes.</span>
+            <span>{d.name}'s card is on this {computer} as a USB drive: sync, then {eject.toLowerCase()} it and {d.name} takes the changes.</span>
           </section>
         {:else}
           <section class="card storage"><span class="err">No card in {d.name}: put one in to sync.</span></section>

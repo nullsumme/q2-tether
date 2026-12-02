@@ -3,6 +3,7 @@
   import { app } from "../lib/app.svelte";
   import { nav } from "../lib/nav.svelte";
   import { bytes, ago } from "../lib/format";
+  import { computer } from "../lib/platform";
   import { planEmpty, planSummary } from "../lib/plan";
   import { cardSegments, linkLabel, storageLabel } from "../lib/storage";
   import DeviceGlyph from "./DeviceGlyph.svelte";
@@ -70,7 +71,7 @@
       </div>
     {:else if app.usbFor(d.device_id)}
       <div class="line">
-        <span>Card on this Mac (USB)</span>
+        <span>Card on this {computer} (USB)</span>
         {#if syncing && run}
           <span class="accent tnum">{Math.round(run.fraction * 100)}%</span>
         {:else if summary}

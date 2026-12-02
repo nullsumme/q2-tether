@@ -1,12 +1,12 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
   import { nav } from "../lib/nav.svelte";
+  import { computer } from "../lib/platform";
   import FolderList from "../components/FolderList.svelte";
   import ScanCard from "../components/ScanCard.svelte";
   import TitleBar from "../components/TitleBar.svelte";
 
   const paired = $derived(app.devices.length > 0);
-  const computer = navigator.userAgent.includes("Mac") ? "Mac" : "computer";
 </script>
 
 <TitleBar title="Welcome to Q2-Tether" history={false}>

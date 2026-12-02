@@ -1,4 +1,4 @@
-// Where the user is: the current page and a back/forward history (the title bar's ‹ › and ⌘[ ⌘]).
+// Where the user is: the current page and a back/forward history (the title bar's ‹ › and ⌘[ ⌘], Ctrl on Windows).
 
 export type Route =
   | { name: "welcome" }

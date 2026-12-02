@@ -6,6 +6,7 @@
   import { app } from "../lib/app.svelte";
   import { warnings } from "../lib/firmware.svelte";
   import { bytes } from "../lib/format";
+  import { eject } from "../lib/platform";
   import type { DeviceView, FirmwareFile, Hello, UsbCard } from "../lib/types";
   import ProgressBar from "./ProgressBar.svelte";
   import Spinner from "./Spinner.svelte";
@@ -61,7 +62,7 @@
     if (!run) return [];
     const labels =
       run.via === "usb"
-        ? ["Copy to the card", "Eject", "TF card update on the Q2"]
+        ? ["Copy to the card", eject, "TF card update on the Q2"]
         : ["Upload", "Confirm on the Q2", "Install", "Back on Wi-Fi"];
     const at = (
       {
@@ -104,7 +105,7 @@
       return {
         tone: "good",
         title: `${v} is on the card`,
-        text: `Eject ${name}, then on the Q2 pick System Update → TF card update.`,
+        text: `${eject} ${name}, then on the Q2 pick System Update → TF card update.`,
       };
     switch (run.report?.outcome) {
       case "updated":
@@ -252,7 +253,7 @@
         {/if}
       </ul>
       {#if usbCopy}
-        <p class="muted small">It goes on the card as update.tar. Then eject {name} and pick System Update → TF card update on it.</p>
+        <p class="muted small">It goes on the card as update.tar. Then {eject.toLowerCase()} {name} and pick System Update → TF card update on it.</p>
       {:else}
         <p class="muted small">The update goes over Wi-Fi, then {name} asks on its screen before it installs anything.</p>
       {/if}

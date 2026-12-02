@@ -1,8 +1,10 @@
 <script lang="ts">
-  // The 52 px window bar: the native traffic lights sit on its left (overlay title bar), then back/forward and the
-  // page title; pages put their own controls on the right. Dragging the bar moves the window.
+  // The 52 px window bar: on a Mac the native traffic lights sit on its left (overlay title bar; elsewhere the system's
+  // own title bar is above and the spot stays empty), then back/forward and the page title; pages put their own
+  // controls on the right. Dragging the bar moves the window.
   import type { Snippet } from "svelte";
   import { nav } from "../lib/nav.svelte";
+  import { shortcut } from "../lib/platform";
 
   let { title, backLabel, onback, history = true, right, steps }: {
     title: string;
@@ -22,8 +24,8 @@
       <button class="parent" onclick={onback}>‹ {backLabel}</button>
     {:else if history}
       <div class="arrows">
-        <button aria-label="Back" title="Back (⌘[)" disabled={!nav.back.length} onclick={() => nav.goBack()}>‹</button>
-        <button aria-label="Forward" title="Forward (⌘])" disabled={!nav.forward.length} onclick={() => nav.goForward()}
+        <button aria-label="Back" title="Back ({shortcut('[')})" disabled={!nav.back.length} onclick={() => nav.goBack()}>‹</button>
+        <button aria-label="Forward" title="Forward ({shortcut(']')})" disabled={!nav.forward.length} onclick={() => nav.goForward()}
           >›</button
         >
       </div>
