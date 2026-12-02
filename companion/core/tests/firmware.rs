@@ -193,7 +193,8 @@ async fn rig(f: impl FnOnce(&mut Options)) -> Rig {
     let card = dir.path().join("card");
     std::fs::create_dir_all(&card).unwrap();
     let mut opts = Options::for_tests(&card);
-    opts.flash_time = Duration::from_millis(700);
+    // Windows takes 1-2 s to refuse a connection to a closed localhost port, so a shorter flash goes unseen.
+    opts.flash_time = Duration::from_millis(if cfg!(windows) { 3000 } else { 700 });
     f(&mut opts);
     let q2 = FakeQ2::start(opts).await.unwrap();
     let store = Arc::new(DeviceStore::open(dir.path().join("devices.json")).unwrap());
