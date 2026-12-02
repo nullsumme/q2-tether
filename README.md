@@ -49,42 +49,29 @@ You can use the firmware on its own, like any player you copy music onto. The co
 
 ## Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### The firmware
 
-### 🎧 On the Q2
-
-- **Split Home**: the menu on the left, a live card on the right with your album art, what's playing, new
-  podcast episodes or the setting you're about to open
+- **Split Home**: the menu on the left, a live card on the right with album art, what's playing, new episodes or
+  the setting you're about to open
 - **Cover Flow** through your albums, cover by cover
-- **Now Playing** with large art, **synced lyrics** from `.lrc` files and a **visualizer** page with six styles
-- **Podcasts** from folders on the card: newest first, the place you stopped kept per episode, chapters
-- **Quick Settings** with a swipe down: Bluetooth, gain, Wi-Fi, sync, brightness and volume
-- **Settings** in six clear groups: Sound, Library, Display, Controls, Connections, System
-- **Gapless playback, crossfade**, a parametric EQ, Night Shift and a lock screen *At a Glance*
-- **Smart Wi-Fi** keeps the radio off while nothing needs it; **Set Up from Phone** joins a network from your
-  phone's browser with a QR code
-- Missing lyrics and covers found online from Now Playing's **⋯** menu (LRCLIB, Cover Art Archive, iTunes)
+- **Now Playing** with large art, **synced lyrics** from `.lrc` files and six **visualizer** styles
+- **Podcasts** from folders on the card: newest first, chapters, and the place you stopped kept per episode
+- **Quick Settings** a swipe down away: Bluetooth, gain, Wi-Fi, brightness and volume
+- **Settings** in six groups: Sound, Library, Display, Controls, Connections, System
+- **Gapless playback** and **crossfade**, a parametric EQ, Night Shift and an *At a Glance* lock screen
+- **Set Up from Phone** joins a network with a QR code
+- **Missing lyrics and covers** found online from Now Playing's **⋯** menu (LRCLIB, Cover Art Archive, iTunes)
 
-</td>
-<td width="50%" valign="top">
+### The companion
 
-### 💻 On your computer
-
-- **Plays your files where they are**: nothing is moved, renamed or converted, and the Q2 gets the originals
-- **Pick what goes on the Q2**: switch an album, a playlist or a show on, and the next sync carries it
-- **Syncs over Wi-Fi** when the Q2 is charging nearby, or over **USB** for big batches
-- **A plan before anything moves**: see what arrives and what leaves, and nothing is removed without asking
-- **Podcasts**: subscribe by feed address, keep the latest episodes on the Q2, drop played ones automatically
-- **Comes back from the Q2**: plays, hearts and podcast positions land in the app
+- **Your files stay where they are**: nothing is moved, renamed or converted, and the Q2 gets the originals
+- **Pick what goes on the Q2**: switch an album, a playlist or a show on, and it goes over
+- **Syncs over Wi-Fi** whenever the Q2 is on your network, or over **USB** for big batches
+- **A plan before anything moves**: see what arrives and what leaves; nothing is removed without asking
+- **Podcasts** by feed address: the latest episodes ride along, played ones drop off
+- **Plays, hearts and podcast positions** come back from the Q2 into the app
 - **Firmware updates** installed from the app, confirmed on the player
-- **Private by design**: it finds the Q2 on your local network and pairs with a six-digit code. Nothing goes
-  through the internet
-
-</td>
-</tr>
-</table>
+- **Private by design**: found on your local network, paired with a six-digit code, nothing goes through the internet
 
 ## On the player
 
@@ -134,9 +121,9 @@ flowchart LR
     Q -- "plays, hearts,<br>podcast positions" --> B
 ```
 
-The app owns the plan, the Q2 reports what it has and what happened on it. When the Q2 charges on your Wi-Fi it
-checks in once an hour, or straight away when you tap **Sync** in its Quick Settings. The app finds it, sends what
-changed and reads back what you did. The full contract is in [protocol.md](protocol.md).
+The app owns the plan, the Q2 reports what it has and what happened on it. While the Q2 is on your Wi-Fi the app can
+reach it, and sends what you change straight away.
+The app finds it, sends what changed and reads back what you did. The full contract is in [protocol.md](protocol.md).
 
 ## Install
 
@@ -176,9 +163,9 @@ The companion runs on macOS and Windows. Get it from the newest **Q2-Tether** re
   **Private network** in Windows' settings, or the app may not find the Q2.
 
 1. Open Q2-Tether and add the folders your music lives in.
-2. On the Q2, turn on Wi-Fi and open **Quick Settings › Sync**.
+2. On the Q2, turn on Wi-Fi and join your network.
 3. In the app choose **Pair a Q2…** and type the six-digit code the Q2 shows.
-4. Switch on the albums, playlists and shows you want on the Q2, then **Sync now**.
+4. Switch on the albums, playlists and shows you want on the Q2: they go to it straight away.
 
 ## Build from source
 
