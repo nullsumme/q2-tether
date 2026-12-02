@@ -1,7 +1,9 @@
 # The update channels, on the `updates` prerelease (never "latest"): firmware-stable.json, firmware-dev.json,
 # app-stable.json and app-dev.json, which the Q2's Software Update and the app's updater read (dev/channel-manifest.py).
-# - Development: every push to main builds what it changed (firmware/, companion/, protocol.md) and puts the files on the
-#   `dev` prerelease, its tag moved to that commit, then rewrites the -dev.json.
+# - Development: every push to main builds what changed since the last published dev build (the `dev` tag: firmware/,
+#   companion/, protocol.md) and puts the files on the `dev` prerelease, its tag moved to that commit, then rewrites the
+#   -dev.json. A run a newer push cancelled, or one that failed, leaves the tag where it was, so the next run builds its
+#   changes too.
 # - Stable: publishing a fw-v or app-v release (the draft release.yml left) copies its firmware.json or app.json to
 #   the -stable.json.
 name: Channels
@@ -17,7 +19,7 @@ permissions:
 
 concurrency:
   group: channels-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}  # a newer main replaces a dev build on its way
+  cancel-in-progress: ${{ github.event_name == 'push' }}  # a newer main replaces a dev build on its way (and builds its changes)
 
 env:
   STOCK_URL: https://drive.usercontent.google.com/download?id=1HyST2-QkhUa6BdJP_ljBjkICxd-u8act&export=download&confirm=t
@@ -33,11 +35,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      - id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
+      - id: diff  # since the last published dev build, not the last push: cancelled and failed runs' changes count
         run: |
-          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then files=$(git diff --name-only "$BEFORE" HEAD); else files=all; fi
+          if git cat-file -e 'refs/tags/dev^{commit}' 2>/dev/null && git merge-base --is-ancestor refs/tags/dev HEAD; then
+            files=$(git diff --name-only refs/tags/dev HEAD)
+          else
+            files=all
+          fi
+          echo "Since dev ($(git rev-parse --short refs/tags/dev 2>/dev/null || echo none)):"; echo "$files"
           changed() { [ "$files" = all ] || grep -qE "$1" <<<"$files"; }
           if changed '^(firmware/|protocol\.md$|\.github/workflows/channels\.yml$)'; then echo firmware=true >> "$GITHUB_OUTPUT"; fi
           if changed '^(companion/|protocol\.md$)'; then echo app=true >> "$GITHUB_OUTPUT"; fi
