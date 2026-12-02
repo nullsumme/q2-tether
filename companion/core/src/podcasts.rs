@@ -305,6 +305,66 @@ fn drop_empty_itunes(xml: &[u8]) -> Cow<'_, [u8]> {
     }
 }
 
+/// Writes an episode's title, its show (as the album) and the show's author into its file's tags where they differ:
+/// the Q2 lists an episode by its title tag and a show by its episodes' album, and feeds' files often carry a
+/// production name ("WJ_12_01_26UPDATE") or nothing. An MP3 gets ID3v2.3, which the Q2's scanner reads, its other
+/// frames (chapters among them) kept. Whether the file changed.
+fn tag_episode(path: &Path, title: &str, show: &str, author: Option<&str>) -> Result<bool> {
+    use lofty::config::{ParseOptions, WriteOptions};
+    use lofty::prelude::*;
+
+    fn apply(t: &mut impl Accessor, want: &[Option<String>; 3]) -> bool {
+        let [title, album, artist] = want;
+        let mut changed = false;
+        if let Some(v) = title
+            && t.title().as_deref() != Some(v)
+        {
+            t.set_title(v.clone());
+            changed = true;
+        }
+        if let Some(v) = album
+            && t.album().as_deref() != Some(v)
+        {
+            t.set_album(v.clone());
+            changed = true;
+        }
+        if let Some(v) = artist
+            && t.artist().as_deref() != Some(v)
+        {
+            t.set_artist(v.clone());
+            changed = true;
+        }
+        changed
+    }
+    let err = |e: &dyn std::fmt::Display| Error::Audio(format!("tagging {}: {e}", path.display()));
+    let text = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    let want = [text(title), text(show), author.and_then(text)];
+    let mp3 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3"));
+    if mp3 {
+        let file = lofty::mpeg::MpegFile::read_from(
+            &mut std::fs::File::open(path)?,
+            ParseOptions::new().read_properties(false),
+        )
+        .map_err(|e| err(&e))?;
+        let mut tag = file.id3v2().cloned().unwrap_or_default();
+        if !apply(&mut tag, &want) {
+            return Ok(false);
+        }
+        tag.save_to_path(path, WriteOptions::new().use_id3v23(true)).map_err(|e| err(&e))?;
+    } else {
+        let mut file = lofty::read_from_path(path).map_err(|e| err(&e))?;
+        if file.primary_tag().is_none() {
+            file.insert_tag(lofty::tag::Tag::new(file.primary_tag_type()));
+        }
+        let Some(tag) = file.primary_tag_mut() else { return Ok(false) };
+        if !apply(tag, &want) {
+            return Ok(false);
+        }
+        tag.save_to_path(path, WriteOptions::new()).map_err(|e| err(&e))?;
+    }
+    Ok(true)
+}
+
 /// An episode number at the start of a title: "Episode 41: …", "Ep. 41 …", "#41 …", "41. …", "41: …".
 fn number_in_title(title: &str) -> Option<i64> {
     let t = title.trim_start();
@@ -362,6 +422,11 @@ impl Podcasts {
             .build()
             .expect("HTTP client");
         Podcasts { db, dir: dir.into(), http }
+    }
+
+    /// The HTTP client feeds and episodes are fetched with (the player streams with it).
+    pub fn http(&self) -> reqwest::Client {
+        self.http.clone()
     }
 
     async fn fetch_feed(&self, url: &str) -> Result<Parsed> {
@@ -604,7 +669,27 @@ impl Podcasts {
             "UPDATE episodes SET local_path = ?1, downloaded_at = ?2, size = ?3, sha256 = ?4 WHERE id = ?5",
             params![path.to_string_lossy(), now(), done as i64, hex::encode(hash.finalize()), e.id],
         )?;
+        self.retag(&self.episode(e.id)?, &self.show(e.show_id)?);
         Ok(path)
+    }
+
+    /// Tags a downloaded episode with its feed's names ([`tag_episode`]) and, when that changed the file, records its
+    /// new size and hash, so the sync replaces the Q2's copy. A file that can't be tagged keeps its tags.
+    fn retag(&self, e: &Episode, show: &Show) {
+        let Some(path) = e.local_path.as_deref().map(Path::new).filter(|p| p.exists()) else { return };
+        let done = tag_episode(path, &e.title, &show.title, show.author.as_deref()).and_then(|changed| {
+            if changed {
+                let size = std::fs::metadata(path)?.len() as i64;
+                let sha = crate::sha256_file(path)?;
+                self.db
+                    .conn()
+                    .execute("UPDATE episodes SET size = ?1, sha256 = ?2 WHERE id = ?3", params![size, sha, e.id])?;
+            }
+            Ok(())
+        });
+        if let Err(err) = done {
+            tracing::warn!("episode {}: {err}", e.id);
+        }
     }
 
     /// Deletes an episode's download.
@@ -703,6 +788,9 @@ impl Podcasts {
                 if stale {
                     self.delete_download(e.id)?;
                     out.deleted.push(e.id);
+                } else {
+                    // Downloads from before episodes were tagged, and titles the feed has changed since.
+                    self.retag(&e, &show);
                 }
             }
         }
@@ -764,6 +852,36 @@ mod tests {
         assert!(kept.contains(r#"<itunes:image href="https://x/1.jpg"/>"#));
         assert!(kept.contains("<itunes:summary>Said something</itunes:summary>"));
         assert!(matches!(drop_empty_itunes(b"<rss/>"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn tags_episodes() {
+        use lofty::config::{ParseOptions, WriteOptions};
+        use lofty::file::AudioFile;
+        use lofty::id3::v2::{ChapterFrame, Frame, Id3v2Tag};
+        use lofty::prelude::*;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("1.mp3");
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tone.mp3"), &path).unwrap();
+        // As ZEIT's come: a production name for a title, no album or artist, here a chapter too.
+        let mut tag = Id3v2Tag::new();
+        tag.set_title("WJ_12_01_26UPDATE".into());
+        tag.insert(Frame::Chapter(ChapterFrame::new("ch0", 0..1000, u32::MAX..u32::MAX, Default::default())));
+        tag.save_to_path(&path, WriteOptions::new()).unwrap();
+
+        let title = "Regierungsbildung in Israel: Das Ende der Ära Netanjahu?";
+        assert!(tag_episode(&path, title, "Was jetzt?", Some("DIE ZEIT")).unwrap());
+        assert!(!tag_episode(&path, title, "Was jetzt?", Some("DIE ZEIT")).unwrap());
+        assert_eq!(&std::fs::read(&path).unwrap()[..4], b"ID3\x03");
+        let file =
+            lofty::mpeg::MpegFile::read_from(&mut std::fs::File::open(&path).unwrap(), ParseOptions::new()).unwrap();
+        let t = file.id3v2().unwrap();
+        assert_eq!(t.title().as_deref(), Some(title));
+        assert_eq!(t.album().as_deref(), Some("Was jetzt?"));
+        assert_eq!(t.artist().as_deref(), Some("DIE ZEIT"));
+        assert!(t.into_iter().any(|f| matches!(f, Frame::Chapter(c) if c.id == "ch0")));
+        assert!(file.properties().duration().as_millis() > 0);
     }
 
     #[test]

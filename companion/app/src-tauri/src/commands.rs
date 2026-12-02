@@ -141,6 +141,7 @@ pub fn library_add_folder(app: AppHandle, st: S<'_>, watch: State<'_, FolderWatc
 pub fn library_remove_folder(st: S<'_>, watch: State<'_, FolderWatch>, id: i64) -> Result<()> {
     st.lib.remove_folder(id)?;
     watch.remove(id);
+    st.changed();
     Ok(())
 }
 
@@ -201,17 +202,23 @@ pub fn library_playlist_create(st: S<'_>, name: String, track_ids: Vec<i64>) -> 
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn library_playlist_set_tracks(st: S<'_>, id: i64, track_ids: Vec<i64>) -> Result<()> {
-    st.lib.set_playlist_tracks(id, &track_ids)
+    st.lib.set_playlist_tracks(id, &track_ids)?;
+    st.changed();
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn library_playlist_rename(st: S<'_>, id: i64, name: String) -> Result<()> {
-    st.lib.rename_playlist(id, &name)
+    st.lib.rename_playlist(id, &name)?;
+    st.changed();
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn library_playlist_delete(st: S<'_>, id: i64) -> Result<()> {
-    st.lib.delete_playlist(id)
+    st.lib.delete_playlist(id)?;
+    st.changed();
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -227,10 +234,12 @@ pub fn library_import_m3u(st: S<'_>, path: String) -> Result<M3uImport> {
     Ok(M3uImport { playlist_id, missing })
 }
 
-/// Switches an album, playlist or track on or off for the Q2.
+/// Switches an album, playlist or track on or off for the Q2; it goes on or leaves right away.
 #[tauri::command(rename_all = "snake_case")]
 pub fn library_set_on_device(st: S<'_>, item: Item, on: bool) -> Result<()> {
-    st.lib.set_on_device(item, on)
+    st.lib.set_on_device(item, on)?;
+    st.changed();
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -250,12 +259,16 @@ pub fn podcasts_shows(st: S<'_>) -> Result<Vec<Show>> {
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn podcasts_subscribe(st: S<'_>, url: String, rules: Option<Rules>) -> Result<Show> {
-    st.pods.subscribe(&url, rules).await
+    let show = st.pods.subscribe(&url, rules).await?;
+    st.changed();
+    Ok(show)
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn podcasts_unsubscribe(st: S<'_>, show_id: i64) -> Result<()> {
-    st.pods.unsubscribe(show_id)
+    st.pods.unsubscribe(show_id)?;
+    st.changed();
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -272,36 +285,16 @@ pub fn podcasts_episodes(st: S<'_>, show_id: i64) -> Result<Vec<EpisodeView>> {
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn podcasts_set_rules(st: S<'_>, show_id: i64, rules: Rules) -> Result<()> {
-    st.pods.set_rules(show_id, &rules)
-}
-
-#[derive(Clone, Serialize)]
-struct DownloadProgress {
-    episode_id: i64,
-    done: u64,
-    total: Option<u64>,
-}
-
-/// Downloads an episode; emits `podcasts:download`.
-#[tauri::command(rename_all = "snake_case")]
-pub async fn podcasts_download(app: AppHandle, st: S<'_>, episode_id: i64) -> Result<String> {
-    let p = st
-        .pods
-        .download(episode_id, &mut |done, total| {
-            let _ = app.emit("podcasts:download", DownloadProgress { episode_id, done, total });
-        })
-        .await?;
-    Ok(p.display().to_string())
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub fn podcasts_delete_download(st: S<'_>, episode_id: i64) -> Result<()> {
-    st.pods.delete_download(episode_id)
+    st.pods.set_rules(show_id, &rules)?;
+    st.changed();
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn podcasts_set_played(st: S<'_>, episode_id: i64, played: bool) -> Result<()> {
-    st.pods.set_played(episode_id, played)
+    st.pods.set_played(episode_id, played)?;
+    st.changed();
+    Ok(())
 }
 
 #[derive(Serialize, Default)]
@@ -330,7 +323,9 @@ pub async fn refresh_podcasts(st: &AppState) -> Result<PodcastRefresh> {
 /// Refreshes every feed, downloads new episodes and cleans up per the rules.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn podcasts_refresh(st: S<'_>) -> Result<PodcastRefresh> {
-    refresh_podcasts(&st).await
+    let r = refresh_podcasts(&st).await?;
+    st.changed();
+    Ok(r)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -418,6 +413,7 @@ pub async fn devices_pair_finish(st: S<'_>, code: String) -> Result<DeviceView> 
     let dev = device::pair_finish(&st.store, &pending, &code).await?;
     *st.pairing.lock().unwrap() = None;
     let _ = st.reach(&dev.device_id).await;
+    st.changed();
     device_view(&st, dev)
 }
 
@@ -497,8 +493,8 @@ pub async fn devices_plan(st: S<'_>, target: TargetRef, options: Option<PlanOpti
     }
 }
 
-/// Syncs now; emits `sync:progress` ({device_id, event}) and answers with the report. Without `options`, removes
-/// are carried out unless the settings say to ask first.
+/// Syncs now (a Resume, or USB); emits `sync:progress` ({device_id, event}) and answers with the report. Without
+/// `options`, removes are carried out. A paused Q2's automatic syncs go on again.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn devices_sync(
     app: AppHandle,
@@ -506,12 +502,12 @@ pub async fn devices_sync(
     target: TargetRef,
     options: Option<SyncOptions>,
 ) -> Result<SyncReport> {
-    let opts = match options {
-        Some(o) => o,
-        None => SyncOptions { apply_removes: !st.settings()?.ask_before_removing, plan: PlanOptions::default() },
-    };
+    let opts = options.unwrap_or_default();
     match target {
-        TargetRef::Wifi { device_id } => run_wifi_sync(&app, &device_id, opts).await,
+        TargetRef::Wifi { device_id } => {
+            st.held.lock().unwrap().remove(&device_id);
+            run_wifi_sync(&app, &device_id, opts).await
+        }
         TargetRef::Usb { root } => {
             let mut usb = UsbTarget::open(root)?;
             let device_id = sync::Target::device_id(&usb).to_string();
@@ -530,9 +526,11 @@ pub async fn devices_sync(
     }
 }
 
-/// Stops a running sync after the current chunk; what was done is committed.
+/// Stops a running sync after the current chunk; what was done is committed. No automatic sync of this Q2 until
+/// the user resumes it or changes what goes on it.
 #[tauri::command(rename_all = "snake_case")]
 pub fn devices_sync_cancel(st: S<'_>, device_id: String) -> bool {
+    st.held.lock().unwrap().insert(device_id.clone());
     st.cancel_sync(&device_id)
 }
 
@@ -634,13 +632,10 @@ pub fn player_play_tracks(st: S<'_>, track_ids: Vec<i64>, start: Option<usize>) 
     st.player.play_tracks(&track_ids, start)
 }
 
-/// Plays a downloaded episode, from where it was left.
+/// Plays an episode from where it was left: its download, else streamed.
 #[tauri::command(rename_all = "snake_case")]
 pub fn player_play_episode(st: S<'_>, episode_id: i64) -> Result<()> {
-    let e = st.pods.episode(episode_id)?;
-    if e.local_path.is_none() {
-        return Err(Error::Invalid(format!("“{}” isn't downloaded yet", e.title)));
-    }
+    st.pods.episode(episode_id)?;
     st.player.play(vec![Playable::Episode(episode_id)], None)
 }
 

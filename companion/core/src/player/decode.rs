@@ -13,7 +13,7 @@ use symphonia::core::common::Tier;
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
@@ -27,12 +27,12 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     r
 });
 
-fn audio_err(path: &Path, e: SymError) -> Error {
+fn audio_err(name: &str, e: SymError) -> Error {
     let what = match &e {
         SymError::Unsupported(_) => "not a format the player can decode",
         _ => "can't decode",
     };
-    Error::Audio(format!("{}: {what} ({e})", path.display()))
+    Error::Audio(format!("{name}: {what} ({e})"))
 }
 
 /// An open file, decoding one audio track.
@@ -57,15 +57,21 @@ impl Decoder {
     /// Opens a file and decodes its first block (so the sample rate and channels are known).
     pub fn open(path: &Path) -> Result<Decoder> {
         let file = File::open(path).map_err(|e| Error::Audio(format!("{}: {e}", path.display())))?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        let ext = path.extension().and_then(|e| e.to_str());
+        Decoder::from_source(Box::new(file), ext, &path.display().to_string())
+    }
+
+    /// Opens a source that isn't a file (an episode streaming in), `ext` its file name's extension as a hint.
+    pub fn from_source(source: Box<dyn MediaSource>, ext: Option<&str>, name: &str) -> Result<Decoder> {
+        let mss = MediaSourceStream::new(source, Default::default());
         let mut hint = Hint::new();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if let Some(ext) = ext {
             hint.with_extension(ext);
         }
         let format = symphonia::default::get_probe()
             .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
-            .map_err(|e| audio_err(path, e))?;
-        let (decoder, track_id, time_base, duration) = make_decoder(&*format).map_err(|e| audio_err(path, e))?;
+            .map_err(|e| audio_err(name, e))?;
+        let (decoder, track_id, time_base, duration) = make_decoder(&*format).map_err(|e| audio_err(name, e))?;
         let mut d = Decoder {
             format,
             decoder,
@@ -77,13 +83,13 @@ impl Decoder {
             buf: vec![],
             pending: false,
             skip_to: None,
-            path: path.display().to_string(),
+            path: name.to_string(),
         };
         if d.read_block()? {
             d.pending = true;
         }
         if d.rate == 0 || d.channels == 0 {
-            return Err(Error::Audio(format!("{}: no audio in the file", path.display())));
+            return Err(Error::Audio(format!("{name}: no audio in the file")));
         }
         if d.duration.is_none()
             && let Some(frames) = d.format.tracks().iter().find(|t| t.id == d.track_id).and_then(|t| t.num_frames)

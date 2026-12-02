@@ -100,7 +100,7 @@
           <button class="btn btn-outline" onclick={() => void app.cancelSync(device.device_id)}>Close</button>
         {/if}
       </div>
-      <div class="faint small">Cancel keeps what already arrived. The rest waits for the next sync.</div>
+      <div class="faint small">Cancel keeps what already arrived. The rest goes once you resume or change something.</div>
     </section>
 
     {#if run.via === "wifi" && (run.running || paused)}

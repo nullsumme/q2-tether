@@ -93,8 +93,8 @@
     el.select();
   }
 
-  function syncNow() {
-    if (d) void app.startSync(d.device_id, overUsb ? usb!.root : undefined);
+  function syncOverUsb() {
+    if (d && usb) void app.startSync(d.device_id, usb.root);
   }
 
   async function forget() {
@@ -196,18 +196,19 @@
       </div>
       {#if !run?.showing}
         <div class="sync">
-          <button
-            class="btn btn-primary big"
-            disabled={(!d.online && !overUsb) || !plan || planEmpty(plan) || !!run?.running}
-            onclick={syncNow}
-          >
-            {plan && planEmpty(plan) ? "Up to date" : "Sync now"}
-          </button>
-          <span class="muted small">
-            {#if !d.online && !overUsb}{usb ? "" : `${d.name} is offline`}{:else}{syncSub}{/if}
-          </span>
-          {#if usb && !overUsb}
-            <button class="btn btn-outline btn-small" disabled={!!run?.running} onclick={() => void app.startSync(d!.device_id, usb!.root)}>Sync over USB</button>
+          {#if overUsb}
+            <button class="btn btn-primary big" disabled={!plan || planEmpty(plan) || !!run?.running} onclick={syncOverUsb}>
+              {plan && planEmpty(plan) ? "Up to date" : "Sync over USB"}
+            </button>
+            <span class="muted small">{syncSub}</span>
+          {:else}
+            <span class="b">{!d.online ? `${d.name} is offline` : !plan || planEmpty(plan) ? "Up to date" : plan.fits ? "Sending…" : "Doesn't fit"}</span>
+            <span class="muted small">
+              {d.online ? `What you switch on or off goes to ${d.name} right away` : `It syncs once ${d.name} is back on Wi-Fi`}
+            </span>
+            {#if usb}
+              <button class="btn btn-outline btn-small" disabled={!!run?.running} onclick={syncOverUsb}>Sync over USB</button>
+            {/if}
           {/if}
         </div>
       {/if}
@@ -226,9 +227,6 @@
             </span>
             {#if r.library_pending}
               <span class="muted small">{d.name} updates its library once nothing plays and it is back on Home.</span>
-            {/if}
-            {#if r.removes_held}
-              <span class="muted small">{plural(r.removes_held, "file")} waiting for your OK to leave: look at the plan and press Sync now.</span>
             {/if}
             {#each r.failed.slice(0, 4) as [path, err] (path)}
               <span class="err small ellipsis" title="{path}: {err}">{path.split("/").pop()}: {err}</span>
@@ -265,7 +263,7 @@
       <div class="two">
         <section class="card panel" aria-label="Next sync">
           <div class="row-between head2">
-            <span class="h2">Next sync</span>
+            <span class="h2">On its way</span>
             {#if plan}<span class="muted">+{bytes(plan.add_bytes)} · {bytes(-plan.remove_bytes)}</span>{/if}
           </div>
           {#if !d.online}
@@ -280,9 +278,6 @@
           {:else}
             {#if !plan.fits}
               <p class="err">This doesn't fit: {bytes(plan.add_bytes - plan.remove_bytes - (plan.free ?? 0))} too much. Switch something off first.</p>
-            {/if}
-            {#if plan.removes.length && app.settings.ask_before_removing}
-              <p class="muted small">Removes wait for you: Sync now carries them out.</p>
             {/if}
             <PlanList {plan} />
           {/if}
@@ -312,14 +307,6 @@
       <FirmwareSection device={d} {hello} {usb} busy={!!run?.running} />
 
       <section class="settings" aria-label="Sync settings">
-        <label class="set">
-          <input type="checkbox" checked={app.settings.sync_while_charging} onchange={(e) => void app.saveSettings({ ...app.settings, sync_while_charging: e.currentTarget.checked })} />
-          <span><span class="b block">Sync automatically</span><span class="muted small">When {d.name} is charging on this Wi-Fi</span></span>
-        </label>
-        <label class="set">
-          <input type="checkbox" checked={app.settings.ask_before_removing} onchange={(e) => void app.saveSettings({ ...app.settings, ask_before_removing: e.currentTarget.checked })} />
-          <span><span class="b block">Ask before removing</span><span class="muted small">Show the plan before anything leaves {d.name}</span></span>
-        </label>
         <div class="set">
           <span class="grow"><span class="b block">Paired</span><span class="muted small">{app.info?.computer_name ?? "This computer"} · since {day(d.paired_at)}</span></span>
           <button class="btn btn-outline btn-small forget" onclick={() => void forget()}>Forget</button>
@@ -557,18 +544,6 @@
   }
   .set:focus-within {
     border-color: var(--line-2);
-  }
-  .set input {
-    accent-color: var(--accent);
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    flex: none;
-  }
-  .set input:focus-visible {
-    box-shadow: none;
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   .grow {
     flex: 1;

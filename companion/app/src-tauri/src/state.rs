@@ -1,7 +1,7 @@
 //! The app's state (the core's handles, opened in the app data folder), its settings, and the background loop that
 //! watches paired Q2s and syncs one that is charging when the user asked for that.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,15 +16,12 @@ use tether_core::player::{Player, PlayerState};
 use tether_core::podcasts::Podcasts;
 use tether_core::sync::{self, Context, PlanOptions, SyncEvent, SyncOptions, SyncReport, WifiTarget};
 use tether_core::{Error, Result};
+use tokio::sync::Notify;
 
 /// The settings page.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Settings {
-    /// Sync a paired Q2 whenever it answers while charging.
-    pub sync_while_charging: bool,
-    /// Show the plan's removes and wait for a confirmation instead of carrying them out.
-    pub ask_before_removing: bool,
     /// Refresh podcast feeds this often (hours; 0 = only by hand).
     pub podcast_refresh_hours: u32,
     /// The device the library's "on the Q2" badges refer to (default: the first paired one).
@@ -33,7 +30,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sync_while_charging: true, ask_before_removing: true, podcast_refresh_hours: 6, active_device: None }
+        Settings { podcast_refresh_hours: 6, active_device: None }
     }
 }
 
@@ -55,6 +52,10 @@ pub struct AppState {
     pub player: Player,
     /// Held while a library scan runs: the UI's and the folder watcher's take turns.
     pub scan_lock: Arc<Mutex<()>>,
+    /// Wakes the background loop to sync now: something that goes on the Q2 changed.
+    pub sync_soon: Arc<Notify>,
+    /// Q2s whose sync the user paused or cancelled: no automatic sync until they resume it or change something.
+    pub held: Mutex<HashSet<String>>,
 }
 
 impl AppState {
@@ -77,7 +78,15 @@ impl AppState {
             firmware: Mutex::new(HashMap::new()),
             online: Mutex::new(HashMap::new()),
             scan_lock: Arc::default(),
+            sync_soon: Arc::default(),
+            held: Mutex::default(),
         })
+    }
+
+    /// Something that goes on the Q2 changed (a switch, a playlist, a show's rules, the library): synced now.
+    pub fn changed(&self) {
+        self.held.lock().unwrap().clear();
+        self.sync_soon.notify_one();
     }
 
     pub fn settings(&self) -> Result<Settings> {
@@ -247,14 +256,23 @@ async fn wifi_sync(
     result
 }
 
-/// Every minute: ask each paired Q2 for its status (emitting `devices:status`); sync one that answers while charging
-/// if the settings say so. Every `podcast_refresh_hours`: refresh feeds and apply the download rules.
+/// Every minute, and right after a change ([`AppState::changed`]): ask each paired Q2 for its status (emitting
+/// `devices:status`) and sync one that answers with its card in, removes included, unless its sync was paused. A
+/// sync that would do nothing doesn't start. Every `podcast_refresh_hours`: refresh feeds and apply the download
+/// rules.
 pub fn spawn_background(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut last_refresh = std::time::Instant::now() - Duration::from_secs(365 * 86_400);
         loop {
             let st = app.state::<AppState>();
             let settings = st.settings().unwrap_or_default();
+            let every = Duration::from_secs(u64::from(settings.podcast_refresh_hours) * 3600);
+            if settings.podcast_refresh_hours > 0 && last_refresh.elapsed() >= every {
+                last_refresh = std::time::Instant::now();
+                if let Err(e) = crate::commands::refresh_podcasts(&st).await {
+                    tracing::warn!("podcast refresh: {e}");
+                }
+            }
             for dev in st.store.devices() {
                 // An install polls the Q2 itself, and the Q2 goes away while it flashes.
                 if st.flashing(&dev.device_id) {
@@ -269,22 +287,23 @@ pub fn spawn_background(app: AppHandle) {
                     "devices:status",
                     DeviceSeen { device_id: dev.device_id.clone(), online: status.is_some(), status: status.clone() },
                 );
-                if settings.sync_while_charging && status.is_some_and(|s| s.charging && s.card.present) {
-                    let opts =
-                        SyncOptions { apply_removes: !settings.ask_before_removing, plan: PlanOptions::default() };
+                let busy = st.syncs.lock().unwrap().contains_key(&dev.device_id);
+                let held = st.held.lock().unwrap().contains(&dev.device_id);
+                if !busy && !held && status.is_some_and(|s| s.card.present) {
+                    let opts = SyncOptions { apply_removes: true, plan: PlanOptions::default() };
                     if let Err(e) = wifi_sync(&app, &dev.device_id, opts, true).await {
                         tracing::warn!("auto sync of {}: {e}", dev.device_id);
                     }
                 }
             }
-            let every = Duration::from_secs(u64::from(settings.podcast_refresh_hours) * 3600);
-            if settings.podcast_refresh_hours > 0 && last_refresh.elapsed() >= every {
-                last_refresh = std::time::Instant::now();
-                if let Err(e) = crate::commands::refresh_podcasts(&st).await {
-                    tracing::warn!("podcast refresh: {e}");
+            let soon = st.sync_soon.clone();
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                _ = soon.notified() => {
+                    // Several switches in a row make one sync.
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             }
-            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
 }

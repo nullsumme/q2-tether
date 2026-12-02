@@ -48,8 +48,6 @@ export const api = {
   episodes: (show_id: number) => invoke<T.EpisodeView[]>("podcasts_episodes", { show_id }),
   setRules: (show_id: number, rules: T.Rules) => invoke<null>("podcasts_set_rules", { show_id, rules }),
   refreshPodcasts: () => invoke<T.PodcastRefresh>("podcasts_refresh"),
-  download: (episode_id: number) => invoke<string>("podcasts_download", { episode_id }),
-  deleteDownload: (episode_id: number) => invoke<null>("podcasts_delete_download", { episode_id }),
   setPlayed: (episode_id: number, played: boolean) =>
     invoke<null>("podcasts_set_played", { episode_id, played }),
 
@@ -87,8 +85,6 @@ export const events = {
   /** A background rescan (at launch, or a folder's files changed) added, updated or removed tracks. */
   libraryChanged: (f: (r: T.ScanReport) => void): Promise<UnlistenFn> =>
     listen<T.ScanReport>("library:changed", (e) => f(e.payload)),
-  download: (f: (p: T.DownloadProgress) => void): Promise<UnlistenFn> =>
-    listen<T.DownloadProgress>("podcasts:download", (e) => f(e.payload)),
   sync: (f: (p: T.SyncProgress) => void): Promise<UnlistenFn> => listen<T.SyncProgress>("sync:progress", (e) => f(e.payload)),
   deviceStatus: (f: (p: T.DeviceSeen) => void): Promise<UnlistenFn> =>
     listen<T.DeviceSeen>("devices:status", (e) => f(e.payload)),

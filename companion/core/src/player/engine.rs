@@ -15,11 +15,12 @@ use super::decode::Decoder;
 use super::output::{AudioBackend, AudioOutput, OutputInfo, Shared};
 use super::queue::{Queue, Repeat, previous_target};
 use super::resample::Resampler;
+use super::stream::Stream;
 use super::{Cmd, NowPlaying, Playable, PlayerSettings, PlayerState, QueueEntry, QueueView, Status};
 use crate::db::now;
 use crate::error::{Error, Result};
 use crate::library::Library;
-use crate::podcasts::Podcasts;
+use crate::podcasts::{Podcasts, episode_extension};
 
 /// How far ahead the buffer is kept: what the output can play while the engine doesn't get to run (a busy
 /// machine) or pulls at once (a device with big buffers). Seeks, skips and pauses don't wait for it (the buffer is
@@ -480,20 +481,27 @@ impl Engine {
         }
     }
 
-    fn path_of(&self, item: Playable) -> Result<PathBuf> {
+    /// A track's file, an episode's download, or an episode streamed from its feed's address.
+    fn decoder_of(&self, item: Playable) -> Result<Decoder> {
         match item {
-            Playable::Track(id) => Ok(PathBuf::from(self.lib.track(id)?.path)),
+            Playable::Track(id) => Decoder::open(&PathBuf::from(self.lib.track(id)?.path)),
             Playable::Episode(id) => {
                 let e = self.pods.episode(id)?;
-                e.local_path.map(PathBuf::from).ok_or_else(|| Error::Invalid(format!("“{}” isn't downloaded", e.title)))
+                match e.local_path.map(PathBuf::from).filter(|p| p.exists()) {
+                    Some(p) => Decoder::open(&p),
+                    None => {
+                        let ext = episode_extension(&e.url, e.mime.as_deref());
+                        let stream = Stream::open(self.pods.http(), &e.url)?;
+                        Decoder::from_source(Box::new(stream), Some(&ext), &e.title)
+                    }
+                }
             }
         }
     }
 
     fn open(&mut self, pos: usize, at: f64, resume: bool) -> Result<Feeder> {
         let item = self.queue.at(pos).ok_or_else(|| Error::NotFound(format!("queue entry {pos}")))?;
-        let path = self.path_of(item)?;
-        let mut dec = Decoder::open(&path)?;
+        let mut dec = self.decoder_of(item)?;
         let mut at = at;
         if resume
             && at == 0.0
@@ -729,12 +737,13 @@ impl Engine {
             }),
             Playable::Episode(id) => self.pods.episode(id).ok().map(|e| {
                 let show = self.pods.show(e.show_id).map(|s| s.title).unwrap_or_default();
-                let format = e
-                    .local_path
-                    .as_deref()
-                    .and_then(|p| std::path::Path::new(p).extension())
-                    .map(|x| x.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
+                let format = match e.local_path.as_deref() {
+                    Some(p) => std::path::Path::new(p)
+                        .extension()
+                        .map(|x| x.to_string_lossy().to_ascii_lowercase())
+                        .unwrap_or_default(),
+                    None => episode_extension(&e.url, e.mime.as_deref()),
+                };
                 QueueEntry {
                     item,
                     title: e.title,

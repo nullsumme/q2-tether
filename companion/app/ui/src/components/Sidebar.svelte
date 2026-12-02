@@ -4,12 +4,6 @@
   import { nav, type Route } from "../lib/nav.svelte";
   import { listKeys } from "../lib/keys";
   import DeviceCard from "./DeviceCard.svelte";
-  import { getVersion } from "@tauri-apps/api/app";
-
-  /** The protocol versions this app speaks (core's PROTOCOL_OLDEST..PROTOCOL_VERSION, protocol.md's Versioning). */
-  const PROTOCOLS = "1";
-  let version = $state("");
-  getVersion().then((v) => (version = v)).catch(() => {});
 
   type Entry = { route: Route; section: string; label: string; glyph: string; tint: string; count?: string };
 
@@ -69,18 +63,9 @@
   {:else}
     <DeviceCard />
   {/if}
-  <div class="about small tnum" title="The link protocol versions this app speaks">
-    Q2-Tether {version} · protocol {PROTOCOLS}
-  </div>
 </nav>
 
 <style>
-  .about {
-    margin-top: auto;
-    padding: 12px 10px 4px;
-    color: var(--muted, #8a8a8a);
-    opacity: 0.7;
-  }
   .side {
     width: 232px;
     flex: none;

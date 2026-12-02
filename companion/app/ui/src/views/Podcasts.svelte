@@ -2,7 +2,7 @@
   import { api, errorText } from "../lib/api";
   import { app, isNew } from "../lib/app.svelte";
   import { episodeTag } from "../lib/badges";
-  import { ago, bytes, minutes, plural, published } from "../lib/format";
+  import { ago, minutes, plural, published } from "../lib/format";
   import { listKeys } from "../lib/keys";
   import { nav } from "../lib/nav.svelte";
   import { now } from "../lib/nowplaying.svelte";
@@ -78,7 +78,7 @@
     if (!show) return;
     const ok = await app.confirm(
       `Unsubscribe from “${show.title}”?`,
-      `Its downloads on this computer are deleted; what is on ${name} leaves at the next sync.`,
+      `Its downloads on this computer are deleted; what is on ${name} leaves it.`,
       "Unsubscribe",
     );
     if (!ok) return;
@@ -94,19 +94,9 @@
     app.schedulePlan();
   }
 
-  function download(e: EpisodeView) {
-    void act(e, api.download(e.id), "Couldn't download the episode").then(() => {
-      const { [e.id]: _, ...rest } = app.downloads;
-      app.downloads = rest;
-    });
-  }
-
   function menu(e: EpisodeView): MenuItem[] {
     return [
-      { label: e.local_path ? "Play" : "Play (download it first)", disabled: !now.available || !e.local_path, run: () => void now.playEpisode(e, show?.title ?? null) },
-      e.local_path
-        ? { label: "Delete the download", run: () => void act(e, api.deleteDownload(e.id), "Couldn't delete the download") }
-        : { label: "Download", disabled: e.id in app.downloads, run: () => download(e) },
+      { label: "Play", disabled: !now.available, run: () => void now.playEpisode(e, show?.title ?? null) },
       e.played
         ? { label: "Mark as unplayed", run: () => void act(e, api.setPlayed(e.id, false), "Couldn't change it") }
         : { label: "Mark as played", run: () => void act(e, api.setPlayed(e.id, true), "Couldn't change it") },
@@ -118,9 +108,7 @@
     let len = "";
     if (e.duration_s && e.position && !e.played) len = `${minutes(Math.max(0, e.duration_s - e.position))} left`;
     else if (e.duration_s) len = minutes(e.duration_s);
-    const dl = app.downloads[e.id];
-    const local = dl ? `downloading ${dl.total ? Math.round((dl.done / dl.total) * 100) + "%" : bytes(dl.done)}` : e.local_path ? "downloaded" : "";
-    return [when, len, local].filter(Boolean).join(" · ");
+    return [when, len].filter(Boolean).join(" · ");
   }
 </script>
 
@@ -200,16 +188,13 @@
           {@const tag = episodeTag(e, fresh, name)}
           {@const started = !!e.position && !e.played && !!e.duration_s}
           {@const playing = now.isCurrent(playable(e.id))}
-          <li class="ep" data-row tabindex="-1" ondblclick={() => e.local_path && now.playEpisode(e, show!.title)}>
+          <li class="ep" data-row tabindex="-1" ondblclick={() => now.playEpisode(e, show!.title)}>
             <span class="dot" class:new={fresh} class:part={started && !fresh} aria-hidden="true"></span>
             <span class="body">
               <span class="t ellipsis" class:dim={e.played} class:playing>{episodeTitle(e)}</span>
               <span class="s">{sub(e)}</span>
               {#if started}
                 <ProgressBar value={e.position! / e.duration_s!} height={3} width="240px" />
-              {/if}
-              {#if app.downloads[e.id]?.total}
-                <ProgressBar value={app.downloads[e.id].done / app.downloads[e.id].total!} height={3} width="240px" color="var(--text-2)" label="Downloading" />
               {/if}
             </span>
             {#if tag}<Badge text={tag.text} variant={tag.variant} title={tag.title} />{/if}

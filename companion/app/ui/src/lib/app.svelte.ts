@@ -28,8 +28,6 @@ class AppStore {
   fatal = $state<string | null>(null);
   info = $state<T.AppInfo | null>(null);
   settings = $state<T.Settings>({
-    sync_while_charging: true,
-    ask_before_removing: true,
     podcast_refresh_hours: 6,
     active_device: null,
   });
@@ -42,8 +40,6 @@ class AppStore {
   /** Episodes by show, for the NEW counts and the "on Pocket" lines. */
   episodes = $state<Record<number, T.EpisodeView[]>>({});
   scan = $state<ScanState | null>(null);
-  /** Episode downloads in progress. */
-  downloads = $state<Record<number, T.DownloadProgress>>({});
 
   devices = $state<T.DeviceView[]>([]);
   /** hello answers by device id (model, firmware), when reachable. */
@@ -99,7 +95,6 @@ class AppStore {
         events.deviceStatus((p) => this.onDeviceSeen(p)),
         events.deviceJournal((p) => this.journalTaken(p.device_id)),
         events.firmware((p) => this.firmwareFor(p.device_id).onEvent(p.event)),
-        events.download((p) => (this.downloads = { ...this.downloads, [p.episode_id]: p })),
       ]);
       const [info, settings, folders] = await Promise.all([api.appInfo(), api.settingsGet(), api.folders()]);
       this.info = info;

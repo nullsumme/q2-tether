@@ -6,8 +6,15 @@ to the version.
 
 ## Unreleased
 
+- Sync is direct: whatever you switch on or off goes to the Q2 (or leaves it) right away whenever it is on your
+  Wi-Fi, removals included. "Sync now" and the "Sync automatically" and "Ask before removing" settings are gone;
+  over USB you still press "Sync over USB".
+- Podcast episodes play straight away, streamed when they aren't on this computer; the Download and Delete the
+  download buttons are gone. Episodes your rules put on the Q2 are fetched and sent by the sync.
 - Podcast feeds with empty iTunes fields (such as ZEIT's "Was jetzt?") can be subscribed to; they used to fail with
   "missing text".
+- Podcast episodes carry their feed's title, show and author in their tags, so the Q2 shows those instead of whatever
+  the file came with ("WJ_12_01_26UPDATE"). Episodes already on the Q2 are sent again once.
 
 ## 0.1.0
 

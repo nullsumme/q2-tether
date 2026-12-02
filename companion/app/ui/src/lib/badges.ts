@@ -8,7 +8,7 @@ export type BadgeInfo = { text: string; variant: BadgeVariant; title: string };
 /** ON Q2 · + ADDING · 5 / 11 · LEAVING, or nothing. */
 export function albumBadge(a: AlbumView, hasDevice: boolean): BadgeInfo | null {
   if (a.on_device === "off") {
-    return a.on_q2 > 0 ? { text: "LEAVING", variant: "red", title: "Leaves the Q2 at the next sync" } : null;
+    return a.on_q2 > 0 ? { text: "LEAVING", variant: "red", title: "Leaves the Q2 when it next syncs" } : null;
   }
   if (!hasDevice) return { text: "ON Q2", variant: "dark", title: "Goes to the Q2 once one is paired" };
   if (a.on_device === "on") {
@@ -16,11 +16,11 @@ export function albumBadge(a: AlbumView, hasDevice: boolean): BadgeInfo | null {
     return {
       text: "+ ADDING",
       variant: "accent",
-      title: a.on_q2 ? `${a.on_q2} of ${a.tracks} songs there · the rest go at the next sync` : "Goes to the Q2 at the next sync",
+      title: a.on_q2 ? `${a.on_q2} of ${a.tracks} songs there · the rest are on their way` : "On its way to the Q2",
     };
   }
   // partial: some songs switched on
-  if (a.on_q2 === 0) return { text: "+ ADDING", variant: "accent", title: "Some songs go to the Q2 at the next sync" };
+  if (a.on_q2 === 0) return { text: "+ ADDING", variant: "accent", title: "Some songs are on their way to the Q2" };
   return { text: `${a.on_q2} / ${a.tracks}`, variant: "dark", title: "Some songs on the Q2" };
 }
 
@@ -48,11 +48,11 @@ export function episodeTag(e: EpisodeView, isNew: boolean, name: string): BadgeI
   const prefix = isNew ? "NEW · " : "";
   switch (e.device) {
     case "adding":
-      return { text: prefix + "ARRIVING", variant: "outline-accent", title: `Goes to ${name} at the next sync` };
+      return { text: prefix + "ARRIVING", variant: "outline-accent", title: `On its way to ${name}` };
     case "on":
       return { text: prefix + "ON " + pocket, variant: "outline", title: `On ${name}` };
     case "removing":
-      return { text: (e.played ? "PLAYED · " : "") + "LEAVING", variant: "outline-red", title: `Leaves ${name} at the next sync` };
+      return { text: (e.played ? "PLAYED · " : "") + "LEAVING", variant: "outline-red", title: `Leaves ${name} when it next syncs` };
   }
   if (isNew) return { text: "NEW", variant: "accent", title: "New this week" };
   if (e.played) return { text: "PLAYED", variant: "faint", title: "Played" };

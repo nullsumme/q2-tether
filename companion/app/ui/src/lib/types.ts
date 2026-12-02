@@ -1,8 +1,6 @@
 // The payloads of the Tauri commands and events, as app/src-tauri/src/commands.rs defines them (snake_case throughout).
 
 export type Settings = {
-  sync_while_charging: boolean;
-  ask_before_removing: boolean;
   podcast_refresh_hours: number;
   active_device: string | null;
 };
@@ -123,7 +121,6 @@ export type PodcastRefresh = {
   failed: [number, string][];
   housekeeping: { downloaded: number[]; deleted: number[]; failed: [number, string][] };
 };
-export type DownloadProgress = { episode_id: number; done: number; total: number | null };
 
 // ---- Devices
 export type Status = {

@@ -1,4 +1,5 @@
-//! The desktop player: plays library tracks and downloaded podcast episodes on this computer.
+//! The desktop player: plays library tracks and podcast episodes on this computer, downloaded or streamed
+//! ([`stream`]).
 //!
 //! Files are decoded with symphonia ([`decode`]) and played as they are, never converted on disk. One output
 //! stream (cpal, on its own thread: [`output`]) stays open while tracks change and is fed from a buffer the engine
@@ -16,6 +17,7 @@ mod engine;
 pub mod output;
 mod queue;
 pub mod resample;
+pub mod stream;
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};

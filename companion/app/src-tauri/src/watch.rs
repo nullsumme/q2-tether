@@ -2,7 +2,7 @@
 //! watcher that rescans a folder once its files have stopped changing for a few seconds, and a rescan of every folder
 //! every two minutes for what file events miss (network shares written by another machine). Scans are incremental (see
 //! `tether_core::library::scan`), so a rescan of an unchanged folder only walks it. Emits `library:changed`
-//! (ScanReport) when a scan added, updated or removed tracks.
+//! (ScanReport) when a scan added, updated or removed tracks, and syncs the Q2 then ([`AppState::changed`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -116,6 +116,7 @@ impl FolderWatch {
                             r.removed
                         );
                         let _ = app.emit("library:changed", &r);
+                        st.changed(); // a switched-on album's new or changed files go on the Q2
                     }
                     Ok(_) => {}
                     Err(e) => tracing::warn!("library rescan: {e}"),

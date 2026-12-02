@@ -788,7 +788,7 @@ async fn status(AxState(sh): S, method: Method, uri: OriginalUri, headers: Heade
         200,
         json!({"battery": st.battery, "charging": st.charging,
                "card": {"present": true, "total": sh.capacity, "free": free, "managed": managed},
-               "playing": false, "link": {"via": "wifi", "idle_off_in": 300},
+               "playing": false, "link": {"via": "wifi", "idle_off_in": null},
                "manifest_generation": st.manifest.generation, "journal_last": st.journal_last}),
     )
 }

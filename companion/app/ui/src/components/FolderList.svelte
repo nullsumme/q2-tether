@@ -15,7 +15,7 @@
   async function remove(id: number, path: string) {
     const ok = await app.confirm(
       `Remove ${tilde(path)}?`,
-      "Q2-Tether forgets the songs in it; the files stay where they are. What came from it leaves the Q2 at the next sync.",
+      "Q2-Tether forgets the songs in it; the files stay where they are. What came from it leaves the Q2.",
       "Remove",
     );
     if (ok) await app.removeFolder(id);

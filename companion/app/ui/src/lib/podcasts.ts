@@ -24,7 +24,7 @@ export function withDevice(r: Rules, v: string): Rules {
 }
 
 export const playedChoices: Choice[] = [
-  { value: "remove", label: "Remove at the next sync" },
+  { value: "remove", label: "Remove from the Q2" },
   { value: "keep", label: "Keep" },
 ];
 

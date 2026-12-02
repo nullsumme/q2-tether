@@ -57,8 +57,6 @@ pub fn run() {
             commands::podcasts_unsubscribe,
             commands::podcasts_episodes,
             commands::podcasts_set_rules,
-            commands::podcasts_download,
-            commands::podcasts_delete_download,
             commands::podcasts_set_played,
             commands::podcasts_refresh,
             commands::devices_list,

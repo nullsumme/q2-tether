@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The sidebar's device card: the active Q2, its storage, what the next sync brings, and "Sync now".
+  // The sidebar's device card: the active Q2, its storage, what is on its way to it (it syncs by itself over Wi-Fi;
+  // "Sync over USB" when its card is on this computer).
   import { app } from "../lib/app.svelte";
   import { nav } from "../lib/nav.svelte";
   import { bytes, ago } from "../lib/format";
@@ -17,16 +18,12 @@
   const plan = $derived(app.plan && d && app.plan.device_id === d.device_id ? app.plan : null);
   const summary = $derived(planSummary(plan));
 
-  function sync() {
-    if (!d) return;
-    // Removes wait for a look at the plan when the settings say so.
-    if (plan?.removes.length && app.settings.ask_before_removing) {
-      nav.go({ name: "device", id: d.device_id });
-      return;
-    }
-    // The card on this computer as a USB drive (the Q2 lent it): over USB.
-    const usb = app.usbFor(d.device_id);
-    void app.startSync(d.device_id, usb && (!d.online || d.status?.card.present === false) ? usb.root : undefined);
+  // The card on this computer as a USB drive (the Q2 lent it): synced over USB, by hand.
+  const usb = $derived(d ? app.usbFor(d.device_id) : null);
+  const overUsb = $derived(!!usb && (!d?.online || d?.status?.card.present === false));
+
+  function syncOverUsb() {
+    if (d && usb) void app.startSync(d.device_id, usb.root);
   }
 </script>
 
@@ -88,10 +85,14 @@
       <button class="btn btn-outline btn-small wide" onclick={() => void app.lookForDevices()}>Look again</button>
     {:else if planEmpty(plan)}
       <button class="btn btn-outline btn-small wide" disabled>Up to date</button>
-    {:else}
-      <button class="btn btn-primary btn-small wide" disabled={!plan} onclick={sync}>
-        {plan ? `Sync now · ${bytes(plan.add_bytes)}` : app.planLoading ? "Checking…" : "Sync now"}
+    {:else if overUsb}
+      <button class="btn btn-primary btn-small wide" disabled={!plan} onclick={syncOverUsb}>
+        {plan ? `Sync over USB · ${bytes(plan.add_bytes)}` : "Checking…"}
       </button>
+    {:else if run?.phase === "paused"}
+      <button class="btn btn-outline btn-small wide" onclick={() => nav.go({ name: "device", id: d.device_id })}>Paused</button>
+    {:else}
+      <button class="btn btn-outline btn-small wide" disabled>{plan && !plan.fits ? "Doesn't fit" : "Sending…"}</button>
     {/if}
   </div>
 {/if}
