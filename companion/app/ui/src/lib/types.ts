@@ -201,6 +201,7 @@ export type PairingStarted = {
 };
 export type UsbCard = { root: string; device_id: string };
 export type LogEntry = {
+  id: number;
   seq: number;
   at: number;
   event: "played" | "position" | "favourite" | "remove_request" | "keep_request" | "plays";

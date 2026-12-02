@@ -294,7 +294,7 @@
             <p class="muted">Nothing yet. What you play, stop and heart on {d.name} shows up here after a sync.</p>
           {:else}
             <ul class="journal">
-              {#each journal.slice(0, 12) as e (e.seq)}
+              {#each journal.slice(0, 12) as e (e.id)}
                 {@const l = journalLine(e)}
                 <li><span class="icon" aria-hidden="true">{l.icon}</span><span class="jt">{l.text}</span><span class="when">{ago(e.at)}</span></li>
               {/each}

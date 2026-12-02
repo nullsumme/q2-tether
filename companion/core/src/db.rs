@@ -8,7 +8,8 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE folders (
     id INTEGER PRIMARY KEY,
     path TEXT NOT NULL UNIQUE,
@@ -174,7 +175,12 @@ CREATE TABLE settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-"#];
+"#,
+    r#"
+-- Journal events two takes imported at once (before take_journal ran one import at a time) are logged twice.
+DELETE FROM device_log WHERE id NOT IN (SELECT MIN(id) FROM device_log GROUP BY device_id, seq, at, event, path);
+"#,
+];
 
 /// The database, behind a mutex: calls are short, and the scanner batches its writes in transactions.
 pub struct Db {

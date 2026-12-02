@@ -265,6 +265,8 @@ fn describe(db: &Db, items: &[(String, ItemKind, i64)]) -> Result<Option<String>
 /// A "From Pocket" line.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct LogEntry {
+    /// The row: unique, unlike `seq` (a Q2 whose journal starts over reuses it).
+    pub id: i64,
     pub seq: i64,
     pub at: i64,
     /// `played`, `position`, `favourite`, `remove_request`, `keep_request`, `plays`.
@@ -278,16 +280,17 @@ pub struct LogEntry {
 pub fn log(db: &Db, device_id: &str, limit: i64) -> Result<Vec<LogEntry>> {
     let c = db.conn();
     let mut st = c.prepare(
-        "SELECT seq, at, event, path, detail, title FROM device_log WHERE device_id = ?1 ORDER BY seq DESC LIMIT ?2",
+        "SELECT id, seq, at, event, path, detail, title FROM device_log WHERE device_id = ?1 ORDER BY seq DESC LIMIT ?2",
     )?;
     let rows = st.query_map(params![device_id, limit], |r| {
         Ok(LogEntry {
-            seq: r.get(0)?,
-            at: r.get(1)?,
-            event: r.get(2)?,
-            path: r.get(3)?,
-            detail: r.get(4)?,
-            title: r.get(5)?,
+            id: r.get(0)?,
+            seq: r.get(1)?,
+            at: r.get(2)?,
+            event: r.get(3)?,
+            path: r.get(4)?,
+            detail: r.get(5)?,
+            title: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

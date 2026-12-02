@@ -6,6 +6,7 @@
 //! committed. A commit that fails is kept and sent with the next sync's.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
@@ -112,19 +113,30 @@ pub struct Context<'a> {
     pub cancel: &'a AtomicBool,
 }
 
+/// One journal import at a time: a plan and a sync can take the journal at once, and both importing the same
+/// events would log them twice and count their plays twice.
+static IMPORTING: Mutex<()> = Mutex::new(());
+
 /// Takes the journal and acknowledges it once it is in the library. Returns the number of events.
 pub async fn take_journal<T: Target>(target: &mut T, cx: &Context<'_>) -> Result<usize> {
     let db = cx.lib.db();
     let device_id = target.device_id().to_string();
     let seen = state::journal_seen(db, &device_id)?;
     let events = target.journal(seen).await?;
-    if events.is_empty() {
-        return Ok(0);
-    }
-    let imported = journal::import(cx.lib, cx.pods, db, &device_id, &events)?;
-    state::set_journal_seen(db, &device_id, imported.last)?;
+    let imported = {
+        let _one = IMPORTING.lock().unwrap_or_else(|e| e.into_inner());
+        // Another take may have imported some of them while this one was fetching.
+        let seen = state::journal_seen(db, &device_id)?;
+        let fresh: Vec<_> = events.into_iter().filter(|e| e.seq > seen).collect();
+        if fresh.is_empty() {
+            return Ok(0);
+        }
+        let imported = journal::import(cx.lib, cx.pods, db, &device_id, &fresh)?;
+        state::set_journal_seen(db, &device_id, imported.last)?;
+        imported
+    };
     target.ack(imported.last).await?;
-    Ok(events.len())
+    Ok(imported.events)
 }
 
 /// Takes the journal, reads the manifest and plans (what the device page shows before a sync).

@@ -308,7 +308,7 @@ pub fn clean_up() {
 /// Starts the app at `target` once this process (pid) has quit, so the two never run at once.
 pub fn relaunch(target: &Path) -> Result<()> {
     let pid = std::process::id().to_string();
-    let mut cmd;
+    let mut cmd: std::process::Command;
     #[cfg(target_os = "macos")]
     {
         cmd = std::process::Command::new("/bin/sh");

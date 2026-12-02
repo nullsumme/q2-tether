@@ -4,6 +4,12 @@ Each release's section becomes its GitHub release notes (tag `app-vX.Y.Z`). When
 a line under `## Unreleased` at the top (start that section if it isn't there); `dev/release.sh app X.Y.Z` renames it
 to the version.
 
+## Unreleased
+
+- Pairing a Q2 closes the pairing sheet again: a Q2's history could hold the same event twice (a plan and a sync
+  took the journal at once), which stopped the Device page from showing and left the sheet stuck open. Events now
+  go in once, and the doubles already logged are removed.
+
 ## 1.0.0
 
 - Q2-Tether updates itself: **Settings** (⌘, or Ctrl+, or the bottom of the sidebar) picks the update channel, Stable

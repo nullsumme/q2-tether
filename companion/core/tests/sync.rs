@@ -203,6 +203,25 @@ async fn wifi_sync_end_to_end() {
 }
 
 #[tokio::test]
+async fn a_journal_taken_twice_at_once_is_imported_once() {
+    // The device page's plan and a background sync both take the journal; their events went in twice.
+    let app = App::new();
+    library(&app);
+    let card = app.dir.path().join("card");
+    let (q2, client) = pair(&app, &card).await;
+    let scratch = app.scratch();
+    let cx = cx!(app, &scratch);
+    for _ in 0..5 {
+        q2.push_event(json!({"type": "plays", "path": "Music/Kaito Sora/Bright Lanterns/01 Lantern.wav", "count": 1}));
+    }
+    let (mut a, mut b) = (WifiTarget::new(client.clone()), WifiTarget::new(client.clone()));
+    let (x, y) = tokio::join!(take_journal(&mut a, &cx), take_journal(&mut b, &cx));
+    assert_eq!(x.unwrap() + y.unwrap(), 5);
+    assert_eq!(journal::log(app.lib.db(), client.device_id(), 50).unwrap().len(), 5);
+    assert!(q2.unacked_events().is_empty());
+}
+
+#[tokio::test]
 async fn nothing_to_do_and_a_held_library() {
     let app = App::new();
     library(&app);
