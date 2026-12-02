@@ -548,7 +548,11 @@ def link_checks(tmp):
                f'X-Tether-Seq: {seq}\r\nX-Tether-Sig: {link_client.sign(link.token, "POST", "/v1/uploads", seq, body)}\r\n\r\n').encode())
     assert s.recv(100) == b'HTTP/1.1 100 Continue\r\n\r\n'
     s.sendall(body)
-    assert b'"offset": 0' in s.recv(1000)
+    got = b''
+    while b'"offset": 0' not in got:  # the head and the body may come in separate reads
+        chunk = s.recv(1000)
+        assert chunk, got
+        got += chunk
     s.close()
 
     # deletes
