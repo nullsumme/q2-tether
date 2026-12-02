@@ -119,9 +119,8 @@ jobs:
         run: npm ci && npx tauri build --no-bundle
       - name: Name it
         run: |
-          ls companion/target/release/*.exe
-          exe=$(ls companion/target/release/Q2-Tether.exe companion/target/release/tether-companion.exe 2>/dev/null | head -1)
-          [ -n "$exe" ] || { echo "::error::No Q2-Tether.exe"; exit 1; }
+          exe=companion/target/release/tether-companion.exe  # cargo's name; the bundles would call it Q2-Tether
+          [ -f "$exe" ] || { echo "::error::No $exe"; exit 1; }
           mkdir -p dist && cp "$exe" "dist/Q2-Tether-$(cat VERSION)-windows-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -15,12 +16,14 @@ ASSET = 'update.tar'
 
 
 def notes():
-    """This version's section of the repo's CHANGELOG.md: its lines under `## <VERSION>`, which must be the newest."""
+    """This version's section of the repo's CHANGELOG.md: its lines under `## <VERSION>`, which must be the newest. A dry
+    run (no tag) also takes a newest `## Unreleased`, which dev/release.sh renames before it tags."""
     lines = (ROOT.parent/'CHANGELOG.md').read_text().splitlines()
     heads = [i for i, line in enumerate(lines) if line.startswith('## ')]
-    check(heads and lines[heads[0]] == f'## {VERSION}', f"CHANGELOG.md's newest section isn't ## {VERSION}")
+    names = [f'## {VERSION}'] + (['## Unreleased'] if os.environ.get('GITHUB_REF_TYPE') != 'tag' else [])
+    check(heads and lines[heads[0]] in names, f"CHANGELOG.md's newest section isn't ## {VERSION}")
     text = '\n'.join(lines[heads[0]+1:heads[1] if len(heads) > 1 else len(lines)]).strip()
-    check(text, f'CHANGELOG.md says nothing under ## {VERSION}')
+    check(text, f'CHANGELOG.md says nothing under {lines[heads[0]]}')
     return text + '\n'
 
 

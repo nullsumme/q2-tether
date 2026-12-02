@@ -211,6 +211,19 @@ def test_package_wants_a_changelog_section(repo, monkeypatch, tmp_path, changelo
     assert not (tmp_path/'out').exists() and not p.calls
 
 
+def test_dry_run_notes_take_unreleased(repo, monkeypatch):
+    monkeypatch.delenv('GITHUB_REF_TYPE', raising=False)
+    (repo.parent/'CHANGELOG.md').write_text(f'## Unreleased\n\n- Next.\n\n## {release.VERSION}\n\n- Old.\n')
+    assert release.notes() == '- Next.\n'
+
+
+def test_a_tag_refuses_unreleased(repo, monkeypatch):
+    monkeypatch.setenv('GITHUB_REF_TYPE', 'tag')
+    (repo.parent/'CHANGELOG.md').write_text(f'## Unreleased\n\n- Next.\n\n## {release.VERSION}\n\n- Old.\n')
+    with pytest.raises(ValueError, match="newest section isn't"):
+        release.notes()
+
+
 def test_notes_take_the_last_section_to_the_end(repo):
     (repo.parent/'CHANGELOG.md').write_text(f'## {release.VERSION}\n\n- Only.\n- Two.\n')
     assert release.notes() == '- Only.\n- Two.\n'
