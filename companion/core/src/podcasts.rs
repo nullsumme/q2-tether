@@ -5,6 +5,7 @@
 //! downloads and clean-up. An episode the Q2 asked to keep (`pinned = 1`) stays on it; one the Q2 asked to remove
 //! (`pinned = -1`) doesn't come back.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -217,7 +218,7 @@ struct ParsedEpisode {
 }
 
 fn parse_feed(bytes: &[u8]) -> Result<Parsed> {
-    let feed = feed_rs::parser::parse(bytes).map_err(|e| Error::Feed(e.to_string()))?;
+    let feed = feed_rs::parser::parse(&*drop_empty_itunes(bytes)).map_err(|e| Error::Feed(e.to_string()))?;
     let text = |t: Option<feed_rs::model::Text>| t.map(|t| t.content.trim().to_string()).filter(|s| !s.is_empty());
     let mut episodes = vec![];
     for e in feed.entries {
@@ -259,6 +260,49 @@ fn parse_feed(bytes: &[u8]) -> Result<Parsed> {
         link: feed.links.first().map(|l| l.href.clone()),
         episodes,
     })
+}
+
+/// Drops empty iTunes elements (`<itunes:summary></itunes:summary>`, `<itunes:keywords/>`): feed-rs rejects the whole
+/// feed over a single one ("missing text"), and they say nothing anyway. Elements with attributes stay.
+fn drop_empty_itunes(xml: &[u8]) -> Cow<'_, [u8]> {
+    const OPEN: &[u8] = b"<itunes:";
+    let find = |from: usize| xml[from..].windows(OPEN.len()).position(|w| w == OPEN).map(|p| p + from);
+    let spaces = |from: usize| from + xml[from..].iter().take_while(|b| b.is_ascii_whitespace()).count();
+    let mut out: Option<Vec<u8>> = None;
+    let mut copied = 0; // xml[..copied] is in `out` already (or needs no copy while `out` is None)
+    let mut i = 0;
+    while let Some(at) = find(i) {
+        let name = at + OPEN.len();
+        let name_end =
+            name + xml[name..].iter().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')).count();
+        let tag_end = spaces(name_end);
+        let end = if name_end == name {
+            None
+        } else if xml[tag_end..].starts_with(b"/>") {
+            Some(tag_end + 2)
+        } else if xml[tag_end..].starts_with(b">") {
+            let close = [b"</itunes:", &xml[name..name_end], b">"].concat();
+            let text_end = spaces(tag_end + 1);
+            xml[text_end..].starts_with(&close).then(|| text_end + close.len())
+        } else {
+            None
+        };
+        match end {
+            Some(end) => {
+                out.get_or_insert_with(|| Vec::with_capacity(xml.len())).extend_from_slice(&xml[copied..at]);
+                copied = end;
+                i = end;
+            }
+            None => i = name,
+        }
+    }
+    match out {
+        None => Cow::Borrowed(xml),
+        Some(mut out) => {
+            out.extend_from_slice(&xml[copied..]);
+            Cow::Owned(out)
+        }
+    }
 }
 
 /// An episode number at the start of a title: "Episode 41: …", "Ep. 41 …", "#41 …", "41. …", "41: …".
@@ -683,6 +727,43 @@ mod tests {
         assert_eq!(number_in_title("12. Twelve"), Some(12));
         assert_eq!(number_in_title("1984 revisited"), None);
         assert_eq!(number_in_title("Epilogue"), None);
+    }
+
+    #[test]
+    fn empty_itunes_elements() {
+        // ZEIT's "Was jetzt?" has items like this; feed-rs fails the whole feed over them ("missing text").
+        let feed = r#"<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Show</title>
+    <item>
+      <guid>a</guid>
+      <title>One</title>
+      <enclosure url="https://x/1.mp3" length="100" type="audio/mpeg"/>
+      <itunes:image href="https://x/1.jpg"/>
+      <itunes:summary></itunes:summary>
+      <itunes:subtitle>
+      </itunes:subtitle>
+      <itunes:keywords/>
+    </item>
+    <item>
+      <guid>b</guid>
+      <title>Two</title>
+      <enclosure url="https://x/2.mp3" length="100" type="audio/mpeg"/>
+      <itunes:summary>Said something</itunes:summary>
+    </item>
+  </channel>
+</rss>"#;
+        let p = parse_feed(feed.as_bytes()).unwrap();
+        assert_eq!(p.episodes.len(), 2);
+        assert_eq!(p.episodes[1].description.as_deref(), Some("Said something"));
+
+        let kept = drop_empty_itunes(feed.as_bytes());
+        let kept = std::str::from_utf8(&kept).unwrap();
+        assert!(!kept.contains("itunes:summary></") && !kept.contains("itunes:subtitle") && !kept.contains("keywords"));
+        assert!(kept.contains(r#"<itunes:image href="https://x/1.jpg"/>"#));
+        assert!(kept.contains("<itunes:summary>Said something</itunes:summary>"));
+        assert!(matches!(drop_empty_itunes(b"<rss/>"), Cow::Borrowed(_)));
     }
 
     #[test]
