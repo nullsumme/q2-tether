@@ -4,7 +4,7 @@ Each release's section becomes its GitHub release notes (tag `app-vX.Y.Z`). When
 a line under `## Unreleased` at the top (start that section if it isn't there); `dev/release.sh app X.Y.Z` renames it
 to the version.
 
-## Unreleased
+## 1.1.0
 
 - A sync's list is now a queue of every song still to go, in the order they are sent, the one going over on top;
   what already arrived folds into one line beneath it. Before, it only showed what had started.
