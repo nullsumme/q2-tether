@@ -106,13 +106,12 @@ typedef struct {
      * and Artists, and the poll: charging is held off at the limit;
      * last_input times the screen-on idle. year_old: Year order, oldest first. resume:
      * Bluetooth's Resume on connect on. hold_home: Hold Return goes Home. standby_limit: Standby
-     * limit's choice.
-     * smart_wifi: Power's Smart Wi-Fi on (smart_poll). big_library: Display's Fast Navigation
-     * on. playlist_cf: Playlists open as Cover Flow. */
+     * limit's choice. big_library: Display's Fast Navigation on. playlist_cf: Playlists open as
+     * Cover Flow. */
     int pod_read, charge_limit, wake_double, wake_pass, wake_eat,
         wake_down, /* 1: the held Centre press passes; 2: it is dropped */
         charge_held, artist_cf, year_old, resume, lock_clock, artist_az, hold_home, standby_limit,
-        eq_output, smart_wifi, big_library, playlist_cf, scan_durations, cf_position, hide_folder;
+        eq_output, big_library, playlist_cf, scan_durations, cf_position, hide_folder;
     widget_t *pod_label[POD_COUNT];
     widget_t *art_cf_win;
     void *art_cf_list;     /* the artist page given its Coverflow, the albums pending */
@@ -282,10 +281,8 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_standby_trampoline(void), stock_cardmount_trampoline(void),
     stock_config_write_trampoline(const char *, const char *, const char *, const char *),
     stock_usbmode_trampoline(void *, void *, void *, void *),
-    stock_hscroll_start_trampoline(widget_t *), stock_wifi_page_trampoline(widget_t *, void *),
-    stock_wifirows_trampoline(widget_t *, void *),
-    stock_standby_row_trampoline(widget_t *, event_t *),
-    stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
+    stock_hscroll_start_trampoline(widget_t *), stock_wifirows_trampoline(widget_t *, void *),
+    stock_standby_row_trampoline(widget_t *, event_t *);
 extern const char *now_tag(void *r, int field);
 extern void *queue_now(unsigned *pos, unsigned *n); /* coverflow.c: the playing record, or 0 */
 extern int queue_loaded(void);
@@ -548,13 +545,12 @@ int bar_rate_stale(void); /* the rate now differs from what the bar last took: r
  * where the left group's text must end */
 #define RATE_CLOCK_LEFT (375 / 2 - 70 / 2 - 4)
 
-/* link_ui.c: the Tether link (q2link) running, started or stopped, its state's change count and
- * the Sync tile's line; power_poll's */
+/* link_ui.c: the Tether link (q2link) running (while Wi-Fi is connected), its state's change count;
+ * power_poll's */
 int link_running(void);
-int link_sync_pct(void); /* link_ui.c: -1 the link off, -2 on with no sync moving, else its % */
-void link_toggle(void);
+int link_sync_pct(void); /* link_ui.c: -1 the link off or idle, -2 in use, else a sync's % */
 unsigned link_serial(void);
-void link_line(char *out, unsigned size);
+int link_card(char *title, unsigned tsize, char *line, unsigned lsize);
 void link_poll(void);
 void link_card_mounted(void); /* system.c logo_poll: a USB sync's commit.json applied */
 /* link_journal.c: the Tether journal's events (a managed file's), from the playback polls, My Fav
@@ -571,18 +567,9 @@ void journal_request(const char *path, int remove);
 /* hotspot_ui.c: Wi-Fi setup from a phone, q2hotspot running; power_poll's */
 int hotspot_running(void);
 void hotspot_poll(void);
-/* update.c: Software Update's rows on System Update, its download running, and stopped */
+/* update.c: Software Update's rows on System Update, and its download stopped */
 void update_rows(widget_t *view);
-int update_busy(void);
 void update_stop(void);
-
-/* smart_wifi.c */
-void smart_wake(void); /* Smart Wi-Fi's radio back now, if it had it off */
-int smart_config(const char *section, const char *key);
-void smart_poll(void);
-/* the link's automatic start's smart_wifi_wait, and its try over (link_ui.c) */
-int smart_wifi_auto(void);
-void smart_wifi_release(void);
 
 /* navigation.c: the length of a leading "The ", "A " or "An " that library sorting skips, else 0 */
 unsigned article(const char *s);

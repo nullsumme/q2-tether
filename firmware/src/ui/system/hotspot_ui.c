@@ -5,7 +5,7 @@
  * hotspot's name and password, and a note. Return closes the page and stops the hotspot (SIGTERM).
  * hotspot_poll, from power_poll, notices q2hotspot's end: a network saved (0) or the hotspot's time
  * up (2) close the page with a toast; a hotspot that couldn't start (1) leaves the page saying so.
- * Smart Wi-Fi keeps the radio on while it runs (smart_wifi.c smart_needed). */
+ */
 #include "ui/core/navigation.h"
 
 #define Q2HOTSPOT "/usr/bin/q2hotspot"
@@ -48,7 +48,6 @@ static int hotspot_start(void *ctx, event_t *event) {
         toast(tr("Can't start the hotspot"));
         return 0;
     }
-    smart_wake();
     qr_open(HOTSPOT_STATE, tr("Set Up from Phone"), tr("or join"), tr("Password"), hotspot_closed);
     return 0;
 }

@@ -154,11 +154,6 @@ void u32_sort(unsigned *a, unsigned n);
 unsigned link_folders(const char *path);
 unsigned link_managed(const char *const *paths, unsigned n, unsigned *h);
 
-/* The network the Q2 is on, from /proc/net/route's and /proc/net/arp's text: the default route's
- * gateway's hardware address ("aa:bb:cc:dd:ee:ff"), else its address ("192.168.1.1") when ARP has
- * none, into out (cap bytes): its length, -1 for no default route */
-int link_network(const char *route, const char *arp, char *out, unsigned cap);
-
 /* An update.tar's first n bytes (n at least its first member's end): 1 when its first member is
  * firmware_v20.info for a Shanling Q2 (protocol.md's Firmware), with the version (its second line,
  * 5 characters) into version */

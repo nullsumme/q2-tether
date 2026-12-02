@@ -361,10 +361,8 @@ static void volume_save_poll(void) {
     if (vsave.key && (unsigned)time_now_ms() - vsave.at >= VOLUME_SAVE_MS) volume_save_flush();
 }
 
-/* Keep stock VOLUME for wired/USB and boot; Bluetooth saves its own level. Smart Wi-Fi's own
- * toggles of the Wi-Fi switch save nothing (smart_config). */
+/* Keep stock VOLUME for wired/USB and boot; Bluetooth saves its own level. */
 int ringnav_write_config(int value, const char *section, const char *key) {
-    if (smart_config(section, key)) return 0;
     if (tk_strcmp(section, "PLAYSET") || tk_strcmp(key, "VOLUME"))
         return stock_write_config_trampoline(value, section, key);
     int volume = mclGetOutputWay() == 1 ? 2 : 1; /* vsave's key */

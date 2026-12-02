@@ -1,14 +1,10 @@
-/* The Tether link's side in demo (docs/internals.md#tether-link): the Sync tile starts q2link
- * (src/helpers/link.c) and stops it, Smart Wi-Fi keeps the radio up while it runs (smart_wifi.c
- * smart_needed), and power_poll's link_poll reads what it says in LINK_STATE: the tile's line, and
- * a desktop's pairing code, shown in a confirm until the pairing ends; its Cancel or Return cancels
- * it (SIGUSR1), its OK only hides it. demo writes the battery and the player into LINK_UI for the
- * link's status call. q2link ends by itself 5 minutes after its last request; the tile then says
- * Off again. Auto sync (link_auto): on the charger, once an hour, the link runs for 10 minutes
- * (q2link --auto, which runs only on a network a paired desktop talked to it on), the radio woken
- * if Smart Wi-Fi has it asleep; the tile says Auto sync. Not with the user's Wi-Fi
- * switch off, and not again on this charge once the user stopped an auto run with the tile. A
- * commit's playlists (in _explaylist_data) are imported, or their playlists deleted, after its
+/* The Tether link's side in demo (docs/internals.md#tether-link): q2link (src/helpers/link.c) runs
+ * whenever Wi-Fi is connected (link_keep), so a paired desktop reaches the Q2 with nothing to
+ * press, and is stopped LINK_DOWN_MS after Wi-Fi went. power_poll's link_poll reads what it says in
+ * LINK_STATE: the crown's sync mark while the link is in use (active=), and a desktop's pairing
+ * code, shown in a confirm until the pairing ends; its Cancel or Return cancels it (SIGUSR1), its
+ * OK only hides it. demo writes the battery and the player into LINK_UI for the link's status call.
+ * A commit's playlists (in _explaylist_data) are imported, or their playlists deleted, after its
  * songs' scan. A desktop's firmware install (link_install) opens System Update and starts stock's
  * TF card update there; its Cancel, or its own checks' refusal, is told back in LINK_UI. */
 #include "ui/core/navigation.h"
@@ -21,38 +17,39 @@
 #define LINK_POLL_MS 500
 #define LINK_SIGTERM 15 /* MIPS */
 #define LINK_SIGUSR1 16
-#define LINK_CLIENTS "/mnt/data/tether/clients.json"
-#define LINK_NETWORKS "/mnt/data/tether/networks" /* link.c NETWORKS */
-#define LINK_AUTO_MS (60u * 60 * 1000)            /* an auto sync's tries apart */
-#define LINK_AUTO_WAIT_MS 30000                   /* its wait for Smart Wi-Fi's radio */
-#define LINK_AUTO_SOON_MS 60000      /* a try on no network yet (q2link's 4): again this soon */
+#define LINK_RETRY_MS 10000          /* q2link started again no sooner after its last start */
+#define LINK_DOWN_MS 10000           /* Wi-Fi gone this long: q2link stopped */
 #define LINK_FW_PAGE "fwupdate_page" /* System Update's window */
 #define LINK_FW_WAIT_MS 2000 /* stock's update back: its checkfw_dialog looked for this long */
 
-/* pid: q2link's, 0 when it isn't running; usb: q2link --card's; asking: the pairing's confirm is
- * up, for code; shown: the code the confirm was opened for (a hidden one isn't asked again);
- * serial: bumped by each change the tile shows; committing: a commit applies (its scan's dialog
- * polls here again); taken: the last commit's seq applied; lists: its playlists' lines, applied
- * after its scan, then done, its seq; autorun: the link running is an auto sync's; auto_at: the
- * last auto sync's try; auto_wait: its wait for the Wi-Fi link began; auto_off: the user stopped
- * one on this charge; install: the firmware install q2link asks for (its seq), fw_taken: the last
- * one begun, fw_stage: 1 System Update opened for it, 2 stock's update returned (at fw_at), 3
- * its checkfw_dialog up, installing: inside it, declined: the seq of one that didn't flash */
+/* pid: q2link's, 0 when it isn't running; usb: q2link --card's; started: its last start; down:
+ * Wi-Fi gone since; asking: the pairing's confirm is up, for code; shown: the code the confirm was
+ * opened for (a hidden one isn't asked again); serial: bumped by each change the crown shows;
+ * active: q2link's; committing: a commit applies (its scan's dialog polls here again); taken: the
+ * last commit's seq applied; lists: its playlists' lines, applied after its scan, then done, its
+ * seq; install: the firmware install q2link asks for (its seq), fw_taken: the last one begun,
+ * fw_stage: 1 System Update opened for it, 2 stock's update returned (at fw_at), 3 its
+ * checkfw_dialog up, installing: inside it, declined: the seq of one that didn't flash; peer: the
+ * desktop the link last heard from (kept over q2link's restarts), contacts: q2link's count of its
+ * signed requests, contact_ms: when that last changed */
 static struct {
-    int pid, usb, asking, committing, autorun, auto_off, fw_stage, installing;
-    unsigned auto_at, auto_wait, fw_at;
+    int pid, usb, asking, committing, active, fw_stage, installing;
+    unsigned fw_at, started, down;
     char *lists;
     char taken[24], done[24];
     unsigned polled, serial, paired, item, of;
     char state[12], code[8], shown[8], client[72], ui[112];
     char install[24], fw_taken[24], declined[24];
+    char peer[72], contacts[24];
+    unsigned contact_ms;
 } lk __attribute__((section(".scratch")));
 
 int link_running(void) { return lk.pid > 0; }
 unsigned link_serial(void) { return lk.serial; }
-/* The crown's sync mark (glass.c): -1 the link off, -2 on with no sync moving, else how far */
+/* The crown's sync mark (glass.c): -1 the link off or not in use, -2 in use with no sync moving,
+ * else how far */
 int link_sync_pct(void) {
-    if (!link_running()) return -1;
+    if (!link_running() || !lk.active) return -1;
     if (tk_strcmp(lk.state, "syncing") || !lk.of) return -2;
     return lk.item >= lk.of ? 100 : (int)(lk.item * 100 / lk.of);
 }
@@ -83,6 +80,7 @@ static void link_read(void) {
     if (fd >= 0) close(fd);
     text[n > 0 ? n : 0] = 0;
     unsigned paired = lk.paired, item = lk.item, of = lk.of;
+    int active = lk.active;
     memcpy(was, lk.state, sizeof was);
     link_value(text, "state", lk.state, sizeof lk.state);
     link_value(text, "code", lk.code, sizeof lk.code);
@@ -91,34 +89,58 @@ static void link_read(void) {
     lk.paired = link_value(text, "paired", v, sizeof v) ? (unsigned)atoi(v) : 0;
     lk.item = link_value(text, "item", v, sizeof v) ? (unsigned)atoi(v) : 0;
     lk.of = link_value(text, "of", v, sizeof v) ? (unsigned)atoi(v) : 0;
-    if (memcmp(was, lk.state, sizeof was) || paired != lk.paired || item != lk.item || of != lk.of)
+    lk.active = link_value(text, "active", v, sizeof v) && atoi(v);
+    char contacts[sizeof lk.contacts], peer[sizeof lk.peer];
+    if (link_value(text, "contacts", contacts, sizeof contacts) &&
+        tk_strcmp(contacts, lk.contacts) && link_value(text, "peer", peer, sizeof peer)) {
+        if (tk_strcmp(peer, lk.peer)) ++lk.serial;
+        tk_snprintf(lk.peer, sizeof lk.peer, "%s", peer);
+        tk_snprintf(lk.contacts, sizeof lk.contacts, "%s", contacts);
+        lk.contact_ms = time_now_ms() | !time_now_ms();
+    }
+    if (memcmp(was, lk.state, sizeof was) || paired != lk.paired || item != lk.item ||
+        of != lk.of || active != lk.active)
         ++lk.serial;
 }
 
-/* The tile's line */
-void link_line(char *out, unsigned size) {
-    if (!link_running())
-        tk_snprintf(out, size, "%s", tr("Off"));
-    else if (!tk_strcmp(lk.state, "syncing") && lk.of)
-        tk_snprintf(out, size, tr("Syncing · %u of %u"), lk.item, lk.of);
-    else if (!tk_strcmp(lk.state, "syncing"))
-        tk_snprintf(out, size, lk.item == 1 ? tr("Syncing · %u file") : tr("Syncing · %u files"),
+/* Quick Settings' Q2-Tether card (quick_tiles.c): its title and line; 1 when the link runs */
+int link_card(char *title, unsigned tsize, char *line, unsigned lsize) {
+    int syncing = link_running() && !tk_strcmp(lk.state, "syncing");
+    if (syncing && lk.of)
+        tk_snprintf(title, tsize, tr("Syncing · %u of %u"), lk.item, lk.of);
+    else if (syncing)
+        tk_snprintf(title, tsize, lk.item == 1 ? tr("Syncing · %u file") : tr("Syncing · %u files"),
                     lk.item);
-    else if (lk.autorun && !lk.code[0])
-        tk_snprintf(out, size, "%s", tr("Auto sync"));
-    else if (lk.paired)
-        tk_snprintf(out, size,
-                    lk.paired == 1 ? tr("Paired with %u Mac") : tr("Paired with %u Macs"),
-                    lk.paired);
     else
-        tk_snprintf(out, size, "%s", tr("Waiting for a Mac"));
+        tk_snprintf(title, tsize, "%s", "Q2-Tether");
+    unsigned min = (time_now_ms() - lk.contact_ms) / 60000;
+    if (!g_wififlag)
+        tk_snprintf(line, lsize, "%s", tr("Offline · turn on Wi-Fi to sync"));
+    else if (!link_running())
+        tk_snprintf(line, lsize, "%s", tr("Connecting to Wi-Fi…"));
+    else if (lk.code[0])
+        tk_snprintf(line, lsize, tr("Pairing with %s"), lk.client);
+    else if (syncing)
+        tk_snprintf(line, lsize, tr("From %s"), lk.peer[0] ? lk.peer : tr("your computer"));
+    else if (!lk.paired)
+        tk_snprintf(line, lsize, "%s", tr("Not paired · pair it in Q2-Tether"));
+    else if (!lk.contact_ms)
+        tk_snprintf(line, lsize, "%s", tr("Ready · waiting for your computer"));
+    else if (!min)
+        tk_snprintf(line, lsize, tr("Ready · %s · just now"), lk.peer);
+    else if (min < 60)
+        tk_snprintf(line, lsize, tr("Ready · %s · %u min ago"), lk.peer, min);
+    else
+        tk_snprintf(line, lsize, tr("Ready · %s · %u h ago"), lk.peer, min / 60);
+    return link_running();
 }
 
-/* q2link started: an auto sync's (--auto) or the tile's */
-static void link_start(int autorun) {
+/* q2link started */
+static void link_start(void) {
     unlink(LINK_STATE);
     lk.state[0] = lk.code[0] = lk.shown[0] = 0;
     lk.paired = lk.item = lk.of = 0;
+    lk.active = 0;
     lk.ui[0] = lk.install[0] = lk.fw_taken[0] = lk.declined[0] = 0;
     lk.fw_stage = 0;
     char firmware[48];
@@ -127,75 +149,30 @@ static void link_start(int autorun) {
     if (!pid) {
         child_oom_first();
         execl(Q2LINK, Q2LINK, "--name", "Shanling Q2", "--firmware", firmware, "--version",
-              Q2POD_ID, autorun ? "--auto" : (char *)0, (char *)0);
+              Q2POD_ID, (char *)0);
         child_exit(127);
     }
     lk.pid = pid > 0 ? pid : 0;
-    lk.autorun = autorun && lk.pid;
+    lk.started = time_now_ms() | !time_now_ms();
     lk.polled = 0;
     ++lk.serial;
 }
 
-/* The Sync tile: q2link started (Wi-Fi is the tile's caller's) or stopped; an auto sync stopped
- * stays off for the rest of this charge */
-void link_toggle(void) {
-    lk.auto_wait = 0;
-    if (link_running()) {
-        if (lk.autorun) lk.auto_off = 1;
-        chapter_kill(lk.pid, LINK_SIGTERM); /* link_poll reaps it */
-        return;
-    }
-    link_start(0);
-}
-
-/* Whether path holds text (its first 4 KB) */
-static int file_has(const char *path, const char *text) {
-    char buf[4096];
-    void *f = fopen(path, "rb");
-    unsigned n = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
-    if (f) fclose(f);
-    buf[n] = 0;
-    return strstr(buf, text) != 0;
-}
-
-/* Auto sync (protocol.md's When the link runs), from link_poll: while the Q2 charges with its card
- * in and not lent to a computer, the user's Wi-Fi switch on and a desktop paired and heard on some
- * network, once LINK_AUTO_MS: q2link --auto, which ends 10 minutes after its start or last
- * request, at once (3) on a network no paired desktop talked to it on, and at once (4) on none
- * yet, which is tried again in LINK_AUTO_SOON_MS (a boot on the charger, the radio still joining).
- * Smart Wi-Fi's radio, asleep, is woken first as for an automatic start, LINK_AUTO_WAIT_MS at
- * most. Not again on this charge once the user stopped one with the tile. */
-static void link_auto(void) {
+/* q2link while Wi-Fi is connected: started on it (not
+ * again within LINK_RETRY_MS of its last start), stopped LINK_DOWN_MS after it went */
+static void link_keep(void) {
     unsigned now = time_now_ms();
-    if ((unsigned)I(g_power_chargestate, 0) - 1 >= 2) { /* off the charger */
-        if (lk.auto_wait) smart_wifi_release();
-        lk.auto_wait = lk.auto_off = 0;
-        return;
+    if (g_wififlag && networkGetConnectStatus() > 0) {
+        lk.down = 0;
+        if (!link_running() && (!lk.started || now - lk.started >= LINK_RETRY_MS)) link_start();
+    } else if (!link_running())
+        lk.down = 0;
+    else if (!lk.down)
+        lk.down = now | !now;
+    else if (now - lk.down >= LINK_DOWN_MS) {
+        lk.down = 0;
+        chapter_kill(lk.pid, LINK_SIGTERM); /* link_poll reaps it */
     }
-    if (link_running() || lk.auto_off) return;
-    if (!lk.auto_wait) {
-        if ((lk.auto_at && now - lk.auto_at < LINK_AUTO_MS) || (!g_wififlag && !smart_wifi_off()) ||
-            access("/tmp/mmc_add", 0) || navigator_window_is_exist("usbmode_page") ||
-            !file_has(LINK_CLIENTS, "\"client_id\"") || !file_has(LINK_NETWORKS, "\n"))
-            return;
-        lk.auto_at = now | !now;
-        if (smart_wifi_off()) { /* the radio woken for this alone: its link first */
-            smart_wifi_auto();
-            lk.auto_wait = now | !now;
-        }
-    }
-    if (lk.auto_wait) { /* the link as smart_wifi_wait sees it; the user's own radio's is q2link's
-                         */
-        if (smart_wifi_off() || (get_wifisignal() <= 0 && networkGetConnectStatus() <= 0)) {
-            if (now - lk.auto_wait >= LINK_AUTO_WAIT_MS) {
-                lk.auto_wait = 0;
-                smart_wifi_release();
-            }
-            return;
-        }
-        lk.auto_wait = 0;
-    }
-    link_start(1);
 }
 
 /* LINK_UI: the battery, charging, the player and an install's refusal, written when they change */
@@ -220,7 +197,7 @@ static void link_ask(void) {
             dialog_quit(top, 0);
         return;
     }
-    /* Quick Settings, where the Sync tile was pressed, goes first: the prompt opens on the page */
+    /* Quick Settings, if open, goes first: the prompt opens on the page under it */
     if (lk.code[0] && tk_strcmp(lk.code, lk.shown) && top &&
         !tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog")) {
         dialog_quit(top, 0);
@@ -465,8 +442,9 @@ void link_card_mounted(void) {
     lk.usb = pid > 0 ? pid : 0;
 }
 
-/* power_poll's: q2link's end noticed, its state read, a firmware install begun, LINK_UI written, a
- * pairing asked (and its confirm closed once the pairing or the link is over) */
+/* power_poll's: q2link started or stopped with Wi-Fi, its end noticed, its state read, a firmware
+ * install begun, LINK_UI written, a pairing asked (and its confirm closed once the pairing or the
+ * link is over) */
 void link_poll(void) {
     unsigned ms = time_now_ms();
     if (lk.polled && ms - lk.polled < LINK_POLL_MS) return;
@@ -475,15 +453,12 @@ void link_poll(void) {
     if (lk.usb > 0 && waitpid(lk.usb, &status, 1) != 0) lk.usb = 0;
     commit_poll();
     journal_poll();
-    link_auto();
     if (link_running() && waitpid(lk.pid, &status, 1) != 0) { /* WNOHANG: ended */
-        /* an auto sync's on no network yet: again soon */
-        if (lk.autorun && (status >> 8 & 255) == 4)
-            lk.auto_at = time_now_ms() - LINK_AUTO_MS + LINK_AUTO_SOON_MS;
-        lk.pid = lk.autorun = 0;
+        lk.pid = lk.active = 0;
         lk.code[0] = 0;
         ++lk.serial;
     }
+    link_keep();
     if (link_running()) {
         link_read();
         link_install();

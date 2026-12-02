@@ -264,7 +264,6 @@ enum {
     POD_EQ_OUTPUT,  /* EQ per Output: the value and key; its row is Advanced EQ's (peq_ui.c) */
     POD_KEYTONE, /* Key Tone and In-Vehicle Mode: stock's bytes and SYSSET keys, as its rows did */
     POD_CARMODE,
-    POD_SMART_WIFI,
     POD_COVERMODE, /* Enlarged Album Art and Folder Album Cover: stock's bytes and PLAYSET keys, as
                       its rows do */
     POD_FOLDERCOVER,
@@ -542,14 +541,6 @@ const char *tr(const char *en) __attribute__((format_arg(1)));
 void language_sync(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);
-/* smart_wifi.c: its radio woken, 1 while its link comes up; its radio off; an action
- * held for that link (fn(ctx, 0) once it is up, if page, or any page when 0, is still in use) */
-int smart_wifi_wait(void), smart_wifi_off(void);
-int smart_hold(int (*fn)(void *, event_t *), void *ctx, const char *page);
-int need_link(int (*fn)(void *, event_t *),
-              void *ctx); /* smart_hold, else "Connect to Wi-Fi first" */
-/* the work smart_wifi.c keeps the radio on for: onlinematch.c's */
-int album_lyrics_busy(void);
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_sort_step(void), coverflow_refresh_art(void);
 /* ... Sort as a choice sheet: the orders' names, the saved one's place, a pick saved */

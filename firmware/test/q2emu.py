@@ -163,7 +163,7 @@ class Machine:
         # canvas_get_vgcanvas runs stock, down to the mocked lcd_get_vgcanvas, as the rounded wrappers need
         for name in ('slide_menu_item_width','slide_menu_on_scroll_done','canvas_get_vgcanvas',
                      'widget_animator_scroll_set_params','slide_menu_set_value','toolsTimeItoa','on_wm_keyup_fun','table_client_get_virtual_h',
-                     'mclGetPlayType','networkGetConnectStatus','wifi_switch',  # Smart Wi-Fi's: stock's, as before it named them
+                     'mclGetPlayType','networkGetConnectStatus',  # stock's, as before they were named
                      'bitmap_get_physical_line_length','bitmap_get_physical_height',  # the flush's: stock's, as before it named them
                      'tk_sha256_init','tk_sha256_hash','tk_sha256_done'):  # Network Update's read-back: stock's own SHA-256
             self.handlers.pop(syms[name],None)
@@ -4374,93 +4374,6 @@ class WifiMachine(Machine):
         self.returns(ret,clobber=True)
     def signal(self): return self.call(address=HOOKS['networkGetWifiSignal'][0],args=(0,0,0,0),gap=0)
     def used(self): return [c[0] for c in self.calls if c[0] in ('open','read','close','socket','ioctl')]
-
-# Smart Wi-Fi (docs/internals.md#smart-wi-fi): with Power's row on and the user's Wi-Fi on, the radio
-# goes off once nothing has needed the network for SMART_IDLE_MS, through stock's own switch (wifi_switch
-# runs here, as Quick Settings and the Wi-Fi page call it) with its WIFI= write dropped in the payload's
-# write_int_config hook, and comes back when something needs it. The link and its signal are mocked;
-# everything else is stock's or the payload's.
-class SmartMixin:
-    def __init__(self,*a,smart='1',**k):
-        super().__init__(*a,**k)
-        if smart: self.config['SMARTWIFI']=smart
-        self.handlers.pop(syms['write_int_config'],None)  # the payload's hook runs; the write past it is recorded
-        self.handlers[HOOKS['write_int_config'][0]+12]='w:write'
-        self.mock('remove@GLIBC_2.0','stop_wifisynclink','networkStart','networkStop')
-        for n in ('networkGetConnectStatus','get_wifisignal'): self.handlers[syms[n]]='w:'+n
-        self.link=0; self.status=None  # status: stock's connect status when not the link's (its own poll)
-        self.nodes[self.wm]=dict(type='window_manager',name='',children=[],visible=1,enable=1)
-        self.byte(syms['g_wififlag'],1); self.word(O['NET_TYPE'],2)  # the user's Wi-Fi on, the module up
-    def hook(self,u,address,size,unused):
-        name=self.handlers.get(address,'')
-        if not name.startswith('w:'): return super().hook(u,address,size,unused)
-        if name=='w:write':  # stock's write past the hook (its trampoline jumps, no t9): recorded as the mock's
-            self.calls.append(('write_int_config',*[u.reg_read(r) for r in REGS[:3]])); self.returns(0); return
-        self.calls.append((name[2:],0,0,0))
-        status=self.link if self.status is None else self.status
-        self.returns(status if name=='w:networkGetConnectStatus' else 3 if self.link else -1,clobber=True)
-    def windows(self,*names):
-        self.nodes[self.wm]['children']=[self.node('window',n) for n in names]
-        return self.nodes[self.wm]['children']
-    def switch(self): return [c[0] for c in self.calls if c[0] in ('networkStart','networkStop','write_int_config')]
-    def flag(self): return self.u.mem_read(syms['g_wififlag'],1)[0]
-class SmartMachine(SmartMixin,PowerMachine):
-    def __init__(self,smart='1'): super().__init__(smart=smart); self.mock('system@GLIBC_2.0')
-SW_IDLE,SW_POLL,SW_CONNECT=O['SMART_IDLE_MS'],O['SMART_POLL_MS'],O['SMART_CONNECT_MS']
-SW_INIT='/tmp/wpasupplicant_initsuccess'
-SW_WAIT='Connecting to Wi-Fi…'
-def wifi_calls(m):  # wifi_switch's own: its file, SyncLink, the name, the network and the write; the first argument
-    calls=[(c[0].split('@')[0],c[1]) for c in m.calls]
-    keep=lambda c: (c[0] in ('networkStop','networkStart','write_int_config','stop_wifisynclink') or
-                    (c[0] in ('access','remove') and m.text(c[1])==SW_INIT) or (c[0]=='memset' and c[1]==syms['wifi_name']))
-    return [c if c[0] in ('access','remove','memset','write_int_config') else c[:1] for c in calls if keep(c)]
-def wifi_state(m):
-    return [m.u.mem_read(a,1)[0] for a in (syms['g_wififlag'],syms['wifi_connectstatus'],syms['wifi_initstatus'],0xa4db3a,
-                                           syms['wifilink_timeout'])]+[bytes(m.u.mem_read(syms['wifi_name'],4))]
-def connected(m):  # stock's state on a link: its name, the connect state, the init file, SyncLink over Bluetooth
-    m.files[SW_INIT]=b''; m.byte(syms['g_synclinkflag'],1); m.byte(syms['wifi_connectstatus'],2)
-    m.byte(0xa4db3a,5); m.byte(syms['wifilink_timeout'],7); m.u.mem_write(syms['wifi_name'],b'Home\0')
-
-def stream_queue(kind,status):
-    def setup(m):
-        m.handlers.pop(syms['mclGetPlayStatus'],None); m.word(O['MCL_TYPE'],kind); m.word(0xa50084,status)
-    return setup
-def setb(name,value): return lambda m: m.byte(syms[name],value)
-
-class SmartBusy(SmartMachine):
-    def __init__(self,name,busy):
-        super().__init__(); self.busy=busy; self.handlers[payload_syms[name]]='b:'+name  # every address is hooked here
-    def hook(self,u,address,size,unused):
-        if self.handlers.get(address,'').startswith('b:'): self.returns(self.busy); return
-        return super().hook(u,address,size,unused)
-
-class SmartRadio(SmartMixin,RadioMachine): pass
-
-def held_machine(page,smart='1',mock=True):
-    """Smart Wi-Fi's radio off, and page on top with stock's rows: a list_item per index holding a button
-    of the same name, both named at +0x10 as stock's widget_set_name leaves them."""
-    m=SmartRadio(smart=smart); m.poll(1); m.poll(SW_IDLE)
-    items=[]
-    for n in '012':
-        b=m.node('button',n); item=m.node('list_item',n,[b]); items.append(item)
-        for w in (item,b): m.word(w+0x10,m.string(n))
-    win=m.node('window',page,[m.node('scroll_view','scroll_view',items)])
-    m.nodes[m.wm]['children']=[m.node('window','home_page'),win]
-    for t in ('netservice_row','online_match')*mock:
-        a=int(manifest['patch_symbols'][f'stock_{t}_trampoline'],16); m.handlers[a]='stock_'+t
-        m.u.hook_add(UC_HOOK_CODE,m.hook,begin=a,end=a)
-    return m,win
-def held_row(m,win,row): return m.nodes[m.nodes[win]['children'][0]]['children'][int(row)]  # the list_item
-def held_press(m,hook,win,row):
-    """Press as stock does: a row's button (its click's ctx) or More's window. The held action is later
-    given the row's list_item (found by name) or the window."""
-    arg=win if hook=='playermore_online' else m.nodes[held_row(m,win,row)]['children'][0]
-    assert m.call(address=HOOKS[hook][0],args=(arg,m.event,0,0),gap=0)==0
-    return held_row(m,win,row) if row else arg
-def held_runs(m,t): return [c[1] for c in m.calls if c[0]=='stock_'+t]
-
-
-class SmartAlbumLyrics(SmartMixin,AlbumLyricsMachine): pass
 
 
 LOGO_SRC,LOGO_DST,LOGO_ROT='/mnt/mmc/Q2Pod/boot/boot-logo.jpg','/mnt/data/boot-logo.jpg','/tmp/boot-logo.jpg'

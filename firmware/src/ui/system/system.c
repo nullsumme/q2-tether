@@ -626,7 +626,6 @@ void power_poll(void) {
     ratings_copy_poll();
     wdt_poll();
     state_poll();
-    smart_poll();
     link_poll();
     hotspot_poll();
 }

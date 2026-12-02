@@ -194,13 +194,6 @@ HOOKS = {
     'list_get_img_pic': (0x50c5fc, 'ringnav_badge', None),
     # Every scrolling label's start: its delay and pace (navigation.c ringnav_hscroll_start)
     'hscroll_label_start': (0x5fb4ac, 'ringnav_hscroll_start', 'hscroll_start'),
-    # Smart Wi-Fi (smart_wifi.c smart_poll): the Wi-Fi page wakes the radio before it reads g_wififlag
-    'systemset_wifi_page_init': (0x4d67ac, 'ringnav_wifi_page', 'wifi_page'),
-    # Smart Wi-Fi (smart_wifi.c smart_hold): stock actions that check the link once, held while the
-    # radio comes back. Network service's rows (Wi-Fi transfer only) and Now Playing More's Download Cover & Lyrics
-    # (its row's case); none has a symbol.
-    'netservice_row': (0x4cce64, 'ringnav_netservice_row', 'netservice_row'),
-    'playermore_online': (0x539614, 'ringnav_online_match', 'online_match'),
     # Scan Folders' row click: a tap on a folder with no folders inside ticks it (scan_folders.c)
     'specfolder_click': (0x53f9b4, 'ringnav_specfolder_click', 'specfolder_click'),
     # ... and its ticks kept from folder to folder: taken as stock leaves a folder (into one, back out), put back on
@@ -674,10 +667,6 @@ FOLDER_RM_CALL, FOLDER_RM_FMT = 0x5000f0, (0x5000f4, 0x24c62ff8)
 # The encoder thread's ts_read call (jalr $t9) becomes jal ringnav_ts_read, which makes the wheel's
 # ticks from the samples (playback.c wheel_sample).
 WHEEL_TS_READ = (0x638a4c, 0x0320f809)
-# Smart Wi-Fi (smart_wifi.c smart_ready): networkStart and networkStop act only when initNetworkModule's
-# type, the unnamed word NET_TYPE (stock/demo/offsets.inc), is 2: lw $v1,-0x53c($v0) off GOT page 0xa50000;
-# li $v0,2.
-NET_TYPE_READS = ((0x5c1d6c, 0x8c4300d4), (0x5c1d70, 0x24020002), (0x5c2078, 0x8c4300d4), (0x5c207c, 0x24020002))
 # English labels renamed, as an iPod words them: Now Playing More's queue, which stock calls "Playlists"
 # (player_playlist, used nowhere else); the Library's plural categories; settings rows in title case
 # and plain words; and the Lock screen help.
@@ -1605,9 +1594,7 @@ FUNCTIONS = {
  # The Tether link's playlists (playlist_import.c): stock's Import Playlists, and its folder listing
  'importPlayList': ('int', 'void'), 'toolsGetDirectoryM3u8': ('int', 'const char *, void *'),
  'mclSetSeek': ('int', 'int'),  # the player's seek in file seconds; it plays on from there, or on Play once paused
- # Smart Wi-Fi (smart_wifi.c smart_poll): stock's Wi-Fi switch, a toggle of g_wififlag (its callers pass 1,
- # the background connect), the link and the queue's type
- 'wifi_switch': ('int', 'int'),
+ # the link (link_ui.c) and the queue's type (now_playing.c)
  'networkGetConnectStatus': ('int', 'void'),  # 0 no link (networkStop), above 0 connected
  'mclGetPlayType': ('int', 'void'),  # the queue's type: 2, 3, 0xf1 and 0xf2 stream (on_wm_timer_networkstatus)
 }
@@ -1642,9 +1629,6 @@ PRIVATE_FUNCTIONS = {
     "np_info": 0x53bc78,  # Now Playing's info page labels, from the track (NP_INFO_CALL)
     "ab_x": 0x53b9d8,  # an A-B marker's x, on the boot set's np_bar_x and np_bar_w (AB_X_CALLS)
     "fwupdate_tf": 0x4c7eb4,  # systemset_fwupdate_page's row 0 click (0x4c84cc): stock's TF card update
-    # Smart Wi-Fi's held stock actions (smart_wifi.c smart_hold)
-    "netservice_row": HOOKS['netservice_row'][0],  # Network service's DLNA, AirPlay and Wi-Fi transfer
-    "playermore_online": HOOKS['playermore_online'][0],  # More's Download Cover & Lyrics: (window)
     "specfolder_click": HOOKS['specfolder_click'][0],  # Scan Folders' row click
     "specfolder_scan": HOOKS['specfolder_scan'][0],  # ... and its Scan button's (btn_startscan)
     "standby_row": HOOKS['standby_row'][0],  # the Standby page's row click: the hook's address check reads it here
@@ -1667,11 +1651,7 @@ GLOBALS = ['g_time_zone','g_playspeed_mode', 'g_time24h_flag', 'g_backlight_stat
            'g_usbmode',  # USB mode: 1 Audio and DAC, else USB Storage (usbmode_page_init)
            'g_usbdet_value',  # 1 while a USB cable is in (USB mode's scan prompt outlives it)
            'g_last_otgid',  # 1 while check_otg_status powers a USB device (PE22 off, PC20's 5 V out on)
-           # Smart Wi-Fi (smart_wifi.c smart_poll): the Wi-Fi switch's state and stock's own gates on
-           # toggling it (wifi_initstatus 0, wifi_connectstatus not 1, connecting), Network service's
-           # AirPlay and DLNA, SyncLink (2: over Wi-Fi) and its session, Wi-Fi transfer and a pending time sync
-           'g_wififlag', 'wifi_initstatus', 'wifi_connectstatus', 'g_airplayflag', 'g_dlnaflag',
-           'g_synclinkflag', 'g_syncLink_status', 'g_wifitransport_flag', 'g_syncnettime_flag',
+           'g_wififlag',  # the user's Wi-Fi switch (link_ui.c, hotspot_ui.c)
            'g_allselect_flag']  # a multi-select page's select-all picture: 1 with every row ticked (scan_folders.c)
 # Audited stock browsing state, deque pointers, art locks, the status bar widget
 # (system_bar_init stores it), the playing cover's track path and the playing track's tags as
@@ -1733,7 +1713,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (src/ui/core/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'carousel.c', 'list_paint.c', 'settings_pages.c', 'status_bar.c', 'now_playing.c', 'editors.c', 'page_paint.c', 'row_layout.c', 'library_pages.c', 'playback_hooks.c', 'input.c', 'theme_engine.c', 'playlists.c', 'flat_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'system.c', 'usb_charge.c', 'tags.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c', 'update.c', 'sha256.c']
+NAVIGATION = ['navigation.c', 'carousel.c', 'list_paint.c', 'settings_pages.c', 'status_bar.c', 'now_playing.c', 'editors.c', 'page_paint.c', 'row_layout.c', 'library_pages.c', 'playback_hooks.c', 'input.c', 'theme_engine.c', 'playlists.c', 'flat_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'system.c', 'usb_charge.c', 'tags.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'quick_tiles.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'sleep_row.c', 'samplerate.c', 'shortcut_pick.c', 'home_menu.c', 'name_sort.c', 'list_head.c', 'album_page.c', 'np_column.c', 'podcasts.c', 'link_ui.c', 'link_journal.c', 'glass.c', 'hotspot_ui.c', 'update.c', 'sha256.c']
 
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
@@ -2158,9 +2138,6 @@ def build(zip_path, out, logo, dev=False, stock_flac=False, channel='stable', nu
     for address, old, new in LDAC_HQ:
         patch_word(patched, address, old, new, 'LDAC HQ sends 990 kbps')
     patch_word(patched, WHEEL_TS_READ[0], WHEEL_TS_READ[1], jal(ps['ringnav_ts_read']), 'wheel ticks')
-    check(word(raw_demo, GP - 0x7f44) == 0xa50000 and
-          all(word(raw_demo, a) == w for a, w in NET_TYPE_READS),
-          'networkStart/networkStop: unexpected network type gate')
     for address in AUDIO_EXTENSION_CALLS:
         check(word(raw_demo, address-8) == 0x8f99fa14,
               'audio extension: expected strstr import')

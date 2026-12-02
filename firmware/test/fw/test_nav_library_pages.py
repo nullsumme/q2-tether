@@ -2332,6 +2332,30 @@ def test_tether_s_show_card_paints_its_cover_name_host_and_total(fw, ui, song):
     assert len(covers) == 1  # tried once a page
 
 
+def test_a_show_is_named_by_its_newest_episode_s_album_else_its_folder(fw, ui, song):
+    """A folder can't be named "Was jetzt?" (FAT), so the desktop tags each episode with its show as the album: the
+    newest one's names the show on both pages and orders the shows; untagged ("(null)"), the folder's name does."""
+    fw.mock('toolsGetAlbumCover', lambda *_: 0)
+    older, newest, untagged = PODS + b'/Aaa/001 One.m4a', PODS + b'/Aaa/002 Two.m4a', PODS + b'/Mid/01 A.m4a'
+    PodCard(fw, ui, song, {older: 100, newest: 100, untagged: 100})  # its folders' rows: no tags, as stock's
+    library = [song(older, album=b'Old name'), song(newest, album=b'Was jetzt?'), song(untagged, album=b'(null)')]
+
+    def by_path(db, sql, *_):  # songs_by_path's one query
+        text = C.string_at(sql).decode('latin-1')
+        found = [r for r in library if "'%s'" % field(r, 'path').decode('latin-1') in text]
+        ui.deques[fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value].extend(found)
+        return len(found)
+    fw.mock('stock_dbquery_trampoline', by_path)
+    Config(fw)
+    call(fw, 'media_click', 1)
+    shows = ui.top()
+    assert ui.rows(shows) == [('Mid', '1 episode'), ('Was jetzt?', '2 episodes')]
+    ui.click(shows, 1)
+    page = ui.top()
+    assert ui.name[page] == 'podshow_page' and 'Was jetzt?' in ui.text.values()
+    assert 'Was jetzt?' in [t for t, *_ in pod_paint(fw, ui.kids[ui.view(page)][0]).texts]
+
+
 @pytest.mark.parametrize('files, asks', [({'/mnt/mmc/Podcasts/Show B/folder.png': b'png'}, 0),
                                          ({f'/tmp/q2pod-show-{fnv1a(SHOW_B) * FNV_PRIME & 0xffffffff:08x}.jpg': b'jpeg'}, 0),
                                          ({f'/tmp/q2pod-show-{fnv1a(SHOW_B) * FNV_PRIME & 0xffffffff:08x}.jpg': b''}, 0), ({}, 1)])

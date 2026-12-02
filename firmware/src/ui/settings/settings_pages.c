@@ -135,9 +135,8 @@ int ringnav_keylock_rows(widget_t *win) {
  * Display's Hold Return (HOLDRETURN, compact_now_playing; docs/ipod.md#hold-return), and Power's
  * Standby limit (STANDBYLIMIT, ringnav_standby; docs/internals.md#standby-limit), and Bluetooth's
  * Control Device Volume (BTVOLLINK, bt_audio_ready; docs/internals.md#headset-controls-and-volume),
- * and Power's Smart Wi-Fi (SMARTWIFI, smart_poll; docs/internals.md#smart-wi-fi), and Display's
- * Fast Navigation (BIGLIBRARY, Cover Flow's letters; docs/internals.md#coverflow-thumb) and
- * Playlist View (PLAYLISTCF).
+ * and Display's Fast Navigation (BIGLIBRARY, Cover Flow's letters;
+ * docs/internals.md#coverflow-thumb) and Playlist View (PLAYLISTCF).
  */
 /* Bluetooth's Control Device Volume on: the Q2's volume is the device's own (bt_audio_ready). */
 static int bt_vol_link __attribute__((section(".scratch")));
@@ -175,7 +174,6 @@ static const struct {
              { &st.eq_output, "EQOUTPUT" },
              { 0, 0 },
              { 0, 0 },
-             { &st.smart_wifi, "SMARTWIFI" },
              { 0, 0 },
              { 0, 0 },
              { &st.big_library, "BIGLIBRARY" },
@@ -260,7 +258,6 @@ static void pod_text(int i) {
         { 0 }, /* EQ per Output: a switch */
         { N_("Key Tone") },
         { N_("In-Vehicle Mode") },
-        { N_("Smart Wi-Fi") },
         { N_("Enlarged Album Art") },
         { N_("Folder Album Cover") },
         { N_("Fast Navigation") },
@@ -322,7 +319,7 @@ static void pod_text(int i) {
     if (i == POD_FOLDERCOVER) widget_set_tr_text(st.pod_label[i], "playset_foldercover");
 }
 /* Centre or tap toggles and saves. Charge limit takes effect on the next UI loop pass
- * (power_poll), Smart Wi-Fi within SMART_POLL_MS; Artists on the next load of an artist list, as
+ * (power_poll); Artists on the next load of an artist list, as
  * the artist page's switch does; Album View at Albums' next open, or at once on one that is open;
  * Fast Navigation's letters at the next spin, its half copies at Cover Flow's next idle pass;
  * Standby limit at the next Standby; Sort and Refresh Coverflow at Coverflow's next open
@@ -422,7 +419,7 @@ void pod_rows(widget_t *win, const char *view_name, int first, int n, const char
  * these follow in the same widgets and styles (list_row), with the value in the label. */
 int ringnav_powermanager(widget_t *win, void *ctx) {
     static const char *const icons[] = { "usb_chargeswitch", "system_powermanager",
-                                         "system_carmode", "wifiset_wifi" };
+                                         "system_carmode" };
     int result = stock_power_trampoline(win, ctx);
     pod_rows(win, "scroll_view_powermanager", POD_STANDBY, 1,
              icons + 1); /* beside stock's Standby */
@@ -430,7 +427,6 @@ int ringnav_powermanager(widget_t *win, void *ctx) {
     widget_t *view = win ? widget_lookup(win, "scroll_view_powermanager", 1) : (void *)0;
     usb_charge_row(win, view);
     sleep_row(win); /* stock's Sleep Timer row, its time left */
-    pod_rows(win, "scroll_view_powermanager", POD_SMART_WIFI, 1, icons + 3);
     pod_rows(win, "scroll_view_powermanager", POD_CARMODE, 1, icons + 2);
     if (view) /* battery.c's page */
         widget_set_text_utf8(list_row_into(view, "system_powermanager", battery_history, 0),

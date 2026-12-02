@@ -1,33 +1,36 @@
 /* Quick Settings under a tiles theme (Tether, pages.quick.tiles), stock's pull-down laid out and
  * drawn again, under the status bar it paints (a bare crown's: a card inset QS_CARD_IN on the
- * glass, the time and battery heading it, glass.c glass_head): four round buttons (Bluetooth, High
- * Gain, Stay Online, Touch Lock) in the glass's top shoulders, Wi-Fi and Sync as two wide tiles
- * under them, two pill sliders (brightness and the volume) and a grab handle in the chin. Stock's
- * USB mode, Output, Playback and System buttons leave the page. The wheel moves a focus ring
- * between the eight controls, top to bottom, from Wi-Fi as the page opens; Centre presses a tile or
- * button, or takes a slider, which the wheel then adjusts (its fill in the accent) until Centre or
- * Return lets it go.
+ * glass, the time and battery heading it, glass.c glass_head): four round buttons (Wi-Fi,
+ * Bluetooth, High Gain, Touch Lock) across the glass's top, the Q2-Tether card under them, two pill
+ * sliders (brightness and the volume) and a grab handle in the chin. Stock's USB mode, Output,
+ * Playback and System buttons leave the page. The wheel moves a focus ring between the six
+ * controls, left to right and down, from Wi-Fi as the page opens; Centre presses a button, or
+ * takes a slider, which the wheel then adjusts (its fill in the accent) until Centre or Return
+ * lets it go.
  *
- * Sync starts and stops the Tether link (link_ui.c), bringing Wi-Fi up first as the Wi-Fi tile
- * does, and its line says what the link does ("Waiting for a Mac"). Stay Online is Smart Wi-Fi
- * turned round (Power's row, smart_wifi.c): on while the radio is never put to sleep. Touch Lock
- * is stock's key lock, Off or Everything. The volume slider sets the player's volume as stock's
- * volume dialog does a wheel tick (volume_to). */
+ * Wi-Fi is the one switch for being online: the Tether link runs by itself while it is connected
+ * (link_ui.c), and the card only says what it does (link_card: "Ready · MacBook Pro · 2 min
+ * ago", "Syncing · 3 of 12" with its progress, "Offline · turn on Wi-Fi to sync"); it takes no
+ * focus. Touch Lock is stock's key lock, Off or Everything. The volume slider sets the player's
+ * volume as stock's volume dialog does a wheel tick (volume_to). */
 #include "ui/core/navigation.h"
 
 /* Down from the bar's foot: */
 #define QB_Y 8 /* the buttons: QB_D circles in QB_COL columns, centred QB_PITCH apart from QB_X */
-#define QB_X 75
 #define QB_D 52
 #define QB_COL 75
 #define QB_PITCH 75
-#define QB_LABEL 6 /* the label under its circle, 12 px t2 */
-#define QT_Y 88    /* the tiles: QT_W x QT_H at QT_X and 375 - QT_X - QT_W, rounded QT_R */
+#define QB_X ((375 - 3 * QB_PITCH) / 2) /* the row centred on the screen */
+#define QB_LABEL 6                      /* the label under its circle, 12 px t2 */
+#define QT_Y 88 /* the card: QT_W x QT_H at QT_X (the sliders' width), rounded QT_R */
 #define QT_X 22
-#define QT_W 162
+#define QT_W 331
 #define QT_H 64
 #define QT_R 16
-#define QT_DOT 38 /* the tile's icon circle, 12 in */
+#define QT_DOT 38 /* the card's icon circle, 12 in */
+#define QT_LED 8  /* its state dot, 16 in from the right: green while the link runs */
+#define QT_BAR 3  /* a sync's progress, 16 in, 6 up from its foot */
+#define GREEN 0x3ccf7c
 #define QSL_X 22  /* the sliders, QSL_W x QSL_H pills, at QSL_Y and QSL_Y + QSL_PITCH */
 #define QSL_Y 164
 #define QSL_PITCH 48
@@ -54,25 +57,20 @@
 #define ON_FILL 0x3a3a3c
 #define ACK 0x1f0e00
 
-/* The controls in the wheel's order: the buttons, the tiles, the sliders */
-enum { Q_BT, Q_GAIN, Q_STAY, Q_LOCK, Q_WIFI, Q_SYNC, Q_BRIGHT, Q_VOL, Q_N };
-static const char *const q_widget[Q_N] = { "img_btswitch",     "img_gain",
-                                           "_q2_stay",         "img_lock",
-                                           "img_wifiswitch",   "_q2_sync",
-                                           "slider_backlight", 0 };
-static const char *const q_icon[Q_N] = {
-    "bt", "gain", "globe", "lock", "wifi", "sync", "sun", "vol"
-};
-static const char *const q_name[Q_N] = { N_("Bluetooth"),  N_("High Gain"), N_("Stay Online"),
-                                         N_("Touch Lock"), N_("Wi-Fi"),     N_("Sync"),
-                                         N_("Brightness"), N_("Volume") };
+/* The controls in the wheel's order: the buttons, the sliders */
+enum { Q_WIFI, Q_BT, Q_GAIN, Q_LOCK, Q_BRIGHT, Q_VOL, Q_N };
+static const char *const q_widget[Q_N] = { "img_wifiswitch", "img_btswitch",     "img_gain",
+                                           "img_lock",       "slider_backlight", 0 };
+static const char *const q_icon[Q_N] = { "wifi", "bt", "gain", "lock", "sun", "vol" };
+static const char *const q_name[Q_N] = { N_("Wi-Fi"),      N_("Bluetooth"),  N_("High Gain"),
+                                         N_("Touch Lock"), N_("Brightness"), N_("Volume") };
 
 /* focus: the control the wheel is on; grab: its slider taken; vol: the volume slider's touch (its
  * start, and 1 its own, -1 the swipe's, 0 undecided); drawn: the volume last painted; link: the
- * link's state last painted (link_serial) */
+ * link's state last painted (link_serial), minute: the minute it was painted in */
 static struct {
     int focus, grab, vol, vx, vy, vslide, drawn;
-    unsigned link;
+    unsigned link, minute;
 } qt __attribute__((section(".scratch")));
 
 /* Stock's button images that show it on, NUL-separated (named_in) */
@@ -81,10 +79,8 @@ static struct {
     "drop_usbdac\0"
 
 static int top_y(void) { return BAR_ROWS; }
-static rect_t tile_rect(int i) {
-    return (rect_t){ i == Q_SYNC ? 375 - QT_X - QT_W : QT_X, top_y() + QT_Y, QT_W, QT_H };
-}
-static int button_x(int i) { return QB_X + (i - Q_BT) * QB_PITCH; } /* its centre */
+static rect_t card_rect(void) { return (rect_t){ QT_X, top_y() + QT_Y, QT_W, QT_H }; }
+static int button_x(int i) { return QB_X + (i - Q_WIFI) * QB_PITCH; } /* its centre */
 static rect_t slider_rect(int i) {
     return (rect_t){ QSL_X, top_y() + QSL_Y + (i - Q_BRIGHT) * QSL_PITCH, QSL_W, QSL_H };
 }
@@ -96,30 +92,8 @@ static void q_press(widget_t *win, int i) {
     if (w) stock_dispatch_trampoline(w, pointer_event_init(click, EVT_CLICK, w, 0, 0));
 }
 
-static int q_state(widget_t *win, int i);
-
-/* Sync: the link started, Wi-Fi first switched on as its tile does (and Smart Wi-Fi's radio woken),
- * or stopped */
-static int sync_click(void *win, event_t *event) {
-    if (!link_running()) {
-        if (q_state(win, Q_WIFI) == 0) q_press(win, Q_WIFI);
-        smart_wake();
-    }
-    link_toggle();
-    widget_invalidate_force(win, (void *)0);
-    return 0;
-}
-
-static int stay_click(void *win, event_t *event) {
-    pod_settings();
-    st.smart_wifi = !st.smart_wifi; /* smart_poll wakes a radio it had put to sleep */
-    write_int_config(st.smart_wifi, "Q2POD", "SMARTWIFI");
-    widget_invalidate_force(win, (void *)0);
-    return 0;
-}
-
 /* quick_open's, at the dialog's init: each control's widget over its place, at opacity 0 (the page
- * paints them), the press and hold quick_down gives stock's buttons; Stay Online's its own; stock's
+ * paints them), the press and hold quick_down gives stock's buttons; stock's
  * other four buttons and every label out of sight; the brightness slider over its bar. */
 void tiles_open(widget_t *win, int (*down)(void *, event_t *)) {
     widget_t *c = widget_lookup(win, "view_menu", 1);
@@ -134,19 +108,9 @@ void tiles_open(widget_t *win, int (*down)(void *, event_t *)) {
             widget_move_resize(c, 0, 320, 1, 1);
             widget_set_visible(c, 0, 0);
         }
-    widget_t *menu = widget_lookup(win, "view_menu", 1);
-    for (int i = Q_STAY; i <= Q_SYNC; i += Q_SYNC - Q_STAY) /* Stay Online's and Sync's own */
-        if (menu && !widget_lookup(win, q_widget[i], 1)) {
-            c = image_create(menu, 0, 0, 1, 1);
-            widget_set_prop_str(c, "name", q_widget[i]);
-            widget_set_prop_str(c, "clickable", "true");
-            widget_on(c, EVT_CLICK, i == Q_SYNC ? sync_click : stay_click, win);
-        }
-    for (int i = Q_BT; i < Q_BRIGHT; ++i) {
+    for (int i = Q_WIFI; i < Q_BRIGHT; ++i) {
         if (!q_widget[i] || !(c = widget_lookup(win, q_widget[i], 1))) continue;
-        rect_t r = i >= Q_WIFI ? tile_rect(i)
-                               : (rect_t){ button_x(i) - QB_COL / 2, top_y() + QB_Y, QB_COL,
-                                           QB_D + QB_LABEL + 16 };
+        rect_t r = { button_x(i) - QB_COL / 2, top_y() + QB_Y, QB_COL, QB_D + QB_LABEL + 16 };
         widget_t *p = P(c, W_PARENT); /* view_menu, from the window's top */
         widget_move_resize(c, r.x - (p ? I(p, W_X) : 0), r.y - (p ? I(p, W_Y) : 0), r.w, r.h);
         widget_set_opacity(c, 0);
@@ -205,8 +169,6 @@ static void q_round(canvas_t *canvas, const rect_t *r, unsigned rgb, int R) {
 
 /* stock's button i as it shows: 1 on, 0 off, -1 disabled (stock's dimmed gain) */
 static int q_state(widget_t *win, int i) {
-    if (i == Q_STAY) return !pod_value(POD_SMART_WIFI);
-    if (i == Q_SYNC) return link_running();
     widget_t *w = q_widget[i] ? widget_lookup(win, q_widget[i], 1) : (void *)0;
     const char *image = w ? widget_get_prop_str(w, "image", "") : "";
     if (named_in(QS_LIT, image)) return 1;
@@ -214,21 +176,36 @@ static int q_state(widget_t *win, int i) {
     return n > 7 && !tk_strcmp(image + n - 7, "disable") ? -1 : 0;
 }
 
-/* A tile: its focus ring, its card (a sixth darker while pressed), the circle (the accent when on)
- * and its icon, the name and its line */
-static void q_tile(widget_t *win, canvas_t *canvas, int i, int on, const char *line, int pressed) {
-    rect_t t = tile_rect(i), dot = { t.x + 12, t.y + (QT_H - QT_DOT) / 2, QT_DOT, QT_DOT };
-    if (qt.focus == i) {
-        rect_t f = { t.x - 2, t.y - 2, t.w + 4, t.h + 4 };
-        round_fill(canvas, &f, accent_c(), QT_R + 2);
-    }
-    round_fill(canvas, &t, pressed ? mix(S1, 0, 1, 6) : S1, QT_R);
+/* The Q2-Tether card (link_card): its ground (s2 on the bare crown's card), the logo's circle (the
+ * accent while the link runs), the title and its line, and at its right a sync's percentage in the
+ * accent over its progress, else the state dot */
+static void q_card(widget_t *win, canvas_t *canvas) {
+    char title[48], line[96];
+    int on = link_card(title, sizeof title, line, sizeof line), pct = link_sync_pct();
+    rect_t t = card_rect(), dot = { t.x + 12, t.y + (QT_H - QT_DOT) / 2, QT_DOT, QT_DOT };
+    round_fill(canvas, &t, glass_bare() ? S2 : S1, QT_R);
     round_fill(canvas, &dot, on ? accent_c() : S3, QT_DOT / 2);
-    q_icon_at(win, canvas, i, on ? "_a" : "", dot.x + (QT_DOT - QS_ICON) / 2,
-              dot.y + (QT_DOT - QS_ICON) / 2);
-    int x = dot.x + QT_DOT + 10, w = t.x + t.w - 12 - x;
-    q_text(canvas, "bold", tr(q_name[i]), x, t.y + 14, w, 19, 15, T1, 0);
-    q_text(canvas, (const char *)0, line, x, t.y + 35, w, 15, 12, T2, 0);
+    paint_art(win, canvas, on ? FLAT_ART "qs_link_a" : FLAT_ART "qs_link",
+              dot.x + (QT_DOT - QS_ICON) / 2, dot.y + (QT_DOT - QS_ICON) / 2);
+    int x = dot.x + QT_DOT + 10, right = t.x + t.w - 16;
+    if (pct >= 0) {
+        char v[8];
+        tk_snprintf(v, sizeof v, "%d%%", pct);
+        q_text(canvas, "bold", v, right - 40, t.y, 40, t.h, 13, accent_c(), 2);
+        rect_t bar = { t.x + 16, t.y + t.h - 6 - QT_BAR, t.w - 32, QT_BAR },
+               done = { bar.x, bar.y, bar.w * pct / 100, QT_BAR };
+        round_fill(canvas, &bar, S3, 1);
+        if (done.w > 0) round_fill(canvas, &done, accent_c(), 1);
+        right -= 48;
+    } else {
+        rect_t led = { right - QT_LED, t.y + (QT_H - QT_LED) / 2, QT_LED, QT_LED };
+        round_fill(canvas, &led, on ? GREEN : T3, QT_LED / 2);
+        right -= QT_LED + 10;
+    }
+    q_text(canvas, "bold", title, x, t.y + 14, right - x, 19, 15, T1, 0);
+    q_text(canvas, (const char *)0, line, x, t.y + 35, right - x, 15, 12, T2, 0);
+    qt.link = link_serial();
+    qt.minute = time_now_ms() / 60000;
 }
 
 /* A round button: its focus ring (2 px of the ground, 2 of the accent), the circle (t1 when on),
@@ -284,7 +261,7 @@ static int bright_pct(widget_t *s) {
 }
 
 /* quick_page's, in the window's coordinates: the ground and the status bar (or the card), the
- * tiles, the buttons, the brightness slider's focus ring (its bar is tiles_scrub's), the volume
+ * buttons, the Q2-Tether card, the brightness slider's focus ring (its bar is tiles_scrub's), the volume
  * slider and the grab handle. pressed: the button under a finger. */
 void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed) {
     bar_rect(canvas, RGBA(0), 0, 0, I(win, W_W), I(win, W_H));
@@ -296,19 +273,11 @@ void tiles_page(widget_t *win, canvas_t *canvas, widget_t *pressed) {
         glass_head(canvas, win, I(win, W_W) / 2, QS_HEAD_Y, S1, 1, 0);
     } else
         paint_bar(win, canvas);
-    for (int i = Q_BT; i < Q_BRIGHT; ++i) {
+    for (int i = Q_WIFI; i < Q_BRIGHT; ++i) {
         widget_t *w = q_widget[i] ? widget_lookup(win, q_widget[i], 1) : (void *)0;
-        int state = q_state(win, i), down = w && w == pressed;
-        if (i == Q_WIFI)
-            q_tile(win, canvas, i, state > 0, state > 0 ? tr("On") : tr("Off"), down);
-        else if (i == Q_SYNC) {
-            char line[64];
-            link_line(line, sizeof line);
-            qt.link = link_serial();
-            q_tile(win, canvas, i, state > 0, line, down);
-        } else
-            q_button(win, canvas, i, state, down);
+        q_button(win, canvas, i, q_state(win, i), w && w == pressed);
     }
+    q_card(win, canvas);
     for (int i = Q_BRIGHT; i <= Q_VOL; ++i)
         if (qt.focus == i) {
             rect_t r = slider_rect(i), f = { r.x - 2, r.y - 2, r.w + 4, r.h + 4 };
@@ -330,7 +299,7 @@ void tiles_scrub(widget_t *w, canvas_t *canvas, int ox, int oy) {
 
 /* The wheel (KEY_PREV, KEY_NEXT), Centre and Return on the page, from edit_key and the key-up
  * filter: 1 taken. The wheel moves the focus, or adjusts the slider taken; Centre presses the
- * focused tile or button, or takes or lets go its slider; Return lets a slider go (else it closes
+ * focused button, or takes or lets go its slider; Return lets a slider go (else it closes
  * the page, as before). */
 int tiles_key(widget_t *top, unsigned key) {
     if (!top) return 0;
@@ -341,10 +310,6 @@ int tiles_key(widget_t *top, unsigned key) {
     } else if (key == KEY_CENTER) {
         if (i >= Q_BRIGHT)
             qt.grab = !qt.grab;
-        else if (i == Q_STAY)
-            stay_click(top, (event_t *)0);
-        else if (i == Q_SYNC)
-            sync_click(top, (event_t *)0);
         else if (q_widget[i])
             q_press(top, i);
     } else if (key == KEY_PREV || key == KEY_NEXT) {
@@ -403,12 +368,11 @@ int tiles_sliding(void) { return qt.vol && qt.vslide > 0; }
 /* Where quick_swipe's swipe up may start: the sliders' top */
 int tiles_swipe_y(void) { return top_y() + QSL_Y; }
 
-/* quick_poll's, the page on top: a volume changed elsewhere (a headset's keys), or the link's
- * state, drawn again */
+/* quick_poll's, the page on top: a volume changed elsewhere (a headset's keys), the link's state,
+ * or the card's "2 min ago" a minute on, drawn again */
 void tiles_poll(widget_t *top) {
-    if (qt.drawn != g_volume || qt.link != link_serial()) {
+    if (qt.drawn != g_volume || qt.link != link_serial() || qt.minute != time_now_ms() / 60000) {
         qt.drawn = g_volume;
-        qt.link = link_serial();
         widget_invalidate_force(top, (void *)0);
     }
 }

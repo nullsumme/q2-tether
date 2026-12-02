@@ -591,7 +591,10 @@ static int al_click(void *ctx, event_t *event) {
         if (al.running) al.job.cancel = 1, al_show();
         return 0;
     }
-    if (!need_link(al_click, ctx)) return 0; /* held for Smart Wi-Fi's link, or none */
+    if (get_wifisignal() <= 0) { /* no link */
+        toast(tr("Connect to Wi-Fi first"));
+        return 0;
+    }
     void *r = al_playing(), *list = r ? coverflow_album_tracks(r) : 0;
     unsigned n = list ? deque_size(list) : 0, k = 0;
     lyr_track *t = n ? calloc(n, sizeof *t) : 0;
@@ -716,9 +719,6 @@ static void covers(void) {
     cJSON_Delete(json);
     free(body);
 }
-
-/* Smart Wi-Fi (smart_wifi.c smart_needed): Download Album Lyrics running keeps the radio on. */
-int album_lyrics_busy(void) { return al.running; }
 
 /* kugou_obtaincover(keyword), online_coverthd's first source, then com163's and Baidu's: each adds
  * image URLs to stock's list (online_addcoverlist), which the page downloads and shows. ours go

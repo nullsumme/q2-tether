@@ -718,55 +718,6 @@ unsigned link_managed(const char *const *paths, unsigned n, unsigned *h) {
     return out;
 }
 
-/* s's field i (white space apart) on its line, into out (cap bytes): 1 when there */
-static int field(const char *s, unsigned i, char *out, unsigned cap) {
-    for (;;) {
-        while (*s == ' ' || *s == '\t') ++s;
-        if (!*s || *s == '\n') return 0;
-        const char *e = s;
-        while (*e && *e != ' ' && *e != '\t' && *e != '\n') ++e;
-        if (!i--) {
-            unsigned n = (unsigned)(e - s);
-            if (n >= cap) return 0;
-            memcpy(out, s, n);
-            out[n] = 0;
-            return 1;
-        }
-        s = e;
-    }
-}
-
-static const char *next_line(const char *s) {
-    const char *e = strchr(s, '\n');
-    return e ? e + 1 : 0;
-}
-
-int link_network(const char *route, const char *arp, char *out, unsigned cap) {
-    char f[32], ip[16] = "";
-    for (const char *l = route ? next_line(route) : 0; l && !ip[0]; l = next_line(l)) {
-        unsigned g = 0, k = 0;
-        if (!field(l, 1, f, sizeof f) || strcmp(f, "00000000") || !field(l, 2, f, sizeof f))
-            continue;
-        for (; f[k] && k < 8; ++k) {
-            char c = f[k];
-            g = g << 4 | (unsigned)(c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0');
-        }
-        if (k == 8 && !f[k] && g &&
-            link_hex_ok(f, 8)) /* the kernel's order: the first byte lowest */
-            snprintf(ip, sizeof ip, "%u.%u.%u.%u", g & 255, g >> 8 & 255, g >> 16 & 255, g >> 24);
-    }
-    if (!ip[0]) return -1;
-    for (const char *l = arp ? next_line(arp) : 0; l; l = next_line(l))
-        if (field(l, 0, f, sizeof f) && !strcmp(f, ip) && field(l, 2, f, sizeof f) &&
-            strcmp(f, "0x0") && field(l, 3, f, sizeof f) && strlen(f) == 17 &&
-            strcmp(f, "00:00:00:00:00:00")) {
-            for (char *p = f; *p; ++p)
-                if (*p >= 'A' && *p <= 'Z') *p = (char)(*p + 32);
-            return snprintf(out, cap, "%s", f) < (int)cap ? (int)strlen(f) : -1;
-        }
-    return snprintf(out, cap, "%s", ip) < (int)cap ? (int)strlen(ip) : -1;
-}
-
 /* ---- firmware ---- */
 
 int link_fw_info(const char *tar, unsigned n, char version[8]) {

@@ -1,19 +1,19 @@
 /* q2link, the Tether link (docs/internals.md#tether-link; companion/docs/protocol.md is the
  * contract): HTTP/1.1 on PORT and the discovery datagram on DISC_PORT, for Q2-Tether on a
  * desktop to pair, read the card's manifest and status, and upload and delete the files it manages.
- * demo starts it (link_ui.c) with the Q2's name and firmware, and stops it with SIGTERM; SIGUSR1
- * cancels a pairing shown on the screen. It tells demo what to show in STATE_FILE and reads the
- * battery and the player in UI_FILE, which demo writes. It ends by itself IDLE_S after the last
- * request. One process, one request at a time: a request's body is read before the next is
- * looked at, from at most CONNS connections. --auto (demo's auto sync on the charger) runs only on
- * a network a desktop talked to the Q2 on (NETWORKS), with a paired desktop, and ends AUTO_S after
- * the last request; on any other it exits at once with 3, and with 4 on none (no default route).
- * A firmware install (protocol.md's Firmware) puts the uploaded update.tar at the card's root and
- * asks demo (an install= line in STATE_FILE) to start stock's TF card update; demo's declined= in
- * UI_FILE is the answer when it didn't flash. --version is the installed updater identity.
- * usage: q2link [--name NAME] [--firmware TEXT] [--version ID] [--port N] [--discovery N] [--auto]
- *        q2link --card (the card back, or at boot: the card's manifest written for this Q2, its USB
- *        sync's commit and journal ack taken, link_ui.c) */
+ * demo starts it (link_ui.c) with the Q2's name and firmware while Wi-Fi is connected, and stops it
+ * with SIGTERM once it isn't; SIGUSR1 cancels a pairing shown on the screen. It tells demo what to
+ * show in STATE_FILE and reads the battery and the player in UI_FILE, which demo writes. STATE_FILE
+ * also says whether the link is in use (active=1: a request within IDLE_S, a pairing, a sync or an
+ * install), for the crown's sync mark, and the desktop it last heard from (peer=, contacts= its
+ * signed requests so far) for Quick Settings' card. One process, one request at a time: a request's body is read
+ * before the next is looked at, from at most CONNS connections. A firmware install (protocol.md's
+ * Firmware) puts the uploaded update.tar at the card's root and asks demo (an install= line in
+ * STATE_FILE) to start stock's TF card update; demo's declined= in UI_FILE is the answer when it
+ * didn't flash. --version is the installed updater identity. usage: q2link [--name NAME]
+ * [--firmware TEXT] [--version ID] [--port N] [--discovery N] q2link --card (the card back, or at
+ * boot: the card's manifest written for this Q2, its USB sync's commit and journal ack taken,
+ * link_ui.c) */
 #ifndef CARD
 #define CARD "/mnt/mmc"
 #endif
@@ -39,15 +39,6 @@
 #define BUSY_RETRY "Retry-After: 30\r\n"
 #ifndef IDLE_S
 #define IDLE_S 300
-#endif
-#ifndef AUTO_S
-#define AUTO_S 600 /* an auto sync's link: up this long after its start or last request */
-#endif
-#ifndef ROUTE_FILE
-#define ROUTE_FILE "/proc/net/route"
-#endif
-#ifndef ARP_FILE
-#define ARP_FILE "/proc/net/arp"
 #endif
 #ifndef PAIR_S
 #define PAIR_S 120
@@ -210,8 +201,6 @@ static long long mono(void) {
 #define REMOVING DATA "/removing"       /* demo's remove requests (link_journal.c): link_hash()es */
 #define JOURNAL DATA "/journal"         /* demo's events, a JSON object a line (link_ui.c) */
 #define JOURNAL_ACK DATA "/journal-ack" /* the last seq a desktop acknowledged */
-#define NETWORKS DATA "/networks" /* the networks desktops talked to the Q2 on: link_network()s */
-#define NETWORKS_MAX 8
 #define JOURNAL_MAX (4u << 20)
 #define JOURNAL_PAGE 1000 /* events an answer gives at most */
 
@@ -263,9 +252,11 @@ static struct {
     u64 item, of, received;
     long long sync_until, last;
     char state[512];
+    char peer[CLIENT_NAME_MAX + 1]; /* the client of the last signed request, for demo's card */
+    u64 contacts;                   /* signed requests so far */
     unsigned long used;
     volatile int quit, cancel;
-    int port, disc_port, autorun, net_kept;
+    int port, disc_port;
 } L;
 
 static char body[BODY_MAX + 1], scratch[1 << 16];
@@ -515,87 +506,6 @@ static void load_identity(void) {
     }
 }
 
-/* ---- networks: where auto sync may run ---- */
-
-/* The network the Q2 is on now (link_network: its gateway), into out (cap bytes): 1 when on one.
- * A gateway ARP hasn't resolved yet (nothing went through it since the link came up) gets a
- * datagram to its discard port, and ARP is read again for up to a second, so it is known by its
- * hardware address rather than its address alone. */
-static int network_now(char *out, unsigned cap) {
-    char route[4096], arp[4096];
-    if (read_file(ROUTE_FILE, route, sizeof route) < 0) return 0;
-    if (read_file(ARP_FILE, arp, sizeof arp) < 0) arp[0] = 0;
-    if (link_network(route, arp, out, cap) <= 0) return 0;
-    unsigned ip = 0, part = 0, dots = 0;
-    for (const char *p = out; *p; ++p) {
-        if (*p == ':') return 1; /* its hardware address */
-        if (*p == '.')
-            ip |= part << 8 * dots++, part = 0;
-        else
-            part = part * 10 + (unsigned)(*p - '0');
-    }
-    ip |= part << 8 * dots; /* network order: the first number lowest */
-    int s = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in a;
-    memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET;
-    a.sin_port = 9 << 8; /* discard, big-endian */
-    a.sin_addr.s_addr = ip;
-    if (s >= 0) {
-        sendto(s, "", 1, 0, (void *)&a, sizeof a);
-        close(s);
-    }
-    for (int i = 0; i < 10 && s >= 0; ++i) {
-        poll((struct pollfd *)0, 0, 100);
-        if (read_file(ARP_FILE, arp, sizeof arp) < 0) arp[0] = 0;
-        if (link_network(route, arp, out, cap) > 0 && strchr(out, ':')) break;
-    }
-    return 1;
-}
-
-/* NETWORKS's lines into text (cap bytes): the line of net, -1 when not there */
-static int network_at(const char *net, char *text, unsigned cap) {
-    if (read_file(NETWORKS, text, cap) < 0) text[0] = 0;
-    unsigned k = strlen(net);
-    int i = 0;
-    for (const char *l = text; *l; ++i) {
-        const char *e = strchr(l, '\n');
-        unsigned n = e ? (unsigned)(e - l) : strlen(l);
-        if (n == k && !strncmp(l, net, k)) return i;
-        l += n + (e != 0);
-    }
-    return -1;
-}
-
-/* A desktop paired or made a signed call: the network it did on kept in NETWORKS (once a run; at
- * most NETWORKS_MAX, the oldest goes) */
-static void network_keep(void) {
-    char net[64], text[NETWORKS_MAX * 72 + 72];
-    if (L.net_kept || !network_now(net, sizeof net)) return;
-    L.net_kept = 1;
-    if (network_at(net, text, sizeof text) >= 0) return;
-    unsigned lines = 0;
-    for (const char *l = text; (l = strchr(l, '\n')); ++l) ++lines;
-    char *keep = text;
-    for (; lines >= NETWORKS_MAX; --lines) keep = strchr(keep, '\n') + 1;
-    char out[sizeof text + sizeof net];
-    int n = snprintf(out, sizeof out, "%s%s\n", keep, net);
-    mkdir(DATA, 0700);
-    int fd = open64(NETWORKS ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    int ok = fd >= 0 && !write_all(fd, out, (unsigned)n) && !fsync(fd);
-    if (fd >= 0) close(fd);
-    if (!ok || rename(NETWORKS ".tmp", NETWORKS)) unlink(NETWORKS ".tmp");
-}
-
-/* Whether an auto sync may run: 0 when a desktop is paired and has talked to the Q2 on this
- * network; 4 on no network yet (no default route: demo tries again soon); else 3 */
-static int network_known(void) {
-    char net[64], text[NETWORKS_MAX * 72 + 72];
-    if (!L.cl.n) return 3;
-    if (!network_now(net, sizeof net)) return 4;
-    return network_at(net, text, sizeof text) >= 0 ? 0 : 3;
-}
-
 /* Parts untouched for PART_AGE_S go */
 static void parts_clean(void) {
     void *d = opendir(INCOMING);
@@ -615,13 +525,21 @@ static void parts_clean(void) {
 
 static int syncing(void) { return L.sync_until > mono(); }
 
+/* In use: a request within IDLE_S, a pairing, a sync, or an install demo may be asking about */
+static int active(void) {
+    return L.pair.on || L.install == FW_ASKED || syncing() || mono() - L.last < IDLE_S;
+}
+
 static void state_write(void) {
     char s[sizeof L.state];
-    int n = snprintf(s, sizeof s, "state=%s\npaired=%u\n",
+    int n = snprintf(s, sizeof s, "state=%s\npaired=%u\nactive=%d\n",
                      syncing() ? "syncing"
                      : L.cl.n  ? "paired"
                                : "waiting",
-                     L.cl.n);
+                     L.cl.n, active());
+    if (L.peer[0])
+        n += snprintf(s + n, sizeof s - (unsigned)n, "peer=%s\ncontacts=%llu\n", L.peer,
+                      L.contacts);
     if (L.pair.on)
         n += snprintf(s + n, sizeof s - (unsigned)n, "code=%s\nclient=%s\n", L.pair.code,
                       L.pair.name);
@@ -870,7 +788,10 @@ static int auth_body(conn_t *c, req_t *r, int i, const char *body_hex) {
     }
     L.cl.c[i].seq = r->seq;
     L.cl_dirty = 1;
-    network_keep();
+    copy_to(L.peer, sizeof L.peer, L.cl.c[i].name);
+    for (char *p = L.peer; *p; ++p)
+        if ((unsigned char)*p < ' ') *p = ' '; /* one line in STATE_FILE */
+    ++L.contacts;
     return 1;
 }
 
@@ -967,7 +888,6 @@ static void call_pair_finish(conn_t *c, req_t *r, unsigned n) {
     hex_of(t, 32, token);
     clients_add(&L.cl, id, L.pair.name, token, time(0));
     cl_save();
-    network_keep();
     L.pair.on = 0;
     char out[192];
     snprintf(out, sizeof out, "{\"device_id\": \"%s\", \"token\": \"%s\"}", L.device_id, token);
@@ -979,8 +899,7 @@ static u64 journal_last(void);
 static void call_status(conn_t *c, req_t *r) {
     char ui[512], buf[1024];
     if (read_file(UI_FILE, ui, sizeof ui) < 0) ui[0] = 0;
-    long long battery = ui_value(ui, "battery"),
-              left = L.last + (L.autorun ? AUTO_S : IDLE_S) - mono();
+    long long battery = ui_value(ui, "battery");
     int present = card_present();
     u64 total = 0, avail = 0;
     if (present) {
@@ -1003,9 +922,8 @@ static void call_status(conn_t *c, req_t *r) {
     jw_raw(&w, ", \"managed\": ");
     jw_u64(&w, present ? mf_bytes(&L.mf) : 0);
     jw_raw(&w, ui_value(ui, "playing") > 0 ? "}, \"playing\": true" : "}, \"playing\": false");
-    jw_raw(&w, ", \"link\": {\"via\": \"wifi\", \"idle_off_in\": ");
-    jw_i64(&w, left < 0 ? 0 : left);
-    jw_raw(&w, "}, \"manifest_generation\": ");
+    /* the link stays up while Wi-Fi is: no idle-off */
+    jw_raw(&w, ", \"link\": {\"via\": \"wifi\", \"idle_off_in\": null}, \"manifest_generation\": ");
     jw_u64(&w, L.mf.generation);
     jw_raw(&w, ", \"journal_last\": ");
     jw_u64(&w, journal_last());
@@ -1839,9 +1757,6 @@ static void tick(void) {
     L.cancel = 0;
     if (L.cl_dirty && now - L.cl_saved >= SEQ_SAVE_S) cl_save();
     install_poll();
-    /* not while a pairing waits, or stock's confirm of an install may be up */
-    if (!L.pair.on && L.install != FW_ASKED && now - L.last >= (L.autorun ? AUTO_S : IDLE_S))
-        L.quit = 1;
     for (int i = 0; i < CONNS; ++i)
         if (conns[i].fd >= 0 && now - conns[i].seen > CONN_IDLE_S) conn_close(&conns[i]);
     state_write();
@@ -1853,10 +1768,6 @@ static void args(int argc, char **argv) {
     L.port = PORT, L.disc_port = DISC_PORT;
     for (int i = 1; i < argc; ++i) {
         u64 v = 0;
-        if (!strcmp(argv[i], "--auto")) {
-            L.autorun = 1;
-            continue;
-        }
         if (i + 1 == argc) break;
         if (!strcmp(argv[i], "--name"))
             link_name(argv[i + 1], L.name);
@@ -1881,8 +1792,6 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_term);
     signal(SIGUSR1, on_cancel);
     load_identity();
-    int why = L.autorun ? network_known() : 0;
-    if (why) return why; /* no desktop to sync with here, or no network yet */
     if (card_present()) {
         mf_load();
         parts_clean();
@@ -1890,7 +1799,8 @@ int main(int argc, char **argv) {
     int s = listener(SOCK_STREAM, L.port), u = listener(SOCK_DGRAM, L.disc_port);
     if (s < 0) return 1;
     for (int i = 0; i < CONNS; ++i) conns[i].fd = -1;
-    L.last = L.cl_saved = mono();
+    L.cl_saved = mono();
+    L.last = L.cl_saved - IDLE_S; /* not in use until asked */
     state_write();
     while (!L.quit) {
         struct pollfd fds[2 + CONNS];

@@ -75,7 +75,7 @@ widget_t *page_tabs(widget_t *page, widget_t *view, const char *const *names, vo
 
 /* ringnav, before stock's song skip: on a page with tabs, Previous opens the first and Next the
  * second. ponytail: a toast on top (msginfo_dialog, 0x49b7c8) stops them for its time, as for
- * field_key; looking past it (smart_wifi.c page_in_use) would lift that. */
+ * field_key. */
 int page_tabs_key(widget_t *top, unsigned key) {
     if (!tabs_page || top != tabs_page || (key != KEY_BACK_BTN && key != KEY_FWD_BTN)) return 0;
     tab_pick(key == KEY_FWD_BTN); /* set with tabs_page */

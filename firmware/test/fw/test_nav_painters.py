@@ -1225,15 +1225,15 @@ def test_power_adds_standby_charge_and_in_vehicle_rows_after_stocks(fw):
     fw.mock('stock_power_trampoline', build)
     assert fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
     stock, ours = view.children[:2], view.children[2:]
-    assert [s.name for s in stock] == ['s0', 's1'] and len(ours) == 6
+    assert [s.name for s in stock] == ['s0', 's1'] and len(ours) == 5
     icons = [next(c.props['image'] for c in r.walk() if c.kind == 'image') for r in ours]
-    # Standby, Charge, USB DAC Charging, Smart Wi-Fi, In-Vehicle, Battery History
-    assert icons == ['system_powermanager', 'usb_chargeswitch', 'usb_chargeswitch', 'wifiset_wifi', 'system_carmode',
+    # Standby, Charge, USB DAC Charging, In-Vehicle, Battery History
+    assert icons == ['system_powermanager', 'usb_chargeswitch', 'usb_chargeswitch', 'system_carmode',
                      'system_powermanager']
     standby, charge, *_, history = (ui.text(label_of(r)) for r in ours)
     assert standby.endswith('Off') and f'{O["CHARGE_STOP"]}%' in charge  # Standby off; where Charge stops
     assert history == 'Battery History' and 'list_into' in [c.props.get('image') for c in ours[-1].walk()]  # opens a page
-    assert [switch(r) for r in ours] == [None, 'switch_off', None, 'switch_off', 'switch_off', None]  # USB DAC Charging: a value
+    assert [switch(r) for r in ours] == [None, 'switch_off', None, 'switch_off', None]  # USB DAC Charging: a value
     for r in ours:  # stock's settings row: its button, the title clear of the icon, both the row's height
         button, label = r.children[0], label_of(r)
         icon = next(c for c in r.walk() if c.kind == 'image')
@@ -1430,22 +1430,10 @@ def test_in_vehicle_mode_is_stocks_byte_and_key(fw):
     ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     g(fw, 'g_carmode_state', 4)
-    standby, charge, dac, smart, car, history = view.children
+    standby, charge, dac, car, history = view.children
     click(ui, car)
     assert (g(fw, 'g_carmode'), g(fw, 'g_carmode_state')) == (1, 0) and settings.written == [('CARMODE', 1)]
     assert switch(car) == 'switch_on'
-
-
-def test_smart_wifi_switches_and_saves_its_own_key(fw, st):
-    ui, win, view, settings, build = settings_page(fw, 'powermanager_page', 'scroll_view_powermanager')
-    fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    car_mode = g(fw, 'g_carmode')
-    standby, charge, dac, smart, car, history = view.children
-    click(ui, smart)
-    assert switch(smart) == 'switch_on' and settings.written == [('SMARTWIFI', 1)] and st('smart_wifi').value == 1
-    assert switch(charge) == switch(car) == 'switch_off' and g(fw, 'g_carmode') == car_mode  # the other rows as they were
-    click(ui, smart)
-    assert switch(smart) == 'switch_off' and settings.written[-1] == ('SMARTWIFI', 0) and st('smart_wifi').value == 0
 
 
 @pytest.mark.parametrize('bt', [1, 0])

@@ -748,7 +748,7 @@ LINK_STATE, LINK_UI = '/tmp/q2link.state', '/tmp/q2link.ui'
 
 
 class Link:
-    """q2link as demo runs it: forked by the Sync tile and running, its state file what it says (open and read, as
+    """q2link as demo runs it: forked by link_poll on a connected Wi-Fi and running, its state file what it says (open and read, as
     link_read reads it), demo's LINK_UI what demo answers; System Update's page opened by navigator_to, stock's TF
     card update a mock (ok: past its confirm and checks, it opens checkfw_dialog, which flashes)."""
     def __init__(self, w, top=None):
@@ -767,7 +767,9 @@ class Link:
         self.home = w.ui.new(0, 'window', 'home_page')
         if top:
             w.ui.new(0, 'window', top)
-        w.fn('link_toggle', None)()
+        w.byte('g_wififlag', 1)
+        w.mock('networkGetConnectStatus', lambda *_: 1)
+        w.fn('link_poll', None)()
         assert w.fn('link_running', C.c_int)() == 1
 
     def open(self, path, flags, *_):
@@ -802,6 +804,78 @@ class Link:
 
     def tfs(self):
         return [e for e in self.w.log if e[0] == 'fwupdate_tf']
+
+
+def test_the_link_runs_while_wifi_is_connected_and_stops_once_it_is_gone(w):
+    """link_keep: q2link forked on a connected Wi-Fi, SIGTERM (MIPS 15) LINK_DOWN_MS after the link went (not on a
+    blip), reaped, and started again on the next connection."""
+    killed, forks, status = [], [], [1]
+    w.mock('fw_fork', lambda *_: forks.append(1) or 4242)
+    w.mock('fw_waitpid', lambda *_: 0)
+    w.mock('chapter_kill', lambda pid, sig, *_: killed.append((pid, sig)) or 0)
+    w.mock('networkGetConnectStatus', lambda *_: status[0])
+    w.byte('g_wififlag', 1)
+    running = w.fn('link_running', C.c_int)
+
+    def poll(ms=600):
+        w.clock.sleep(ms)
+        w.fn('link_poll', None)()
+
+    poll()
+    assert running() == 1 and len(forks) == 1
+    status[0] = 0
+    poll()
+    status[0] = 1
+    poll()  # back within LINK_DOWN_MS: kept
+    status[0] = 0
+    poll()
+    poll(9000)
+    assert killed == []
+    poll(1500)
+    assert killed == [(4242, 15)]
+    w.mock('fw_waitpid', lambda *_: 4242)  # it ended
+    poll()
+    assert running() == 0
+    w.mock('fw_waitpid', lambda *_: 0)
+    status[0] = 1
+    poll()
+    assert running() == 1 and len(forks) == 2
+    w.byte('g_wififlag', 0)  # the radio off: gone at once as far as the link goes
+    poll()
+    poll(10500)
+    assert killed[-1] == (4242, 15)
+
+
+def card(w):
+    """link_card's title, line and whether the link runs, as Quick Settings' Q2-Tether card shows them."""
+    title, line = C.create_string_buffer(48), C.create_string_buffer(96)
+    on = w.fn('link_card', C.c_int, C.c_char_p, C.c_uint, C.c_char_p, C.c_uint)(title, 48, line, 96)
+    return title.value.decode(), line.value.decode(), on
+
+
+def test_quick_settings_card_says_what_the_link_does(w):
+    """Ready with the desktop last heard from and when (kept over q2link's restart), syncing with its count and that
+    desktop, pairing, not paired; offline once the radio is off."""
+    link = Link(w)
+    link.says('state=paired\npaired=1\nactive=0\n')
+    link.poll()
+    assert card(w) == ('Q2-Tether', 'Ready · waiting for your computer', 1)
+    link.says('state=paired\npaired=1\nactive=1\npeer=MacBook Pro\ncontacts=3\n')
+    link.poll()
+    assert card(w) == ('Q2-Tether', 'Ready · MacBook Pro · just now', 1)
+    w.clock.sleep(5 * 60000)
+    assert card(w)[1] == 'Ready · MacBook Pro · 5 min ago'
+    link.says('state=syncing\npaired=1\nactive=1\nitem=3\nof=12\npeer=MacBook Pro\ncontacts=9\n')
+    link.poll()
+    assert card(w) == ('Syncing · 3 of 12', 'From MacBook Pro', 1) and w.fn('link_sync_pct', C.c_int)() == 25
+    link.says('state=waiting\npaired=0\nactive=1\ncode=123456\nclient=Studio\n')
+    link.poll()
+    assert card(w)[1] == 'Pairing with Studio'
+    link.says('state=waiting\npaired=0\nactive=1\n')
+    link.poll()
+    assert card(w)[1] == 'Not paired · pair it in Q2-Tether'
+    w.byte('g_wififlag', 0)
+    assert card(w) == ('Q2-Tether', 'Offline · turn on Wi-Fi to sync', 1)
 
 
 def test_a_desktop_s_install_opens_system_update_and_its_cancel_is_told_to_q2link(w):

@@ -426,10 +426,11 @@ CROWN_ICON = 13
 # the design's line drawings, QS_ICON px in each QS_INK_LINE ink (t1, black on a lit button or the fill, the accent's ink, t3
 # disabled), and SHEET_ICON px in t2 before each option.
 LINE_DRAWINGS = {
+    # Quick Settings' Q2-Tether card: the logo's wave link, two dots joined by one wave
+    'link': (circle(4.5, 12, 1.2), circle(19.5, 12, 1.2), 'M6.5 12c1.8-4 3.7-4 5.5 0c1.8 4 3.7 4 5.5 0'),
     'wifi': ('M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.5a4 4 0 0 1 6 0', circle(12, 19.5, .8)),
     'bt': ('M7 7 17 17 12 21V3l5 4L7 17',),
     'lock': (rounded_path(6, 11, 12, 9, 1.5), 'M9 11V8a3 3 0 0 1 6 0'),
-    'globe': (circle(12, 12, 8.5), 'M3.5 12h17M12 3.5c2.4 2.5 3.5 5.5 3.5 8.5c0 3-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.5-3.5-8.5c0-3 1.1-6 3.5-8.5z'),
     'sun': (circle(12, 12, 3.5), 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4'),
     'vol': ('M4 9.5h3.5L12 6v12l-4.5-3.5H4z', 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11'),
     'play': ('M7 5v14l12-7z',),
@@ -447,7 +448,7 @@ SHEET_RED = 0xff6b61
 # Its chin (queue_menu.c sheet_chin): a SHEET_DOWN_BOX `v` stroked 2 in t3, what is below the options
 SHEET_DOWN, SHEET_DOWN_BOX, SHEET_T3 = 'M1 1l3.5 3.5L8 1', (0, 0, 9, 6), 0x6e6e73
 QS_INK_LINE = {'': 0xf5f5f7, '_k': 0x000000, '_a': 0x1f0e00, '_q': 0x6e6e73}
-QS_ICONS = ('wifi', 'sync', 'bt', 'gain', 'globe', 'lock', 'sun', 'vol')
+QS_ICONS = ('wifi', 'bt', 'gain', 'lock', 'link', 'sun', 'vol')
 SHEET_ICONS = ('play', 'next', 'queue', 'shuffle', 'heart', 'playlist', 'album', 'artist', 'repeat', 'folder')
 def line_png(name, size, rgb):
     """One of LINE_DRAWINGS, CARD_ICONS' or TILE_DRAWINGS' line drawings, size px square in rgb, a PNG on clear."""

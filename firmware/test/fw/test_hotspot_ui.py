@@ -156,13 +156,3 @@ def test_poll_without_a_hotspot_does_nothing(fw):
     World(fw)
     fw.fn('hotspot_poll', None)()
     assert not fw.calls('fw_waitpid')
-
-
-def test_smart_wifi_keeps_the_radio_while_the_hotspot_runs(fw):
-    w = Wifi(fw)
-    w.press()
-    w.ui.wm.children.clear()  # no page that needs the network: the hotspot alone
-    needed = fw.fn('smart_wifi__smart_needed', C.c_int)
-    assert needed() == 1
-    w.ended(3)
-    assert needed() == 0

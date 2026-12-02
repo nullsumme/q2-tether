@@ -44,7 +44,12 @@ static struct {
     unsigned build, size;
 } up __attribute__((section(".scratch")));
 
-int update_busy(void) { return up.running; }
+/* A press that needs the link: 1, it is up; 0, "Connect to Wi-Fi first" */
+static int link_up(void) {
+    if (get_wifisignal() > 0) return 1;
+    toast(tr("Connect to Wi-Fi first"));
+    return 0;
+}
 
 static int dev_channel(void) {
     char v[16] = "";
@@ -346,14 +351,13 @@ static int up_click(void *ctx, event_t *event) {
         return 0;
     }
     if (up.phase == UP_FOUND) {
-        /* need_link: held for Smart Wi-Fi's link, or none */
-        if (!up_room() || !need_link(up_click, ctx)) return 0;
+        if (!up_room() || !link_up()) return 0;
         snprintf(s, sizeof s, tr("Install Tether %s?\nDownloads %u MB, then the Q2 installs it"),
                  up.name, (up.size + (1u << 19)) >> 20);
         if (confirm_over(s, tr("Download"), 0) != 10) return 0;
         return up_start(up_load, UP_LOADING);
     }
-    if (!need_link(up_click, ctx)) return 0;
+    if (!link_up()) return 0;
     up.dev = dev_channel();
     return up_start(up_check, UP_CHECKING);
 }

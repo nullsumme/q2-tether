@@ -2,7 +2,9 @@
  * Podcasts folder as a page of shows and a page of a show's episodes. A show is a folder in it
  * holding songs, its cover the folder's image (cover.jpg, folder.jpg, cover.png, folder.png) or
  * else its newest episode's embedded art, read once a boot into /tmp; its episodes the folder's
- * songs, newest first: by the number their file names lead with, then by date. A show's page is
+ * songs, newest first: by the number their file names lead with, then by date. A show is named by
+ * its newest episode's album tag (the desktop's tags carry the feed's title, which a folder's name
+ * can't when it has a "?" or ":"), else by its folder. A show's page is
  * headed by the album page's card (album_page.c): the cover, the show's name, its episodes' artist
  * and "3 episodes · 2 h 10 min". An episode's row is its title (the library's tag, else the file's
  * name less its number) over "#12 · 42 min"; one with a saved place (Resume) leads with an accent
@@ -40,6 +42,7 @@ static const unsigned pod_none = 0x1d1d20, pod_s3 = 0x36363b;
 
 typedef struct {
     char *name, *newest; /* the folder's name; its newest episode's path, for its art */
+    char *title;         /* its newest episode's album, 0 none: show_name's first choice */
     int n;               /* its episodes */
     void *tile;          /* its cover, ART square, made at its first paint */
     int tried;
@@ -80,6 +83,9 @@ static int lead_number(const char *name) {
         n = (n < 0 ? 0 : n * 10) + name[k] - '0';
     return n;
 }
+
+/* A show's name: its newest episode's album, else its folder's */
+static const char *show_name(const show_t *s) { return s->title ? s->title : s->name; }
 
 /* An episode's title: its tag, else its file's name less a leading number, the separators after it
  * and the extension */
@@ -304,7 +310,7 @@ static int show_open(void *ctx, event_t *event) {
         return 0;
     }
     unsigned n = deque_size(pod.eps);
-    widget_t *view = pod.show_view = pod_page(pod.show, s->name, HEAD_CARD_H + (int)n * ROW_H);
+    widget_t *view = pod.show_view = pod_page(pod.show, show_name(s), HEAD_CARD_H + (int)n * ROW_H);
     widget_t *card = list_item_create(view, 0, 0, 375, HEAD_CARD_H); /* no click: not a row */
     widget_use_style(card, "s_listitem_black");
     char title[256], line[64];
@@ -397,7 +403,7 @@ static void card_paint(canvas_t *canvas) {
         minutes_text(mins, sizeof mins, pod.total);
         tk_snprintf(meta + k, sizeof meta - (unsigned)k, " \xc2\xb7 %s", mins);
     }
-    head_card_text(canvas, 0, s->name, pod.by[0] ? pod.by : (const char *)0, meta);
+    head_card_text(canvas, 0, show_name(s), pod.by[0] ? pod.by : (const char *)0, meta);
 }
 
 /***************************************************************************************************
@@ -405,7 +411,28 @@ static void card_paint(canvas_t *canvas) {
  **************************************************************************************************/
 
 static int show_name_cmp(const void *a, const void *b) {
-    return strcasecmp(((const show_t *)a)->name, ((const show_t *)b)->name);
+    return strcasecmp(show_name(a), show_name(b));
+}
+
+/* Each show's title: its newest episode's album, where the library has one */
+static void shows_titled(void) {
+    const char **paths = pod.n ? calloc(pod.n, sizeof *paths) : 0;
+    unsigned k = 0;
+    for (unsigned i = 0; paths && i < pod.n; ++i)
+        if (pod.list[i].newest) paths[k++] = pod.list[i].newest;
+    void *tagged = k ? songs_by_path(paths, k) : 0;
+    for (unsigned j = 0, tn = tagged ? deque_size(tagged) : 0; j < tn; ++j) {
+        void *r = deque_at(tagged, j);
+        const char *album = P(r, REC_ALBUM), *path = P(r, REC_PATH);
+        if (!album || !*album || !tk_strcmp(album, "(null)") || !path) continue;
+        for (unsigned i = 0; i < pod.n; ++i)
+            if (!pod.list[i].title && pod.list[i].newest && !tk_strcmp(path, pod.list[i].newest)) {
+                pod.list[i].title = strdup(album);
+                break;
+            }
+    }
+    if (tagged) deque_destroy(tagged);
+    free(paths);
 }
 
 /* root's shows: its folders holding songs, by name, each with its count and newest episode */
@@ -443,12 +470,13 @@ static void shows_read(const char *root) {
             free(s.newest);
     }
     if (dir) closedir(dir);
+    shows_titled();
     if (pod.n) qsort(pod.list, pod.n, sizeof *pod.list, show_name_cmp);
 }
 
 static int shows_closed(void *ctx, event_t *event) {
     for (unsigned i = 0; pod.list && i < pod.n; ++i) {
-        free(pod.list[i].name), free(pod.list[i].newest);
+        free(pod.list[i].name), free(pod.list[i].newest), free(pod.list[i].title);
         if (pod.list[i].tile) bitmap_destroy(pod.list[i].tile);
     }
     free(pod.list);
@@ -467,8 +495,8 @@ void podcasts_open(const char *root) {
     for (unsigned i = 0; i < pod.n; ++i) {
         tk_snprintf(line, sizeof line, pod.list[i].n == 1 ? tr("%u episode") : tr("%u episodes"),
                     pod.list[i].n);
-        widget_t *item = pod_row(view, (int)i * ROW_H, SHOW_X, SHOW_END, pod.list[i].name, line,
-                                 show_open, (long)i);
+        widget_t *item = pod_row(view, (int)i * ROW_H, SHOW_X, SHOW_END, show_name(pod.list + i),
+                                 line, show_open, (long)i);
         widget_t *into = image_create(item, 375 - FLAT_CHEVRON_END - 25, 0, 50, ROW_H);
         image_base_set_image(into, "list_into");
     }

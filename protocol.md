@@ -140,9 +140,12 @@ the only one so far. Either may be missing on an older Q2 (no Firmware section t
 
 ```json
 {"battery": 58, "charging": true, "card": {"present": true, "total": 63999836160, "free": 40421474304,
- "managed": 22548578304}, "playing": false, "link": {"via": "wifi", "idle_off_in": 290},
+ "managed": 22548578304}, "playing": false, "link": {"via": "wifi", "idle_off_in": null},
  "manifest_generation": 42, "journal_last": 117}
 ```
+
+`link.idle_off_in` is `null`: the link stays up as long as the Q2's Wi-Fi is connected (older firmware gave the
+seconds until it switched itself off).
 
 ### `GET /v1/manifest` (signed)
 
@@ -253,7 +256,7 @@ this (the members, the model, both MD5s, the version) before it uploads.
    `Retry-After`), `503 card_missing`.
 3. On the Q2's OK the Q2 restarts into its recovery system, flashes (a few minutes) and starts the new firmware: the
    link is gone meanwhile. The desktop tells the user to leave the Q2 alone until it restarts, then waits for it to
-   answer `hello` again (the user turns Sync on) and compares `version`. A firmware without the link (Shanling's)
+   answer `hello` again (it does once it is back on Wi-Fi) and compares `version`. A firmware without the link (Shanling's)
    never answers again; the desktop says so before it installs one.
 
 `GET /v1/firmware` → `{"version": "V044i", "card": {"size": 53346816, "sha256": "…", "version": "V045i"},
@@ -268,15 +271,8 @@ Forgets the calling client.
 
 ## When the link runs
 
-The helper runs only while it is wanted, to spare the battery:
-
-- **Sync on** (the Sync tile in Quick Settings, or the Tether page): Wi-Fi comes up and the link runs until switched
-  off, or 5 minutes after the last request.
-- **Auto sync**: while the Q2 charges on a Wi-Fi network where it has paired desktops, it brings up the link for 10
-  minutes once an hour (10 minutes after its start or its last request, so a sync that runs keeps it up). The desktop
-  syncs whenever a paired Q2 answers. A network is one where a paired desktop paired or made a signed call, known by
-  its gateway's hardware address. Auto sync never turns on Wi-Fi the user switched off, and once the user stops an
-  auto sync on the Q2 (the Sync tile) it waits until the Q2 has been off the charger.
+The link runs whenever the Q2's Wi-Fi is on and connected, so a paired desktop can always reach it; there is nothing
+else to switch on. It stops when Wi-Fi goes.
 
 While a sync runs, the Q2 shows its progress in the status bar and on the Tether page ("Syncing · 3 of 12").
 
