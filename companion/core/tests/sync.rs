@@ -333,7 +333,8 @@ fn macos_sidecars_of_what_a_usb_sync_wrote_go() {
     tether_core::sync::target::drop_apple_double(card, ["Music/A/B/01 X.m4a"].into_iter());
     let mut left = walk(card);
     left.sort();
-    let left: Vec<_> = left.iter().map(|p| p.strip_prefix(&*card.to_string_lossy()).unwrap().to_string()).collect();
+    let left: Vec<_> =
+        left.iter().map(|p| p.strip_prefix(&*card.to_string_lossy()).unwrap().replace('\\', "/")).collect();
     assert_eq!(left, ["/Music/A/B/._mine.m4a", "/Music/A/B/01 X.m4a"]);
 }
 

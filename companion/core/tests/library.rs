@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use common::{T, wav};
@@ -45,7 +46,8 @@ fn scan_reads_tags_and_art() {
     assert_eq!(albums.len(), 2);
     let bl = albums.iter().find(|a| a.title == "Bright Lanterns").unwrap();
     assert_eq!((bl.artist.as_str(), bl.tracks), ("Kaito Sora", 2));
-    assert!(bl.art.as_deref().unwrap().contains("/art/"), "embedded art goes to the cache");
+    let art = Path::new(bl.art.as_deref().unwrap());
+    assert!(art.parent().unwrap().ends_with("art"), "embedded art goes to the cache");
     let mix = albums.iter().find(|a| a.title == "Mix").unwrap();
     assert_eq!(mix.artist, "Various Artists");
     assert!(mix.art.as_deref().unwrap().ends_with("cover.jpg"), "folder art is used in place");
