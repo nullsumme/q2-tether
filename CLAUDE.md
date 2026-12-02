@@ -37,8 +37,8 @@ One version for firmware and app, `x.y.z` (each part 0-35), in the root `VERSION
 for 0.1.0 (dev builds keep `V044i`). Add a line under `## Unreleased` in `CHANGELOG.md` for each change people will
 notice. `dev/release.sh X.Y.Z` stamps the version into the app's manifests, runs `dev/test.sh full`, commits, tags
 `vX.Y.Z` and pushes; the tag starts `.github/workflows/release.yml`, which downloads Shanling's V1.36 ZIP, builds
-`update.tar` twice (must match) with every release suite, builds the universal macOS app and leaves a draft release.
-The user publishes it. Running the workflow by hand is a dry run (artifacts only).
+`update.tar` twice (must match) with every release suite, builds the universal macOS app and the portable Windows
+exe, and leaves a draft release. The user publishes it. Running the workflow by hand is a dry run (artifacts only).
 
 ## Working lean
 

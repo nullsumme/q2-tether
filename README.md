@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Shanling Q2" src="https://img.shields.io/badge/player-Shanling%20Q2-FF7D3B?style=flat-square">
-  <img alt="Companion: macOS" src="https://img.shields.io/badge/companion-macOS-1B0E05?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Companion: macOS, Windows" src="https://img.shields.io/badge/companion-macOS%20%7C%20Windows-1B0E05?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-CE422B?style=flat-square&logo=rust&logoColor=white">
   <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white">
@@ -26,8 +26,8 @@
 
 > [!WARNING]
 > **Tether is still under heavy development.** Things change often, and some may break. The companion app and the
-> whole development setup (build, emulator, tests) are made for **macOS** for now. Windows and Linux versions of the
-> app are coming soon.
+> whole development setup (build, emulator, tests) are made for **macOS** for now. The Windows version of the app is
+> new and less tested; a Linux version is coming.
 
 <p align="center">
   <img src=".github/readme/hero.png" alt="The Q2-Tether app showing an album library, with a Shanling Q2 running Tether in front of it" width="100%">
@@ -158,10 +158,15 @@ you: **Device › Install firmware…**, then confirm on the Q2.
 
 ### Companion
 
-The companion is a macOS app for now. Download `Q2-Tether-<version>-macos.zip` from the
-[latest release](https://github.com/nullsumme/q2-tether/releases/latest), unzip it and move `Q2-Tether.app` to
-`/Applications`. It isn't notarized by Apple yet, so the first time macOS refuses to open it: open **System Settings ›
-Privacy & Security** and choose **Open Anyway**.
+The companion runs on macOS and Windows. Get it from the
+[latest release](https://github.com/nullsumme/q2-tether/releases/latest):
+
+- **macOS:** download `Q2-Tether-<version>-macos.zip`, unzip it and move `Q2-Tether.app` to `/Applications`. It isn't
+  notarized by Apple yet, so the first time macOS refuses to open it: open **System Settings › Privacy & Security**
+  and choose **Open Anyway**.
+- **Windows 10 or 11:** download `Q2-Tether-<version>-windows-x64.exe` and run it; there's nothing to install. It isn't
+  signed yet, so SmartScreen warns the first time: choose **More info › Run anyway**. Your Wi-Fi should be a
+  **Private network** in Windows' settings, or the app may not find the Q2.
 
 1. Open Q2-Tether and add the folders your music lives in.
 2. On the Q2, turn on Wi-Fi and open **Quick Settings › Sync**.
@@ -250,10 +255,10 @@ No. It reads your folders, never writes into them, and sends the original files 
 </details>
 
 <details>
-<summary><b>Windows or Linux?</b></summary>
+<summary><b>Linux?</b></summary>
 
-Soon. The companion is built with Tauri, which runs on Windows and Linux too, but today only macOS is built and
-tested.
+Soon. The companion is built with Tauri, which runs on Linux too, and its tests already pass there, but no Linux
+build is released yet.
 </details>
 
 ## Credits

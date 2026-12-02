@@ -6,6 +6,7 @@
   import { app } from "../lib/app.svelte";
   import { clock } from "../lib/format";
   import { nav } from "../lib/nav.svelte";
+  import { isWindows } from "../lib/platform";
   import type { PairingStarted } from "../lib/types";
   import DeviceGlyph from "./DeviceGlyph.svelte";
   import Spinner from "./Spinner.svelte";
@@ -213,6 +214,13 @@
             <button class="btn btn-outline btn-small" disabled={connecting || !address.trim() || !!started}>{connecting ? "Connecting…" : "Connect"}</button>
           </form>
           {#if addressError}<div class="err small">{addressError}</div>{/if}
+          {#if isWindows && !discovering && !found.length}
+            <div class="muted small">
+              On Windows a VPN, or Wi-Fi set to Public network, can keep the Q2 from being found: set this Wi-Fi to
+              Private network (Settings → Network &amp; internet → Wi-Fi → this network) and Look again, or type the
+              Q2's address below.
+            </div>
+          {/if}
         </div>
 
         <!-- step 2 -->

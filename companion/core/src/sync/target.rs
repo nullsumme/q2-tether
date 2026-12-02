@@ -152,7 +152,7 @@ pub struct UsbCard {
 }
 
 /// Mounted cards with `.tether/manifest.json`: `/Volumes/*` on macOS, `/media/<user>/*` and `/run/media/<user>/*`
-/// on Linux, drive letters on Windows.
+/// on Linux, local drive letters on Windows.
 pub fn find_usb_cards() -> Vec<UsbCard> {
     let mut roots: Vec<PathBuf> = vec![];
     let list = |dir: &Path| -> Vec<PathBuf> {
@@ -161,7 +161,7 @@ pub fn find_usb_cards() -> Vec<UsbCard> {
     if cfg!(target_os = "macos") {
         roots.extend(list(Path::new("/Volumes")));
     } else if cfg!(windows) {
-        roots.extend((b'D'..=b'Z').map(|l| PathBuf::from(format!("{}:\\", l as char))));
+        roots.extend(windows_drives());
     } else {
         for base in ["/media", "/run/media"] {
             for user in list(Path::new(base)) {
@@ -176,6 +176,32 @@ pub fn find_usb_cards() -> Vec<UsbCard> {
             Some(UsbCard { root: root.to_string_lossy().into_owned(), device_id: m.device_id })
         })
         .collect()
+}
+
+/// Drive letters that can hold the Q2's card: removable and fixed ones (USB card readers report either), never
+/// network shares, optical drives or unused letters, which can each take seconds to answer. `C:` holds Windows.
+#[cfg(windows)]
+fn windows_drives() -> Vec<PathBuf> {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
+    // SAFETY: takes nothing, answers a bit per drive letter in use.
+    let used = unsafe { GetLogicalDrives() };
+    (b'D'..=b'Z')
+        .filter(|l| used & (1u32 << (l - b'A')) != 0)
+        .map(|l| format!("{}:\\", l as char))
+        .filter(|root| {
+            let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
+            // SAFETY: a NUL-terminated UTF-16 string that outlives the call.
+            let kind = unsafe { GetDriveTypeW(wide.as_ptr()) };
+            kind == DRIVE_REMOVABLE || kind == DRIVE_FIXED
+        })
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn windows_drives() -> Vec<PathBuf> {
+    vec![]
 }
 
 impl UsbTarget {
