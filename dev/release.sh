@@ -62,7 +62,7 @@ python3 -c 'import re,sys; v=sys.argv[1]; sys.exit(not (re.fullmatch(r"(0|[1-9][
     || die "$new isn't x.y.z with each part 0-35"
 [ "$(git branch --show-current)" = main ] || die "release from main"
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first"
-git fetch -q origin main --tags
+git fetch -q --force origin main --tags || die "git fetch failed"  # --force: CI moves the dev tag on every push
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main isn't origin/main: pull or push first"
 tag=$prefix$new
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "tag $tag exists already"
